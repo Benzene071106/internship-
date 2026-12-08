@@ -2,11 +2,12 @@
 
     twinpipe mock-server                      # stand-in vLLM for testing
     twinpipe sweep     --config configs/sweep_mock.yaml --out runs/demo
+    twinpipe import-b200 --points /path/to/points_*.csv --out runs/b200
     twinpipe fit       --run runs/demo
-    twinpipe traffic   synth --config configs/traffic_exam_day.yaml --out runs/demo/traffic.jsonl
+    twinpipe traffic   synth --config configs/traffic_burst_day.yaml --out runs/demo/traffic.jsonl
     twinpipe traffic   import --log gateway.jsonl --name monday --out runs/x/traffic.jsonl
-    twinpipe simulate  --run runs/demo --policy configs/policies/exam_week_cap.yaml
-    twinpipe replay    --run runs/demo --policy configs/policies/exam_week_cap.yaml --base-url ...
+    twinpipe simulate  --run runs/demo --policy configs/policies/burst_cap.yaml
+    twinpipe replay    --run runs/demo --policy configs/policies/burst_cap.yaml --base-url ...
     twinpipe validate  --run runs/demo
     twinpipe report    --run runs/demo
     twinpipe demo                              # everything above against the mock server
@@ -70,6 +71,16 @@ def cmd_sweep(a: argparse.Namespace) -> None:
     _log(f"wrote {a.out}/sweep_points.csv")
 
 
+def cmd_import_b200(a: argparse.Namespace) -> None:
+    from .b200_import import import_points
+
+    try:
+        count = import_points([Path(p) for p in a.points], Path(a.out))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(str(exc)) from exc
+    _log(f"imported {count} B200 points into {a.out}/sweep_points.csv")
+
+
 def cmd_fit(a: argparse.Namespace) -> None:
     run = Path(a.run)
     points = load_points(run / "sweep_points.csv")
@@ -129,7 +140,7 @@ def cmd_replay(a: argparse.Namespace) -> None:
     for pol_path in a.policy:
         pol = _policy(pol_path)
         _log(f"replaying '{meta.name}' under '{pol.name}' against {a.base_url} (real time)")
-        outcomes = asyncio.run(replay(a.base_url, meta, reqs, pol, model=a.model, api_key=a.api_key, log=_log))
+        outcomes = asyncio.run(replay(a.base_url, meta, reqs, pol, model=a.model, log=_log))
         groups = summarize(outcomes, slos)
         res = ScenarioResult(kind="measured", policy=pol.name, traffic=meta.name, groups=groups)
         (out_dir / f"{_slug(pol.name)}.json").write_text(res.model_dump_json(indent=2))
@@ -204,7 +215,7 @@ def cmd_demo(a: argparse.Namespace) -> None:
         else:
             raise SystemExit("mock server did not start")
         ns = argparse.Namespace
-        policies = ["baseline", str(cfg / "policies" / "exam_week_cap.yaml")]
+        policies = ["baseline", str(cfg / "policies" / "burst_cap.yaml")]
         sim_policies = policies + [str(cfg / "policies" / "priority_only.yaml")]
         slos = str(cfg / "slos.yaml")
         _log("\n== 1. load sweep ==")
@@ -212,14 +223,14 @@ def cmd_demo(a: argparse.Namespace) -> None:
         _log("\n== 2. fit curves ==")
         cmd_fit(ns(run=str(run)))
         _log("\n== 3. traffic ==")
-        cmd_traffic(ns(action="synth", config=str(cfg / "traffic_exam_day.yaml"), out=str(run / "traffic.jsonl")))
+        cmd_traffic(ns(action="synth", config=str(cfg / "traffic_burst_day.yaml"), out=str(run / "traffic.jsonl")))
         _log("\n== 4. simulate (predict) ==")
         cmd_simulate(ns(run=str(run), traffic=None, policy=sim_policies, slos=slos, runs=a.runs, seed=0, dt=0.01,
                         mix="inflight"))
         if not a.skip_replay:
             _log("\n== 5. replay (measure) ==")
             cmd_replay(ns(run=str(run), traffic=None, policy=policies, slos=slos, base_url=url,
-                          model=None, api_key=None))
+                          model=None))
             _log("\n== 6. validate ==")
             cmd_validate(ns(run=str(run)))
         _log("\n== 7. report ==")
@@ -246,6 +257,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", required=True)
     s.add_argument("--base-url")
     s.set_defaults(fn=cmd_sweep)
+
+    s = sub.add_parser("import-b200", help="convert B200 CSVs to pipeline sweep points")
+    s.add_argument("--points", nargs="+", required=True)
+    s.add_argument("--out", required=True)
+    s.set_defaults(fn=cmd_import_b200)
 
     s = sub.add_parser("fit", help="fit curves from a sweep")
     s.add_argument("--run", required=True)
@@ -277,7 +293,6 @@ def build_parser() -> argparse.ArgumentParser:
         else:
             s.add_argument("--base-url", required=True)
             s.add_argument("--model")
-            s.add_argument("--api-key")
         s.set_defaults(fn=fn)
 
     s = sub.add_parser("validate", help="compare predicted vs measured")

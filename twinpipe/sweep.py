@@ -95,7 +95,7 @@ async def _run_level(
 async def run_sweep(cfg: SweepConfig, out_dir: Path, log: Log = print, seed: int = 7) -> list[SweepPoint]:
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
-    headers = auth_headers(cfg.api_key)
+    headers = auth_headers()
     points: list[SweepPoint] = []
     raw: list[dict] = []
     max_c = max(cfg.concurrency_levels)

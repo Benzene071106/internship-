@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# Stage 0 full sweep on the B200: one vLLM server, every request shape x every load level.
-# Resumable: re-run with the same OUT and finished shapes are skipped.
-#
-#   tmux new -d -s sweep 'source ~/venvs/ops/bin/activate; bash ~/internship-/b200/full_sweep.sh 2>&1 | tee ~/sweep.out'
-#
-# Settings (env vars): MODEL, LEVELS, SHAPES ("prompt:output" pairs), DURATION, WARMUP,
-# MAX_SEQS, MAX_LEN, GPU_UTIL, PORT, OUT, FORCE=1 (run even if the GPU is in use)
+# Run one vLLM server and sweep every configured request shape and concurrency.
 set -uo pipefail
 
 MODEL=${MODEL:-Qwen/Qwen3-32B-FP8}
@@ -21,48 +15,122 @@ export HF_HOME=${HF_HOME:-$HOME/hf}
 export VLLM_ATTENTION_BACKEND=${VLLM_ATTENTION_BACKEND:-FLASH_ATTN} VLLM_USE_FLASHINFER_SAMPLER=0
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT=${OUT:-$HOME/sweeps/$(date +%Y%m%d-%H%M%S)}
-mkdir -p "$OUT"
+BASE="http://127.0.0.1:$PORT"
 
+fail() { echo "$*" >&2; exit 1; }
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$OUT/run.log"; }
+manifest() { python3 "$HERE/sweep_manifest.py" "$@"; }
 
-used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1 | tr -d ' ')
-if [ "${used:-0}" -gt 2048 ] && [ "${FORCE:-0}" != 1 ]; then
-  log "GPU already has ${used} MiB in use; results would be wrong. Set FORCE=1 to override."
-  exit 1
+read -r -a shapes <<< "$SHAPES"
+[[ ${#shapes[@]} -gt 0 ]] || fail "SHAPES must contain at least one prompt:output pair"
+for shape in "${shapes[@]}"; do
+  [[ $shape =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "Invalid shape: $shape (expected positive int:int)"
+done
+[[ $LEVELS =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]] || fail "LEVELS must be comma-separated positive integers"
+commit=$(git -C "$HERE" rev-parse HEAD) || fail "Could not identify the Git revision"
+selector=${CUDA_VISIBLE_DEVICES:-0}
+[[ $selector =~ ^([0-9]+|GPU-[[:xdigit:]-]+)$ ]] || fail "Select one GPU in CUDA_VISIBLE_DEVICES by index or GPU UUID"
+gpu=$(nvidia-smi -i "$selector" --query-gpu=index,uuid,memory.used --format=csv,noheader,nounits) || fail "GPU preflight query failed for $selector"
+gpu=${gpu//[[:space:]]/}
+[[ $gpu =~ ^([0-9]+),(GPU-[[:xdigit:]-]+),([0-9]+)$ ]] || fail "GPU preflight returned unexpected device data"
+export GPU_INDEX=${BASH_REMATCH[1]}
+gpu_uuid=${BASH_REMATCH[2]}
+used=${BASH_REMATCH[3]}
+if (( used > 2048 )) && [[ ${FORCE:-0} != 1 ]]; then
+  fail "GPU already has $used MiB in use. Set FORCE=1 to override."
 fi
+export CUDA_VISIBLE_DEVICES=$gpu_uuid
 
-{
-  echo "model=$MODEL levels=$LEVELS shapes=$SHAPES duration=$DURATION warmup=$WARMUP"
-  echo "max_num_seqs=$MAX_SEQS max_model_len=$MAX_LEN gpu_util=$GPU_UTIL backend=$VLLM_ATTENTION_BACKEND"
-  echo "vllm=$(python3 -c 'import vllm;print(vllm.__version__)' 2>/dev/null | tail -1)"
-  echo "git=$(git -C "$HERE" rev-parse --short HEAD 2>/dev/null)"
-  nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
-} > "$OUT/config.txt"
-
+mkdir -p "$OUT" || fail "Cannot create $OUT"
+mkdir "$OUT/.sweep.lock" || fail "Cannot acquire sweep lock in $OUT"
 VPID=""
-cleanup() { [ -n "$VPID" ] && { kill -TERM -- "-$VPID" 2>/dev/null; sleep 5; kill -KILL -- "-$VPID" 2>/dev/null; }; }
-trap cleanup EXIT INT TERM
+active_shape=""
+cleanup() {
+  local pid=$VPID
+  VPID=""
+  if [[ -n $pid ]] && kill -TERM -- "-$pid" 2>/dev/null; then
+    sleep 5
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  fi
+}
+on_exit() { cleanup; rmdir "$OUT/.sweep.lock"; }
+on_interrupt() {
+  trap "" INT TERM
+  cleanup
+  if [[ -n $active_shape ]]; then
+    manifest record "$OUT" "$active_shape" "$LEVELS" "$MODEL" "$commit" "$tag" 130
+  fi
+  exit 130
+}
+trap on_exit EXIT
+trap on_interrupt INT TERM
 
-setsid vllm serve "$MODEL" --port "$PORT" --gpu-memory-utilization "$GPU_UTIL" \
+stamp=$(date +%Y%m%d-%H%M%S)-$$
+alias="sweep-$stamp"
+config="$OUT/config_$stamp.txt"
+server_log="$OUT/vllm_$stamp.log"
+(set -o noclobber; : > "$server_log") || fail "Cannot reserve $server_log"
+(
+  set -o noclobber
+  {
+    echo "model=$MODEL levels=$LEVELS shapes=$SHAPES duration=$DURATION warmup=$WARMUP"
+    echo "max_num_seqs=$MAX_SEQS max_model_len=$MAX_LEN gpu_util=$GPU_UTIL backend=$VLLM_ATTENTION_BACKEND"
+    echo "git=$commit gpu_index=$GPU_INDEX gpu_uuid=$gpu_uuid"
+    nvidia-smi -i "$gpu_uuid" --query-gpu=name,driver_version,memory.total --format=csv,noheader
+  } > "$config"
+) || fail "Cannot record $config"
+
+verify_identity() {
+  local current
+  kill -0 "$VPID" 2>/dev/null || { echo "vLLM process $VPID exited" >&2; return 1; }
+  manifest server "$BASE" "$alias" || { echo "Server identity check failed for $BASE" >&2; return 1; }
+  current=$(nvidia-smi -i "$GPU_INDEX" --query-gpu=uuid --format=csv,noheader) || { echo "GPU identity query failed" >&2; return 1; }
+  [[ ${current//[[:space:]]/} == "$gpu_uuid" ]] || { echo "GPU identity mismatch at index $GPU_INDEX" >&2; return 1; }
+}
+
+VLLM_API_KEY=${OPS_API_KEY:-} setsid vllm serve "$MODEL" --host 127.0.0.1 --port "$PORT" \
+  --served-model-name "$MODEL" "$alias" --gpu-memory-utilization "$GPU_UTIL" \
   --max-model-len "$MAX_LEN" --max-num-seqs "$MAX_SEQS" --disable-uvicorn-access-log \
-  > "$OUT/vllm.log" 2>&1 &
+  >> "$server_log" 2>&1 &
 VPID=$!
 log "vLLM pid $VPID; waiting for /health"
-for _ in $(seq 1 240); do
-  curl -sf "http://127.0.0.1:$PORT/health" >/dev/null && break
-  kill -0 "$VPID" 2>/dev/null || { log "vLLM exited during load"; tail -n 20 "$OUT/vllm.log"; exit 1; }
+ready=0
+deadline=$((SECONDS + 1200))
+while (( SECONDS < deadline )); do
+  kill -0 "$VPID" 2>/dev/null || { tail -n 20 "$server_log" >&2; fail "vLLM exited during load"; }
+  if curl -sf -m 5 "$BASE/health" >/dev/null; then
+    ready=1
+    break
+  fi
   sleep 5
 done
-curl -sf "http://127.0.0.1:$PORT/health" >/dev/null || { log "vLLM not healthy after 20 min"; exit 1; }
+(( ready )) || fail "vLLM not healthy after 20 min"
+verify_identity || fail "Sweep aborted"
 log "vLLM ready"
 
-for shape in $SHAPES; do
-  p=${shape%%:*}; o=${shape##*:}; tag="p${p}_o${o}"
-  if [ -s "$OUT/points_${tag}.csv" ]; then log "skip $tag (done)"; continue; fi
+for shape in "${shapes[@]}"; do
+  p=${shape%:*}; o=${shape#*:}; tag="p${p}_o${o}"
+  if manifest resume "$OUT" "$shape" "$LEVELS" "$MODEL" "$commit" "$tag"; then
+    log "skip $tag (complete)"
+    continue
+  fi
+  verify_identity || fail "Sweep aborted"
+  active_shape=$shape
   log "shape $tag: prompt $p tokens, output $o tokens"
-  python3 "$HERE/loadtest.py" --model "$MODEL" --base "http://127.0.0.1:$PORT" \
+  points="$OUT/.points_${tag}_${stamp}.csv"
+  python3 "$HERE/loadtest.py" --model "$MODEL" --base "$BASE" \
     --levels "$LEVELS" --prompt-len "$p" --max-tokens "$o" \
     --duration "$DURATION" --warmup "$WARMUP" --vllm-pid "$VPID" \
-    --out "$OUT/points_${tag}.csv" | tee "$OUT/loadtest_${tag}.txt"
+    --out "$points" | tee "$OUT/loadtest_${tag}.txt"
+  code=${PIPESTATUS[0]}
+  if ! verify_identity; then
+    manifest record "$OUT" "$shape" "$LEVELS" "$MODEL" "$commit" "$tag" "$code" "$points" "server or GPU identity check failed"
+    fail "Sweep aborted"
+  fi
+  manifest record "$OUT" "$shape" "$LEVELS" "$MODEL" "$commit" "$tag" "$code" "$points" \
+    || fail "Cannot record results for $shape"
+  active_shape=""
 done
-log "SWEEP_DONE $OUT"
+
+log "Sweep status for $OUT"
+manifest summary "$OUT" "${shapes[@]}"

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import random
 import time
 from dataclasses import dataclass, field
@@ -17,7 +18,7 @@ from .contracts import RequestSample
 _WORDS = (
     "system network kernel memory process thread packet router switch cache "
     "compiler parser token buffer socket schedule queue latency storage "
-    "student campus exam lecture library semester project server cluster"
+    "worker service request batch storage project server cluster"
 ).split()
 
 
@@ -41,7 +42,8 @@ async def resolve_model(client: httpx.AsyncClient, base_url: str, model: Optiona
     return r.json()["data"][0]["id"]
 
 
-def auth_headers(api_key: Optional[str]) -> dict:
+def auth_headers() -> dict:
+    api_key = os.environ.get("OPS_API_KEY")
     return {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
 
@@ -79,9 +81,8 @@ async def stream_completion(
     try:
         async with client.stream("POST", f"{base_url}/v1/completions", json=payload, headers=headers) as r:
             if r.status_code != 200:
-                body = (await r.aread()).decode(errors="replace")[:200]
                 return RequestSample(shape=shape, concurrency=concurrency, ok=False,
-                                     error=f"http {r.status_code}: {body}", start_t=t0)
+                                     error=f"http {r.status_code}", start_t=t0)
             async for line in r.aiter_lines():
                 if not line.startswith("data:"):
                     continue

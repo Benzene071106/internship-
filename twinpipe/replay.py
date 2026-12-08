@@ -32,13 +32,12 @@ async def replay(
     reqs: list[TrafficRequest],
     policy: Policy,
     model: Optional[str] = None,
-    api_key: Optional[str] = None,
     timeout_s: float = 600.0,
     seed: int = 3,
     log: Callable[[str], None] = print,
 ) -> list[RequestOutcome]:
     gate = PolicyGate(policy, meta.start_clock)
-    headers = auth_headers(api_key)
+    headers = auth_headers()
     rng = random.Random(seed)
     prompts = {r.req_id: make_prompt(r.prompt_tokens, rng) for r in reqs}
 

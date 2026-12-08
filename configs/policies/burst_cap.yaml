@@ -1,4 +1,4 @@
-name: exam-week-cap
+name: burst-cap
 description: >
   During teaching hours, CSE batch evaluation may keep at most 16 requests in
   flight and is served last; the AI Tutor is served first.

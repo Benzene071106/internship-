@@ -23,13 +23,6 @@ import re
 import sys
 import time
 
-import aiohttp
-
-try:
-    import uvloop
-    uvloop.install()
-except ImportError:
-    pass
 try:
     import psutil
 except ImportError:
@@ -95,11 +88,15 @@ def hist(m, names):
                 le = math.inf if mm.group(1) in ("+Inf", "Inf", "inf") else float(mm.group(1))
                 buckets[le] = buckets.get(le, 0.0) + v
             return {
-                "sum": sum(v for _, v in m.get(n + "_sum", [])),
+                "sum": scalar(m, [n + "_sum"]),
                 "count": sum(v for _, v in m[n + "_count"]),
                 "buckets": buckets,
             }
     return None
+
+
+def pick(*vals):
+    return next((v for v in vals if not math.isnan(v)), math.nan)
 
 
 def hist_delta(a, b):
@@ -136,8 +133,46 @@ def hist_quantile(h, q):
 
 
 async def fetch_metrics(session, base):
-    async with session.get(base + "/metrics") as r:
-        return parse_metrics(await r.text())
+    try:
+        async with session.get(base + "/metrics", timeout=5) as r:
+            if not 200 <= r.status < 300:
+                return None
+            body = await r.text()
+    except Exception:
+        # Transport and response-body failures make the snapshot unavailable.
+        return None
+    return parse_metrics(body)
+
+
+def counter_reset(before, after):
+    # Check each series separately so increases from other workers cannot hide a reset.
+    names = {name for aliases in COUNTER.values() for name in aliases}
+    names.update(
+        name + suffix
+        for aliases in HIST.values()
+        for name in aliases
+        for suffix in ("_sum", "_count", "_bucket")
+    )
+    for name in names:
+        old = dict(before.get(name, []))
+        if any(labels in old and value < old[labels] for labels, value in after.get(name, [])):
+            return True
+    return False
+
+
+def invalid_reason(errors, completed, ttft_count, reset, client_cpu, gpu):
+    reasons = []
+    if errors > 0.01 * (errors + completed):
+        reasons.append("error rate > 1%")
+    if math.isnan(ttft_count):
+        reasons.append("TTFT histogram count missing")
+    elif ttft_count == 0:
+        reasons.append("zero TTFT histogram count delta")
+    if reset or ttft_count < 0:
+        reasons.append("negative counter or histogram delta")
+    if client_cpu >= 85 and gpu < 80:
+        reasons.append("CPU-limited client")
+    return "; ".join(reasons)
 
 
 # ---------- resource sampler ----------
@@ -185,8 +220,9 @@ class Sampler:
             row = {"t": time.perf_counter()}
             try:
                 m = await fetch_metrics(self.session, self.base)
-                for k, names in GAUGE.items():
-                    row[k] = scalar(m, names)
+                if m is not None:
+                    for k, names in GAUGE.items():
+                        row[k] = scalar(m, names)
             except Exception:
                 pass
             if self.gpu:
@@ -262,9 +298,9 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     tasks = [asyncio.create_task(worker(session, url, model, pool, args, t_end, results, rnd, lo, hi))
              for _ in range(level)]
     await asyncio.sleep(max(0.0, t_meas - time.perf_counter()))
-    m0 = await fetch_metrics(session, base)
+    m0 = await fetch_metrics(session, base) or {}
     await asyncio.sleep(max(0.0, t_end - time.perf_counter()))
-    m1 = await fetch_metrics(session, base)
+    m1 = await fetch_metrics(session, base) or {}
     t_end_real = time.perf_counter()
     await asyncio.gather(*tasks)  # drain: requests started before t_end finish
 
@@ -280,27 +316,34 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     gen0, gen1 = scalar(m0, COUNTER["gen_tokens"]), scalar(m1, COUNTER["gen_tokens"])
     pre0, pre1 = scalar(m0, COUNTER["preempt"]), scalar(m1, COUNTER["preempt"])
     res = sampler.window(t_meas, t_end_real)
+    ttft_count = h["ttft"]["count"] if h["ttft"] else math.nan
+    reset = counter_reset(m0, m1) or any(
+        delta is not None and any(v < 0 for v in (delta["sum"], delta["count"], *delta["buckets"].values()))
+        for delta in h.values()
+    )
+    errors = len(in_win) - len(ok)
+    reason = invalid_reason(errors, len(ok), ttft_count, reset, res["client_cpu_avg"], res["gpu_util_avg"])
 
     point = {
         "concurrency": level,
         "window_s": round(win, 2),
         "completed": len(ok),
-        "errors": len([r for r in in_win if not r[2]]),
+        "errors": errors,
         "req_per_s": len(ok) / win if win > 0 else float("nan"),
         "out_tok_per_s_client": sum(r[3] for r in ok) / win if win > 0 else float("nan"),
         "out_tok_per_s_server": (gen1 - gen0) / win if win > 0 and not math.isnan(gen0) else float("nan"),
         "ttft_mean_s": hist_mean(h["ttft"]), "ttft_p50_s": hist_quantile(h["ttft"], 0.5),
         "ttft_p95_s": hist_quantile(h["ttft"], 0.95),
-        "itl_mean_s": hist_mean(h["itl"]), "itl_p95_s": hist_quantile(h["itl"], 0.95),
+        "itl_mean_s": hist_mean(h["itl"]), "itl_p50_s": hist_quantile(h["itl"], 0.5),
+        "itl_p95_s": hist_quantile(h["itl"], 0.95),
         "e2e_p50_s_server": hist_quantile(h["e2e"], 0.5), "e2e_p95_s_server": hist_quantile(h["e2e"], 0.95),
         "e2e_p50_s_client": pct(lat, 0.5), "e2e_p95_s_client": pct(lat, 0.95),
         "preemptions": (pre1 - pre0) if not math.isnan(pre0) else float("nan"),
         **res,
     }
-    gpu = point["gpu_util_avg"]
-    cpu_bound = point["client_cpu_avg"] >= args.cpu_limit and (math.isnan(gpu) or gpu < args.gpu_busy)
-    point["valid"] = not cpu_bound and point["completed"] > 0
-    point["note"] = "CPU-limited client" if cpu_bound else ("no completions" if point["completed"] == 0 else "")
+    point["valid"] = not reason
+    point["invalid_reason"] = reason
+    point["status"] = "complete"
     return point
 
 
@@ -311,8 +354,9 @@ def knee_hint(points):
         return None
     base_ttft = pts[0]["ttft_p95_s"]
     for prev, cur in zip(pts, pts[1:]):
-        gain = (cur["out_tok_per_s_server"] or cur["out_tok_per_s_client"]) / max(
-            1e-9, prev["out_tok_per_s_server"] or prev["out_tok_per_s_client"]) - 1
+        current = pick(cur["out_tok_per_s_server"], cur["out_tok_per_s_client"])
+        previous = pick(prev["out_tok_per_s_server"], prev["out_tok_per_s_client"])
+        gain = current / max(previous, 1e-9) - 1
         load_ratio = cur["concurrency"] / prev["concurrency"]
         if (gain < 0.10 * math.log2(load_ratio)) or (
                 not math.isnan(base_ttft) and cur["ttft_p95_s"] > 3 * base_ttft):
@@ -327,20 +371,26 @@ def fmt(v, d=2):
 def print_table(points, model):
     cols = [("concurrency", 0), ("out_tok_per_s_server", 0), ("req_per_s", 2), ("ttft_p95_s", 3),
             ("itl_mean_s", 4), ("e2e_p95_s_client", 2), ("kv_max", 2), ("waiting_avg", 1),
-            ("preemptions", 0), ("gpu_util_avg", 0), ("client_cpu_avg", 0), ("note", 0)]
+            ("preemptions", 0), ("gpu_util_avg", 0), ("client_cpu_avg", 0), ("invalid_reason", 0)]
     print(f"\n### {model}\n")
     print("| " + " | ".join(c for c, _ in cols) + " |")
     print("|" + "---|" * len(cols))
     for p in points:
-        print("| " + " | ".join(fmt(p[c], d) if c != "note" else (p[c] or "ok") for c, d in cols) + " |")
+        print("| " + " | ".join(fmt(p[c], d) if c != "invalid_reason" else (p[c] or "ok") for c, d in cols) + " |")
     k = knee_hint(points)
     print("\nKnee hint: " + (f"between {k[0]} and {k[1]} concurrent requests" if k
                              else "not reached in this range (try higher levels or a bigger model)"))
     return k
 
 
-async def main():
-    ap = argparse.ArgumentParser()
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
+
+
+def parse_args(argv=None):
+    ap = ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8000")
     ap.add_argument("--model", required=True)
     ap.add_argument("--levels", default="16,64,128,256")
@@ -351,22 +401,38 @@ async def main():
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--token-lo", type=int, default=1000, help="lowest token id used in prompts")
     ap.add_argument("--token-hi", type=int, default=30000, help="highest token id used in prompts")
-    ap.add_argument("--cpu-limit", type=float, default=85, help="client CPU %% that counts as saturated")
-    ap.add_argument("--gpu-busy", type=float, default=80, help="GPU util %% that counts as busy")
     ap.add_argument("--vllm-pid", type=int, default=0)
     ap.add_argument("--out", default="points.csv")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    try:
+        args.levels = [int(x) for x in args.levels.split(",")]
+    except ValueError:
+        ap.error("--levels must be comma-separated integers")
+    if args.levels[0] <= 0 or args.levels != sorted(set(args.levels)):
+        ap.error("--levels must be positive, unique, and ascending")
+    if any(not math.isfinite(t) or t <= 0 for t in (args.warmup, args.duration)):
+        ap.error("--warmup and --duration must be finite and positive")
+    if args.token_lo < 0 or args.token_lo >= args.token_hi:
+        ap.error("--token-lo must be nonnegative and below --token-hi")
+    if min(args.prompt_len, args.max_tokens) <= 0:
+        ap.error("--prompt-len and --max-tokens must be positive")
+    return args
 
-    levels = [int(x) for x in args.levels.split(",") if x.strip()]
+
+async def main(args):
+    import aiohttp
+
     pool = make_prompt_pool(64, args.prompt_len, args.seed, args.token_lo, args.token_hi)
-    conn = aiohttp.TCPConnector(limit=max(levels) + 8, ttl_dns_cache=300)
+    conn = aiohttp.TCPConnector(limit=max(args.levels) + 8, ttl_dns_cache=300)
     timeout = aiohttp.ClientTimeout(total=600)
-    async with aiohttp.ClientSession(connector=conn, timeout=timeout) as session:
+    key = os.environ.get("OPS_API_KEY")
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    async with aiohttp.ClientSession(connector=conn, timeout=timeout, headers=headers) as session:
         sampler = Sampler(session, args.base, args.vllm_pid)
         stop = asyncio.Event()
         stask = asyncio.create_task(sampler.run(stop))
         points = []
-        for lv in levels:
+        for lv in args.levels:
             print(f"level {lv}: warmup {args.warmup:.0f}s + measure {args.duration:.0f}s ...", flush=True)
             p = await run_level(session, args.base, args.model, pool, args, lv, sampler,
                                 args.token_lo, args.token_hi)
@@ -375,10 +441,7 @@ async def main():
             print(f"  done: {p['completed']} ok, {p['errors']} errors, "
                   f"{fmt(p['out_tok_per_s_server'], 0)} tok/s, TTFT p95 {fmt(p['ttft_p95_s'], 3)} s, "
                   f"client CPU {fmt(p['client_cpu_avg'], 0)}%, GPU {fmt(p['gpu_util_avg'], 0)}% "
-                  f"{p['note']}", flush=True)
-            if p["errors"] > 0 and p["completed"] == 0:
-                print("  stopping: every request failed at this level", flush=True)
-                break
+                  f"{p['invalid_reason']}", flush=True)
         stop.set()
         await stask
 
@@ -389,7 +452,18 @@ async def main():
     k = print_table(points, args.model)
     with open(os.path.splitext(args.out)[0] + "_summary.json", "w") as f:
         json.dump({"model": args.model, "knee_between": k, "points": points}, f, indent=2, default=str)
+    return 0 if all(p["valid"] for p in points) else 2
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))
+    args = parse_args()
+    try:
+        import uvloop
+    except ImportError:
+        pass
+    else:
+        uvloop.install()
+    try:
+        sys.exit(asyncio.run(main(args)))
+    except KeyboardInterrupt:
+        sys.exit(1)

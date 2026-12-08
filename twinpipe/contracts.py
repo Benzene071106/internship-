@@ -27,7 +27,6 @@ class SweepConfig(BaseModel):
     schema_version: str = SCHEMA_VERSION
     base_url: str = "http://127.0.0.1:8000"
     model: Optional[str] = None  # None -> read from /v1/models
-    api_key: Optional[str] = None
     shapes: list[Shape]
     concurrency_levels: list[int]
     warmup_s: float = 2.0

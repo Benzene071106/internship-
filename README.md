@@ -1,7 +1,7 @@
 # twinpipe — response curves + policy sandbox for the Causal Twin
 
 This is the part of the Track 5 platform that lets you say, **before** changing
-anything: *"if we cap CSE's batch jobs at 16 requests during exam hours, the AI
+anything: *"if we cap CSE's batch jobs at 16 requests during peak hours, the AI
 Tutor's p95 time-to-first-token drops from ~14 s to ~0.6 s, and CSE's run finishes
 ~14 s later"* — and then prove the prediction against a real measurement.
 
@@ -36,7 +36,7 @@ anything about real GPUs. Results land in `runs/demo/report.md`.
 
 ## What the demo shows (mock server, 819 requests over 60 s)
 
-| | Baseline | Exam-week cap |
+| | Baseline | Burst cap |
 | --- | --- | --- |
 | AI Tutor TTFT p95, predicted | 19.1 s | 0.90 s |
 | AI Tutor TTFT p95, measured | 19.6 s | 1.25 s |
@@ -52,34 +52,49 @@ Two findings worth knowing before using it for real:
   (27 s predicted vs 39 s measured). The band covers it, but expect optimistic
   central estimates for capped work until this is improved.
 
-## Running on DigiX
+## Fitting from B200 measurements
 
-You need no root. Run it on DigiX itself (or anywhere that can reach the vLLM port).
+From a source checkout with \`pip install -e .\`, convert the B200 sweep CSVs and fit the curves:
+
+\`\`\`bash
+python -m twinpipe import-b200 --points /path/to/sweep/points_*.csv --out runs/b200
+python -m twinpipe fit --run runs/b200
+\`\`\`
+
+Use the point files from one model and sweep. Invalid levels stay in the B200
+CSV and are excluded by the conversion. Curve fitting requires the measured
+ITL p50 included in current B200 exports.
+
+Set \`OPS_API_KEY\` in the environment when the endpoint requires authentication.
+
+## Running against vLLM
+
+You need no root. Run it on the vLLM host or anywhere that can reach its port.
 
 ```bash
 python -m venv ~/twin-venv && source ~/twin-venv/bin/activate
 pip install -e ".[gpu]"           # gpu extra = pynvml readings, optional
 
-# 1. Fill in the labels in configs/sweep_digix.yaml (model, precision, vLLM version ...).
+# 1. Fill in the labels in configs/sweep_vllm.yaml (model, precision, vLLM version ...).
 # 2. Sweep ONLY inside an approved idle window. `nice` keeps the client polite.
-nice -n 10 python -m twinpipe sweep --config configs/sweep_digix.yaml --out runs/digix-2026-12-07
-python -m twinpipe fit --run runs/digix-2026-12-07
+nice -n 10 python -m twinpipe sweep --config configs/sweep_vllm.yaml --out runs/vllm-run
+python -m twinpipe fit --run runs/vllm-run
 
-# 3. Traffic: import a real gateway log, or start with the synthetic exam day
+# 3. Traffic: import a real gateway log, or start with the synthetic burst day
 python -m twinpipe traffic import --log gateway.jsonl --name monday \
-       --tenant-map configs/tenant_map.example.yaml --out runs/digix-2026-12-07/traffic.jsonl
+       --tenant-map configs/tenant_map.sample.yaml --out runs/vllm-run/traffic.jsonl
 
 # 4. Predict
-python -m twinpipe simulate --run runs/digix-2026-12-07 \
-       --policy baseline --policy configs/policies/exam_week_cap.yaml --slos configs/slos.yaml
+python -m twinpipe simulate --run runs/vllm-run \
+       --policy baseline --policy configs/policies/burst_cap.yaml --slos configs/slos.yaml
 
 # 5. Measure (sends real load: approved window only)
-python -m twinpipe replay --run runs/digix-2026-12-07 --base-url http://127.0.0.1:8000 \
-       --policy baseline --policy configs/policies/exam_week_cap.yaml --slos configs/slos.yaml
+python -m twinpipe replay --run runs/vllm-run --base-url http://127.0.0.1:8000 \
+       --policy baseline --policy configs/policies/burst_cap.yaml --slos configs/slos.yaml
 
 # 6-7. Compare and report
-python -m twinpipe validate --run runs/digix-2026-12-07
-python -m twinpipe report   --run runs/digix-2026-12-07
+python -m twinpipe validate --run runs/vllm-run
+python -m twinpipe report   --run runs/vllm-run
 ```
 
 Safety guards in the sweep config stop climbing to higher load when the error
@@ -111,7 +126,7 @@ rate passes `abort_error_rate` or TTFT p95 passes `abort_ttft_p95_s`.
 ## Policy file
 
 ```yaml
-name: exam-week-cap
+name: burst-cap
 default_priority: 5
 global_max_inflight: null          # optional cap on everything
 rules:                              # first matching rule wins
@@ -158,7 +173,7 @@ One JSON object per line. Field names are configurable in code; defaults:
   that resemble your real traffic.
 - vLLM's prefix caching can make repeated prompts unrealistically fast; the load
   generator adds a random tag to each prompt to avoid this.
-- The mock server is not vLLM. Demo numbers show the pipeline works, not how DigiX behaves.
+- The mock server is not vLLM. Demo numbers describe the mock server only.
 
 ## How this plugs into the platform
 

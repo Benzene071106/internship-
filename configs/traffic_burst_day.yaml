@@ -1,6 +1,6 @@
-# Synthetic "exam-week Monday" in miniature (60 s, so the demo runs fast).
+# Synthetic "peak-load day" in miniature (60 s, so the demo runs fast).
 # Real recordings come from `twinpipe traffic import`.
-name: exam-monday-mini
+name: burst-day-mini
 start_clock: "10:29"
 duration_s: 60
 seed: 11
