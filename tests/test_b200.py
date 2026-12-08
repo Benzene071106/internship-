@@ -441,6 +441,12 @@ def test_stream_level_uses_start_cohort_and_idle_histograms(monkeypatch, tmp_pat
             f'vllm:e2e_request_latency_seconds_count {count if histogram_complete else count + (count == 12)}\n'
             f'vllm:num_requests_running {running}\n'
             f'vllm:num_requests_waiting 0\n'
+            f'vllm:request_queue_time_seconds_count {count}\n'
+            f'vllm:request_queue_time_seconds_sum {2 * count + running}\n'
+            f'vllm:request_prefill_time_seconds_count {count}\n'
+            f'vllm:request_prefill_time_seconds_sum {4 * count}\n'
+            f'vllm:request_decode_time_seconds_count {count}\n'
+            f'vllm:request_decode_time_seconds_sum {8 * count}\n'
             f'vllm:num_preemptions_total {preemptions}\n'
         )
 
@@ -454,6 +460,9 @@ def test_stream_level_uses_start_cohort_and_idle_histograms(monkeypatch, tmp_pat
                            out=str(tmp_path / "points.csv"))
     point = asyncio.run(loadtest.run_level(None, "base", "m", [], args, 1, sampler, 1, 2))
     assert point["valid"] and point["drained"]
+    assert point["queue_time_mean_s"] == 3
+    assert point["prefill_time_mean_s"] == 4
+    assert point["decode_time_mean_s"] == 8
     assert point["histogram_cohort_ok"] == histogram_complete
     if histogram_complete:
         assert point["ttft_p95_s"] == pytest.approx(4.875)
@@ -527,3 +536,38 @@ def test_auth_comes_from_environment(monkeypatch):
     assert auth_headers() == {}
     monkeypatch.setenv("OPS_API_KEY", "test-value")
     assert auth_headers() == {"Authorization": "Bearer test-value"}
+
+def test_missing_or_empty_phase_is_blank():
+    start = parse_metrics("vllm:request_queue_time_seconds_count 2\nvllm:request_queue_time_seconds_sum 1")
+    end = parse_metrics("vllm:request_queue_time_seconds_count 3\nvllm:request_queue_time_seconds_sum 1")
+    assert loadtest.phase_means(start, end) == {
+        "queue_time_mean_s": 0, "prefill_time_mean_s": None, "decode_time_mean_s": None}
+    assert loadtest.phase_means(start, start)["queue_time_mean_s"] is None
+
+
+def test_enginecore_cpu_baseline_survives_child_rediscovery():
+    class Process:
+        def __init__(self, pid):
+            self.pid = pid
+            self.primed = False
+
+        def __eq__(self, other):
+            return self.pid == other.pid
+
+        def __hash__(self):
+            return self.pid
+
+        def children(self, recursive):
+            assert recursive
+            return [Process(2)]
+
+        def cpu_percent(self, interval):
+            value = {1: 2, 2: 108}[self.pid] if self.primed else 0
+            self.primed = True
+            return value
+
+    sampler = loadtest.Sampler.__new__(loadtest.Sampler)
+    sampler.vllm = Process(1)
+    sampler.cpu_handles = {}
+    assert sampler._vllm_cpu() == 0
+    assert sampler._vllm_cpu() == 110

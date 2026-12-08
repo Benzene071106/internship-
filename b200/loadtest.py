@@ -118,6 +118,17 @@ def hist_mean(h):
     return h["sum"] / h["count"]
 
 
+def phase_means(start, end):
+    means = {}
+    for phase in ("queue", "prefill", "decode"):
+        name = f"vllm:request_{phase}_time_seconds"
+        count = scalar(end, [name + "_count"]) - scalar(start, [name + "_count"])
+        seconds = scalar(end, [name + "_sum"]) - scalar(start, [name + "_sum"])
+        usable = math.isfinite(count) and count > 0 and math.isfinite(seconds) and seconds >= 0
+        means[f"{phase}_time_mean_s"] = seconds / count if usable else None
+    return means
+
+
 def hist_quantile(h, q):
     """Linear interpolation inside the bucket, as Prometheus histogram_quantile does."""
     if not h or h["count"] <= 0:
@@ -218,6 +229,7 @@ class Sampler:
         self.rows = []
         self.client = psutil.Process(os.getpid()) if psutil else None
         self.vllm = None
+        self.cpu_handles = {}
         if psutil and vllm_pid:
             try:
                 self.vllm = psutil.Process(vllm_pid)
@@ -242,7 +254,11 @@ class Sampler:
             return float("nan")
         total = 0.0
         try:
-            for p in [self.vllm] + self.vllm.children(recursive=True):
+            processes = [self.vllm] + self.vllm.children(recursive=True)
+            # cpu_percent stores the previous reading on the Process instance.
+            # psutil Process equality includes creation time, guarding PID reuse.
+            self.cpu_handles = {p: self.cpu_handles.get(p, p) for p in processes}
+            for p in self.cpu_handles.values():
                 try:
                     total += p.cpu_percent(None)
                 except psutil.Error:
@@ -518,6 +534,7 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         "kv_capacity_seqs": capacity,
         "beyond_kv_capacity": beyond_capacity,
         "preemptions": pre1 - pre0,
+        **phase_means(m0, m1),
         **res,
     }
     if args.stream:
@@ -557,7 +574,7 @@ def knee_hint(points):
 
 
 def fmt(v, d=2):
-    return "—" if isinstance(v, float) and math.isnan(v) else (f"{v:.{d}f}" if isinstance(v, float) else str(v))
+    return "â€”" if isinstance(v, float) and math.isnan(v) else (f"{v:.{d}f}" if isinstance(v, float) else str(v))
 
 
 def print_table(points, model):
