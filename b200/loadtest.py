@@ -146,6 +146,25 @@ async def fetch_metrics(session, base):
     return parse_metrics(body)
 
 
+DRAIN_TIMEOUT_S = 600
+
+
+async def drain_level(session, metrics_base, tasks):
+    async def wait_until_idle():
+        # Finish the client requests before checking the server queue.
+        await asyncio.gather(*tasks)
+        while True:
+            metrics = await fetch_metrics(session, metrics_base)
+            if metrics is not None and all(scalar(metrics, GAUGE[key]) == 0 for key in ("running", "waiting")):
+                return True
+            await asyncio.sleep(1)
+
+    try:
+        return await asyncio.wait_for(wait_until_idle(), timeout=DRAIN_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        return False
+
+
 def counter_reset(before, after):
     # Check each series separately so increases from other workers cannot hide a reset.
     names = {name for aliases in COUNTER.values() for name in aliases}
@@ -314,6 +333,7 @@ class RequestResult(NamedTuple):
 REQUEST_FIELDS = (
     "concurrency", "request_id", "started_s", "finished_s", "in_measurement_window",
     "ok", "completion_tokens", "ttft_s", "itl_s", "text_chunks", "trace_id",
+    "started_in_measurement_window",
 )
 
 
@@ -360,6 +380,8 @@ async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi)
         if args.stream:
             body["stream_options"] = {"include_usage": True}
         t0 = time.perf_counter()
+        if t0 >= stop_at:
+            break
         try:
             async with session.post(url, json=body) as r:
                 if r.status != 200:
@@ -386,6 +408,7 @@ def write_request_rows(out, level, results, start, end):
                 level, request_id, sample.start_t - start, sample.end_t - start,
                 start <= sample.end_t <= end, sample.ok, sample.completion_tokens,
                 sample.ttft_s, sample.itl_s, sample.text_chunks, sample.trace_id,
+                start <= sample.start_t <= end,
             ))
 
 
@@ -410,7 +433,7 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     m1 = await fetch_metrics(session, metrics_base) or {}
     t_end_real = time.perf_counter()
     cpu_end = read_cpu() if read_cpu else None
-    await asyncio.gather(*tasks)  # drain: requests started before t_end finish
+    drained = await drain_level(session, metrics_base, tasks)
 
     if args.stream:
         write_request_rows(args.out, level, results, t_meas, t_end_real)
@@ -418,7 +441,8 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     ok = [r for r in in_win if r.ok]
     win = t_end_real - t_meas
     lat = sorted(r.end_t - r.start_t for r in ok)
-    ttft_client = sorted(r.ttft_s for r in ok if r.ttft_s is not None)
+    ttft_client = sorted(r.ttft_s for r in results
+                         if r.ok and r.ttft_s is not None and t_meas <= r.start_t <= t_end_real)
     itl_client = sorted(r.itl_s for r in ok if r.itl_s is not None)
 
     def pct(v, q):
@@ -441,6 +465,7 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         "window_s": round(win, 2),
         "completed": len(ok),
         "errors": errors,
+        "drained": drained,
         "req_per_s": len(ok) / win if win > 0 else float("nan"),
         "out_tok_per_s_client": sum(r.completion_tokens or 0 for r in ok) / win if win > 0 else float("nan"),
         "out_tok_per_s_server": (gen1 - gen0) / win if win > 0 and not math.isnan(gen0) else float("nan"),
@@ -567,10 +592,17 @@ async def main(args):
         stop = asyncio.Event()
         stask = asyncio.create_task(sampler.run(stop))
         points = []
+        previous_drained = True
         for lv in args.levels:
             print(f"level {lv}: warmup {args.warmup:.0f}s + measure {args.duration:.0f}s ...", flush=True)
             p = await run_level(session, args.base, args.model, pool, args, lv, sampler,
                                 args.token_lo, args.token_hi)
+            if not previous_drained:
+                p["invalid_reason"] = "; ".join(filter(None, ("not drained", p["invalid_reason"])))
+                p["valid"] = False
+            previous_drained = p["drained"]
+            if not previous_drained:
+                print(f"  drain timed out after {DRAIN_TIMEOUT_S}s at level {lv}", flush=True)
             p.update({"model": args.model, "prompt_len": args.prompt_len, "max_tokens": args.max_tokens})
             points.append(p)
             print(f"  done: {p['completed']} ok, {p['errors']} errors, "

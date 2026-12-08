@@ -53,9 +53,9 @@ def test_results_json_keeps_trials_metadata_and_paired_ranges(tmp_path):
 
 def test_b200_pairs_only_successful_window_requests_and_fails_on_a_missing_trace(tmp_path):
     path = tmp_path / "requests.csv"
-    path.write_text("in_measurement_window,ok,trace_id,ttft_s\n"
-                    "False,True,warmup,0.125\nTrue,False,error,0.125\n"
-                    "True,True,first,0.125\nTrue,True,second,0.250\n", encoding="utf-8")
+    path.write_text("in_measurement_window,started_in_measurement_window,ok,trace_id,ttft_s\n"
+                    "True,False,True,warmup,0.125\nTrue,True,False,error,0.125\n"
+                    "True,True,True,first,0.125\nFalse,True,True,second,0.250\n", encoding="utf-8")
     gateway_log = {"first": {"status": "ok", "ttft_s": 0.12109375},
                    "second": {"status": "ok", "ttft_s": 0.248046875}}
     assert paired_ttft(path, gateway_log) == (3.90625, 2, 2)

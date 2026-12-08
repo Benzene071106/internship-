@@ -187,6 +187,75 @@ def test_failed_metrics_response_is_missing():
     assert asyncio.run(fetch_metrics(Session(), "http://localhost")) is None
 
 
+def test_drain_requires_both_vllm_gauges_to_report_zero(monkeypatch):
+    def gauges(running, waiting):
+        return parse_metrics(f"vllm:num_requests_running {running}\nvllm:num_requests_waiting {waiting}")
+
+    snapshots = iter((None, parse_metrics("vllm:num_requests_running 0"),
+                      gauges(1, 0), gauges(0, 1), gauges(0, 0)))
+    sleeps = []
+
+    async def fetch(session, base):
+        assert base == "vllm"
+        return next(snapshots)
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(loadtest, "fetch_metrics", fetch)
+    monkeypatch.setattr(loadtest.asyncio, "sleep", sleep)
+    assert asyncio.run(loadtest.drain_level(None, "vllm", []))
+    assert sleeps == [1, 1, 1, 1]
+
+
+def test_drain_timeout_cancels_pending_clients(monkeypatch):
+    assert loadtest.DRAIN_TIMEOUT_S == 600
+    monkeypatch.setattr(loadtest, "DRAIN_TIMEOUT_S", 0.01)
+
+    async def run():
+        started = asyncio.Event()
+
+        async def pending():
+            started.set()
+            await asyncio.Future()
+
+        worker = asyncio.create_task(pending())
+        await started.wait()
+        assert not await loadtest.drain_level(None, "vllm", [worker])
+        assert worker.cancelled()
+
+    asyncio.run(run())
+
+
+def test_drain_timeout_invalidates_only_the_next_level(monkeypatch, tmp_path):
+    @asynccontextmanager
+    async def session(**kwargs):
+        yield object()
+
+    async def sample_until_stopped(stop):
+        await stop.wait()
+
+    async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
+        return dict(concurrency=level, completed=10, errors=0, out_tok_per_s_server=1,
+                    ttft_p95_s=0.1, client_cpu_avg=0, gpu_util_avg=0, drained=level != 1,
+                    status="complete", invalid_reason="", valid=True)
+
+    monkeypatch.setitem(sys.modules, "aiohttp", SimpleNamespace(
+        TCPConnector=dict, ClientTimeout=dict, ClientSession=session,
+    ))
+    monkeypatch.setattr(loadtest, "Sampler", lambda *_: SimpleNamespace(run=sample_until_stopped))
+    monkeypatch.setattr(loadtest, "run_level", run_level)
+    monkeypatch.setattr(loadtest, "print_table", lambda *_: None)
+    out = tmp_path / "points.csv"
+    args = parse_args(["--model", "m", "--levels", "1,2,3", "--out", str(out)])
+
+    assert asyncio.run(loadtest.main(args)) == 2
+    with out.open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert [row["valid"] for row in rows] == ["True", "False", "True"]
+    assert [row["invalid_reason"] for row in rows] == ["", "not drained", ""]
+
+
 def test_zero_completions_stops_remaining_levels(monkeypatch, tmp_path):
     @asynccontextmanager
     async def session(**kwargs):
@@ -204,7 +273,7 @@ def test_zero_completions_stops_remaining_levels(monkeypatch, tmp_path):
         return dict(
             concurrency=level, completed=completed, errors=0, out_tok_per_s_server=0,
             ttft_p95_s=0.1, client_cpu_avg=0, gpu_util_avg=0,
-            status="complete", invalid_reason=reason, valid=not reason,
+            status="complete", invalid_reason=reason, valid=not reason, drained=True,
         )
 
     monkeypatch.setitem(sys.modules, "aiohttp", SimpleNamespace(
@@ -307,6 +376,18 @@ def test_stream_truncated_before_done_is_a_failure(monkeypatch):
         asyncio.run(loadtest.read_completion_stream(sse_lines(b'data: {"choices":[{"text":"partial"}]}'), 1))
 
 
+def test_worker_does_not_post_when_the_window_ends_during_preparation(monkeypatch):
+    clock = iter([0.9, 1.0])
+    monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
+
+    def post(*args, **kwargs):
+        pytest.fail("worker posted a request after the window ended")
+
+    args = SimpleNamespace(max_tokens=2, stream=True)
+    asyncio.run(loadtest.worker(SimpleNamespace(post=post), "base", "m", [[1]], args, 1.0, [],
+                                Random(1), 1, 2))
+
+
 def test_stream_worker_requests_usage_and_writes_per_level_samples(monkeypatch, tmp_path):
     @asynccontextmanager
     async def post(url, json):
@@ -332,16 +413,17 @@ def test_stream_worker_requests_usage_and_writes_per_level_samples(monkeypatch, 
     assert row[:6] == ["128", "1", "0", "0.5", "True", "True"]
     assert row[6] == "2"
     assert [float(value) for value in row[7:9]] == pytest.approx([0.3, 0.1])
-    assert row[-1] == "test-trace"
+    assert row[-2:] == ["test-trace", "True"]
 
 
 def test_stream_level_reports_client_and_server_percentiles(monkeypatch, tmp_path):
     async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi):
         results.extend((
             loadtest.RequestResult(0, 0.75, True, 8, 9, 9, 2),
-            loadtest.RequestResult(0.5, 1.5, True, 8, 0.2, 0.01, 2),
+            loadtest.RequestResult(0.5, 1.5, True, 8, 0.9, 0.01, 2),
             loadtest.RequestResult(1, 2, True, 8, 0.3, 0.02, 2),
-            loadtest.RequestResult(2, 4, True, 8, 9, 9, 2),
+            loadtest.RequestResult(2, 4, True, 8, 0.4, 9, 2),
+            loadtest.RequestResult(3.1, 4, True, 8, 9, 9, 2),
         ))
 
     async def fetch(session, base):
@@ -355,7 +437,8 @@ def test_stream_level_reports_client_and_server_percentiles(monkeypatch, tmp_pat
         'vllm:time_to_first_token_seconds_sum 47\n'
     )
     baseline = "\n".join(line.rsplit(" ", 1)[0] + " 0" for line in metrics.splitlines())
-    snapshots = iter(map(loadtest.parse_metrics, (baseline, metrics)))
+    idle = "vllm:num_requests_running 0\nvllm:num_requests_waiting 0"
+    snapshots = iter(map(loadtest.parse_metrics, (baseline, metrics, idle)))
     clock = iter([0, 1, 2, 3])
     monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
     monkeypatch.setattr(loadtest, "worker", worker)
@@ -365,7 +448,9 @@ def test_stream_level_reports_client_and_server_percentiles(monkeypatch, tmp_pat
     point = asyncio.run(loadtest.run_level(None, "base", "m", [], args, 1, sampler, 1, 2))
     assert point["valid"]
     assert point["ttft_p95_s"] == pytest.approx(4.875)
-    assert point["ttft_p95_s_client"] == pytest.approx(0.3)
+    assert point["ttft_p95_s_client"] == pytest.approx(0.4)
+    assert point["ttft_p50_s_client"] == pytest.approx(0.3)
+    assert point["drained"]
     assert point["itl_p95_s_client"] == pytest.approx(0.02)
     assert point["ttft_samples_client"] == point["itl_samples_client"] == 2
 

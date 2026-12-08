@@ -61,7 +61,8 @@ def paired_ttft(path, gateway_log):
     selected = 0
     with path.open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
-            if row["in_measurement_window"] != "True" or row["ok"] != "True":
+            in_window = row.get("started_in_measurement_window", row["in_measurement_window"])
+            if in_window != "True" or row["ok"] != "True":
                 continue
             selected += 1
             trace = gateway_log.get(row["trace_id"])
