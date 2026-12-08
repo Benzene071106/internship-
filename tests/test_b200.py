@@ -110,6 +110,29 @@ def test_failed_metrics_response_is_missing():
     assert asyncio.run(fetch_metrics(Session(), "http://localhost")) is None
 
 
+def test_diagnosis_clocks_record_only_the_level_window(monkeypatch, tmp_path):
+    monkeypatch.setattr(loadtest, "psutil", None)
+    monkeypatch.setattr(loadtest, "pynvml", SimpleNamespace(
+        nvmlInit=lambda: None,
+        nvmlDeviceGetHandleByIndex=lambda _: object(),
+        NVML_CLOCK_SM=1,
+        NVML_CLOCK_MEM=2,
+        nvmlDeviceGetClockInfo=lambda _, clock: {1: 1500, 2: 3200}[clock],
+        nvmlDeviceGetCurrentClocksThrottleReasons=lambda _: 0x44,
+    ))
+    sampler = loadtest.Sampler(None, "", 0)
+    sampler.rows = [dict(sampler.read_clocks(), t=t) for t in (9.5, 10.5, 12)]
+    path = tmp_path / "level_128.csv"
+    sampler.write_level_clocks(path, 10, 11)
+    with path.open(encoding="utf-8", newline="") as file:
+        row, = csv.DictReader(file)
+    assert (row["elapsed_s"], row["gpu_clock_mhz"], row["gpu_mem_clock_mhz"], row["throttle_mask"]) == (
+        "0.5", "1500", "3200", "0x44",
+    )
+    with pytest.raises(FileExistsError):
+        sampler.write_level_clocks(path, 10, 11)
+
+
 def test_zero_completions_stops_remaining_levels(monkeypatch, tmp_path):
     @asynccontextmanager
     async def session(**kwargs):

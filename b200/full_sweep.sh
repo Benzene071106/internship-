@@ -6,6 +6,7 @@
 # Settings (env vars): MODEL, LEVELS, SHAPES ("prompt:output" pairs), DURATION, WARMUP,
 # MAX_SEQS, MAX_LEN, GPU_UTIL, PORT, OUT, FORCE=1 (run even if the GPU is in use),
 # CUDA_VISIBLE_DEVICES (one index or GPU UUID), HF_HOME, VLLM_ATTENTION_BACKEND, OPS_API_KEY.
+# Optional diagnostics: MAX_BATCHED_TOKENS, RECORD_GPU_CLOCKS=1.
 set -uo pipefail
 
 MODEL=${MODEL:-Qwen/Qwen3-32B-FP8}
@@ -15,6 +16,7 @@ DURATION=${DURATION:-240}
 WARMUP=${WARMUP:-30}
 MAX_SEQS=${MAX_SEQS:-512}
 MAX_LEN=${MAX_LEN:-4096}
+MAX_BATCHED_TOKENS=${MAX_BATCHED_TOKENS:-}
 GPU_UTIL=${GPU_UTIL:-0.85}
 PORT=${PORT:-8000}
 export HF_HOME=${HF_HOME:-$HOME/hf}
@@ -33,6 +35,11 @@ for shape in "${shapes[@]}"; do
   [[ $shape =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "Invalid shape: $shape (expected positive int:int)"
 done
 [[ $LEVELS =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]] || fail "LEVELS must be comma-separated positive integers"
+batch_args=()
+if [[ -n $MAX_BATCHED_TOKENS ]]; then
+  [[ $MAX_BATCHED_TOKENS =~ ^[1-9][0-9]*$ ]] || fail "MAX_BATCHED_TOKENS must be a positive integer"
+  batch_args=(--max-num-batched-tokens "$MAX_BATCHED_TOKENS")
+fi
 commit=$(git -C "$HERE" rev-parse HEAD) || fail "Could not identify the Git revision"
 selector=${CUDA_VISIBLE_DEVICES:-0}
 [[ $selector =~ ^([0-9]+|GPU-[[:xdigit:]-]+)$ ]] || fail "Select one GPU in CUDA_VISIBLE_DEVICES by index or GPU UUID"
@@ -81,6 +88,7 @@ server_log="$OUT/vllm_$stamp.log"
   {
     echo "model=$MODEL levels=$LEVELS shapes=$SHAPES duration=$DURATION warmup=$WARMUP"
     echo "max_num_seqs=$MAX_SEQS max_model_len=$MAX_LEN gpu_util=$GPU_UTIL backend=$VLLM_ATTENTION_BACKEND"
+    echo "max_num_batched_tokens=${MAX_BATCHED_TOKENS:-vllm-default}"
     echo "git=$commit gpu_index=$GPU_INDEX gpu_uuid=$gpu_uuid"
     nvidia-smi -i "$gpu_uuid" --query-gpu=name,driver_version,memory.total --format=csv,noheader
   } > "$config"
@@ -97,6 +105,7 @@ verify_identity() {
 VLLM_API_KEY=${OPS_API_KEY:-} setsid vllm serve "$MODEL" --host 127.0.0.1 --port "$PORT" \
   --served-model-name "$MODEL" "$alias" --gpu-memory-utilization "$GPU_UTIL" \
   --max-model-len "$MAX_LEN" --max-num-seqs "$MAX_SEQS" --disable-uvicorn-access-log \
+  "${batch_args[@]}" \
   >> "$server_log" 2>&1 &
 VPID=$!
 log "vLLM pid $VPID; waiting for /health"
@@ -124,10 +133,16 @@ for shape in "${shapes[@]}"; do
   active_shape=$shape
   log "shape $tag: prompt $p tokens, output $o tokens"
   points="$OUT/.points_${tag}_${stamp}.csv"
+  clock_args=()
+  if [[ ${RECORD_GPU_CLOCKS:-0} == 1 ]]; then
+    clocks="$OUT/gpu_clocks_$tag"
+    mkdir "$clocks" || fail "Cannot reserve $clocks"
+    clock_args=(--gpu-clocks-dir "$clocks")
+  fi
   python3 "$HERE/loadtest.py" --model "$MODEL" --base "$BASE" \
     --levels "$LEVELS" --prompt-len "$p" --max-tokens "$o" \
     --duration "$DURATION" --warmup "$WARMUP" --vllm-pid "$VPID" \
-    --out "$points" | tee "$OUT/loadtest_${tag}.txt"
+    "${clock_args[@]}" --out "$points" | tee "$OUT/loadtest_${tag}.txt"
   code=${PIPESTATUS[0]}
   if ! verify_identity; then
     manifest record "$OUT" "$shape" "$LEVELS" "$MODEL" "$commit" "$tag" "$code" "$points" "server or GPU identity check failed"

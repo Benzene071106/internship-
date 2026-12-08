@@ -22,6 +22,7 @@ import random
 import re
 import sys
 import time
+from pathlib import Path
 
 try:
     import psutil
@@ -184,6 +185,7 @@ class Sampler:
     def __init__(self, session, base, vllm_pid):
         self.session, self.base = session, base
         self.rows = []
+        self.record_clocks = False
         self.client = psutil.Process(os.getpid()) if psutil else None
         self.vllm = None
         if psutil and vllm_pid:
@@ -198,6 +200,26 @@ class Sampler:
                 self.gpu = pynvml.nvmlDeviceGetHandleByIndex(int(os.environ.get("GPU_INDEX", "0")))
             except Exception:
                 self.gpu = None
+
+    def read_clocks(self):
+        return {
+            "timestamp_unix_s": time.time(),
+            "gpu_clock_mhz": pynvml.nvmlDeviceGetClockInfo(self.gpu, pynvml.NVML_CLOCK_SM),
+            "gpu_mem_clock_mhz": pynvml.nvmlDeviceGetClockInfo(self.gpu, pynvml.NVML_CLOCK_MEM),
+            "throttle_mask": hex(pynvml.nvmlDeviceGetCurrentClocksThrottleReasons(self.gpu)),
+        }
+
+    def write_level_clocks(self, path, t0, t1):
+        fields = ("elapsed_s", "timestamp_unix_s", "gpu_clock_mhz", "gpu_mem_clock_mhz",
+                  "throttle_mask", "gpu_util", "gpu_temp_c", "nvml_error")
+        with path.open("x", encoding="utf-8", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=fields)
+            writer.writeheader()
+            for row in self.rows:
+                if t0 <= row["t"] <= t1:
+                    sample = {key: row.get(key) for key in fields}
+                    sample["elapsed_s"] = round(row["t"] - t0, 3)
+                    writer.writerow(sample)
 
     def _vllm_cpu(self):
         if not self.vllm:
@@ -220,6 +242,11 @@ class Sampler:
         while not stop.is_set():
             await asyncio.sleep(1.0)
             row = {"t": time.perf_counter()}
+            if self.record_clocks:
+                try:
+                    row.update(self.read_clocks())
+                except pynvml.NVMLError as exc:
+                    row.update(timestamp_unix_s=time.time(), nvml_error=str(exc))
             try:
                 m = await fetch_metrics(self.session, self.base)
                 if m is not None:
@@ -231,7 +258,8 @@ class Sampler:
                 try:
                     row["gpu_util"] = pynvml.nvmlDeviceGetUtilizationRates(self.gpu).gpu
                     row["gpu_mem_gb"] = pynvml.nvmlDeviceGetMemoryInfo(self.gpu).used / 1e9
-                    row["gpu_clock_mhz"] = pynvml.nvmlDeviceGetClockInfo(self.gpu, pynvml.NVML_CLOCK_SM)
+                    if not self.record_clocks:
+                        row["gpu_clock_mhz"] = pynvml.nvmlDeviceGetClockInfo(self.gpu, pynvml.NVML_CLOCK_SM)
                     row["gpu_temp_c"] = pynvml.nvmlDeviceGetTemperature(self.gpu, pynvml.NVML_TEMPERATURE_GPU)
                 except Exception:
                     pass
@@ -305,6 +333,8 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     m1 = await fetch_metrics(session, base) or {}
     t_end_real = time.perf_counter()
     await asyncio.gather(*tasks)  # drain: requests started before t_end finish
+    if args.gpu_clocks_dir:
+        sampler.write_level_clocks(args.gpu_clocks_dir / f"level_{level}.csv", t_meas, t_end_real)
 
     in_win = [r for r in results if t_meas <= r[1] <= t_end_real]
     ok = [r for r in in_win if r[2]]
@@ -405,6 +435,7 @@ def parse_args(argv=None):
     ap.add_argument("--token-hi", type=int, default=30000, help="highest token id used in prompts")
     ap.add_argument("--vllm-pid", type=int, default=0)
     ap.add_argument("--out", default="points.csv")
+    ap.add_argument("--gpu-clocks-dir", type=Path, help="write per-level NVML samples to this directory")
     args = ap.parse_args(argv)
     try:
         args.levels = [int(x) for x in args.levels.split(",")]
@@ -431,6 +462,14 @@ async def main(args):
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     async with aiohttp.ClientSession(connector=conn, timeout=timeout, headers=headers) as session:
         sampler = Sampler(session, args.base, args.vllm_pid)
+        if args.gpu_clocks_dir:
+            if not sampler.gpu:
+                raise SystemExit("GPU clock recording requires a working NVML GPU handle")
+            try:
+                sampler.read_clocks()
+            except pynvml.NVMLError as exc:
+                raise SystemExit(f"Cannot sample GPU clocks and throttle reasons: {exc}") from exc
+            sampler.record_clocks = True
         stop = asyncio.Event()
         stask = asyncio.create_task(sampler.run(stop))
         points = []
