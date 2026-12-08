@@ -1,0 +1,12 @@
+name: exam-week-cap
+description: >
+  During teaching hours, CSE batch evaluation may keep at most 16 requests in
+  flight and is served last; the AI Tutor is served first.
+default_priority: 5
+rules:
+  - match: {tenant: AIML, workload: ai-tutor}
+    priority: 10
+  - match: {tenant: CSE, workload: batch-eval}
+    max_inflight: 16
+    priority: 1
+    windows: ["09:00-17:00"]

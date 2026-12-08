@@ -1,0 +1,28 @@
+# Synthetic "exam-week Monday" in miniature (60 s, so the demo runs fast).
+# Real recordings come from `twinpipe traffic import`.
+name: exam-monday-mini
+start_clock: "10:29"
+duration_s: 60
+seed: 11
+streams:
+  - tenant: AIML
+    workload: ai-tutor
+    kind: poisson
+    rate_rps: 5
+    profile: [[0, 1.0], [30, 1.4], [60, 1.4]]
+    prompt_tokens: {dist: lognormal, median: 200, sigma: 0.4, min: 30, max: 1500}
+    max_tokens: {dist: choice, values: [48, 64, 80]}
+  - tenant: ECE
+    workload: lab-assistant
+    kind: poisson
+    rate_rps: 1
+    prompt_tokens: {dist: lognormal, median: 300, sigma: 0.5, min: 30, max: 2000}
+    max_tokens: {dist: fixed, value: 64}
+  - tenant: CSE
+    workload: batch-eval
+    kind: burst
+    start_s: 8
+    count: 360
+    rate_rps: 20
+    prompt_tokens: {dist: fixed, value: 800}
+    max_tokens: {dist: fixed, value: 64}

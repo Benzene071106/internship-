@@ -1,0 +1,5 @@
+# Maps the value found in the gateway log's department field (API key, user,
+# or group) to a department name. Used by `twinpipe traffic import --tenant-map`.
+key-aiml-tutor: AIML
+key-cse-research: CSE
+key-ece-lab: ECE

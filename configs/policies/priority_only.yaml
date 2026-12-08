@@ -1,0 +1,8 @@
+name: priority-only
+description: Serve the AI Tutor first, but put no cap on batch work.
+default_priority: 5
+rules:
+  - match: {tenant: AIML, workload: ai-tutor}
+    priority: 10
+  - match: {tenant: CSE, workload: batch-eval}
+    priority: 1

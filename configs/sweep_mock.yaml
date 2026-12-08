@@ -1,0 +1,11 @@
+# Fast sweep against the mock server (used by `twinpipe demo`).
+base_url: http://127.0.0.1:8077
+shapes:
+  - {name: chat, prompt_tokens: 200, max_tokens: 64}
+  - {name: long, prompt_tokens: 1200, max_tokens: 64}
+concurrency_levels: [1, 2, 4, 8, 16, 32, 48, 64, 128, 256, 384]
+warmup_s: 1.0
+measure_s: 3.0
+metrics_interval_s: 0.25
+abort_ttft_p95_s: 60
+labels: {server: mock, model: mock-llm, note: "mock server, not real vLLM"}
