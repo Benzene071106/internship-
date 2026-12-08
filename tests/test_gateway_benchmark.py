@@ -61,3 +61,23 @@ def test_b200_pairs_only_successful_window_requests_and_fails_on_a_missing_trace
     assert paired_ttft(path, gateway_log) == (3.90625, 2, 2)
     del gateway_log["second"]
     assert paired_ttft(path, gateway_log) == (None, 1, 2)
+
+
+def test_proc_cpu_sample_sums_only_the_owned_process_groups(tmp_path, monkeypatch):
+    from bench import b200_gateway_results
+
+    def stat(pid, group, user, kernel):
+        process = tmp_path / str(pid)
+        process.mkdir()
+        fields = ["R", "1", str(group), *["0"] * 8, str(user), str(kernel)]
+        (process / "stat").write_text(f"{pid} (worker (thread pool)) {' '.join(fields)}", encoding="utf-8")
+
+    stat(11, 11, 40, 10)
+    stat(42, 42, 20, 5)
+    stat(43, 42, 50, 25)
+    stat(44, 44, 500, 500)
+    monkeypatch.setattr(b200_gateway_results, "Path", lambda _: tmp_path)
+    monkeypatch.setattr(b200_gateway_results.os, "sysconf", lambda _: 100, raising=False)
+    snapshot = b200_gateway_results.cpu_snapshot(11, 42)
+    assert snapshot["gateway_cpu_s"] == 0.5
+    assert snapshot["vllm_cpu_s"] == 1.0

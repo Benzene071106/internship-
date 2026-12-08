@@ -33,8 +33,8 @@ def cpu_snapshot(gateway_pid, vllm_pid):
     if leaders != groups.keys():
         raise RuntimeError("Gateway or vLLM process group stopped during CPU accounting")
     hz = os.sysconf("SC_CLK_TCK")
-    return {"t": perf_counter(), "gateway_cpu_pct": groups[gateway_pid] / hz,
-            "vllm_cpu_pct": groups[vllm_pid] / hz}
+    return {"t": perf_counter(), "gateway_cpu_s": groups[gateway_pid] / hz,
+            "vllm_cpu_s": groups[vllm_pid] / hz}
 
 
 def read_arm(out, level, path):

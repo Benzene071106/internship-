@@ -462,8 +462,9 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         )
     if read_cpu:
         elapsed = cpu_end["t"] - cpu_start["t"]
-        for field in ("gateway_cpu_pct", "vllm_cpu_pct"):
-            point[field] = 100 * (cpu_end[field] - cpu_start[field]) / elapsed
+        for process in ("gateway", "vllm"):
+            counter = f"{process}_cpu_s"
+            point[f"{process}_cpu_pct"] = 100 * (cpu_end[counter] - cpu_start[counter]) / elapsed
     point["valid"] = not reason
     point["invalid_reason"] = reason
     point["status"] = "complete"
