@@ -1,0 +1,11 @@
+file: BurstGPT_1.csv
+sha256: 46fc9480ef0b748ecb2b51d512ff08c196b031782cbe6f78e28044d768e86d5a
+rows: 1429737
+columns: [Timestamp, Model, Request tokens, Response tokens, Total tokens, Log Type]
+fit: [0, 4060800]
+heldout: [4060800, null]  # null means through EOF, including the final timestamp.
+exclude_from_load:
+  response_tokens_equals: 0
+  total_tokens_gt: 4096
+group: "{Model}-{Log Type}"
+time_compression: null

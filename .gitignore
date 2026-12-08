@@ -8,3 +8,7 @@ runs/
 results/
 *.parquet
 .env
+
+data/
+**/data/**/*.csv
+BurstGPT_*.csv

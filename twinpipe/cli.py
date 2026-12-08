@@ -81,6 +81,29 @@ def cmd_import_b200(a: argparse.Namespace) -> None:
     _log(f"imported {count} B200 points into {a.out}/sweep_points.csv (skipped {skipped} rows)")
 
 
+def cmd_burstgpt_summary(a: argparse.Namespace) -> None:
+    from .burstgpt import hourly_rates, load
+
+    try:
+        config = yaml.safe_load(a.config.read_text(encoding="utf-8"))
+        rows, counts = load(a.data, config)
+    except (OSError, ValueError, KeyError, yaml.YAMLError) as exc:
+        raise SystemExit(str(exc)) from exc
+
+    for name, count in counts.items():
+        _log(f"{name}: {count.rows:,} rows, {count.load_rows:,} eligible, "
+             f"{count.failures:,} failures, {count.over_context:,} over context, "
+             f"{count.excluded:,} unique exclusions")
+    groups = {}
+    for row in rows:
+        groups[row.group] = groups.get(row.group, 0) + 1
+    _log("Fit group shares (eligible requests)")
+    for group, count in sorted(groups.items()):
+        _log(f"  {group}: {count:,} ({count / len(rows):.2%})")
+    mean, p95, maximum = hourly_rates(rows, config["fit"])
+    _log(f"Fit requests/hour: mean={mean:.2f}, p95={p95:,}, max={maximum:,}")
+
+
 def cmd_fit(a: argparse.Namespace) -> None:
     run = Path(a.run)
     points = load_points(run / "sweep_points.csv")
@@ -262,6 +285,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--points", nargs="+", required=True)
     s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_import_b200)
+
+    s = sub.add_parser("burstgpt-summary", help="verify BurstGPT and summarize its fit workload")
+    s.add_argument("--data", type=Path, required=True)
+    s.add_argument("--config", type=Path, default=ROOT / "configs/burstgpt_split.yaml")
+    s.set_defaults(fn=cmd_burstgpt_summary)
 
     s = sub.add_parser("fit", help="fit curves from a sweep")
     s.add_argument("--run", required=True)
