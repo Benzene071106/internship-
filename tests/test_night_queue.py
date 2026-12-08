@@ -40,6 +40,12 @@ def test_failed_job_continues_and_resume_keeps_completed_artifacts(tmp_path, mon
         }[job]
 
     def attempt(self, job, step, server, directory):
+        header = (tmp_path / "STATUS.md").read_text(encoding="utf-8").splitlines()[:7]
+        assert "UTC |" in header[2] and "IST" in header[2]
+        assert header[3] == f"Current job: {job}"
+        assert "256:64" in header[4] and str(step.level or step.percent) in header[4]
+        assert header[5].startswith("Jobs done/failed: ")
+        assert header[6].startswith("ETA: ")
         executed.append((job, step.key))
         (directory / "data.txt").write_text("preserve", encoding="utf-8")
         if step.level == 32 and fail_second:

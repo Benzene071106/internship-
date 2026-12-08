@@ -211,6 +211,13 @@ leaves its logs and the queue moves on. Later invocations skip completed jobs
 and steps. Incomplete steps get new attempt directories. Open-loop skips if
 the sweep fails or there is no usable rate for a shape.
 
+The queue publishes small result files to the `results` branch after each job
+and every 15 minutes during a job. Git uses the machine's configured credential
+helper. A publish failure leaves the local queue running. Set `OPS_PUBLISH=0`
+to disable publication. For a manual attempt use
+`bash b200/publish_results.sh "$OUT"`. An optional `OPS_HC_URL` receives
+five-minute and end-of-queue heartbeats and a `/fail` call on job failure.
+
 Client TTFT, ITL, and E2E include successful requests started during the
 measurement window, including requests completed during drain. Throughput
 is based on completions within the timed window. vLLM histograms are
