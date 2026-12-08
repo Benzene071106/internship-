@@ -14,7 +14,13 @@ def main():
         config = load_config(args.config)
     except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as exc:
         parser.error(str(exc))
-    web.run_app(create_app(config), host="127.0.0.1", port=config.port,
+    try:
+        import uvloop
+    except ImportError:
+        loop = None
+    else:
+        loop = uvloop.new_event_loop()
+    web.run_app(create_app(config), host="127.0.0.1", port=config.port, loop=loop,
                 access_log=None, handler_cancellation=True)
 
 

@@ -12,7 +12,7 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, gene
 from prometheus_client.exposition import CONTENT_TYPE_LATEST
 import yaml
 
-from .sse import Completion, Events, has_text
+from .sse import Completion, Events, decode_event, has_text
 
 
 LATENCIES = ("ttft", "itl", "e2e")
@@ -156,24 +156,6 @@ class Gateway:
                 done = False
                 async for chunk in upstream.content.iter_any():
                     received = perf_counter()
-                    stream_error = False
-                    for event in events.feed(chunk):
-                        if event is None:
-                            done = True
-                            record["e2e_s"] = received - start
-                            break
-                        if "error" in event:
-                            stream_error = True
-                            break
-                        if record["ttft_s"] is None and any(has_text(choice) for choice in event.get("choices", [])):
-                            record["ttft_s"] = received - start
-                        usage = event.get("usage") or {}
-                        for field, key in (("prompt_tokens", "prompt_tokens"), ("completion_tokens", "output_tokens")):
-                            count = usage.get(field)
-                            if type(count) is int and count >= 0:
-                                record[key] = count
-                        if completion is not None:
-                            completion.add(event)
                     if streaming:
                         if downstream is None:
                             response = web.StreamResponse(status=upstream.status, headers={
@@ -184,8 +166,25 @@ class Gateway:
                             downstream = response
                             record["http_code"] = response.status
                         await downstream.write(chunk)
-                    if stream_error:
-                        return error(502, "Upstream sent an SSE error")
+                    for data in events.feed(chunk):
+                        if data == b"[DONE]":
+                            done = True
+                            record["e2e_s"] = received - start
+                            break
+                        if streaming and record["ttft_s"] is not None and b'"usage"' not in data and b'"error"' not in data:
+                            continue
+                        event = decode_event(data)
+                        if "error" in event:
+                            return error(502, "Upstream sent an SSE error")
+                        if record["ttft_s"] is None and any(has_text(choice) for choice in event.get("choices", [])):
+                            record["ttft_s"] = received - start
+                        usage = event.get("usage") or {}
+                        for field, key in (("prompt_tokens", "prompt_tokens"), ("completion_tokens", "output_tokens")):
+                            count = usage.get(field)
+                            if type(count) is int and count >= 0:
+                                record[key] = count
+                        if completion is not None:
+                            completion.add(event)
                     if done:
                         break
                 if not done:

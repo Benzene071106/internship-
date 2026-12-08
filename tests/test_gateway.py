@@ -2,9 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
 import json
-import math
 from pathlib import Path
-from statistics import median
 from time import perf_counter
 from uuid import UUID
 
@@ -13,6 +11,7 @@ from aiohttp import web
 from prometheus_client.parser import text_string_to_metric_families
 import pytest
 
+from gateway import app as gateway_app
 from gateway.__main__ import main as gateway_main
 from gateway.app import create_app, load_config
 
@@ -234,38 +233,45 @@ def test_missing_slo_edge_fails_startup(tmp_path, monkeypatch, capsys):
     assert "ttft_p95_s=0.123 must be a ttft bucket edge" in capsys.readouterr().err
 
 
-def test_report_gateway_overhead_at_200_concurrent_requests(tmp_path):
+def test_streaming_skips_token_only_events_after_ttft(tmp_path, monkeypatch):
+    decoded = []
+    decode = gateway_app.decode_event
+
+    def track(data):
+        event = decode(data)
+        decoded.append(event)
+        return event
+
+    monkeypatch.setattr(gateway_app, "decode_event", track)
+
     async def run():
-        concurrent = 200
+        async with setup(tmp_path, delay=False) as (_, gateway, log_path):
+            async with aiohttp.ClientSession() as client:
+                async with client.post(gateway + "/v1/completions", json={"stream": True}) as response:
+                    assert await response.read() == b"".join(stream_bytes(False))
+            assert logs(log_path)[0]["output_tokens"] == N
+
+    asyncio.run(run())
+    assert len(decoded) == 3  # Empty text, initial token, and usage.
+    assert decoded[1]["choices"][0]["text"] == "0"
+    assert decoded[2]["usage"]["completion_tokens"] == N
+
+
+def test_gateway_overhead_smoke(tmp_path):
+    async def run():
         body = {"model": "test-model", "stream": True, "stream_options": {"include_usage": True}}
 
         async def wave(client, base):
             async def request():
-                start = perf_counter()
                 async with client.post(base + "/v1/completions", json=body) as response:
                     assert response.status == 200
                     assert (await response.read()).endswith(b"data: [DONE]\r\n\r\n")
-                return perf_counter() - start
 
-            elapsed = sorted(await asyncio.gather(*(request() for _ in range(concurrent))))
-            return elapsed[math.ceil(0.95 * concurrent) - 1] * 1000
+            await asyncio.gather(*(request() for _ in range(200)))
 
-        async with setup(tmp_path, delay=False) as (upstream, gateway, _):
-            async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0)) as direct:
-                async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0)) as proxied:
-                    await wave(direct, upstream)
-                    await wave(proxied, gateway)
-                    added = []
-                    for trial in range(3):
-                        if trial % 2:
-                            gateway_ms = await wave(proxied, gateway)
-                            direct_ms = await wave(direct, upstream)
-                        else:
-                            direct_ms = await wave(direct, upstream)
-                            gateway_ms = await wave(proxied, gateway)
-                        added.append(gateway_ms - direct_ms)
-                        print(f"trial {trial + 1}: direct p95={direct_ms:.2f} ms, "
-                              f"gateway p95={gateway_ms:.2f} ms, added={added[-1]:+.2f} ms")
-                    print(f"gateway added p95 (200 concurrent, median of 3 paired trials): {median(added):+.2f} ms")
+        async with setup(tmp_path, delay=False, timeout=10) as (upstream, gateway, _):
+            async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0)) as client:
+                await wave(client, upstream)
+                await wave(client, gateway)
 
     asyncio.run(run())

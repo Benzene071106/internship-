@@ -15,15 +15,16 @@ class Events:
             if not line and self.data:
                 data = b"\n".join(self.data)
                 self.data.clear()
-                if data == b"[DONE]":
-                    yield None
-                else:
-                    event = json.loads(data)
-                    if not isinstance(event, dict):
-                        raise ValueError("Upstream SSE data must be an object")
-                    yield event
+                yield data
             elif line.startswith(b"data:"):
                 self.data.append(line[5:].removeprefix(b" "))
+
+
+def decode_event(data):
+    event = json.loads(data)
+    if not isinstance(event, dict):
+        raise ValueError("Upstream SSE data must be an object")
+    return event
 
 
 def has_text(choice):
