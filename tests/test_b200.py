@@ -312,7 +312,7 @@ def test_stream_worker_requests_usage_and_writes_per_level_samples(monkeypatch, 
     async def post(url, json):
         assert json["stream"] is True
         assert json["stream_options"] == {"include_usage": True}
-        yield SimpleNamespace(status=200, content=sse_lines(
+        yield SimpleNamespace(status=200, headers={"X-Trace-Id": "test-trace"}, content=sse_lines(
             b'data: {"choices":[{"text":"first"}]}',
             b'data: {"choices":[{"text":"last"}]}',
             b'data: {"choices":[],"usage":{"completion_tokens":2}}',
@@ -332,6 +332,7 @@ def test_stream_worker_requests_usage_and_writes_per_level_samples(monkeypatch, 
     assert row[:6] == ["128", "1", "0", "0.5", "True", "True"]
     assert row[6] == "2"
     assert [float(value) for value in row[7:9]] == pytest.approx([0.3, 0.1])
+    assert row[-1] == "test-trace"
 
 
 def test_stream_level_reports_client_and_server_percentiles(monkeypatch, tmp_path):

@@ -308,11 +308,12 @@ class RequestResult(NamedTuple):
     ttft_s: float | None = None
     itl_s: float | None = None
     text_chunks: int = 0
+    trace_id: str | None = None
 
 
 REQUEST_FIELDS = (
     "concurrency", "request_id", "started_s", "finished_s", "in_measurement_window",
-    "ok", "completion_tokens", "ttft_s", "itl_s", "text_chunks",
+    "ok", "completion_tokens", "ttft_s", "itl_s", "text_chunks", "trace_id",
 )
 
 
@@ -366,7 +367,8 @@ async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi)
                     result = RequestResult(t0, time.perf_counter(), False)
                 elif args.stream:
                     tokens, ttft, itl, chunks = await read_completion_stream(r.content, t0)
-                    result = RequestResult(t0, time.perf_counter(), True, tokens, ttft, itl, chunks)
+                    result = RequestResult(t0, time.perf_counter(), True, tokens, ttft, itl, chunks,
+                                           r.headers.get("X-Trace-Id"))
                 else:
                     data = await r.json(content_type=None)
                     tokens = int(data.get("usage", {}).get("completion_tokens", 0))
@@ -383,12 +385,17 @@ def write_request_rows(out, level, results, start, end):
             writer.writerow((
                 level, request_id, sample.start_t - start, sample.end_t - start,
                 start <= sample.end_t <= end, sample.ok, sample.completion_tokens,
-                sample.ttft_s, sample.itl_s, sample.text_chunks,
+                sample.ttft_s, sample.itl_s, sample.text_chunks, sample.trace_id,
             ))
 
 
 async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     url = base + "/v1/completions"
+    metrics_base = getattr(args, "metrics_base", None) or base
+    read_cpu = None
+    if gateway_pid := getattr(args, "profile_gateway_pid", None):
+        from bench.b200_gateway_results import cpu_snapshot
+        read_cpu = lambda: cpu_snapshot(gateway_pid, args.vllm_pid)
     results = []
     rnd = random.Random(args.seed + level)
     t_start = time.perf_counter()
@@ -397,10 +404,12 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     tasks = [asyncio.create_task(worker(session, url, model, pool, args, t_end, results, rnd, lo, hi))
              for _ in range(level)]
     await asyncio.sleep(max(0.0, t_meas - time.perf_counter()))
-    m0 = await fetch_metrics(session, base) or {}
+    m0 = await fetch_metrics(session, metrics_base) or {}
+    cpu_start = read_cpu() if read_cpu else None
     await asyncio.sleep(max(0.0, t_end - time.perf_counter()))
-    m1 = await fetch_metrics(session, base) or {}
+    m1 = await fetch_metrics(session, metrics_base) or {}
     t_end_real = time.perf_counter()
+    cpu_end = read_cpu() if read_cpu else None
     await asyncio.gather(*tasks)  # drain: requests started before t_end finish
 
     if args.stream:
@@ -451,6 +460,10 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
             itl_p50_s_client=pct(itl_client, 0.5), itl_p95_s_client=pct(itl_client, 0.95),
             ttft_samples_client=len(ttft_client), itl_samples_client=len(itl_client),
         )
+    if read_cpu:
+        elapsed = cpu_end["t"] - cpu_start["t"]
+        for field in ("gateway_cpu_pct", "vllm_cpu_pct"):
+            point[field] = 100 * (cpu_end[field] - cpu_start[field]) / elapsed
     point["valid"] = not reason
     point["invalid_reason"] = reason
     point["status"] = "complete"
@@ -505,6 +518,8 @@ class ArgumentParser(argparse.ArgumentParser):
 def parse_args(argv=None):
     ap = ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8000")
+    ap.add_argument("--metrics-base", help="scrape vLLM directly when requests go through a gateway")
+    ap.add_argument("--profile-gateway-pid", type=int, help="sample gateway and vLLM process groups in /proc")
     ap.add_argument("--model", required=True)
     ap.add_argument("--levels", default="16,64,128,256")
     ap.add_argument("--prompt-len", type=int, default=512)
@@ -528,6 +543,8 @@ def parse_args(argv=None):
         ap.error("--warmup and --duration must be finite and positive")
     if args.token_lo < 0 or args.token_lo >= args.token_hi:
         ap.error("--token-lo must be nonnegative and below --token-hi")
+    if args.profile_gateway_pid is not None and min(args.profile_gateway_pid, args.vllm_pid) <= 0:
+        ap.error("process profiling requires positive gateway and vLLM PIDs")
     if min(args.prompt_len, args.max_tokens) <= 0:
         ap.error("--prompt-len and --max-tokens must be positive")
     return args
@@ -545,7 +562,7 @@ async def main(args):
     key = os.environ.get("OPS_API_KEY")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     async with aiohttp.ClientSession(connector=conn, timeout=timeout, headers=headers) as session:
-        sampler = Sampler(session, args.base, args.vllm_pid)
+        sampler = Sampler(session, args.metrics_base or args.base, args.vllm_pid)
         stop = asyncio.Event()
         stask = asyncio.create_task(sampler.run(stop))
         points = []

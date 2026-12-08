@@ -70,7 +70,13 @@ cleanup() {
     kill -KILL -- "-$pid" 2>/dev/null || true
   fi
 }
-on_exit() { cleanup; rmdir "$OUT/.sweep.lock"; }
+on_exit() {
+  if declare -F cleanup_gateway_acceptance >/dev/null; then
+    cleanup_gateway_acceptance
+  fi
+  cleanup
+  rmdir "$OUT/.sweep.lock"
+}
 on_interrupt() {
   trap "" INT TERM
   cleanup
@@ -126,6 +132,12 @@ done
 (( ready )) || fail "vLLM not healthy after 20 min"
 verify_identity || fail "Sweep aborted"
 log "vLLM ready"
+
+if [[ ${GATEWAY_ACCEPTANCE:-0} == 1 ]]; then
+  source "$HERE/gateway_acceptance.sh" || fail "Cannot load gateway acceptance workload"
+  run_gateway_acceptance
+  exit $?
+fi
 
 for shape in "${shapes[@]}"; do
   p=${shape%:*}; o=${shape#*:}; tag="p${p}_o${o}"
