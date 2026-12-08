@@ -26,4 +26,4 @@ dev = ["pytest>=8", "fastapi>=0.110", "uvicorn>=0.29"]
 twinpipe = "twinpipe.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["twinpipe*", "gateway*"]
+include = ["twinpipe*", "gateway*", "replay*", "b200*"]
