@@ -17,6 +17,7 @@ from .plan import percentile
 
 MODEL = "Qwen/Qwen3-32B-FP8"
 DRAIN_SECONDS = 120
+CPU_INTERVAL_S = 10
 TOKEN_LO, TOKEN_HI = 1000, 30000
 
 
@@ -159,7 +160,25 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
             event("replay_start", dict(trace_window or {}, part=part, planned=len(arrivals),
                                        duration_s=duration, seed=seed))
             start = perf_counter()
+            cpu_wall = start
             cpu_start = process_time()
+            cpu_samples = []
+
+            def sample_cpu():
+                nonlocal cpu_wall, cpu_start
+                now = perf_counter()
+                elapsed = now - cpu_wall
+                if elapsed >= CPU_INTERVAL_S:
+                    current_cpu = process_time()
+                    cpu_samples.append(100 * (current_cpu - cpu_start) / elapsed)
+                    cpu_wall, cpu_start = now, current_cpu
+
+            async def monitor_cpu():
+                while True:
+                    await asyncio.sleep(max(0, cpu_wall + CPU_INTERVAL_S - perf_counter()))
+                    sample_cpu()
+
+            cpu_monitor = asyncio.create_task(monitor_cpu())
             processed = 0
             for item in arrivals:
                 await wait_to(start + item.scheduled_s, stop)
@@ -178,8 +197,9 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
                     await asyncio.sleep(0)
             if not stop.is_set():
                 await wait_to(start + duration, stop)
-            dispatch_wall = perf_counter() - start
-            cpu = 100 * (process_time() - cpu_start) / dispatch_wall if dispatch_wall > 0 else 0.0
+            sample_cpu()
+            cpu_monitor.cancel()
+            await asyncio.gather(cpu_monitor, return_exceptions=True)
             pending = set()
             if active:
                 _, pending = await asyncio.wait(tuple(active), timeout=DRAIN_SECONDS)
@@ -191,7 +211,9 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
         reasons = []
         if p99 is not None and p99 > 0.050:
             reasons.append("send_lag p99 > 50 ms")
-        if cpu > 85:
+        cpu_max = max(cpu_samples, default=None)
+        cpu_mean = sum(cpu_samples) / len(cpu_samples) if cpu_samples else None
+        if cpu_max is not None and cpu_max > 85:
             reasons.append("client CPU > 85%")
         if stop.is_set():
             reasons.append("replay interrupted")
@@ -199,7 +221,8 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
             "part": part, "planned": len(arrivals), "unsent_on_stop": len(arrivals) - processed,
             "counts": {status: counts[status] for status in ("ok", "error", "shed", "cancelled")},
             "send_lag_p50_s": percentile(lags, 0.5), "send_lag_p99_s": p99,
-            "shed_by_group": dict(sheds), "client_cpu_pct": cpu,
+            "shed_by_group": dict(sheds), "client_cpu_pct": cpu_mean,
+            "client_cpu_pct_max": cpu_max, "client_cpu_pct_mean": cpu_mean,
             "drain_timed_out": bool(pending),
             "valid": not reasons, "invalid_reasons": reasons,
         }

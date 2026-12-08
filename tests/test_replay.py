@@ -173,6 +173,8 @@ def test_sigterm_stops_new_sends_and_finishes_output(tmp_path):
     summary = asyncio.run(run())
     assert summary["unsent_on_stop"] == 1 and summary["counts"]["ok"] == 1
     assert summary["invalid_reasons"] == ["replay interrupted"]
+    assert summary["client_cpu_pct_max"] is None
+    assert summary["client_cpu_pct_mean"] is None
     assert len(lines(tmp_path / "requests.jsonl")) == 1
     assert [event["type"] for event in lines(tmp_path / "events.jsonl")] == ["replay_start", "replay_stop"]
     assert json.loads((tmp_path / "summary.json").read_text()) == summary
@@ -206,7 +208,7 @@ def test_plan_is_offline_and_refuses_heldout(tmp_path, capsys, monkeypatch):
 
 
 
-def test_excessive_send_lag_and_dispatch_cpu_invalidate_run(tmp_path, monkeypatch):
+def test_short_run_with_excessive_send_lag_has_no_cpu_rule(tmp_path, monkeypatch):
     from time import sleep
 
     original = Prompts.build
@@ -215,9 +217,7 @@ def test_excessive_send_lag_and_dispatch_cpu_invalidate_run(tmp_path, monkeypatc
         sleep(0.060)
         return original(self, item)
 
-    cpu_samples = iter([0, 10])
     monkeypatch.setattr(Prompts, "build", slow_prompt)
-    monkeypatch.setattr("replay.driver.process_time", lambda: next(cpu_samples))
 
     async def run():
         async def capture(request, body):
@@ -228,6 +228,27 @@ def test_excessive_send_lag_and_dispatch_cpu_invalidate_run(tmp_path, monkeypatc
 
     summary = asyncio.run(run())
     assert summary["counts"]["ok"] == 1
-    assert summary["send_lag_p99_s"] > 0.050 and summary["client_cpu_pct"] > 85
+    assert summary["send_lag_p99_s"] > 0.050
+    assert summary["client_cpu_pct"] is None
     assert not summary["valid"]
-    assert summary["invalid_reasons"] == ["send_lag p99 > 50 ms", "client CPU > 85%"]
+    assert summary["invalid_reasons"] == ["send_lag p99 > 50 ms"]
+
+
+def test_hot_full_dispatch_interval_invalidates_run(tmp_path, monkeypatch):
+    from time import perf_counter
+
+    monkeypatch.setattr("replay.driver.CPU_INTERVAL_S", 0.05)
+    monkeypatch.setattr("replay.driver.process_time", lambda: 2 * perf_counter())
+
+    async def run():
+        async def capture(request, body):
+            pass
+
+        async with upstream(capture) as url:
+            return await run_replay([Arrival(0, 0, row(0))], 0.13, url, tmp_path)
+
+    summary = asyncio.run(run())
+    assert summary["client_cpu_pct_max"] == pytest.approx(200, abs=5)
+    assert summary["client_cpu_pct_mean"] == pytest.approx(200, abs=5)
+    assert "client CPU > 85%" in summary["invalid_reasons"]
+    assert not summary["valid"]
