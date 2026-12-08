@@ -18,9 +18,7 @@ from aiohttp import web
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONCURRENT = 512
-TOKENS = 64
-INTERVAL = 0.020
+
 RAMP = 2.0
 WARMUP = 5.0
 WINDOW = 10.0
@@ -28,9 +26,6 @@ PATH = "/v1/completions"
 TOKEN_PREFIX = b'data: {"choices":[{"text":'
 DONE = b"data: [DONE]\n\n"
 MODEL = "overhead-mock"
-BODY = {"model": MODEL, "prompt": "test", "max_tokens": TOKENS, "stream": True,
-        "stream_options": {"include_usage": True}}
-
 
 def sse(event):
     return b"data: " + json.dumps(event, separators=(",", ":")).encode() + b"\n\n"
@@ -39,35 +34,37 @@ def sse(event):
 TOKEN = sse({"choices": [{"text": "x", "index": 0, "finish_reason": None}],
              "id": "cmpl-mock", "object": "text_completion", "created": 0, "model": MODEL})
 FINISH = sse({"choices": [{"text": "", "index": 0, "finish_reason": "stop"}]})
-USAGE = sse({"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": TOKENS,
-                                      "total_tokens": 1 + TOKENS}})
-
-
-async def mock_completion(request):
-    body = await request.json()
-    if body.get("stream") is not True or body.get("stream_options", {}).get("include_usage") is not True:
-        return web.Response(status=400)
-    response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
-    await response.prepare(request)
-    loop = asyncio.get_running_loop()
-    start = loop.time()
-    for index in range(1, TOKENS + 1):
-        await asyncio.sleep(max(0, start + index * INTERVAL - loop.time()))
-        await response.write(TOKEN)
-    await response.write(FINISH + USAGE + DONE)
-    return response
 
 
 async def healthy(request):
     return web.Response()
 
 
-def run_mock(port):
+def run_mock(port, load):
+    interval = load.interval_ms / 1000
+    usage = sse({"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": load.tokens,
+                                         "total_tokens": 1 + load.tokens}})
+
+    async def complete(request):
+        body = await request.json()
+        if (body.get("stream") is not True or body.get("max_tokens") != load.tokens
+                or body.get("stream_options", {}).get("include_usage") is not True):
+            return web.Response(status=400)
+        response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+        await response.prepare(request)
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        for index in range(1, load.tokens + 1):
+            await asyncio.sleep(max(0, start + index * interval - loop.time()))
+            await response.write(TOKEN)
+        await response.write(FINISH + usage + DONE)
+        return response
+
     app = web.Application()
-    app.router.add_post(PATH, mock_completion)
+    app.router.add_post(PATH, complete)
     app.router.add_get("/health", healthy)
     web.run_app(app, host="127.0.0.1", port=port, access_log=None,
-                handler_cancellation=True, backlog=CONCURRENT * 2)
+                handler_cancellation=True, backlog=load.streams * 2)
 
 
 def free_port():
@@ -161,26 +158,28 @@ async def wait_ready(base, process):
     raise RuntimeError(f"Process {process.pid} did not become healthy at {base}")
 
 
-async def measure(base, read_cpu=None):
+async def measure(base, load, timeout, read_cpu=None):
+    body = {"model": MODEL, "prompt": "test", "max_tokens": load.tokens, "stream": True,
+            "stream_options": {"include_usage": True}}
     ttfts = []
     chunks = 0
     active = peak_active = 0
-    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=CONCURRENT),
-                                   timeout=aiohttp.ClientTimeout(total=15)) as client:
+    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=load.streams),
+                                   timeout=aiohttp.ClientTimeout(total=timeout)) as client:
         start = perf_counter()
         measure_start = start + WARMUP
         measure_end = measure_start + WINDOW
 
         async def worker(index):
             nonlocal chunks, active, peak_active
-            await asyncio.sleep(max(0, start + index * RAMP / CONCURRENT - perf_counter()))
+            await asyncio.sleep(max(0, start + index * RAMP / load.streams - perf_counter()))
             while (sent := perf_counter()) < measure_end:
                 active += 1
                 peak_active = max(peak_active, active)
                 received = 0
                 done = False
                 try:
-                    async with client.post(base + PATH, json=BODY) as response:
+                    async with client.post(base + PATH, json=body) as response:
                         response.raise_for_status()
                         async for line in response.content:
                             if line.startswith(TOKEN_PREFIX) and b'"text":"x"' in line:
@@ -194,10 +193,10 @@ async def measure(base, read_cpu=None):
                                 done = True
                 finally:
                     active -= 1
-                if received != TOKENS or not done:
-                    raise RuntimeError(f"Incomplete benchmark stream ({received}/{TOKENS} tokens)")
+                if received != load.tokens or not done:
+                    raise RuntimeError(f"Incomplete benchmark stream ({received}/{load.tokens} tokens)")
 
-        workers = asyncio.gather(*(worker(index) for index in range(CONCURRENT)))
+        workers = asyncio.gather(*(worker(index) for index in range(load.streams)))
         try:
             await asyncio.sleep(max(0, measure_start - perf_counter()))
             cpu_start = read_cpu() if read_cpu else 0
@@ -216,18 +215,22 @@ async def measure(base, read_cpu=None):
     return p95, chunks / WINDOW, cpu_pct, len(ttfts), active_at_start, peak_active
 
 
-async def benchmark():
+async def benchmark(load):
+    timeout = max(15.0, load.tokens * load.interval_ms / 1000 + 5.0)
     mock_port = free_port()
     mock = f"http://127.0.0.1:{mock_port}"
     with tempfile.TemporaryDirectory(prefix=".gateway-bench-", dir=ROOT) as directory:
         tmp = Path(directory)
         mock_log = tmp / "mock.log"
-        with child(["script", str(Path(__file__).resolve()), "--mock-port", str(mock_port)], mock_log) as upstream:
+        mock_args = ["script", str(Path(__file__).resolve()), "--mock-port", str(mock_port),
+                     "--streams", str(load.streams), "--tokens", str(load.tokens),
+                     "--interval-ms", str(load.interval_ms)]
+        with child(mock_args, mock_log) as upstream:
             await wait_ready(mock, upstream)
             port = free_port()
             config = tmp / "gateway.json"
             config.write_text(json.dumps({
-                "upstream_url": mock, "port": port, "timeout_s": 15,
+                "upstream_url": mock, "port": port, "timeout_s": timeout,
                 "slos_path": (ROOT / "configs" / "slos.yaml").as_posix(),
                 "log_path": (tmp / "requests.jsonl").as_posix(),
                 "buckets": {"ttft": [0.05, 0.1, 1.5, 3.0], "itl": [0.02, 0.05], "e2e": [1.5, 3.0]},
@@ -240,10 +243,10 @@ async def benchmark():
                 gateway_pid = interpreter_pid(gateway_log)
                 print(f"{platform.system()} | client PID {os.getpid()}, mock PID {mock_pid}, gateway PID {gateway_pid}",
                       flush=True)
-                print(f"{CONCURRENT} streams, {TOKENS} tokens, {INTERVAL * 1000:.0f} ms cadence, "
+                print(f"{load.streams} streams, {load.tokens} tokens, {load.interval_ms:g} ms cadence, "
                       f"{WARMUP:.0f} s warmup, {WINDOW:.0f} s measurement", flush=True)
-                direct = await measure(mock)
-                through = await measure(gateway, cpu_clock(gateway_pid))
+                direct = await measure(mock, load, timeout)
+                through = await measure(gateway, load, timeout, cpu_clock(gateway_pid))
     for name, (p95, chunks, _, samples, active, peak) in (("direct", direct), ("gateway", through)):
         print(f"{name}: TTFT p95={p95:.2f} ms, token chunks/s={chunks:.1f}, TTFT samples={samples}, "
               f"active at window start={active}, peak active={peak}")
@@ -252,13 +255,20 @@ async def benchmark():
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+    parser.add_argument("--streams", type=int, default=512, help="concurrent streams")
+    parser.add_argument("--tokens", type=int, default=64, help="output tokens per stream")
+    parser.add_argument("--interval-ms", type=float, default=75, help="milliseconds between tokens")
     parser.add_argument("--mock-port", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.streams <= 0 or args.tokens <= 0:
+        parser.error("--streams and --tokens must be positive")
+    if not math.isfinite(args.interval_ms) or args.interval_ms <= 0:
+        parser.error("--interval-ms must be finite and positive")
     if args.mock_port is not None:
-        run_mock(args.mock_port)
+        run_mock(args.mock_port, args)
     else:
-        asyncio.run(benchmark())
+        asyncio.run(benchmark(args))
 
 
 if __name__ == "__main__":
