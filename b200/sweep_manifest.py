@@ -86,6 +86,9 @@ def main():
         summary = source.with_name(source.stem + "_summary.json")
         if summary.is_file():
             summary.replace(points.with_name(points.stem + "_summary.json"))
+        requests = source.with_name(source.stem + "_requests.csv")
+        if requests.is_file():
+            requests.replace(out / f"requests_{tag}.csv")
     entries[shape] = dict(
         **expected, status=status, completed_levels=completed, exit_code=code, reason=reason,
     )

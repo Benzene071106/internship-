@@ -147,6 +147,26 @@ vLLM default. B requests `--max-num-batched-tokens 8192`. The next arm starts
 only after the prior arm finishes successfully and releases the server.
 
 Each arm has a `points_p256_o64.csv` and timestamped config and vLLM logs.
+
+Each arm sends streaming completions. Its points CSV keeps vLLM histogram
+columns such as `ttft_p95_s` and `itl_p95_s`, and adds measured `*_s_client`
+percentiles and sample counts. Compare `ttft_p95_s_client` with `ttft_p95_s`
+to see how the server's bucket interpolation affects the reported tail.
+
+`requests_p256_o64.csv` contains one row per stream attempt, including warmup,
+drain, and failures. `in_measurement_window` marks completions used for the
+level statistics. TTFT runs from sending the request to receiving the first
+non-empty text chunk. Per-request ITL is the time between first and last text
+chunks divided by the server-reported completion token count minus one.
+A missing usage count or fewer than two text chunks leaves ITL blank. SSE
+chunks can group multiple tokens, so ITL is a per-request average. Request
+rows contain timings and counts only.
+
+`twinpipe import-b200` uses the client TTFT and ITL for streaming rows and
+skips rows without those client percentiles. Non-streaming Stage 0 imports
+still use the existing histogram and legacy ITL mean fallback.
+
+
 Compare `out_tok_per_s_server`, `itl_p95_s`, `gpu_clock_avg` and
 `gpu_mem_clock_avg`. `gpu_clock_reasons` maps hexadecimal NVML bitmasks to
 the sample count in each measurement window. `0x0` means no

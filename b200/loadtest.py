@@ -3,8 +3,8 @@
 
 - Prompts are sent as token IDs, so the server does not tokenise them.
 - Every request asks for exactly --max-tokens tokens (ignore_eos + min_tokens).
-- No streaming: TTFT, ITL and end-to-end latency are read from vLLM's own
-  /metrics histograms, as the difference before and after each level.
+- Server latency comes from vLLM's /metrics histogram deltas.
+- With --stream, also time completions at the client and save per-request samples.
 - Each level is marked CPU-limited if the client core is saturated while the
   GPU is not, so that level is excluded from the curves.
 
@@ -23,6 +23,7 @@ import re
 import sys
 import time
 from collections import Counter
+from typing import NamedTuple
 
 try:
     import psutil
@@ -284,6 +285,52 @@ def make_prompt_pool(n, length, seed, lo, hi):
     return [[rnd.randint(lo, hi) for _ in range(length)] for _ in range(n)]
 
 
+class RequestResult(NamedTuple):
+    start_t: float
+    end_t: float
+    ok: bool
+    completion_tokens: int | None = None
+    ttft_s: float | None = None
+    itl_s: float | None = None
+    text_chunks: int = 0
+
+
+REQUEST_FIELDS = (
+    "concurrency", "request_id", "started_s", "finished_s", "in_measurement_window",
+    "ok", "completion_tokens", "ttft_s", "itl_s", "text_chunks",
+)
+
+
+def request_csv(out):
+    return os.path.splitext(out)[0] + "_requests.csv"
+
+
+async def read_completion_stream(content, start):
+    first = last = tokens = None
+    chunks = 0
+    async for line in content:
+        if not line.startswith(b"data:"):
+            continue
+        data = line[5:].strip()
+        if data == b"[DONE]":
+            if first is None:
+                raise ValueError("completion stream contained no generated text")
+            itl = (last - first) / (tokens - 1) if tokens and tokens > 1 and chunks > 1 else None
+            return tokens, first - start, itl, chunks
+        event = json.loads(data)
+        if "error" in event:
+            raise ValueError("completion stream returned an error")
+        usage = event.get("usage")
+        if usage and usage.get("completion_tokens") is not None:
+            tokens = int(usage["completion_tokens"])
+        if any(choice.get("text") for choice in event.get("choices") or []):
+            last = time.perf_counter()
+            if first is None:
+                first = last
+            chunks += 1
+    raise ValueError("completion stream ended before [DONE]")
+
+
 async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi):
     while time.perf_counter() < stop_at:
         base = pool[rnd.randrange(len(pool))]
@@ -292,21 +339,37 @@ async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi)
         body = {
             "model": model, "prompt": prompt,
             "max_tokens": args.max_tokens, "min_tokens": args.max_tokens,
-            "ignore_eos": True, "temperature": 0.0, "stream": False,
+            "ignore_eos": True, "temperature": 0.0, "stream": args.stream,
         }
+        if args.stream:
+            body["stream_options"] = {"include_usage": True}
         t0 = time.perf_counter()
-        ok, ntok = False, 0
         try:
             async with session.post(url, json=body) as r:
-                if r.status == 200:
-                    data = await r.json(content_type=None)
-                    ntok = int(data.get("usage", {}).get("completion_tokens", 0))
-                    ok = True
-                else:
+                if r.status != 200:
                     await r.read()
+                    result = RequestResult(t0, time.perf_counter(), False)
+                elif args.stream:
+                    tokens, ttft, itl, chunks = await read_completion_stream(r.content, t0)
+                    result = RequestResult(t0, time.perf_counter(), True, tokens, ttft, itl, chunks)
+                else:
+                    data = await r.json(content_type=None)
+                    tokens = int(data.get("usage", {}).get("completion_tokens", 0))
+                    result = RequestResult(t0, time.perf_counter(), True, tokens)
         except Exception:
-            ok = False
-        results.append((t0, time.perf_counter(), ok, ntok))
+            result = RequestResult(t0, time.perf_counter(), False)
+        results.append(result)
+
+
+def write_request_rows(out, level, results, start, end):
+    with open(request_csv(out), "a", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        for request_id, sample in enumerate(results, start=1):
+            writer.writerow((
+                level, request_id, sample.start_t - start, sample.end_t - start,
+                start <= sample.end_t <= end, sample.ok, sample.completion_tokens,
+                sample.ttft_s, sample.itl_s, sample.text_chunks,
+            ))
 
 
 async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
@@ -325,13 +388,17 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     t_end_real = time.perf_counter()
     await asyncio.gather(*tasks)  # drain: requests started before t_end finish
 
-    in_win = [r for r in results if t_meas <= r[1] <= t_end_real]
-    ok = [r for r in in_win if r[2]]
+    if args.stream:
+        write_request_rows(args.out, level, results, t_meas, t_end_real)
+    in_win = [r for r in results if t_meas <= r.end_t <= t_end_real]
+    ok = [r for r in in_win if r.ok]
     win = t_end_real - t_meas
-    lat = sorted(r[1] - r[0] for r in ok)
+    lat = sorted(r.end_t - r.start_t for r in ok)
+    ttft_client = sorted(r.ttft_s for r in ok if r.ttft_s is not None)
+    itl_client = sorted(r.itl_s for r in ok if r.itl_s is not None)
 
     def pct(v, q):
-        return v[min(len(v) - 1, int(q * len(v)))] if v else float("nan")
+        return v[math.ceil(q * len(v)) - 1] if v else float("nan")
 
     h = {k: hist_delta(hist(m0, n), hist(m1, n)) for k, n in HIST.items()}
     gen0, gen1 = scalar(m0, COUNTER["gen_tokens"]), scalar(m1, COUNTER["gen_tokens"])
@@ -351,7 +418,7 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         "completed": len(ok),
         "errors": errors,
         "req_per_s": len(ok) / win if win > 0 else float("nan"),
-        "out_tok_per_s_client": sum(r[3] for r in ok) / win if win > 0 else float("nan"),
+        "out_tok_per_s_client": sum(r.completion_tokens or 0 for r in ok) / win if win > 0 else float("nan"),
         "out_tok_per_s_server": (gen1 - gen0) / win if win > 0 and not math.isnan(gen0) else float("nan"),
         "ttft_mean_s": hist_mean(h["ttft"]), "ttft_p50_s": hist_quantile(h["ttft"], 0.5),
         "ttft_p95_s": hist_quantile(h["ttft"], 0.95),
@@ -362,6 +429,13 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         "preemptions": (pre1 - pre0) if not math.isnan(pre0) else float("nan"),
         **res,
     }
+    if args.stream:
+        point.update(
+            stream=True,
+            ttft_p50_s_client=pct(ttft_client, 0.5), ttft_p95_s_client=pct(ttft_client, 0.95),
+            itl_p50_s_client=pct(itl_client, 0.5), itl_p95_s_client=pct(itl_client, 0.95),
+            ttft_samples_client=len(ttft_client), itl_samples_client=len(itl_client),
+        )
     point["valid"] = not reason
     point["invalid_reason"] = reason
     point["status"] = "complete"
@@ -373,14 +447,15 @@ def knee_hint(points):
     pts = [p for p in points if p["valid"]]
     if len(pts) < 2:
         return None
-    base_ttft = pts[0]["ttft_p95_s"]
+    ttft_key = "ttft_p95_s_client" if pts[0].get("stream") else "ttft_p95_s"
+    base_ttft = pts[0][ttft_key]
     for prev, cur in zip(pts, pts[1:]):
         current = pick(cur["out_tok_per_s_server"], cur["out_tok_per_s_client"])
         previous = pick(prev["out_tok_per_s_server"], prev["out_tok_per_s_client"])
         gain = current / max(previous, 1e-9) - 1
         load_ratio = cur["concurrency"] / prev["concurrency"]
         if (gain < 0.10 * math.log2(load_ratio)) or (
-                not math.isnan(base_ttft) and cur["ttft_p95_s"] > 3 * base_ttft):
+                not math.isnan(base_ttft) and cur[ttft_key] > 3 * base_ttft):
             return prev["concurrency"], cur["concurrency"]
     return None
 
@@ -393,6 +468,8 @@ def print_table(points, model):
     cols = [("concurrency", 0), ("out_tok_per_s_server", 0), ("req_per_s", 2), ("ttft_p95_s", 3),
             ("itl_mean_s", 4), ("e2e_p95_s_client", 2), ("kv_max", 2), ("waiting_avg", 1),
             ("preemptions", 0), ("gpu_util_avg", 0), ("client_cpu_avg", 0), ("invalid_reason", 0)]
+    if points and points[0].get("stream"):
+        cols[4:4] = [("ttft_p95_s_client", 3), ("itl_p95_s_client", 4)]
     print(f"\n### {model}\n")
     print("| " + " | ".join(c for c, _ in cols) + " |")
     print("|" + "---|" * len(cols))
@@ -424,6 +501,7 @@ def parse_args(argv=None):
     ap.add_argument("--token-hi", type=int, default=30000, help="highest token id used in prompts")
     ap.add_argument("--vllm-pid", type=int, default=0)
     ap.add_argument("--out", default="points.csv")
+    ap.add_argument("--stream", action="store_true", help="record per-request client TTFT and ITL")
     args = ap.parse_args(argv)
     try:
         args.levels = [int(x) for x in args.levels.split(",")]
@@ -443,6 +521,9 @@ def parse_args(argv=None):
 async def main(args):
     import aiohttp
 
+    if args.stream:
+        with open(request_csv(args.out), "w", newline="", encoding="utf-8") as file:
+            csv.writer(file).writerow(REQUEST_FIELDS)
     pool = make_prompt_pool(64, args.prompt_len, args.seed, args.token_lo, args.token_hi)
     conn = aiohttp.TCPConnector(limit=max(args.levels) + 8, ttl_dns_cache=300)
     timeout = aiohttp.ClientTimeout(total=600)

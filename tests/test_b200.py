@@ -4,11 +4,12 @@ import json
 import math
 import sys
 from contextlib import asynccontextmanager
+from random import Random
 from types import SimpleNamespace
 
 import pytest
 
-from b200 import loadtest
+from b200 import loadtest, sweep_manifest
 from b200.loadtest import (
     counter_reset,
     fetch_metrics,
@@ -211,6 +212,142 @@ def test_import_b200_points_round_trips_through_sweep_contract(tmp_path, legacy)
     assert (point.itl_p50_s, point.throughput_tok_s) == (expected_itl, 192)
     assert point.itl_p50_source == ("mean_fallback" if legacy else "histogram")
     assert fit_mechanism([point]).shapes[0].curves["itl_p50_s"].values == [expected_itl]
+
+
+async def sse_lines(*lines):
+    for line in lines:
+        yield line
+
+
+def test_stream_times_generated_text_and_uses_reported_token_count(monkeypatch):
+    clock = iter([10.25, 10.85])
+    monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
+    stream = sse_lines(
+        b": ping",
+        b'data: {"choices":[{"text":""}]}',
+        b'data: {"choices":[{"text":"first tokens"}]}',
+        b'data: {"choices":[{"text":"last tokens"}]}',
+        b'data: {"choices":[],"usage":{"completion_tokens":4}}',
+        b"data: [DONE]",
+    )
+    tokens, ttft, itl, chunks = asyncio.run(loadtest.read_completion_stream(stream, 10))
+    assert (tokens, chunks) == (4, 2)
+    assert ttft == pytest.approx(0.25)
+    assert itl == pytest.approx(0.2)
+
+
+@pytest.mark.parametrize("usage", [False, True])
+def test_stream_with_one_text_chunk_leaves_itl_blank(monkeypatch, usage):
+    monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: 10.25))
+    lines = [b'data: {"choices":[{"text":"all tokens"}]}']
+    if usage:
+        lines.append(b'data: {"choices":[],"usage":{"completion_tokens":4}}')
+    lines.append(b"data: [DONE]")
+    sample = asyncio.run(loadtest.read_completion_stream(sse_lines(*lines), 10))
+    assert sample == (4 if usage else None, 0.25, None, 1)
+
+
+def test_stream_truncated_before_done_is_a_failure(monkeypatch):
+    monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: 2))
+    with pytest.raises(ValueError, match="before"):
+        asyncio.run(loadtest.read_completion_stream(sse_lines(b'data: {"choices":[{"text":"partial"}]}'), 1))
+
+
+def test_stream_worker_requests_usage_and_writes_per_level_samples(monkeypatch, tmp_path):
+    @asynccontextmanager
+    async def post(url, json):
+        assert json["stream"] is True
+        assert json["stream_options"] == {"include_usage": True}
+        yield SimpleNamespace(status=200, content=sse_lines(
+            b'data: {"choices":[{"text":"first"}]}',
+            b'data: {"choices":[{"text":"last"}]}',
+            b'data: {"choices":[],"usage":{"completion_tokens":2}}',
+            b"data: [DONE]",
+        ))
+
+    clock = iter([9, 10, 10.3, 10.4, 10.5, 11])
+    monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
+    samples = []
+    args = SimpleNamespace(max_tokens=2, stream=True)
+    asyncio.run(loadtest.worker(SimpleNamespace(post=post), "base", "m", [[1]], args, 11, samples,
+                                Random(1), 1, 2))
+    out = tmp_path / "points.csv"
+    loadtest.write_request_rows(out, 128, samples, 10, 11)
+    with (tmp_path / "points_requests.csv").open(encoding="utf-8", newline="") as file:
+        row, = csv.reader(file)
+    assert row[:6] == ["128", "1", "0", "0.5", "True", "True"]
+    assert row[6] == "2"
+    assert [float(value) for value in row[7:9]] == pytest.approx([0.3, 0.1])
+
+
+def test_stream_level_reports_client_and_server_percentiles(monkeypatch, tmp_path):
+    async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi):
+        results.extend((
+            loadtest.RequestResult(0, 0.75, True, 8, 9, 9, 2),
+            loadtest.RequestResult(0.5, 1.5, True, 8, 0.2, 0.01, 2),
+            loadtest.RequestResult(1, 2, True, 8, 0.3, 0.02, 2),
+            loadtest.RequestResult(2, 4, True, 8, 9, 9, 2),
+        ))
+
+    async def fetch(session, base):
+        return next(snapshots)
+
+    metrics = (
+        'vllm:time_to_first_token_seconds_bucket{le="2.5"} 0\n'
+        'vllm:time_to_first_token_seconds_bucket{le="5"} 10\n'
+        'vllm:time_to_first_token_seconds_bucket{le="+Inf"} 10\n'
+        'vllm:time_to_first_token_seconds_count 10\n'
+        'vllm:time_to_first_token_seconds_sum 47\n'
+    )
+    baseline = "\n".join(line.rsplit(" ", 1)[0] + " 0" for line in metrics.splitlines())
+    snapshots = iter(map(loadtest.parse_metrics, (baseline, metrics)))
+    clock = iter([0, 1, 2, 3])
+    monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
+    monkeypatch.setattr(loadtest, "worker", worker)
+    monkeypatch.setattr(loadtest, "fetch_metrics", fetch)
+    sampler = SimpleNamespace(window=lambda *_: {"client_cpu_avg": 10, "gpu_util_avg": 95})
+    args = SimpleNamespace(seed=0, warmup=1, duration=1, stream=True, out=str(tmp_path / "points.csv"))
+    point = asyncio.run(loadtest.run_level(None, "base", "m", [], args, 1, sampler, 1, 2))
+    assert point["valid"]
+    assert point["ttft_p95_s"] == pytest.approx(4.875)
+    assert point["ttft_p95_s_client"] == pytest.approx(0.3)
+    assert point["itl_p95_s_client"] == pytest.approx(0.02)
+    assert point["ttft_samples_client"] == point["itl_samples_client"] == 2
+
+
+def test_import_streaming_points_uses_only_client_latency(tmp_path):
+    path = tmp_path / "points_p256_o64.csv"
+    row = dict(
+        valid=True, stream=True, model="m", prompt_len=256, max_tokens=64, concurrency=128,
+        completed=100, errors=0, req_per_s=3, ttft_p50_s=4, ttft_p95_s=4.8,
+        itl_p50_s=0.1, itl_p95_s=0.2, e2e_p50_s_client=2, out_tok_per_s_client=192,
+        ttft_p50_s_client=0.3, ttft_p95_s_client=0.6, itl_p50_s_client=0.01, itl_p95_s_client=0.02,
+    )
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=list(row))
+        writer.writeheader()
+        writer.writerow(row)
+        writer.writerow(dict(row, concurrency=256, ttft_p95_s_client="nan"))
+        writer.writerow(dict(row, concurrency=384, itl_p50_s_client=""))
+    out = tmp_path / "run"
+    assert import_points([path], out) == (1, 2)
+    point, = load_points(out / "sweep_points.csv")
+    assert (point.ttft_p50_s, point.ttft_p95_s, point.itl_p50_s, point.itl_p95_s) == (0.3, 0.6, 0.01, 0.02)
+    assert point.itl_p50_source == "client_stream"
+
+
+def test_manifest_publishes_request_csv_outside_points_glob(monkeypatch, tmp_path):
+    source = tmp_path / ".points_p256_o64_run.csv"
+    source.write_text("concurrency,status,model\n128,complete,m\n", encoding="utf-8")
+    requests = tmp_path / ".points_p256_o64_run_requests.csv"
+    requests.write_text("concurrency,ttft_s\n128,0.3\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [
+        "sweep_manifest.py", "record", str(tmp_path), "256:64", "128",
+        "m", "sha", "p256_o64", "0", str(source),
+    ])
+    assert sweep_manifest.main() == 0
+    assert (tmp_path / "requests_p256_o64.csv").read_text(encoding="utf-8") == "concurrency,ttft_s\n128,0.3\n"
+    assert [p.name for p in tmp_path.glob("points_*.csv")] == ["points_p256_o64.csv"]
 
 
 def test_import_cli_prints_skip_count(monkeypatch, capsys):

@@ -26,8 +26,14 @@ def import_points(paths: list[Path], out: Path) -> tuple[int, int]:
                         continue
                     errors = int(row["errors"])
                     n = int(row["completed"]) + errors
-                    ttft_p95 = number(row, "ttft_p95_s")
-                    if not n or errors / n > 0.01 or ttft_p95 is None:
+                    stream = row.get("stream", "").lower() == "true"
+                    suffix = "_client" if stream else ""
+                    ttft_p50 = number(row, "ttft_p50_s" + suffix)
+                    ttft_p95 = number(row, "ttft_p95_s" + suffix)
+                    itl_p50 = number(row, "itl_p50_s" + suffix)
+                    itl_p95 = number(row, "itl_p95_s" + suffix)
+                    missing_client_latency = stream and None in (ttft_p50, itl_p50, itl_p95)
+                    if not n or errors / n > 0.01 or ttft_p95 is None or missing_client_latency:
                         skipped += 1
                         continue
                     if model is not None and model != row["model"]:
@@ -42,8 +48,7 @@ def import_points(paths: list[Path], out: Path) -> tuple[int, int]:
                     seen.add(key)
                     throughput = number(row, "out_tok_per_s_server")
                     e2e = number(row, "e2e_p50_s_server")
-                    itl_p50 = number(row, "itl_p50_s")
-                    itl_p50_source = "histogram"
+                    itl_p50_source = "client_stream" if stream else "histogram"
                     if itl_p50 is None:
                         itl_p50 = number(row, "itl_mean_s")
                         itl_p50_source = "mean_fallback"
@@ -56,11 +61,11 @@ def import_points(paths: list[Path], out: Path) -> tuple[int, int]:
                         concurrency=concurrency,
                         n_requests=n,
                         error_rate=errors / n,
-                        ttft_p50_s=number(row, "ttft_p50_s"),
+                        ttft_p50_s=ttft_p50,
                         ttft_p95_s=ttft_p95,
                         itl_p50_s=itl_p50,
                         itl_p50_source=itl_p50_source,
-                        itl_p95_s=number(row, "itl_p95_s"),
+                        itl_p95_s=itl_p95,
                         e2e_p50_s=e2e if e2e is not None else number(row, "e2e_p50_s_client"),
                         throughput_tok_s=throughput if throughput is not None else number(row, "out_tok_per_s_client"),
                         requests_s=number(row, "req_per_s"),
