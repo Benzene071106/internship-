@@ -232,9 +232,16 @@ class Sampler:
                 try:
                     row["gpu_util"] = pynvml.nvmlDeviceGetUtilizationRates(self.gpu).gpu
                     row["gpu_mem_gb"] = pynvml.nvmlDeviceGetMemoryInfo(self.gpu).used / 1e9
-                    row["gpu_clock_mhz"] = pynvml.nvmlDeviceGetClockInfo(self.gpu, pynvml.NVML_CLOCK_SM)
                     row["gpu_temp_c"] = pynvml.nvmlDeviceGetTemperature(self.gpu, pynvml.NVML_TEMPERATURE_GPU)
                 except Exception:
+                    pass
+                try:
+                    row["gpu_clock_mhz"] = pynvml.nvmlDeviceGetClockInfo(self.gpu, pynvml.NVML_CLOCK_SM)
+                except pynvml.NVMLError:
+                    pass
+                try:
+                    row["gpu_power_w"] = pynvml.nvmlDeviceGetPowerUsage(self.gpu) / 1000
+                except pynvml.NVMLError:
                     pass
                 try:
                     row["gpu_mem_clock_mhz"] = pynvml.nvmlDeviceGetClockInfo(self.gpu, pynvml.NVML_CLOCK_MEM)
@@ -258,20 +265,28 @@ class Sampler:
     def window(self, t0, t1):
         sel = [r for r in self.rows if t0 <= r["t"] <= t1]
 
+        def values(k):
+            return [r[k] for r in sel if k in r and not math.isnan(r[k])]
+
         def avg(k):
-            v = [r[k] for r in sel if k in r and not math.isnan(r[k])]
-            return sum(v) / len(v) if v else float("nan")
+            v = values(k)
+            return sum(v) / len(v) if v else math.nan
 
         def mx(k):
-            v = [r[k] for r in sel if k in r and not math.isnan(r[k])]
-            return max(v) if v else float("nan")
+            return max(values(k), default=math.nan)
 
         clock_reasons = Counter(r["gpu_clock_reasons"] for r in sel if "gpu_clock_reasons" in r)
+        event_mask = 0
+        for mask in clock_reasons:
+            event_mask |= mask
         return {
             "running_avg": avg("running"), "waiting_avg": avg("waiting"),
             "kv_avg": avg("kv"), "kv_max": mx("kv"),
             "gpu_util_avg": avg("gpu_util"), "gpu_mem_gb": mx("gpu_mem_gb"),
-            "gpu_clock_avg": avg("gpu_clock_mhz"), "gpu_temp_max": mx("gpu_temp_c"),
+            "gpu_clock_avg": avg("gpu_clock_mhz"),
+            "gpu_clock_min": min(values("gpu_clock_mhz"), default=math.nan),
+            "gpu_power_w_avg": avg("gpu_power_w"), "gpu_temp_max": mx("gpu_temp_c"),
+            "gpu_clocks_event_reasons": hex(event_mask) if clock_reasons else "",
             "gpu_mem_clock_avg": avg("gpu_mem_clock_mhz"),
             "gpu_clock_reason_samples": sum(clock_reasons.values()),
             "gpu_clock_reasons": json.dumps({hex(mask): n for mask, n in sorted(clock_reasons.items())}),

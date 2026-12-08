@@ -118,6 +118,60 @@ def test_gpu_clock_telemetry_uses_only_samples_in_the_level(monkeypatch):
     assert result["gpu_clock_reasons"] == "{}"
 
 
+def test_gpu_telemetry_samples_collect_power_and_or_event_reasons(monkeypatch):
+    class NvmlError(Exception):
+        pass
+
+    ticks = iter((0, 1, 2, 3))
+    clocks = iter((1800, 1500, 1300, 1100))
+    powers_mw = iter((900000, 350000, 400500, None))
+    reasons = iter((0x80, 0, 0x04, 0x20))
+    stop = asyncio.Event()
+
+    def get_power(_):
+        power = next(powers_mw)
+        if power is None:
+            stop.set()
+            raise NvmlError()
+        return power
+
+    async def immediate(*_):
+        return None
+
+    monkeypatch.setattr(loadtest, "psutil", None)
+    monkeypatch.setattr(loadtest, "pynvml", SimpleNamespace(
+        NVMLError=NvmlError,
+        nvmlInit=lambda: None,
+        nvmlDeviceGetHandleByIndex=lambda _: object(),
+        nvmlDeviceGetUtilizationRates=lambda _: SimpleNamespace(gpu=99),
+        nvmlDeviceGetMemoryInfo=lambda _: SimpleNamespace(used=0),
+        NVML_TEMPERATURE_GPU=0,
+        nvmlDeviceGetTemperature=lambda *_: 60,
+        NVML_CLOCK_SM=1,
+        NVML_CLOCK_MEM=2,
+        nvmlDeviceGetClockInfo=lambda _, clock: next(clocks) if clock == 1 else 2000,
+        nvmlDeviceGetPowerUsage=get_power,
+        nvmlDeviceGetCurrentClocksEventReasons=lambda _: next(reasons),
+    ))
+    monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: next(ticks)))
+    monkeypatch.setattr(loadtest.asyncio, "sleep", immediate)
+    monkeypatch.setattr(loadtest, "fetch_metrics", immediate)
+
+    sampler = loadtest.Sampler(None, "", 0)
+    asyncio.run(sampler.run(stop))
+
+    result = sampler.window(1, 3)
+    assert result["gpu_clock_avg"] == 1300
+    assert result["gpu_clock_min"] == 1100
+    assert result["gpu_power_w_avg"] == 375.25
+    assert result["gpu_clocks_event_reasons"] == "0x24"
+    assert sampler.window(1, 1)["gpu_clocks_event_reasons"] == "0x0"
+    empty = sampler.window(4, 5)
+    assert math.isnan(empty["gpu_clock_min"])
+    assert math.isnan(empty["gpu_power_w_avg"])
+    assert empty["gpu_clocks_event_reasons"] == ""
+
+
 def test_failed_metrics_response_is_missing():
     class Response:
         status = 503
