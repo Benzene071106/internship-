@@ -21,7 +21,7 @@
       "directory": "server/start-01-77665gkt",
       "started_at": "2026-12-08T10:26:52+00:00",
       "status": "ready",
-      "pending_drain": true,
+      "pending_drain": false,
       "wrapper_pid": 21527,
       "proc_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:225642344",
       "worker_pid": 21540,
@@ -49,25 +49,45 @@
       "summary": "sweep/report-8_z1s3z_"
     },
     "gateway": {
-      "status": "running",
-      "reason": "",
+      "status": "failed",
+      "reason": "gateway acceptance failed; see /home/labuser-AI-31/runs/dryrun2-20261208-1026/gateway/report-106ul7s3/acceptance.json",
       "steps": {
         "p256_o64-c64-direct": {
-          "status": "running",
+          "status": "completed",
           "attempts": [
             {
               "directory": "gateway/p256_o64-c64-direct/attempt-01-elj_ypwb",
-              "status": "running",
-              "started_at": "2026-12-08T10:29:09+00:00"
+              "status": "completed",
+              "started_at": "2026-12-08T10:29:09+00:00",
+              "finished_at": "2026-12-08T10:29:43+00:00"
             }
-          ]
+          ],
+          "result": "gateway/p256_o64-c64-direct/attempt-01-elj_ypwb"
+        },
+        "p256_o64-c64-gateway": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c64-gateway/attempt-01-44ohhec4",
+              "status": "completed",
+              "started_at": "2026-12-08T10:29:43+00:00",
+              "finished_at": "2026-12-08T10:30:19+00:00"
+            }
+          ],
+          "result": "gateway/p256_o64-c64-gateway/attempt-01-44ohhec4"
         }
-      }
+      },
+      "summary": "gateway/report-106ul7s3"
     },
     "crosscheck": {
-      "status": "pending",
+      "status": "running",
       "reason": "",
-      "steps": {}
+      "steps": {
+        "p256_o64-c64-vllm": {
+          "status": "pending",
+          "attempts": []
+        }
+      }
     },
     "repeats": {
       "status": "pending",
@@ -80,12 +100,11 @@
       "steps": {}
     }
   },
-  "updated_at": "2026-12-08T10:29:09+00:00",
+  "updated_at": "2026-12-08T10:30:19+00:00",
   "current": {
-    "job": "gateway",
-    "key": "p256_o64-c64-direct",
+    "job": "crosscheck",
+    "key": "p256_o64-c64-vllm",
     "shape": "256:64",
-    "level": 64,
-    "started_at": "2026-12-08T10:29:09+00:00"
+    "level": 64
   }
 }
