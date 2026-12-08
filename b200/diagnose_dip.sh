@@ -11,7 +11,7 @@ echo "Diagnosis results: $out"
 # Match the Stage 0 server settings. Only B overrides the token budget.
 export MODEL=Qwen/Qwen3-32B-FP8 MAX_SEQS=512 MAX_LEN=4096 GPU_UTIL=0.85
 export VLLM_ATTENTION_BACKEND=FLASH_ATTN VLLM_USE_FLASHINFER_SAMPLER=0
-export SHAPES=256:64 LEVELS=128,256,384 DURATION=180 WARMUP=30 FORCE=0 STREAM_REQUESTS=1
+export SHAPES=256:64 LEVELS=128,256,320,384,448 DURATION=180 WARMUP=30 FORCE=0 STREAM_REQUESTS=1
 
 echo "Run A: vLLM default token budget"
 OUT="$out/A" MAX_BATCHED_TOKENS= bash "$HERE/full_sweep.sh"
