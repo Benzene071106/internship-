@@ -47,7 +47,8 @@ def import_points(paths: list[Path], out: Path) -> tuple[int, int]:
                         raise ValueError(f"duplicate shape and level: {shape}/{concurrency}")
                     seen.add(key)
                     throughput = number(row, "out_tok_per_s_server")
-                    e2e = number(row, "e2e_p50_s_server")
+                    e2e = number(row, "e2e_p50_s_client" if stream else "e2e_p50_s_server")
+                    capacity_flag = (row.get("beyond_kv_capacity") or "").lower()
                     itl_p50_source = "client_stream" if stream else "histogram"
                     if itl_p50 is None:
                         itl_p50 = number(row, "itl_mean_s")
@@ -73,6 +74,8 @@ def import_points(paths: list[Path], out: Path) -> tuple[int, int]:
                         kv_usage_max=number(row, "kv_max"),
                         waiting_mean=number(row, "waiting_avg"),
                         running_mean=number(row, "running_avg"),
+                        kv_capacity_seqs=number(row, "kv_capacity_seqs"),
+                        beyond_kv_capacity={"true": True, "false": False}.get(capacity_flag),
                         preemptions=number(row, "preemptions"),
                         gpu_util_mean=number(row, "gpu_util_avg"),
                         gpu_mem_used_gb_max=number(row, "gpu_mem_gb"),

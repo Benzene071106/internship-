@@ -416,43 +416,64 @@ def test_stream_worker_requests_usage_and_writes_per_level_samples(monkeypatch, 
     assert row[-2:] == ["test-trace", "True"]
 
 
-def test_stream_level_reports_client_and_server_percentiles(monkeypatch, tmp_path):
+@pytest.mark.parametrize("histogram_complete", [True, False])
+def test_stream_level_uses_start_cohort_and_idle_histograms(monkeypatch, tmp_path, histogram_complete):
     async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi):
-        results.extend((
-            loadtest.RequestResult(0, 0.75, True, 8, 9, 9, 2),
-            loadtest.RequestResult(0.5, 1.5, True, 8, 0.9, 0.01, 2),
-            loadtest.RequestResult(1, 2, True, 8, 0.3, 0.02, 2),
-            loadtest.RequestResult(2, 4, True, 8, 0.4, 9, 2),
-            loadtest.RequestResult(3.1, 4, True, 8, 9, 9, 2),
-        ))
+        if stop_at == 1:
+            results.append(loadtest.RequestResult(0.5, 1.5, True, 8, 0.9, 9, 2))
+        else:
+            results.extend((
+                loadtest.RequestResult(2, 2.5, True, 8, 0.3, 0.02, 2),
+                loadtest.RequestResult(2.8, 4.1, True, 8, 0.4, 0.03, 2),
+                loadtest.RequestResult(3, 4.1, True, 8, 9, 9, 2),
+            ))
 
     async def fetch(session, base):
         return next(snapshots)
 
-    metrics = (
-        'vllm:time_to_first_token_seconds_bucket{le="2.5"} 0\n'
-        'vllm:time_to_first_token_seconds_bucket{le="5"} 10\n'
-        'vllm:time_to_first_token_seconds_bucket{le="+Inf"} 10\n'
-        'vllm:time_to_first_token_seconds_count 10\n'
-        'vllm:time_to_first_token_seconds_sum 47\n'
-    )
-    baseline = "\n".join(line.rsplit(" ", 1)[0] + " 0" for line in metrics.splitlines())
-    idle = "vllm:num_requests_running 0\nvllm:num_requests_waiting 0"
-    snapshots = iter(map(loadtest.parse_metrics, (baseline, metrics, idle)))
-    clock = iter([0, 1, 2, 3])
+    def metrics(count, preemptions, running=0):
+        return parse_metrics(
+            f'vllm:time_to_first_token_seconds_bucket{{le="2.5"}} 0\n'
+            f'vllm:time_to_first_token_seconds_bucket{{le="5"}} {count}\n'
+            f'vllm:time_to_first_token_seconds_bucket{{le="+Inf"}} {count}\n'
+            f'vllm:time_to_first_token_seconds_count {count}\n'
+            f'vllm:time_to_first_token_seconds_sum {4.7 * count}\n'
+            f'vllm:e2e_request_latency_seconds_count {count if histogram_complete else count + (count == 12)}\n'
+            f'vllm:num_requests_running {running}\n'
+            f'vllm:num_requests_waiting 0\n'
+            f'vllm:num_preemptions_total {preemptions}\n'
+        )
+
+    snapshots = iter((metrics(10, 3), metrics(11, 9, running=1), metrics(12, 9)))
+    clock = iter([0, 1, 2, 3, 4])
     monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
     monkeypatch.setattr(loadtest, "worker", worker)
     monkeypatch.setattr(loadtest, "fetch_metrics", fetch)
     sampler = SimpleNamespace(window=lambda *_: {"client_cpu_avg": 10, "gpu_util_avg": 95})
-    args = SimpleNamespace(seed=0, warmup=1, duration=1, stream=True, out=str(tmp_path / "points.csv"))
+    args = SimpleNamespace(seed=0, warmup=1, duration=1, stream=True, kv_capacity_seqs=0.5,
+                           out=str(tmp_path / "points.csv"))
     point = asyncio.run(loadtest.run_level(None, "base", "m", [], args, 1, sampler, 1, 2))
-    assert point["valid"]
-    assert point["ttft_p95_s"] == pytest.approx(4.875)
+    assert point["valid"] and point["drained"]
+    assert point["histogram_cohort_ok"] == histogram_complete
+    if histogram_complete:
+        assert point["ttft_p95_s"] == pytest.approx(4.875)
+    else:
+        assert math.isnan(point["ttft_p95_s"])
     assert point["ttft_p95_s_client"] == pytest.approx(0.4)
     assert point["ttft_p50_s_client"] == pytest.approx(0.3)
-    assert point["drained"]
-    assert point["itl_p95_s_client"] == pytest.approx(0.02)
-    assert point["ttft_samples_client"] == point["itl_samples_client"] == 2
+    assert point["itl_p95_s_client"] == pytest.approx(0.03)
+    assert point["e2e_p95_s_client"] == pytest.approx(1.3)
+    assert point["ttft_samples_client"] == point["itl_samples_client"] == point["completed"] == 2
+    assert point["beyond_kv_capacity"] is True
+    assert point["kv_capacity_seqs"] == 0.5 and point["preemptions"] == 6
+
+
+def test_kv_capacity_accepts_vllm_thousands_separator(tmp_path):
+    log = tmp_path / "vllm.log"
+    log.write_text("loading\n", encoding="utf-8")
+    assert loadtest.parse_kv_cache_tokens(log) is None
+    log.write_text("INFO GPU KV cache size: 477,504 tokens\n", encoding="utf-8")
+    assert loadtest.parse_kv_cache_tokens(log) == 477504
 
 
 def test_import_streaming_points_uses_only_client_latency(tmp_path):
@@ -460,8 +481,9 @@ def test_import_streaming_points_uses_only_client_latency(tmp_path):
     row = dict(
         valid=True, stream=True, model="m", prompt_len=256, max_tokens=64, concurrency=128,
         completed=100, errors=0, req_per_s=3, ttft_p50_s=4, ttft_p95_s=4.8,
-        itl_p50_s=0.1, itl_p95_s=0.2, e2e_p50_s_client=2, out_tok_per_s_client=192,
+        itl_p50_s=0.1, itl_p95_s=0.2, e2e_p50_s_server=2, out_tok_per_s_client=192,
         ttft_p50_s_client=0.3, ttft_p95_s_client=0.6, itl_p50_s_client=0.01, itl_p95_s_client=0.02,
+        e2e_p50_s_client=1.75, kv_capacity_seqs=186.525, beyond_kv_capacity=False,
     )
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(row))
@@ -469,9 +491,13 @@ def test_import_streaming_points_uses_only_client_latency(tmp_path):
         writer.writerow(row)
         writer.writerow(dict(row, concurrency=256, ttft_p95_s_client="nan"))
         writer.writerow(dict(row, concurrency=384, itl_p50_s_client=""))
+        writer.writerow(dict(row, concurrency=256, beyond_kv_capacity=True))
     out = tmp_path / "run"
-    assert import_points([path], out) == (1, 2)
-    point, = load_points(out / "sweep_points.csv")
+    assert import_points([path], out) == (2, 2)
+    point, wall = load_points(out / "sweep_points.csv")
+    assert wall.beyond_kv_capacity is True and wall.kv_capacity_seqs == 186.525
+    assert fit_mechanism([point, wall]).shapes[0].max_measured_concurrency == 128
+    assert point.e2e_p50_s == 1.75
     assert (point.ttft_p50_s, point.ttft_p95_s, point.itl_p50_s, point.itl_p95_s) == (0.3, 0.6, 0.01, 0.02)
     assert point.itl_p50_source == "client_stream"
 

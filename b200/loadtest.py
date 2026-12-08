@@ -23,6 +23,7 @@ import re
 import sys
 import time
 from collections import Counter
+from pathlib import Path
 from typing import NamedTuple
 
 try:
@@ -147,6 +148,16 @@ async def fetch_metrics(session, base):
 
 
 DRAIN_TIMEOUT_S = 600
+KV_CACHE_SIZE = re.compile(r"\bGPU KV cache size:\s*([0-9][0-9,]*)\s+tokens\b")
+
+
+def parse_kv_cache_tokens(path):
+    tokens = None
+    with Path(path).open(encoding="utf-8", errors="replace") as log:
+        for line in log:
+            if match := KV_CACHE_SIZE.search(line):
+                tokens = int(match.group(1).replace(",", "")) or None
+    return tokens
 
 
 async def drain_level(session, metrics_base, tasks):
@@ -156,13 +167,13 @@ async def drain_level(session, metrics_base, tasks):
         while True:
             metrics = await fetch_metrics(session, metrics_base)
             if metrics is not None and all(scalar(metrics, GAUGE[key]) == 0 for key in ("running", "waiting")):
-                return True
+                return metrics
             await asyncio.sleep(1)
 
     try:
         return await asyncio.wait_for(wait_until_idle(), timeout=DRAIN_TIMEOUT_S)
     except asyncio.TimeoutError:
-        return False
+        return None
 
 
 def counter_reset(before, after):
@@ -400,7 +411,9 @@ async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi)
         results.append(result)
 
 
-def write_request_rows(out, level, results, start, end):
+def write_request_rows(out, level, results, start, end, *, arrival_end=None):
+    if arrival_end is None:
+        arrival_end = end
     with open(request_csv(out), "a", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         for request_id, sample in enumerate(results, start=1):
@@ -408,7 +421,7 @@ def write_request_rows(out, level, results, start, end):
                 level, request_id, sample.start_t - start, sample.end_t - start,
                 start <= sample.end_t <= end, sample.ok, sample.completion_tokens,
                 sample.ttft_s, sample.itl_s, sample.text_chunks, sample.trace_id,
-                start <= sample.start_t <= end,
+                start <= sample.start_t < arrival_end,
             ))
 
 
@@ -421,44 +434,70 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         read_cpu = lambda: cpu_snapshot(gateway_pid, args.vllm_pid)
     results = []
     rnd = random.Random(args.seed + level)
-    t_start = time.perf_counter()
-    t_meas = t_start + args.warmup
-    t_end = t_meas + args.duration
-    tasks = [asyncio.create_task(worker(session, url, model, pool, args, t_end, results, rnd, lo, hi))
-             for _ in range(level)]
-    await asyncio.sleep(max(0.0, t_meas - time.perf_counter()))
-    m0 = await fetch_metrics(session, metrics_base) or {}
+
+    def start_workers(deadline):
+        return [asyncio.create_task(worker(session, url, model, pool, args, deadline, results, rnd, lo, hi))
+                for _ in range(level)]
+
+    # vLLM histograms are instance-wide. On an exclusive server, idle snapshots
+    # isolate the measurement requests from warmup and previous-level completions.
+    warmup_end = time.perf_counter() + args.warmup
+    warmup_tasks = start_workers(warmup_end)
+    await asyncio.sleep(max(0.0, warmup_end - time.perf_counter()))
+    idle_before = await drain_level(session, metrics_base, warmup_tasks)
+    m0 = idle_before if idle_before is not None else await fetch_metrics(session, metrics_base) or {}
     cpu_start = read_cpu() if read_cpu else None
+
+    t_meas = time.perf_counter()
+    t_end = t_meas + args.duration
+    tasks = start_workers(t_end)
     await asyncio.sleep(max(0.0, t_end - time.perf_counter()))
     m1 = await fetch_metrics(session, metrics_base) or {}
     t_end_real = time.perf_counter()
     cpu_end = read_cpu() if read_cpu else None
-    drained = await drain_level(session, metrics_base, tasks)
+    idle_after = await drain_level(session, metrics_base, tasks)
+    drained = idle_after is not None
 
     if args.stream:
-        write_request_rows(args.out, level, results, t_meas, t_end_real)
-    in_win = [r for r in results if t_meas <= r.end_t <= t_end_real]
-    ok = [r for r in in_win if r.ok]
+        write_request_rows(args.out, level, results, t_meas, t_end_real, arrival_end=t_end)
+    throughput_samples = [r for r in results if t_meas <= r.end_t <= t_end_real and r.ok]
+    cohort = [r for r in results if t_meas <= r.start_t < t_end]
+    ok = [r for r in cohort if r.ok]
     win = t_end_real - t_meas
     lat = sorted(r.end_t - r.start_t for r in ok)
-    ttft_client = sorted(r.ttft_s for r in results
-                         if r.ok and r.ttft_s is not None and t_meas <= r.start_t <= t_end_real)
+    ttft_client = sorted(r.ttft_s for r in ok if r.ttft_s is not None)
     itl_client = sorted(r.itl_s for r in ok if r.itl_s is not None)
 
     def pct(v, q):
-        return v[math.ceil(q * len(v)) - 1] if v else float("nan")
+        return v[math.ceil(q * len(v)) - 1] if v else math.nan
 
-    h = {k: hist_delta(hist(m0, n), hist(m1, n)) for k, n in HIST.items()}
+    h = {
+        k: hist_delta(hist(m0, names), hist(idle_after, names))
+        if idle_before is not None and idle_after is not None else None
+        for k, names in HIST.items()
+    }
+    # A mismatched completion count can expose unrelated traffic or failed
+    # requests. The native histograms cannot attribute or remove those samples.
+    histogram_cohort_ok = (idle_before is not None and idle_after is not None
+                           and h["e2e"] is not None and h["e2e"]["count"] == len(ok))
+    if not histogram_cohort_ok:
+        h = dict.fromkeys(HIST)
     gen0, gen1 = scalar(m0, COUNTER["gen_tokens"]), scalar(m1, COUNTER["gen_tokens"])
     pre0, pre1 = scalar(m0, COUNTER["preempt"]), scalar(m1, COUNTER["preempt"])
     res = sampler.window(t_meas, t_end_real)
-    ttft_count = h["ttft"]["count"] if h["ttft"] else math.nan
-    reset = counter_reset(m0, m1) or any(
+    ttft_count = len(ttft_client) if args.stream else (h["ttft"]["count"] if h["ttft"] else math.nan)
+    reset = counter_reset(m0, m1) or (drained and counter_reset(m1, idle_after)) or any(
         delta is not None and any(v < 0 for v in (delta["sum"], delta["count"], *delta["buckets"].values()))
         for delta in h.values()
     )
-    errors = len(in_win) - len(ok)
+    errors = len(cohort) - len(ok)
     reason = invalid_reason(errors, len(ok), ttft_count, reset, res["client_cpu_avg"], res["gpu_util_avg"])
+    if idle_before is None:
+        reason = "; ".join(filter(None, ("warmup not drained", reason)))
+    if args.stream and not ttft_client:
+        reason = reason.replace("TTFT histogram count delta", "client TTFT samples")
+    capacity = getattr(args, "kv_capacity_seqs", None)
+    beyond_capacity = level > capacity if capacity is not None else None
 
     point = {
         "concurrency": level,
@@ -466,8 +505,9 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         "completed": len(ok),
         "errors": errors,
         "drained": drained,
-        "req_per_s": len(ok) / win if win > 0 else float("nan"),
-        "out_tok_per_s_client": sum(r.completion_tokens or 0 for r in ok) / win if win > 0 else float("nan"),
+        "histogram_cohort_ok": histogram_cohort_ok,
+        "req_per_s": len(throughput_samples) / win if win > 0 else math.nan,
+        "out_tok_per_s_client": sum(r.completion_tokens or 0 for r in throughput_samples) / win if win > 0 else math.nan,
         "out_tok_per_s_server": (gen1 - gen0) / win if win > 0 and not math.isnan(gen0) else float("nan"),
         "ttft_mean_s": hist_mean(h["ttft"]), "ttft_p50_s": hist_quantile(h["ttft"], 0.5),
         "ttft_p95_s": hist_quantile(h["ttft"], 0.95),
@@ -475,7 +515,9 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         "itl_p95_s": hist_quantile(h["itl"], 0.95),
         "e2e_p50_s_server": hist_quantile(h["e2e"], 0.5), "e2e_p95_s_server": hist_quantile(h["e2e"], 0.95),
         "e2e_p50_s_client": pct(lat, 0.5), "e2e_p95_s_client": pct(lat, 0.95),
-        "preemptions": (pre1 - pre0) if not math.isnan(pre0) else float("nan"),
+        "kv_capacity_seqs": capacity,
+        "beyond_kv_capacity": beyond_capacity,
+        "preemptions": pre1 - pre0,
         **res,
     }
     if args.stream:
@@ -498,7 +540,7 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
 
 def knee_hint(points):
     """First level where doubling load adds <10% throughput or p95 TTFT is 3x the lowest level's."""
-    pts = [p for p in points if p["valid"]]
+    pts = [p for p in points if p["valid"] and not p.get("beyond_kv_capacity")]
     if len(pts) < 2:
         return None
     ttft_key = "ttft_p95_s_client" if pts[0].get("stream") else "ttft_p95_s"
@@ -521,7 +563,8 @@ def fmt(v, d=2):
 def print_table(points, model):
     cols = [("concurrency", 0), ("out_tok_per_s_server", 0), ("req_per_s", 2), ("ttft_p95_s", 3),
             ("itl_mean_s", 4), ("e2e_p95_s_client", 2), ("kv_max", 2), ("waiting_avg", 1),
-            ("preemptions", 0), ("gpu_util_avg", 0), ("client_cpu_avg", 0), ("invalid_reason", 0)]
+            ("kv_capacity_seqs", 1), ("beyond_kv_capacity", 0), ("preemptions", 0),
+            ("gpu_util_avg", 0), ("client_cpu_avg", 0), ("invalid_reason", 0)]
     if points and points[0].get("stream"):
         cols[4:4] = [("ttft_p95_s_client", 3), ("itl_p95_s_client", 4)]
     print(f"\n### {model}\n")
@@ -556,6 +599,9 @@ def parse_args(argv=None):
     ap.add_argument("--token-lo", type=int, default=1000, help="lowest token id used in prompts")
     ap.add_argument("--token-hi", type=int, default=30000, help="highest token id used in prompts")
     ap.add_argument("--vllm-pid", type=int, default=0)
+    ap.add_argument("--vllm-log", type=Path, help="vLLM startup log containing the KV-cache token count")
+    ap.add_argument("--previous-not-drained", action="store_true",
+                    help="mark the first level invalid after an earlier process timed out draining")
     ap.add_argument("--out", default="points.csv")
     ap.add_argument("--stream", action="store_true", help="record per-request client TTFT and ITL")
     args = ap.parse_args(argv)
@@ -579,6 +625,10 @@ def parse_args(argv=None):
 async def main(args):
     import aiohttp
 
+    tokens = parse_kv_cache_tokens(args.vllm_log) if args.vllm_log else None
+    args.kv_capacity_seqs = tokens / (args.prompt_len + args.max_tokens) if tokens else None
+    if args.vllm_log and tokens is None:
+        print(f"KV capacity unavailable in {args.vllm_log}", file=sys.stderr, flush=True)
     if args.stream:
         with open(request_csv(args.out), "w", newline="", encoding="utf-8") as file:
             csv.writer(file).writerow(REQUEST_FIELDS)
@@ -592,7 +642,7 @@ async def main(args):
         stop = asyncio.Event()
         stask = asyncio.create_task(sampler.run(stop))
         points = []
-        previous_drained = True
+        previous_drained = not args.previous_not_drained
         for lv in args.levels:
             print(f"level {lv}: warmup {args.warmup:.0f}s + measure {args.duration:.0f}s ...", flush=True)
             p = await run_level(session, args.base, args.model, pool, args, lv, sampler,
@@ -609,7 +659,7 @@ async def main(args):
                   f"{fmt(p['out_tok_per_s_server'], 0)} tok/s, TTFT p95 {fmt(p['ttft_p95_s'], 3)} s, "
                   f"client CPU {fmt(p['client_cpu_avg'], 0)}%, GPU {fmt(p['gpu_util_avg'], 0)}% "
                   f"{p['invalid_reason']}", flush=True)
-            if p["completed"] == 0:
+            if p["completed"] == 0 and not p.get("beyond_kv_capacity"):
                 print(f"  stopping after level {lv}: no completions", flush=True)
                 break
         stop.set()

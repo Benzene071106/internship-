@@ -178,3 +178,50 @@ and the two new `vllm_*.log` files. [vLLM 0.11.1](https://github.com/vllm-projec
 can already default to 8192 on the B200. If both arms resolve to 8192,
 treat the comparison as a repeatability check. A different approved token
 budget would be needed to test the scheduler hypothesis.
+
+## Night Queue (DGX)
+
+Run from the checkout after Stage 0 completes. Set `MAX_BATCHED_TOKENS` in
+the environment to the value selected by the diagnosis. All five jobs use the
+same vLLM server and pin the model, sequence and context limits, and GPU memory
+utilization to Stage 0. The queue retries an interrupted step after a server
+exit, with at most two server restarts per night.
+
+```bash
+cd "$HOME/internship-"
+source "$HOME/venvs/ops/bin/activate"
+DRY_RUN=1 python -m b200.night_queue --plan
+DRY_RUN=1 python -m b200.night_queue   # 16:45 GPU smoke check
+python -m b200.night_queue             # full overnight run
+```
+
+`--plan` prints the schedule without starting a process, touching a GPU, or
+creating an output directory. The smoke runs one level per job at a
+30-second target, with both comparison arms for gateway acceptance. Native
+`vllm bench serve` jobs approximate their target with a request count, so their
+wall time depends on arrivals and completion. The plan excludes server startup
+and drain time.
+
+The ordered job list is `b200/queues/tonight.txt`. The default directory is
+`~/sweeps/night-YYYY-MM-DD` (IST; the date rolls at noon for overnight resume),
+with `-dry-run` appended for the smoke. To resume a specific queue, run the same
+command with `--out /path/to/night-YYYY-MM-DD` and identical settings. Inspect
+`STATUS.md` and `queue_manifest.json` for failures and progress. A failed job
+leaves its logs and the queue moves on. Later invocations skip completed jobs
+and steps. Incomplete steps get new attempt directories. Open-loop skips if
+the sweep fails or there is no usable rate for a shape.
+
+Client TTFT, ITL, and E2E include successful requests started during the
+measurement window, including requests completed during drain. Throughput
+is based on completions within the timed window. vLLM histograms are
+instance-wide and bucketed. The benchmark drains warmup traffic before taking
+the baseline and publishes histogram deltas only after another verified idle
+snapshot when the E2E histogram count agrees with client completions. This
+requires an exclusive vLLM instance. Bucket precision is unchanged.
+
+`kv_capacity_seqs` uses the token count in the vLLM startup log divided by the
+shape's maximum tokens per request. `beyond_kv_capacity=True` identifies a wall
+measurement. These levels continue and remain in the raw CSV even if invalid.
+The importer preserves the flag for usable wall measurements, and steady-state
+curve fitting excludes flagged points. Preemptions use the vLLM counter delta
+over the timed window.

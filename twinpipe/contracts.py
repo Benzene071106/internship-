@@ -80,6 +80,8 @@ class SweepPoint(BaseModel):
     gpu_util_mean: Optional[float] = None
     gpu_mem_used_gb_max: Optional[float] = None
     itl_p50_source: Optional[Literal["histogram", "mean_fallback", "client_stream"]] = None
+    kv_capacity_seqs: Optional[float] = None
+    beyond_kv_capacity: Optional[bool] = None
 
 
 # --------------------------------------------------------------------------- #

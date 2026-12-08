@@ -1,0 +1,665 @@
+"""Run an ordered, resumable queue on the dedicated B200 after Stage 0."""
+import argparse
+from contextlib import contextmanager
+import csv
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+import json
+import math
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+from tempfile import NamedTemporaryFile, mkdtemp
+from time import monotonic, sleep
+from urllib.request import Request, urlopen
+
+from b200.loadtest import GAUGE, parse_metrics, scalar
+from b200.sweep_manifest import verify_server
+from bench.b200_gateway_results import paired_ttft, read_arm
+from bench.gateway_results import result_row, save_results, show_table, summarize
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MODEL = "Qwen/Qwen3-32B-FP8"
+SHAPES = ((256, 64), (256, 512), (2048, 64), (2048, 512))
+SWEEP_LEVELS = (16, 32, 64, 128, 192, 256, 384, 512)
+JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop")
+START_LIMIT = 3  # one initial start and at most two restarts
+
+
+@dataclass(frozen=True)
+class Step:
+    shape: tuple[int, int]
+    level: int = 0
+    arm: str = ""
+    repeat: int = 0
+    percent: int = 0
+    seconds: int = 240
+
+    @property
+    def tag(self):
+        return f"p{self.shape[0]}_o{self.shape[1]}"
+
+    @property
+    def key(self):
+        return "-".join(filter(None, (self.tag, f"c{self.level}" if self.level else "",
+                                     self.arm, f"r{self.repeat}" if self.repeat else "",
+                                     f"q{self.percent}" if self.percent else "")))
+
+
+def steps_for(job, dry=False):
+    shapes = SHAPES[:1] if dry else SHAPES
+    if job == "sweep":
+        return [Step(shape, level) for shape in shapes for level in ((64,) if dry else SWEEP_LEVELS)]
+    if job == "gateway":
+        return [Step(SHAPES[0], level, arm, seconds=120)
+                for level, arms in ((64, ("direct", "gateway")), (256, ("gateway", "direct")),
+                                    (512, ("direct", "gateway"))) if not dry or level == 64
+                for arm in arms]
+    if job == "crosscheck":
+        return [Step(SHAPES[0], level, "vllm") for level in ((64,) if dry else (64, 384))]
+    if job == "repeats":
+        return [Step(shape, level, repeat=repeat, seconds=180) for shape in shapes
+                for level in ((64,) if dry else (64, 256, 512))
+                for repeat in ((1,) if dry else (1, 2, 3))]
+    if job == "openloop":
+        return [Step(shape, percent=percent) for shape in shapes for percent in ((50,) if dry else (50, 80, 100))]
+    raise ValueError(f"Unknown job: {job}")
+
+
+def read_jobs(path):
+    jobs = tuple(line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    if not jobs or len(set(jobs)) != len(jobs) or any(job not in JOBS for job in jobs):
+        raise ValueError(f"Expected distinct job names from {', '.join(JOBS)} in {path}")
+    return jobs
+
+
+def seconds_for(step, dry):
+    return 30 if dry else step.seconds
+
+
+def warmup_for(dry):
+    return 1 if dry else 30
+
+
+def duration_text(seconds):
+    hours, minutes = divmod(seconds // 60, 60)
+    return f"{hours}h {minutes:02}m {seconds % 60:02}s"
+
+
+def print_plan(jobs, dry, batch_tokens):
+    descriptions = {
+        "sweep": "streaming; KV flag and preemptions",
+        "gateway": "direct/gateway arms; existing acceptance thresholds",
+        "crosscheck": "ours vs vLLM bench serve; fixed request count",
+        "repeats": "median and min–max across repeats",
+        "openloop": "Poisson arrivals; skip if sweep fails",
+    }
+    print(f"DRY_RUN={int(dry)} plan | MAX_BATCHED_TOKENS={batch_tokens or 'vLLM default'}")
+    print("| Order | Job | Work | Planned time |")
+    print("|---:|---|---|---:|")
+    total = 0
+    for index, job in enumerate(jobs, 1):
+        steps = steps_for(job, dry)
+        seconds = sum(seconds_for(step, dry) for step in steps)
+        if job in ("sweep", "gateway", "repeats"):
+            seconds += len(steps) * warmup_for(dry)
+        total += seconds
+        first = steps[0]
+        count = f"{len(steps)} arm(s)"
+        if dry:
+            where = f"{first.shape[0]}:{first.shape[1]}"
+            where += f", c={first.level}" if first.level else f", {first.percent}% rate"
+            count += f", {where}, 30 s measurement"
+        print(f"| {index} | {job} | {count}; {descriptions[job]} | {duration_text(seconds)} |")
+    print(f"Planned total: {duration_text(total)} plus server startup and drains.")
+    print("Native vLLM timings use request counts sized to the target duration.")
+    print("Failure: record and continue. One shared server; two restarts maximum.")
+
+
+def stamp():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def write_state_file(path, contents):
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as temp:
+        temp.write(contents)
+        temporary = Path(temp.name)
+    temporary.replace(path)
+
+
+class Manifest:
+    def __init__(self, out, jobs, settings):
+        self.out = out
+        self.path = out / "queue_manifest.json"
+        if self.path.exists():
+            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+            if self.data["settings"] != settings or tuple(self.data["job_order"]) != jobs:
+                raise ValueError("Existing queue uses different jobs or settings; choose a new OUT")
+        else:
+            self.data = {
+                "schema_version": "1", "started_at": stamp(), "settings": settings, "job_order": jobs,
+                "server_attempts": [],
+                "jobs": {job: {"status": "pending", "reason": "", "steps": {}} for job in jobs},
+            }
+            self.save()
+
+    def save(self):
+        self.data["updated_at"] = stamp()
+        write_state_file(self.path, json.dumps(self.data, indent=2, allow_nan=False) + "\n")
+        lines = ["# B200 Night Queue", "", "| Job | Status | Completed steps | Reason |", "|---|---|---:|---|"]
+        for name in self.data["job_order"]:
+            entry = self.data["jobs"][name]
+            done = sum(item["status"] == "completed" for item in entry["steps"].values())
+            reason = entry["reason"].replace("|", "\\|").replace("\n", " ")
+            lines.append(f"| {name} | {entry['status']} | {done} | {reason} |")
+        lines.append("")
+        lines.append(f"Server starts: {len(self.data['server_attempts'])}/{START_LIMIT}.")
+        write_state_file(self.out / "STATUS.md", "\n".join(lines) + "\n")
+
+    def result_dir(self, name, key):
+        step = self.data["jobs"].get(name, {}).get("steps", {}).get(key)
+        if step and step["status"] == "completed":
+            return self.out / step["result"]
+
+
+@contextmanager
+def queue_lock(out):
+    import fcntl
+
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / ".night-queue.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def process_start(pid):
+    try:
+        fields = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
+        return f"{boot}:{fields[19]}" if fields[0] != "Z" else None
+    except (OSError, IndexError):
+        return None
+
+
+class ServerDown(RuntimeError):
+    pass
+
+
+class ServerUnstable(RuntimeError):
+    pass
+
+
+class SharedServer:
+    def __init__(self, manifest, port, batch_tokens):
+        self.manifest = manifest
+        self.port = port
+        self.batch_tokens = batch_tokens
+        self.process = None
+
+    @property
+    def attempts(self):
+        return self.manifest.data["server_attempts"]
+
+    def owned(self, attempt):
+        return attempt.get("proc_start") is not None and process_start(attempt["wrapper_pid"]) == attempt["proc_start"]
+
+    def stop(self, attempt):
+        if self.owned(attempt):
+            os.kill(attempt["wrapper_pid"], signal.SIGTERM)
+            deadline = monotonic() + 25
+            while self.owned(attempt) and monotonic() < deadline:
+                sleep(0.25)
+            if self.owned(attempt):
+                raise ServerUnstable("server unstable")
+        if self.process is not None:
+            self.process.poll()
+
+    def ready(self, attempt):
+        path = self.manifest.out / attempt["directory"] / "queue-server.ready"
+        try:
+            base, alias, pid, index, uuid, log, model, wrapper = path.read_text(encoding="utf-8").splitlines()
+            if int(wrapper) != attempt["wrapper_pid"] or not verify_server(base, alias):
+                return None
+            device = subprocess.run(["nvidia-smi", "-i", index, "--query-gpu=uuid", "--format=csv,noheader"],
+                                    capture_output=True, text=True, timeout=8, check=True)
+            if device.stdout.strip() != uuid or model != MODEL:
+                return None
+            return {"base": base, "pid": int(pid), "log": log, "ready_file": str(path),
+                    "gpu_index": index, "attempt": attempt}
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
+    def acquire(self):
+        while True:
+            if self.attempts:
+                last = self.attempts[-1]
+                if self.owned(last):
+                    ready = self.ready(last)
+                    if ready:
+                        return ready
+                    if last["status"] == "starting":
+                        ready = self.wait_ready(last)
+                        if ready:
+                            return ready
+                    if last["status"] == "ready" and self.worker_alive(last):
+                        # A transient identity probe does not justify restarting a live server.
+                        sleep(2)
+                        ready = self.ready(last)
+                        if ready:
+                            return ready
+                        if self.worker_alive(last):
+                            raise RuntimeError("shared vLLM identity check failed")
+                    self.stop(last)
+                last["status"] = "stopped"
+                self.manifest.save()
+            if len(self.attempts) >= START_LIMIT:
+                raise ServerUnstable("server unstable")
+            parent = self.manifest.out / "server"
+            parent.mkdir(exist_ok=True)
+            directory = Path(mkdtemp(prefix=f"start-{len(self.attempts) + 1:02}-", dir=parent))
+            env = dict(os.environ, OUT=str(directory), MODEL=MODEL, PORT=str(self.port),
+                       MAX_BATCHED_TOKENS=self.batch_tokens, FORCE="0", QUEUE_SERVER_ONLY="1",
+                       GATEWAY_ACCEPTANCE="0", MAX_SEQS="512", MAX_LEN="4096", GPU_UTIL="0.85",
+                       PIP_USER="0", SHAPES="256:64", LEVELS="64",
+                       VLLM_ATTENTION_BACKEND="FLASH_ATTN", VLLM_USE_FLASHINFER_SAMPLER="0")
+            attempt = {"directory": str(directory.relative_to(self.manifest.out)), "started_at": stamp(),
+                       "status": "starting", "pending_drain": False}
+            self.attempts.append(attempt)
+            self.manifest.save()
+            with (directory / "launcher.log").open("xb") as log:
+                self.process = subprocess.Popen(["bash", "b200/full_sweep.sh"], cwd=ROOT, env=env,
+                                                start_new_session=True, stdout=log, stderr=subprocess.STDOUT)
+            attempt.update(wrapper_pid=self.process.pid, proc_start=process_start(self.process.pid))
+            self.manifest.save()
+            ready = self.wait_ready(attempt)
+            if ready:
+                return ready
+
+    def wait_ready(self, attempt):
+        deadline = monotonic() + 1220
+        while self.owned(attempt) and monotonic() < deadline:
+            ready = self.ready(attempt)
+            if ready:
+                attempt.update(status="ready", worker_pid=ready["pid"], worker_start=process_start(ready["pid"]))
+                self.manifest.save()
+                return ready
+            sleep(2)
+        attempt["status"] = "failed"
+        attempt["reason"] = "vLLM did not become healthy; see launcher.log"
+        self.manifest.save()
+        return None
+
+    def worker_alive(self, attempt):
+        return bool(attempt.get("worker_start")) and process_start(attempt["worker_pid"]) == attempt["worker_start"]
+
+    def require_alive(self, server):
+        if not self.owned(server["attempt"]) or not self.worker_alive(server["attempt"]):
+            raise ServerDown("vLLM exited during the job")
+
+
+
+def run_child(command, env, path, server_manager, server, timeout):
+    with path.open("xb") as log:
+        child = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log,
+                                 stderr=subprocess.STDOUT, start_new_session=True)
+        deadline = monotonic() + timeout
+        try:
+            while child.poll() is None:
+                server_manager.require_alive(server)
+                if monotonic() >= deadline:
+                    raise RuntimeError("benchmark exceeded its time limit")
+                sleep(1)
+            server_manager.require_alive(server)
+            return child.returncode
+        finally:
+            if child.poll() is None:
+                os.killpg(child.pid, signal.SIGTERM)
+                try:
+                    child.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait()
+
+
+def read_point(path):
+    with path.open(encoding="utf-8", newline="") as file:
+        row, = csv.DictReader(file)
+    return row
+
+
+def numeric(row, field):
+    try:
+        value = float(row.get(field, ""))
+    except (ValueError, TypeError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def output_json(path, value):
+    with path.open("x", encoding="utf-8") as file:
+        json.dump(value, file, indent=2, allow_nan=False)
+        file.write("\n")
+
+
+def best_rate(path):
+    with path.open(encoding="utf-8", newline="") as file:
+        rates = [numeric(row, "req_per_s") for row in csv.DictReader(file)
+                 if row["valid"] == "True" and row["beyond_kv_capacity"] != "True"]
+    return max((rate for rate in rates if rate and rate > 0), default=None)
+
+
+def wait_idle(manager, server):
+    key = os.environ.get("OPS_API_KEY")
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    deadline = monotonic() + 600
+    while monotonic() < deadline:
+        manager.require_alive(server)
+        try:
+            with urlopen(Request(server["base"] + "/metrics", headers=headers), timeout=5) as response:
+                metrics = parse_metrics(response.read().decode())
+            if all(scalar(metrics, GAUGE[name]) == 0 for name in ("running", "waiting")):
+                return True
+        except OSError:
+            pass
+        sleep(1)
+    return False
+
+
+def native_command(step, server, directory, duration, rate):
+    prompts = max(step.level or 1, math.ceil(rate * duration))
+    command = [
+        "vllm", "bench", "serve", "--backend", "openai", "--base-url", server["base"],
+        "--model", MODEL, "--dataset-name", "random", "--random-input-len", str(step.shape[0]),
+        "--random-output-len", str(step.shape[1]), "--random-range-ratio", "0",
+        "--num-prompts", str(prompts), "--ignore-eos", "--disable-tqdm", "--save-result",
+        "--result-dir", str(directory), "--result-filename", "vllm.json",
+        "--percentile-metrics", "ttft,tpot,e2el", "--metric-percentiles", "50,95",
+    ]
+    if step.level:
+        return command + ["--request-rate", "inf", "--max-concurrency", str(step.level)]
+    return command + ["--request-rate", str(rate), "--burstiness", "1"]
+
+
+class Queue:
+    def __init__(self, manifest, server, dry):
+        self.manifest = manifest
+        self.server = server
+        self.dry = dry
+        self.jobs = manifest.data["jobs"]
+
+    def sweep_point(self, step):
+        directory = self.manifest.result_dir("sweep", Step(step.shape, step.level).key)
+        return read_point(directory / "point.csv") if directory else None
+
+    def rate_for(self, job, step):
+        if job == "crosscheck":
+            ours = self.sweep_point(step)
+            if not ours or not numeric(ours, "req_per_s"):
+                directory = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
+                ours = read_point(directory / "point.csv")
+            rate = numeric(ours, "req_per_s")
+        else:
+            summary = self.manifest.out / self.jobs["sweep"]["summary"]
+            best = best_rate(summary / f"points_{step.tag}.csv")
+            rate = best * step.percent / 100 if best else None
+        if not rate or rate <= 0:
+            raise ValueError(f"No usable closed-loop request rate for {step.key}")
+        return rate
+
+    def attempt_step(self, job, step, server, directory):
+        seconds = seconds_for(step, self.dry)
+        warmup = warmup_for(self.dry)
+        selector = os.environ.get("CUDA_VISIBLE_DEVICES", "0")
+        if not selector.isdecimal():
+            selector = server["gpu_index"]
+        env = dict(os.environ, PIP_USER="0", GPU_INDEX=server["gpu_index"], CUDA_VISIBLE_DEVICES=selector)
+        attempt = server["attempt"]
+        previous_not_drained = attempt["pending_drain"]
+        native = step.arm == "vllm" or job == "openloop"
+        if native:
+            if not wait_idle(self.server, server):
+                raise RuntimeError("not drained")
+            rate = self.rate_for(job, step)
+            command = native_command(step, server, directory, seconds, rate)
+            if os.environ.get("OPS_API_KEY"):
+                env["OPENAI_API_KEY"] = os.environ["OPS_API_KEY"]
+            output_json(directory / "workload.json", {"duration_target_s": seconds, "rate": rate,
+                                                        "command": command})
+        elif job == "gateway":
+            env.update(OUT=str(directory), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
+                       GATEWAY_ACCEPTANCE_LEVEL=str(step.level), GATEWAY_ACCEPTANCE_ARM=step.arm,
+                       GATEWAY_ACCEPTANCE_DURATION=str(seconds), GATEWAY_ACCEPTANCE_WARMUP=str(warmup),
+                       GATEWAY_ACCEPTANCE_PREVIOUS_NOT_DRAINED=str(int(previous_not_drained)))
+            command = ["bash", "b200/gateway_acceptance.sh"]
+        else:
+            command = [sys.executable, "-m", "b200.loadtest", "--base", server["base"], "--model", MODEL,
+                       "--levels", str(step.level), "--prompt-len", str(step.shape[0]),
+                       "--max-tokens", str(step.shape[1]), "--duration", str(seconds),
+                       "--warmup", str(warmup), "--seed", str(7 + step.repeat),
+                       "--vllm-pid", str(server["pid"]), "--vllm-log", server["log"],
+                       "--stream", "--out", str(directory / "point.csv")]
+            if previous_not_drained:
+                command.append("--previous-not-drained")
+        # A process interruption can leave requests behind even without a CSV.
+        attempt["pending_drain"] = True
+        self.manifest.save()
+        print(f"{job} {step.key} | {directory}", flush=True)
+        code = run_child(command, env, directory / "run.log", self.server, server, seconds + warmup + 1250)
+        if native:
+            if code:
+                raise RuntimeError(f"vLLM benchmark exited {code}; see run.log")
+            result = json.loads((directory / "vllm.json").read_text(encoding="utf-8"))
+            if result["completed"] <= 0:
+                raise RuntimeError("vLLM benchmark completed zero requests")
+            attempt["pending_drain"] = not wait_idle(self.server, server)
+            if attempt["pending_drain"]:
+                raise RuntimeError("not drained")
+        else:
+            if code not in (0, 2):
+                raise RuntimeError(f"load test exited {code}; see run.log")
+            filename = f"{step.level}-{step.arm}.csv" if job == "gateway" else "point.csv"
+            point = read_point(directory / filename)
+            if point["status"] != "complete":
+                raise RuntimeError("load test did not emit a complete point")
+            attempt["pending_drain"] = point["drained"] != "True"
+
+    def run_step(self, job, step):
+        entries = self.jobs[job]["steps"]
+        entry = entries.setdefault(step.key, {"status": "pending", "attempts": []})
+        if entry["status"] == "completed":
+            return
+        while True:
+            server = self.server.acquire()
+            parent = self.manifest.out / job / step.key
+            parent.mkdir(parents=True, exist_ok=True)
+            directory = Path(mkdtemp(prefix=f"attempt-{len(entry['attempts']) + 1:02}-", dir=parent))
+            path = str(directory.relative_to(self.manifest.out))
+            attempt = {"directory": path, "status": "running", "started_at": stamp()}
+            entry["attempts"].append(attempt)
+            entry["status"] = "running"
+            self.manifest.save()
+            try:
+                self.attempt_step(job, step, server, directory)
+            except ServerDown as exc:
+                attempt.update(status="failed", reason=str(exc), finished_at=stamp())
+                entry["status"] = "failed"
+                self.manifest.save()
+                continue
+            except Exception as exc:
+                reason = f"{step.key}: {exc} [{path}]"
+                attempt.update(status="failed", reason=reason, finished_at=stamp())
+                entry["status"] = "failed"
+                self.manifest.save()
+                raise RuntimeError(reason) from exc
+            attempt.update(status="completed", finished_at=stamp())
+            entry.update(status="completed", result=path)
+            self.manifest.save()
+            return
+
+    def summarize_job(self, job, steps):
+        base = self.manifest.out / job
+        base.mkdir(parents=True, exist_ok=True)
+        directory = Path(mkdtemp(prefix="report-", dir=base))
+        self.jobs[job]["summary"] = str(directory.relative_to(self.manifest.out))
+        self.manifest.save()
+        if job == "sweep":
+            for tag in dict.fromkeys(step.tag for step in steps):
+                rows = [read_point(self.manifest.result_dir(job, step.key) / "point.csv")
+                        for step in steps if step.tag == tag]
+                with (directory / f"points_{tag}.csv").open("x", encoding="utf-8", newline="") as file:
+                    writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+                    writer.writeheader()
+                    writer.writerows(rows)
+        elif job == "gateway":
+            rows = []
+            for level in dict.fromkeys(step.level for step in steps):
+                arms = {step.arm: self.manifest.result_dir(job, step.key) for step in steps if step.level == level}
+                direct = read_arm(arms["direct"], level, "direct")
+                proxy = read_arm(arms["gateway"], level, "gateway")
+                with (arms["gateway"] / "gateway_requests.jsonl").open(encoding="utf-8") as file:
+                    gateway_log = {row["trace_id"]: row for row in map(json.loads, file)}
+                gap, matched, total = paired_ttft(arms["gateway"] / f"{level}-gateway_requests.csv", gateway_log)
+                proxy.update(ttft_gap_p95_ms=gap, paired_requests=matched, selected_requests=total)
+                rows.append(result_row(level, "stream=true", [{"direct": direct, "gateway": proxy}], paired=True))
+            result_path = directory / "acceptance.json"
+            result = save_results(result_path, {"git_commit": self.manifest.data["settings"]["commit"]},
+                                  {"levels": [row["level"] for row in rows], "dry_run": self.dry}, rows)
+            show_table(rows)
+            if not result["pass"]:
+                raise RuntimeError(f"gateway acceptance failed; see {result_path}")
+        elif job == "crosscheck":
+            rows = []
+            for step in steps:
+                ours = self.sweep_point(step)
+                if not ours or not numeric(ours, "req_per_s"):
+                    ours_dir = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
+                    ours = read_point(ours_dir / "point.csv")
+                theirs = json.loads((self.manifest.result_dir(job, step.key) / "vllm.json").read_text(encoding="utf-8"))
+                our_ttft = numeric(ours, "ttft_p95_s_client")
+                their_ttft = numeric(theirs, "p95_ttft_ms")
+                rows.append({
+                    "level": step.level, "ours": ours, "vllm_bench_serve": theirs,
+                    "ttft_p95_ms_delta_vllm_minus_ours":
+                        their_ttft - our_ttft * 1000 if None not in (their_ttft, our_ttft) else None,
+                })
+            output_json(directory / "comparison.json", rows)
+        elif job == "repeats":
+            rows = []
+            for shape, level in dict.fromkeys((step.shape, step.level) for step in steps):
+                points = [read_point(self.manifest.result_dir(job, step.key) / "point.csv")
+                          for step in steps if (step.shape, step.level) == (shape, level)]
+                keys = ("ttft_p95_s_client", "itl_p95_s_client", "e2e_p95_s_client",
+                        "out_tok_per_s_client", "req_per_s", "preemptions")
+                rows.append({"shape": list(shape), "level": level, "trials": len(points),
+                             "valid_trials": sum(point["valid"] == "True" for point in points),
+                             "beyond_kv_capacity": points[0]["beyond_kv_capacity"] or None,
+                             "metrics": {key: summarize([numeric(point, key) for point in points]) for key in keys}})
+            output_json(directory / "repeats.json", rows)
+        else:
+            for step in steps:
+                path = self.manifest.result_dir(job, step.key)
+                # Each timed Poisson result remains under its immutable attempt.
+                print(f"{step.key}: {path / 'vllm.json'}", flush=True)
+
+    def run_job(self, job):
+        steps = steps_for(job, self.dry)
+        if job == "openloop":
+            summary = self.manifest.out / self.jobs["sweep"]["summary"]
+            rates = {tag: best_rate(summary / f"points_{tag}.csv") for tag in dict.fromkeys(s.tag for s in steps)}
+            skipped = [tag for tag, rate in rates.items() if rate is None]
+            if skipped:
+                self.jobs[job]["reason"] = "No usable closed-loop rate for " + ", ".join(skipped)
+                steps = [step for step in steps if rates[step.tag] is not None]
+            if not steps:
+                return "skipped"
+        for step in steps:
+            if job == "crosscheck":
+                point = self.sweep_point(step)
+                if not point or not numeric(point, "req_per_s"):
+                    self.run_step(job, Step(step.shape, step.level, "ours"))
+            self.run_step(job, step)
+        self.summarize_job(job, steps)
+        return "completed"
+
+    def run(self):
+        for index, (job, entry) in enumerate(self.jobs.items()):
+            if entry["status"] == "completed":
+                print(f"{job}: already complete", flush=True)
+                continue
+            if job == "openloop" and self.jobs.get("sweep", {}).get("status") != "completed":
+                entry.update(status="skipped", reason="sweep did not complete; no closed-loop rate baseline")
+                self.manifest.save()
+                continue
+            entry.update(status="running", reason="")
+            self.manifest.save()
+            try:
+                status = self.run_job(job)
+            except ServerUnstable:
+                for name in tuple(self.jobs)[index:]:
+                    if self.jobs[name]["status"] != "completed":
+                        self.jobs[name].update(status="failed", reason="server unstable")
+                self.manifest.save()
+                break
+            except (OSError, KeyError, RuntimeError, ValueError) as exc:
+                entry.update(status="failed", reason=str(exc))
+                print(f"{job}: failed: {exc}", file=sys.stderr, flush=True)
+            else:
+                entry["status"] = status
+            self.manifest.save()
+        return int(any(entry["status"] == "failed" for entry in self.jobs.values()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jobs", type=Path, default=ROOT / "b200/queues/tonight.txt")
+    parser.add_argument("--out", type=Path, default=os.environ.get("OUT"))
+    parser.add_argument("--plan", action="store_true", help="print the plan without touching vLLM or results")
+    args = parser.parse_args()
+    dry = os.environ.get("DRY_RUN") == "1"
+    batch = os.environ.get("MAX_BATCHED_TOKENS", "")
+    try:
+        jobs = read_jobs(args.jobs)
+        if batch and (not batch.isascii() or not batch.isdecimal() or int(batch) <= 0):
+            raise ValueError("MAX_BATCHED_TOKENS must be a positive integer")
+        port = int(os.environ.get("PORT", "8000"))
+        if not 0 < port < 65536 or port == 8001:
+            raise ValueError("The vLLM port must be valid and distinct from gateway port 8001")
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    if args.plan:
+        print_plan(jobs, dry, batch)
+        return 0
+    if sys.platform != "linux":
+        parser.error("Execute the queue on the DGX. Use --plan for a local preview.")
+    # The same night's queue retains its default path across IST midnight.
+    date = (datetime.now(timezone(timedelta(hours=5, minutes=30))) - timedelta(hours=12)).date()
+    suffix = "-dry-run" if dry else ""
+    out = (args.out or Path.home() / "sweeps" / f"night-{date}{suffix}").expanduser().resolve()
+    settings = {"dry_run": dry, "batch_tokens": batch, "port": port,
+                "gpu_selector": os.environ.get("CUDA_VISIBLE_DEVICES", "0"), "model": MODEL,
+                "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()}
+
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
+    print(f"Night queue output: {out}", flush=True)
+    with queue_lock(out):
+        manifest = Manifest(out, jobs, settings)
+        server = SharedServer(manifest, port, batch)
+        try:
+            return Queue(manifest, server, dry).run()
+        except KeyboardInterrupt:
+            print("Queue interrupted; completed steps remain resumable.", file=sys.stderr)
+            return 130
+        finally:
+            if server.attempts:
+                server.stop(server.attempts[-1])
+                manifest.save()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

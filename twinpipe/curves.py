@@ -104,8 +104,9 @@ def _knee(conc: list[int], ttft95: list[float], thr: list[float], factor: float 
 
 
 def fit_mechanism(points: list[SweepPoint], labels: Optional[dict[str, str]] = None) -> Mechanism:
-    df = pd.DataFrame([p.model_dump() for p in points])
-    df = df[df["error_rate"] <= 0.5].dropna(subset=["ttft_p50_s", "itl_p50_s"])
+    df = pd.DataFrame([p.model_dump() for p in points if p.beyond_kv_capacity is not True])
+    if not df.empty:
+        df = df[df["error_rate"] <= 0.5].dropna(subset=["ttft_p50_s", "itl_p50_s"])
     if df.empty:
         raise ValueError("no usable sweep points (all failed or empty)")
 

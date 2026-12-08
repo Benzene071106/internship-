@@ -137,6 +137,13 @@ done
 verify_identity || fail "Sweep aborted"
 log "vLLM ready"
 
+if [[ ${QUEUE_SERVER_ONLY:-0} == 1 ]]; then
+  (set -o noclobber; printf '%s\n' "$BASE" "$alias" "$VPID" "$GPU_INDEX" "$gpu_uuid" \
+    "$server_log" "$MODEL" "$$" > "$OUT/queue-server.ready") || fail "Cannot publish server identity"
+  while kill -0 "$VPID" 2>/dev/null; do sleep 2; done
+  fail "Queued vLLM server exited"
+fi
+
 if [[ ${GATEWAY_ACCEPTANCE:-0} == 1 ]]; then
   source "$HERE/gateway_acceptance.sh" || fail "Cannot load gateway acceptance workload"
   run_gateway_acceptance
@@ -155,7 +162,7 @@ for shape in "${shapes[@]}"; do
   points="$OUT/.points_${tag}_${stamp}.csv"
   python3 "$HERE/loadtest.py" --model "$MODEL" --base "$BASE" \
     --levels "$LEVELS" --prompt-len "$p" --max-tokens "$o" \
-    --duration "$DURATION" --warmup "$WARMUP" --vllm-pid "$VPID" \
+    --duration "$DURATION" --warmup "$WARMUP" --vllm-pid "$VPID" --vllm-log "$server_log" \
     --out "$points" "${load_args[@]}" | tee "$OUT/loadtest_${tag}.txt"
   code=${PIPESTATUS[0]}
   if ! verify_identity; then
