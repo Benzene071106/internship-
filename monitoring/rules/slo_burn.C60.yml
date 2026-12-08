@@ -1,0 +1,73 @@
+groups:
+- name: gateway-slos
+  rules:
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[60s])))
+      > 0.720
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[30s])))
+      > 0.720'
+    labels:
+      severity: page
+      group: AIML/ai-tutor
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[60s])))
+      > 0.720
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[30s])))
+      > 0.720'
+    labels:
+      severity: page
+      group: ECE/lab-assistant
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[360s])))
+      > 0.30
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[30s])))
+      > 0.30'
+    labels:
+      severity: ticket
+      group: AIML/ai-tutor
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[360s])))
+      > 0.30
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[30s])))
+      > 0.30'
+    labels:
+      severity: ticket
+      group: ECE/lab-assistant
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[4320s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[4320s])))
+      > 0.05
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[360s])))
+      > 0.05'
+    labels:
+      severity: info
+      group: AIML/ai-tutor
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[4320s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[4320s])))
+      > 0.05
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[360s])))
+      > 0.05'
+    labels:
+      severity: info
+      group: ECE/lab-assistant
+  - alert: Watchdog
+    expr: vector(1)
+    labels:
+      severity: info
