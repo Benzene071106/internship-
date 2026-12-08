@@ -1,0 +1,223 @@
+from dataclasses import dataclass
+import json
+import math
+import os
+from pathlib import Path
+from time import perf_counter, time
+from uuid import uuid4
+
+import aiohttp
+from aiohttp import web
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
+from prometheus_client.exposition import CONTENT_TYPE_LATEST
+import yaml
+
+from .sse import Completion, Events, has_text
+
+
+LATENCIES = ("ttft", "itl", "e2e")
+TRACE_HEADER = "X-Trace-Id"
+
+
+@dataclass(frozen=True)
+class Config:
+    upstream_url: str
+    port: int
+    timeout_s: float
+    log_path: Path
+    buckets: dict[str, tuple[float, ...]]
+
+
+def load_config(path):
+    path = Path(path)
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    slos = path.parent / data.get("slos_path", "slos.yaml")
+    targets = yaml.safe_load(slos.read_text(encoding="utf-8"))["targets"]
+    buckets = {}
+    for metric in LATENCIES:
+        edges = tuple(float(edge) for edge in data["buckets"][metric])
+        if (not edges or any(not math.isfinite(edge) or edge <= 0 for edge in edges)
+                or tuple(sorted(set(edges))) != edges):
+            raise ValueError(f"{metric} buckets must be finite, positive and strictly increasing")
+        for target, limits in targets.items():
+            for field, threshold in limits.items():
+                if field.startswith(metric + "_") and field.endswith("_s") and threshold not in edges:
+                    raise ValueError(f"{target} {field}={threshold} must be a {metric} bucket edge")
+        buckets[metric] = edges
+    timeout = float(data.get("timeout_s", 600))
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout_s must be finite and positive")
+    return Config(data["upstream_url"].rstrip("/"), int(data.get("port", 8001)),
+                  timeout, Path(data["log_path"]), buckets)
+
+
+class Gateway:
+    def __init__(self, config):
+        self.config = config
+        self.registry = CollectorRegistry()
+        self.latency = {
+            metric: Histogram(f"gateway_{metric}_seconds", f"Gateway {metric.upper()} in seconds",
+                              ("group", "probe"), buckets=edges, registry=self.registry)
+            for metric, edges in config.buckets.items()
+        }
+        self.requests = Counter("gateway_requests_total", "Finished requests",
+                                ("group", "probe", "status"), registry=self.registry)
+        self.tokens = Counter("gateway_tokens_total", "Reported tokens",
+                              ("group", "direction"), registry=self.registry)
+        self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
+                              registry=self.registry)
+
+    async def resources(self, app):
+        key = os.environ.get("OPS_API_KEY")
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        headers["Accept-Encoding"] = "identity"
+        self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.config.log_path.open("a", encoding="utf-8") as self.log:
+            async with aiohttp.ClientSession(
+                headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s),
+                connector=aiohttp.TCPConnector(limit=0),
+            ) as self.session:
+                yield
+
+    async def health(self, request):
+        try:
+            async with self.session.get(self.config.upstream_url + "/health",
+                                        allow_redirects=False) as upstream:
+                return web.Response(status=200 if 200 <= upstream.status < 300 else 503)
+        except (aiohttp.ClientError, TimeoutError):
+            return web.Response(status=503)
+
+    async def metrics(self, request):
+        return web.Response(body=generate_latest(self.registry),
+                            headers={"Content-Type": CONTENT_TYPE_LATEST})
+
+    def record(self, record):
+        group, probe = record["group"], record["probe"]
+        status = record["status"]
+        self.requests.labels(group, probe, status).inc()
+        for direction, key in (("prompt", "prompt_tokens"), ("output", "output_tokens")):
+            if record[key] is not None:
+                self.tokens.labels(group, direction).inc(record[key])
+        if status == "ok":
+            for metric, key in (("ttft", "ttft_s"), ("itl", "itl_mean_s"), ("e2e", "e2e_s")):
+                if record[key] is not None:
+                    self.latency[metric].labels(group, probe).observe(record[key])
+        self.log.write(json.dumps(record) + "\n")
+        self.log.flush()
+
+    async def proxy(self, request):
+        start = perf_counter()
+        group = request.headers.get("X-Group") or "default"
+        probe = "1" if request.headers.get("X-Probe") == "1" else "0"
+        trace = request.headers.get(TRACE_HEADER) or str(uuid4())
+        headers = {TRACE_HEADER: trace}
+        record = dict(schema_version="1", trace_id=trace, ts_start=time(), group=group, probe=probe,
+                      model=None, prompt_tokens=None, output_tokens=None, ttft_s=None, itl_mean_s=None,
+                      e2e_s=None, status="error", http_code=None)
+        inflight = self.inflight.labels(group)
+        inflight.inc()
+        downstream = None
+
+        def error(status, message):
+            if downstream is not None:
+                # Headers were sent. The client receives an SSE stream without [DONE].
+                downstream.force_close()
+                return downstream
+            record["http_code"] = status
+            return web.json_response({"error": {"message": message}}, status=status, headers=headers)
+
+        try:
+            try:
+                body = await request.json()
+                if not isinstance(body, dict) or not isinstance(body.get("stream", False), bool):
+                    raise ValueError
+                options = body.get("stream_options")
+                if options is not None and not isinstance(options, dict):
+                    raise ValueError
+            except (ValueError, web.HTTPBadRequest):
+                return error(400, "Expected a JSON object with valid stream options")
+            except web.HTTPRequestEntityTooLarge:
+                return error(413, "Request body too large")
+
+            record["model"] = body.get("model") if isinstance(body.get("model"), str) else None
+            streaming = body.get("stream", False)
+            body.update(stream=True, stream_options=dict(options or {}, include_usage=True))
+            completion = None if streaming else Completion(request.path.endswith("/chat/completions"))
+            events = Events()
+            async with self.session.post(self.config.upstream_url + request.path, json=body,
+                                         allow_redirects=False) as upstream:
+                if not 200 <= upstream.status < 300:
+                    record["http_code"] = upstream.status
+                    error_headers = dict(headers)
+                    if "Content-Type" in upstream.headers:
+                        error_headers["Content-Type"] = upstream.headers["Content-Type"]
+                    return web.Response(body=await upstream.read(), status=upstream.status,
+                                        headers=error_headers)
+                done = False
+                async for chunk in upstream.content.iter_any():
+                    received = perf_counter()
+                    stream_error = False
+                    for event in events.feed(chunk):
+                        if event is None:
+                            done = True
+                            record["e2e_s"] = received - start
+                            break
+                        if "error" in event:
+                            stream_error = True
+                            break
+                        if record["ttft_s"] is None and any(has_text(choice) for choice in event.get("choices", [])):
+                            record["ttft_s"] = received - start
+                        usage = event.get("usage") or {}
+                        for field, key in (("prompt_tokens", "prompt_tokens"), ("completion_tokens", "output_tokens")):
+                            count = usage.get(field)
+                            if type(count) is int and count >= 0:
+                                record[key] = count
+                        if completion is not None:
+                            completion.add(event)
+                    if streaming:
+                        if downstream is None:
+                            response = web.StreamResponse(status=upstream.status, headers={
+                                **headers, "Content-Type": upstream.headers.get(
+                                    "Content-Type", "text/event-stream"),
+                            })
+                            await response.prepare(request)
+                            downstream = response
+                            record["http_code"] = response.status
+                        await downstream.write(chunk)
+                    if stream_error:
+                        return error(502, "Upstream sent an SSE error")
+                    if done:
+                        break
+                if not done:
+                    return error(502, "Upstream stream ended before [DONE]")
+
+                if completion is not None:
+                    response = web.json_response(completion.response(), headers=headers, status=upstream.status)
+                    record["http_code"] = response.status
+                else:
+                    response = downstream
+                    await response.write_eof()
+                record["status"] = "ok"
+                return response
+        except TimeoutError:
+            return error(504, "Upstream request timed out")
+        except (aiohttp.ClientError, ConnectionError, ValueError, TypeError, AttributeError, KeyError):
+            return error(502, "Upstream request failed")
+        finally:
+            if record["e2e_s"] is None:
+                record["e2e_s"] = perf_counter() - start
+            if record["ttft_s"] is not None and record["output_tokens"] is not None:
+                record["itl_mean_s"] = (record["e2e_s"] - record["ttft_s"]) / max(record["output_tokens"] - 1, 1)
+            inflight.dec()
+            self.record(record)
+
+
+def create_app(config):
+    gateway = Gateway(config)
+    app = web.Application()
+    app.cleanup_ctx.append(gateway.resources)
+    app.router.add_post("/v1/completions", gateway.proxy)
+    app.router.add_post("/v1/chat/completions", gateway.proxy)
+    app.router.add_get("/metrics", gateway.metrics)
+    app.router.add_get("/health", gateway.health)
+    return app

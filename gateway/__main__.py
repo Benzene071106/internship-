@@ -1,0 +1,22 @@
+import argparse
+
+from aiohttp import web
+import yaml
+
+from .app import create_app, load_config
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run the streaming vLLM gateway")
+    parser.add_argument("--config", required=True)
+    args = parser.parse_args()
+    try:
+        config = load_config(args.config)
+    except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as exc:
+        parser.error(str(exc))
+    web.run_app(create_app(config), host="127.0.0.1", port=config.port,
+                access_log=None, handler_cancellation=True)
+
+
+if __name__ == "__main__":
+    main()

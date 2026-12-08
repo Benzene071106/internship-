@@ -1,0 +1,9 @@
+upstream_url: http://127.0.0.1:8000
+port: 8001
+timeout_s: 600
+log_path: runs/gateway/requests.jsonl
+slos_path: slos.yaml  # Relative to this config file.
+buckets:
+  ttft: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 30.0]
+  itl: [0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0]
+  e2e: [0.05, 0.1, 0.25, 0.5, 1.0, 1.5, 3.0, 5.0, 10.0, 30.0, 60.0, 120.0]
