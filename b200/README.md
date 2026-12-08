@@ -197,7 +197,7 @@ python -m b200.night_queue             # full overnight run
 
 `--plan` prints the schedule without starting a process, touching a GPU, or
 creating an output directory. The smoke runs one level per job at a
-30-second target, with both comparison arms for gateway acceptance. Native
+30-second target, with four ABAB arms at 10 req/s for gateway acceptance. Native
 `vllm bench serve` jobs approximate their target with a request count, so their
 wall time depends on arrivals and completion. The plan excludes server startup
 and drain time.

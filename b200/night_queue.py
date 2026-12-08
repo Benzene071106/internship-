@@ -18,8 +18,8 @@ from urllib.request import Request, urlopen
 from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
-from bench.b200_gateway_results import paired_ttft, read_arm
-from bench.gateway_results import result_row, save_results, show_table, summarize
+from bench.b200_gateway_results import ARMS, RATES, report as gateway_report
+from bench.gateway_results import summarize
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,10 +55,8 @@ def steps_for(job, dry=False):
     if job == "sweep":
         return [Step(shape, level) for shape in shapes for level in ((64,) if dry else SWEEP_LEVELS)]
     if job == "gateway":
-        return [Step(SHAPES[0], level, arm, seconds=120)
-                for level, arms in ((64, ("direct", "gateway")), (256, ("gateway", "direct")),
-                                    (512, ("direct", "gateway"))) if not dry or level == 64
-                for arm in arms]
+        return [Step(SHAPES[0], rate, arm, seconds=120)
+                for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
     if job == "crosscheck":
         return [Step(SHAPES[0], level, "vllm") for level in ((64,) if dry else (64, 384))]
     if job == "repeats":
@@ -93,7 +91,7 @@ def duration_text(seconds):
 def print_plan(jobs, dry, batch_tokens):
     descriptions = {
         "sweep": "streaming; KV flag and preemptions",
-        "gateway": "direct/gateway arms; existing acceptance thresholds",
+        "gateway": "Poisson ABAB at 10/20 req/s; direct-repeat noise gates",
         "crosscheck": "ours vs vLLM bench serve; fixed request count",
         "repeats": "median and minâ€“max across repeats",
         "openloop": "Poisson arrivals; skip if sweep fails",
@@ -112,7 +110,8 @@ def print_plan(jobs, dry, batch_tokens):
         count = f"{len(steps)} arm(s)"
         if dry:
             where = f"{first.shape[0]}:{first.shape[1]}"
-            where += f", c={first.level}" if first.level else f", {first.percent}% rate"
+            where += (f", {first.level} req/s" if job == "gateway" else
+                      f", c={first.level}" if first.level else f", {first.percent}% rate")
             count += f", {where}, 30 s measurement"
         print(f"| {index} | {job} | {count}; {descriptions[job]} | {duration_text(seconds)} |")
     print(f"Planned total: {duration_text(total)} plus server startup and drains.")
@@ -480,7 +479,7 @@ class Queue:
                                                         "command": command})
         elif job == "gateway":
             env.update(OUT=str(directory), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
-                       GATEWAY_ACCEPTANCE_LEVEL=str(step.level), GATEWAY_ACCEPTANCE_ARM=step.arm,
+                       GATEWAY_ACCEPTANCE_RATE=str(step.level), GATEWAY_ACCEPTANCE_ARM=step.arm,
                        GATEWAY_ACCEPTANCE_DURATION=str(seconds), GATEWAY_ACCEPTANCE_WARMUP=str(warmup),
                        GATEWAY_ACCEPTANCE_PREVIOUS_NOT_DRAINED=str(int(previous_not_drained)))
             command = ["bash", "b200/gateway_acceptance.sh"]
@@ -569,22 +568,14 @@ class Queue:
                     writer.writeheader()
                     writer.writerows(rows)
         elif job == "gateway":
-            rows = []
-            for level in dict.fromkeys(step.level for step in steps):
-                arms = {step.arm: self.manifest.result_dir(job, step.key) for step in steps if step.level == level}
-                direct = read_arm(arms["direct"], level, "direct")
-                proxy = read_arm(arms["gateway"], level, "gateway")
-                with (arms["gateway"] / "gateway_requests.jsonl").open(encoding="utf-8") as file:
-                    gateway_log = {row["trace_id"]: row for row in map(json.loads, file)}
-                gap, matched, total = paired_ttft(arms["gateway"] / f"{level}-gateway_requests.csv", gateway_log)
-                proxy.update(ttft_gap_p95_ms=gap, paired_requests=matched, selected_requests=total)
-                rows.append(result_row(level, "stream=true", [{"direct": direct, "gateway": proxy}], paired=True))
-            result_path = directory / "acceptance.json"
-            result = save_results(result_path, {"git_commit": self.manifest.data["settings"]["commit"]},
-                                  {"levels": [row["level"] for row in rows], "dry_run": self.dry}, rows)
-            show_table(rows)
-            if not result["pass"]:
-                raise RuntimeError(f"gateway acceptance failed; see {result_path}")
+            directories = {}
+            for step in steps:
+                directories.setdefault(step.level, {})[step.arm] = self.manifest.result_dir(job, step.key)
+            verdict = gateway_report(directory, self.manifest.data["settings"]["commit"],
+                                     directories, seconds_for(steps[0], self.dry))
+            self.jobs[job]["verdict"] = verdict
+            if verdict == "FAIL":
+                raise RuntimeError(f"gateway acceptance failed; see {directory / 'acceptance.json'}")
         elif job == "crosscheck":
             rows = []
             for step in steps:

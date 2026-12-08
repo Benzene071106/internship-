@@ -81,3 +81,64 @@ def test_proc_cpu_sample_sums_only_the_owned_process_groups(tmp_path, monkeypatc
     snapshot = b200_gateway_results.cpu_snapshot(11, 42)
     assert snapshot["gateway_cpu_s"] == 0.5
     assert snapshot["vllm_cpu_s"] == 1.0
+
+
+def test_abab_noise_and_verdict_priority():
+    from bench.b200_gateway_results import metric_result, overall
+
+    def check(key, d1, d2, g1, g2):
+        arms = {arm: {key: value} for arm, value in zip(
+            ("direct_1", "direct_2", "gateway_1", "gateway_2"), (d1, d2, g1, g2))}
+        return metric_result(key, arms)
+
+    assert check("ttft_p95_ms", 200, 204, 206, 208)["verdict"] == "PASS"
+    assert check("ttft_p95_ms", 200, 210, 220, 230)["verdict"] == "INCONCLUSIVE"
+    assert check("ttft_p95_ms", 200, 204, 209, 210)["verdict"] == "FAIL"
+    noisy = check("tokens_per_s", 98, 102, 115, 120)
+    assert (noisy["noise_pct"], noisy["delta_pct"], noisy["verdict"]) == (4, 17.5, "INCONCLUSIVE")
+    assert check("tokens_per_s", 100, 100, 94, 96)["verdict"] == "FAIL"
+    assert check("gateway_cpu_pct", 0, 0, 50, 52)["verdict"] == "FAIL"
+    assert check("ttft_gap_p95_ms", None, None, 4, 5)["verdict"] == "PASS"
+    assert check("ttft_gap_p95_ms", None, None, 1, 6)["verdict"] == "FAIL"
+    assert check("ttft_gap_p95_ms", None, None, None, 4)["verdict"] == "FAIL"
+    assert overall(["PASS", "INCONCLUSIVE"]) == "INCONCLUSIVE"
+    assert overall(["INCONCLUSIVE", "FAIL"]) == "FAIL"
+    assert overall(["PASS", "PASS"]) == "PASS"
+
+
+def test_poisson_arms_have_identical_arrivals_and_prompt_seeds():
+    from b200.loadtest import poisson_schedule
+
+    schedule = list(poisson_schedule(20, 120, 7))
+    assert schedule == list(poisson_schedule(20, 120, 7))
+    assert schedule != list(poisson_schedule(20, 120, 8))
+    offsets, seeds = zip(*schedule)
+    assert 0 < offsets[0] < offsets[-1] < 120
+    assert list(offsets) == sorted(set(offsets))
+    assert len(set(seeds)) == len(offsets) > 2000
+
+
+def test_abab_report_keeps_noisy_data_and_pairs_each_gateway_arm(tmp_path):
+    from bench.b200_gateway_results import ARMS, report
+
+    directories = {}
+    for arm in ARMS:
+        directory = tmp_path / arm
+        directory.mkdir()
+        directories[arm] = directory
+        ttft = 0.2 if arm == "direct_1" else 0.3
+        (directory / f"10-{arm}.csv").write_text(
+            "ttft_p95_s_client,itl_p50_s_client,itl_p95_s_client,e2e_p95_s_client,"
+            "out_tok_per_s_client,gateway_cpu_pct,vllm_cpu_pct,valid,invalid_reason,drained\n"
+            f"{ttft},0.02,0.03,2,640,10,100,True,,True\n")
+        if arm.startswith("gateway"):
+            (directory / f"10-{arm}_requests.csv").write_text(
+                "trace_id,in_measurement_window,ok,ttft_s\n" + f"{arm},True,True,0.302\n")
+            (directory / "gateway_requests.jsonl").write_text(
+                json.dumps(dict(trace_id=arm, status="ok", ttft_s=0.3)) + "\n")
+    assert report(tmp_path, "fixture", {10: directories}, 30) == "INCONCLUSIVE"
+    result = json.loads((tmp_path / "acceptance.json").read_text())
+    metrics = result["rows"][0]["metrics"]
+    assert metrics["ttft_p95_ms"]["noise_pct"] == 40
+    assert metrics["ttft_gap_p95_ms"]["verdict"] == "PASS"
+    assert "Overall: INCONCLUSIVE" in (tmp_path / "acceptance.md").read_text()

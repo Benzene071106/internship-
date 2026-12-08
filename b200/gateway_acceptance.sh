@@ -14,7 +14,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     mkdir -p "$(dirname "$OUT")"
     mkdir "$OUT"
     export GATEWAY_ACCEPTANCE=1 FORCE=0
-    export SHAPES=256:64 LEVELS=64,256,512 DURATION=120 WARMUP=30 STREAM_REQUESTS=1
+    export SHAPES=256:64 LEVELS=1 DURATION=120 WARMUP=30 STREAM_REQUESTS=1
     export MODEL=Qwen/Qwen3-32B-FP8 MAX_SEQS=512 MAX_LEN=4096 GPU_UTIL=0.85
     export VLLM_ATTENTION_BACKEND=FLASH_ATTN VLLM_USE_FLASHINFER_SAMPLER=0
     exec bash "$HERE/full_sweep.sh"
@@ -54,7 +54,7 @@ cleanup_gateway_acceptance() {
 }
 
 run_gateway_acceptance() {
-  local root gateway level first second arm endpoint status deadline duration warmup
+  local root gateway level arm endpoint status deadline duration warmup
   local -a levels arms drain_args
   root="$(cd "$HERE/.." && pwd)" || fail "Cannot locate the checkout"
   gateway="http://127.0.0.1:8001"
@@ -89,14 +89,13 @@ PY
     sleep 1
   done
 
-  first=direct
-  second=gateway
-  levels=(64 256 512)
+  levels=(10 20)
   duration=120
   warmup=30
+  if [[ ${DRY_RUN:-0} == 1 ]]; then levels=(10); duration=30; warmup=1; fi
   drain_args=()
   if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} ]]; then
-    levels=("$GATEWAY_ACCEPTANCE_LEVEL")
+    levels=("$GATEWAY_ACCEPTANCE_RATE")
     duration=${GATEWAY_ACCEPTANCE_DURATION:-120}
     warmup=${GATEWAY_ACCEPTANCE_WARMUP:-30}
   fi
@@ -104,18 +103,18 @@ PY
     drain_args=(--previous-not-drained)
   fi
   for level in "${levels[@]}"; do
-    arms=("$first" "$second")
+    arms=(direct_1 gateway_1 direct_2 gateway_2)
     if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} ]]; then arms=("$GATEWAY_ACCEPTANCE_ARM"); fi
     for arm in "${arms[@]}"; do
       verify_identity || fail "vLLM or GPU identity check failed before $level/$arm"
       kill -0 "$gateway_pid" 2>/dev/null || fail "Gateway is no longer running"
       endpoint=$BASE
-      if [[ $arm == gateway ]]; then endpoint=$gateway; fi
-      log "Level $level, $arm, $warmup s warmup + $duration s measurement"
+      if [[ $arm == gateway_* ]]; then endpoint=$gateway; fi
+      log "Rate $level req/s, $arm, $warmup s warmup + $duration s measurement"
       [[ ! -e $OUT/$level-$arm.csv && ! -e $OUT/${level}-${arm}_requests.csv ]] ||
         fail "Refusing to overwrite $level/$arm data"
       if python3 -m b200.loadtest --model "$MODEL" --base "$endpoint" --metrics-base "$BASE" \
-        --levels "$level" --prompt-len 256 --max-tokens 64 --duration "$duration" --warmup "$warmup" --stream "${drain_args[@]}" \
+        --levels 1 --rate "$level" --seed 7 --prompt-len 256 --max-tokens 64 --duration "$duration" --warmup "$warmup" --stream "${drain_args[@]}" \
         --vllm-pid "$VPID" --vllm-log "$server_log" --profile-gateway-pid "$gateway_pid" \
         --out "$OUT/$level-$arm.csv" | tee "$OUT/$level-$arm.log"; then
         status=0
@@ -125,20 +124,19 @@ PY
         [[ ${pipeline_status[1]} == 0 ]] || fail "Cannot write log for $level/$arm"
       fi
       [[ $status == 0 || $status == 2 ]] || fail "Load test exited $status at $level/$arm"
+      drain_args=()
+      if ! python3 -c 'import csv,sys; sys.exit(next(csv.DictReader(open(sys.argv[1])))["drained"] != "True")' "$OUT/$level-$arm.csv"; then
+        drain_args=(--previous-not-drained)
+      fi
       verify_identity || fail "vLLM or GPU identity check failed after $level/$arm"
       kill -0 "$gateway_pid" 2>/dev/null || fail "Gateway exited during $level/$arm"
     done
-    if [[ $first == direct ]]; then
-      first=gateway; second=direct
-    else
-      first=direct; second=gateway
-    fi
   done
 
   if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} ]]; then return 0; fi
 
   [[ ! -e $OUT/acceptance.json && ! -e $OUT/acceptance.md ]] || fail "Acceptance report already exists"
-  python3 -m bench.b200_gateway_results "$OUT" "$commit" | tee "$OUT/acceptance.md"
+  python3 -m bench.b200_gateway_results "$OUT" "$commit" --rates "${levels[@]}" --duration "$duration"
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then run_gateway_acceptance; fi

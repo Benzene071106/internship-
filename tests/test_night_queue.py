@@ -10,18 +10,18 @@ from b200 import night_queue as night
 def test_requested_order_and_dry_run_measure_one_level_for_each_job(capsys):
     jobs = night.read_jobs(night.ROOT / "b200/queues/tonight.txt")
     assert jobs == ("sweep", "gateway", "crosscheck", "repeats", "openloop")
-    assert [len(night.steps_for(job)) for job in jobs] == [32, 6, 2, 36, 12]
-    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 2, 1, 1, 1]
+    assert [len(night.steps_for(job)) for job in jobs] == [32, 8, 2, 36, 12]
+    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 4, 1, 1, 1]
     for job in jobs:
         dry = night.steps_for(job, True)
         assert all(step.shape == (256, 64) and night.seconds_for(step, True) == 30 for step in dry)
     assert [step.arm for step in night.steps_for("gateway")] == [
-        "direct", "gateway", "gateway", "direct", "direct", "gateway",
-    ]
+        "direct_1", "gateway_1", "direct_2", "gateway_2",
+    ] * 2
     night.print_plan(jobs, True, "8192")
     plan = capsys.readouterr().out
     assert "DRY_RUN=1 plan | MAX_BATCHED_TOKENS=8192" in plan
-    assert "Planned total: 0h 03m 04s plus server startup and drains." in plan
+    assert "Planned total: 0h 04m 06s plus server startup and drains." in plan
 
 
 def test_failed_job_continues_and_resume_keeps_completed_artifacts(tmp_path, monkeypatch):

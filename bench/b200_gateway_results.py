@@ -6,13 +6,14 @@ import math
 import os
 from pathlib import Path
 import platform
-import subprocess
+from statistics import mean, median
 from time import perf_counter
 
-from .gateway_results import percentile, result_row, save_results, show_table
+from .gateway_results import LIMITS, percentile
 
 
-LEVELS = (64, 256, 512)
+RATES = (10, 20)
+ARMS = ("direct_1", "gateway_1", "direct_2", "gateway_2")
 
 
 def cpu_snapshot(gateway_pid, vllm_pid):
@@ -52,7 +53,7 @@ def read_arm(out, level, path):
         "e2e_p95_ms": number("e2e_p95_s_client", 1000),
         "tokens_per_s": number("out_tok_per_s_client"),
         "gateway_cpu_pct": number("gateway_cpu_pct"), "vllm_cpu_pct": number("vllm_cpu_pct"),
-        "valid": point["valid"] == "True", "invalid_reason": point["invalid_reason"],
+        "valid": point["valid"] == "True" and point["drained"] == "True", "invalid_reason": point["invalid_reason"],
     }
 
 
@@ -71,35 +72,100 @@ def paired_ttft(path, gateway_log):
     return (percentile(gaps, 0.95) if len(gaps) == selected else None, len(gaps), selected)
 
 
-def report(out, commit):
-    with (out / "gateway_requests.jsonl").open(encoding="utf-8") as file:
-        gateway_log = {entry["trace_id"]: entry for entry in map(json.loads, file)}
-    rows = []
-    for index, level in enumerate(LEVELS):
-        direct, gateway = (read_arm(out, level, path) for path in ("direct", "gateway"))
-        gap, matched, selected = paired_ttft(out / f"{level}-gateway_requests.csv", gateway_log)
-        gateway.update(ttft_gap_p95_ms=gap, paired_requests=matched, selected_requests=selected)
-        order = ["direct", "gateway"] if index % 2 == 0 else ["gateway", "direct"]
-        rows.append(result_row(level, "stream=true", [{"order": order, "direct": direct, "gateway": gateway}],
-                               paired=True))
-    metadata = {"os": platform.platform(), "python": platform.python_version(),
-                "git_commit": commit, "cpu_count": os.cpu_count()}
-    workload = {"levels": LEVELS, "prompt_tokens": 256, "output_tokens": 64,
-                "duration_s": 120, "warmup_s": 30, "ttft_pairing": "X-Trace-Id",
-                "cpu_basis": "change in /proc process-group CPU seconds over each measurement window"}
-    path = out / "acceptance.json"
-    result = save_results(path, metadata, workload, rows)
-    show_table(rows)
-    print(f"\nResults JSON: {path}")
-    return int(not result["pass"])
+def overall(verdicts):
+    verdicts = set(verdicts)
+    return "FAIL" if "FAIL" in verdicts else "INCONCLUSIVE" if "INCONCLUSIVE" in verdicts else "PASS"
+
+
+def metric_result(key, arms):
+    samples = {arm: values.get(key) for arm, values in arms.items()}
+    row = dict(samples, noise_pct=None, delta_pct=None, verdict="FAIL")
+    g = [samples["gateway_1"], samples["gateway_2"]]
+    if None in g:
+        return row
+    if key == "ttft_gap_p95_ms":
+        if max(g) <= LIMITS[key]:
+            row["verdict"] = "PASS"
+        return row
+    d = [samples["direct_1"], samples["direct_2"]]
+    if None in d:
+        return row
+    baseline = mean(d)
+    noise = abs(d[0] - d[1])
+    delta = median(g) - baseline
+    if baseline > 0:
+        row.update(noise_pct=100 * noise / baseline, delta_pct=100 * delta / baseline)
+    if key == "ttft_p95_ms":
+        limit = LIMITS["added_ttft_p95_ms"]
+        noisy, passed = noise > limit, delta <= limit
+    elif key == "gateway_cpu_pct":
+        limit = LIMITS[key]
+        noisy, passed = noise > limit, median(g) < limit
+    else:
+        if baseline <= 0:
+            return row
+        threshold = {"tokens_per_s": "throughput_change_pct", "itl_p95_ms": "itl_p95_change_pct",
+                     "e2e_p95_ms": "e2e_p95_change_pct"}[key]
+        limit = LIMITS[threshold]
+        overhead = -row["delta_pct"] if key == "tokens_per_s" else row["delta_pct"]
+        noisy, passed = row["noise_pct"] > limit, overhead <= limit
+    row["verdict"] = "INCONCLUSIVE" if noisy else "PASS" if passed else "FAIL"
+    return row
+
+
+def rate_result(rate, directories):
+    arms = {}
+    for arm in ARMS:
+        directory = directories[arm]
+        values = read_arm(directory, rate, arm)
+        if arm.startswith("gateway"):
+            with (directory / "gateway_requests.jsonl").open(encoding="utf-8") as file:
+                logs = {row["trace_id"]: row for row in map(json.loads, file)}
+            gap, matched, total = paired_ttft(directory / f"{rate}-{arm}_requests.csv", logs)
+            values.update(ttft_gap_p95_ms=gap, paired_requests=matched, selected_requests=total)
+        arms[arm] = values
+    keys = ("ttft_p95_ms", "itl_p95_ms", "e2e_p95_ms", "tokens_per_s", "gateway_cpu_pct", "ttft_gap_p95_ms")
+    metrics = {key: metric_result(key, arms) for key in keys}
+    valid = all(arm["valid"] for arm in arms.values())
+    verdict = overall(row["verdict"] for row in metrics.values()) if valid else "FAIL"
+    return dict(rate=rate, arms=arms, metrics=metrics, valid=valid, verdict=verdict)
+
+
+def report(out, commit, directories, duration):
+    rows = [rate_result(rate, arms) for rate, arms in directories.items()]
+    verdict = overall(row["verdict"] for row in rows)
+    result = dict(schema_version="2", git_commit=commit, os=platform.platform(), seed=7,
+                  prompt_tokens=256, output_tokens=64, duration_s=duration, order=ARMS,
+                  limits=LIMITS, rows=rows, verdict=verdict)
+    with (out / "acceptance.json").open("x", encoding="utf-8") as file:
+        json.dump(result, file, indent=2, allow_nan=False)
+    columns = ("direct_1", "direct_2", "gateway_1", "gateway_2", "noise_pct", "delta_pct")
+    lines = ["| req/s | metric | direct_1 | direct_2 | gateway_1 | gateway_2 | noise % | delta % | verdict |",
+             "|---:|---|---:|---:|---:|---:|---:|---:|---|"]
+    summaries = []
+    for row in rows:
+        for key, metric in row["metrics"].items():
+            cells = [f"{metric[c]:.3f}" if metric[c] is not None else "n/a" for c in columns]
+            lines.append("| " + " | ".join([str(row["rate"]), key, *cells, metric["verdict"]]) + " |")
+        summaries.append(f"{row['rate']} req/s: {row['verdict']} (valid arms: {row['valid']})")
+    lines.extend(["", *summaries])
+    lines.append(f"Overall: {verdict}")
+    table = "\n".join(lines)
+    with (out / "acceptance.md").open("x", encoding="utf-8") as file:
+        print(table, file=file)
+    print(table)
+    return verdict
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("commit")
+    parser.add_argument("--rates", nargs="+", type=int, default=RATES)
+    parser.add_argument("--duration", type=int, default=120)
     args = parser.parse_args()
-    raise SystemExit(report(args.out, args.commit))
+    directories = {rate: dict.fromkeys(ARMS, args.out) for rate in args.rates}
+    raise SystemExit(report(args.out, args.commit, directories, args.duration) == "FAIL")
 
 
 if __name__ == "__main__":

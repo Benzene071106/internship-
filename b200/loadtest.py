@@ -394,7 +394,15 @@ async def read_completion_stream(content, start):
     raise ValueError("completion stream ended before [DONE]")
 
 
-async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi):
+def poisson_schedule(rate, duration, seed):
+    rng = random.Random(seed)
+    offset = rng.expovariate(rate)
+    while offset < duration:
+        yield offset, rng.getrandbits(64)
+        offset += rng.expovariate(rate)
+
+
+async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi, *, once=False):
     while time.perf_counter() < stop_at:
         base = pool[rnd.randrange(len(pool))]
         # A fresh random first token breaks prefix-cache reuse cheaply.
@@ -425,6 +433,8 @@ async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi)
         except Exception:
             result = RequestResult(t0, time.perf_counter(), False)
         results.append(result)
+        if once:
+            return
 
 
 def write_request_rows(out, level, results, start, end, *, arrival_end=None):
@@ -451,14 +461,37 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     results = []
     rnd = random.Random(args.seed + level)
 
-    def start_workers(deadline):
+    planned = 0
+
+    async def dispatch(deadline, duration, seed):
+        nonlocal planned
+        start = deadline - duration
+        pending = []
+        planned = 0
+        try:
+            for offset, prompt_seed in poisson_schedule(args.rate, duration, seed):
+                planned += 1
+                await asyncio.sleep(max(0, start + offset - time.perf_counter()))
+                pending.append(asyncio.create_task(worker(
+                    session, url, model, pool, args, deadline, results,
+                    random.Random(prompt_seed), lo, hi, once=True)))
+            await asyncio.gather(*pending)
+        finally:
+            for task in pending:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+
+    def start_workers(deadline, duration, seed):
+        if getattr(args, "rate", None):
+            return [asyncio.create_task(dispatch(deadline, duration, seed))]
         return [asyncio.create_task(worker(session, url, model, pool, args, deadline, results, rnd, lo, hi))
                 for _ in range(level)]
 
     # vLLM histograms are instance-wide. On an exclusive server, idle snapshots
     # isolate the measurement requests from warmup and previous-level completions.
     warmup_end = time.perf_counter() + args.warmup
-    warmup_tasks = start_workers(warmup_end)
+    warmup_tasks = start_workers(warmup_end, args.warmup, args.seed + 1)
     await asyncio.sleep(max(0.0, warmup_end - time.perf_counter()))
     idle_before = await drain_level(session, metrics_base, warmup_tasks)
     m0 = idle_before if idle_before is not None else await fetch_metrics(session, metrics_base) or {}
@@ -466,7 +499,7 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
 
     t_meas = time.perf_counter()
     t_end = t_meas + args.duration
-    tasks = start_workers(t_end)
+    tasks = start_workers(t_end, args.duration, args.seed)
     await asyncio.sleep(max(0.0, t_end - time.perf_counter()))
     m1 = await fetch_metrics(session, metrics_base) or {}
     t_end_real = time.perf_counter()
@@ -508,6 +541,8 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     )
     errors = len(cohort) - len(ok)
     reason = invalid_reason(errors, len(ok), ttft_count, reset, res["client_cpu_avg"], res["gpu_util_avg"])
+    if getattr(args, "rate", None) and len(cohort) != planned:
+        reason = "; ".join(filter(None, ("incomplete arrival schedule", reason)))
     if idle_before is None:
         reason = "; ".join(filter(None, ("warmup not drained", reason)))
     if args.stream and not ttft_client:
@@ -612,6 +647,7 @@ def parse_args(argv=None):
     ap.add_argument("--max-tokens", type=int, default=128)
     ap.add_argument("--warmup", type=float, default=15)
     ap.add_argument("--duration", type=float, default=60)
+    ap.add_argument("--rate", type=float, help="open-loop Poisson arrivals per second")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--token-lo", type=int, default=1000, help="lowest token id used in prompts")
     ap.add_argument("--token-hi", type=int, default=30000, help="highest token id used in prompts")
@@ -630,6 +666,8 @@ def parse_args(argv=None):
         ap.error("--levels must be positive, unique, and ascending")
     if any(not math.isfinite(t) or t <= 0 for t in (args.warmup, args.duration)):
         ap.error("--warmup and --duration must be finite and positive")
+    if args.rate is not None and (not math.isfinite(args.rate) or args.rate <= 0):
+        ap.error("--rate must be finite and positive")
     if args.token_lo < 0 or args.token_lo >= args.token_hi:
         ap.error("--token-lo must be nonnegative and below --token-hi")
     if args.profile_gateway_pid is not None and min(args.profile_gateway_pid, args.vllm_pid) <= 0:
@@ -650,7 +688,7 @@ async def main(args):
         with open(request_csv(args.out), "w", newline="", encoding="utf-8") as file:
             csv.writer(file).writerow(REQUEST_FIELDS)
     pool = make_prompt_pool(64, args.prompt_len, args.seed, args.token_lo, args.token_hi)
-    conn = aiohttp.TCPConnector(limit=max(args.levels) + 8, ttl_dns_cache=300)
+    conn = aiohttp.TCPConnector(limit=0 if getattr(args, "rate", None) else max(args.levels) + 8, ttl_dns_cache=300)
     timeout = aiohttp.ClientTimeout(total=600)
     key = os.environ.get("OPS_API_KEY")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
