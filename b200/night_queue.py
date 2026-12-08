@@ -16,6 +16,7 @@ from time import monotonic, sleep
 from urllib.request import Request, urlopen
 
 from b200.loadtest import GAUGE, parse_metrics, scalar
+from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
 from bench.b200_gateway_results import paired_ttft, read_arm
 from bench.gateway_results import result_row, save_results, show_table, summarize
@@ -131,8 +132,10 @@ def write_state_file(path, contents):
 
 
 class Manifest:
-    def __init__(self, out, jobs, settings):
+    def __init__(self, out, jobs, settings, notifications=None):
         self.out = out
+        self.notifications = notifications
+        self.current = {}
         self.path = out / "queue_manifest.json"
         if self.path.exists():
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -146,10 +149,43 @@ class Manifest:
             }
             self.save()
 
+    def remaining_time(self, now):
+        dry = self.data["settings"].get("dry_run", False)
+        seconds = 0
+        for name, entry in self.data["jobs"].items():
+            if entry["status"] in ("completed", "failed", "skipped"):
+                continue
+            for step in steps_for(name, dry):
+                progress = entry["steps"].get(step.key, {})
+                if progress.get("status") == "completed":
+                    continue
+                duration = seconds_for(step, dry)
+                if name in ("sweep", "gateway", "repeats"):
+                    duration += warmup_for(dry)
+                if self.current.get("job") == name and self.current.get("key") == step.key:
+                    if started := self.current.get("started_at"):
+                        duration -= (now - datetime.fromisoformat(started)).total_seconds()
+                seconds += max(0, duration)
+        return duration_text(int(seconds))
+
     def save(self):
         self.data["updated_at"] = stamp()
+        self.data["current"] = self.current.copy()
         write_state_file(self.path, json.dumps(self.data, indent=2, allow_nan=False) + "\n")
-        lines = ["# B200 Night Queue", "", "| Job | Status | Completed steps | Reason |", "|---|---|---:|---|"]
+        updated = datetime.fromisoformat(self.data["updated_at"])
+        ist = updated.astimezone(timezone(timedelta(hours=5, minutes=30)))
+        jobs = self.data["jobs"].values()
+        done = sum(entry["status"] == "completed" for entry in jobs)
+        failed = sum(entry["status"] == "failed" for entry in jobs)
+        lines = [
+            "# B200 Night Queue", "",
+            f"Last update: {updated:%Y-%m-%d %H:%M:%S} UTC | {ist:%Y-%m-%d %H:%M:%S} IST",
+            f"Current job: {self.current.get('job', 'idle')}",
+            f"Current shape/level: {self.current.get('shape', '-')} / {self.current.get('level', '-')}",
+            f"Jobs done/failed: {done}/{failed}",
+            f"ETA: {self.remaining_time(updated)} remaining (measurement and warmup, excluding drains)", "",
+            "| Job | Status | Completed steps | Reason |", "|---|---|---:|---|",
+        ]
         for name in self.data["job_order"]:
             entry = self.data["jobs"][name]
             done = sum(item["status"] == "completed" for item in entry["steps"].values())
@@ -158,6 +194,14 @@ class Manifest:
         lines.append("")
         lines.append(f"Server starts: {len(self.data['server_attempts'])}/{START_LIMIT}.")
         write_state_file(self.out / "STATUS.md", "\n".join(lines) + "\n")
+
+    def tick(self):
+        if self.notifications:
+            self.notifications.tick(self.save, self.current)
+
+    def job_finished(self, job, status):
+        if self.notifications:
+            self.notifications.job_finished(job, status)
 
     def result_dir(self, name, key):
         step = self.data["jobs"].get(name, {}).get("steps", {}).get(key)
@@ -281,6 +325,7 @@ class SharedServer:
     def wait_ready(self, attempt):
         deadline = monotonic() + 1220
         while self.owned(attempt) and monotonic() < deadline:
+            self.manifest.tick()
             ready = self.ready(attempt)
             if ready:
                 attempt.update(status="ready", worker_pid=ready["pid"], worker_start=process_start(ready["pid"]))
@@ -308,6 +353,7 @@ def run_child(command, env, path, server_manager, server, timeout):
         deadline = monotonic() + timeout
         try:
             while child.poll() is None:
+                server_manager.manifest.tick()
                 server_manager.require_alive(server)
                 if monotonic() >= deadline:
                     raise RuntimeError("benchmark exceeded its time limit")
@@ -356,6 +402,7 @@ def wait_idle(manager, server):
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     deadline = monotonic() + 600
     while monotonic() < deadline:
+        manager.manifest.tick()
         manager.require_alive(server)
         try:
             with urlopen(Request(server["base"] + "/metrics", headers=headers), timeout=5) as response:
@@ -472,12 +519,17 @@ class Queue:
         if entry["status"] == "completed":
             return
         while True:
+            self.manifest.current = {"job": job, "key": step.key,
+                                     "shape": f"{step.shape[0]}:{step.shape[1]}",
+                                     "level": step.level or f"{step.percent}% open loop"}
+            self.manifest.save()
             server = self.server.acquire()
             parent = self.manifest.out / job / step.key
             parent.mkdir(parents=True, exist_ok=True)
             directory = Path(mkdtemp(prefix=f"attempt-{len(entry['attempts']) + 1:02}-", dir=parent))
             path = str(directory.relative_to(self.manifest.out))
             attempt = {"directory": path, "status": "running", "started_at": stamp()}
+            self.manifest.current["started_at"] = attempt["started_at"]
             entry["attempts"].append(attempt)
             entry["status"] = "running"
             self.manifest.save()
@@ -589,19 +641,23 @@ class Queue:
             if entry["status"] == "completed":
                 print(f"{job}: already complete", flush=True)
                 continue
+            self.manifest.current = {"job": job}
             if job == "openloop" and self.jobs.get("sweep", {}).get("status") != "completed":
                 entry.update(status="skipped", reason="sweep did not complete; no closed-loop rate baseline")
                 self.manifest.save()
+                self.manifest.job_finished(job, entry["status"])
                 continue
             entry.update(status="running", reason="")
             self.manifest.save()
             try:
                 status = self.run_job(job)
             except ServerUnstable:
-                for name in tuple(self.jobs)[index:]:
-                    if self.jobs[name]["status"] != "completed":
-                        self.jobs[name].update(status="failed", reason="server unstable")
+                affected = [name for name in tuple(self.jobs)[index:] if self.jobs[name]["status"] != "completed"]
+                for name in affected:
+                    self.jobs[name].update(status="failed", reason="server unstable")
                 self.manifest.save()
+                for name in affected:
+                    self.manifest.job_finished(name, "failed")
                 break
             except (OSError, KeyError, RuntimeError, ValueError) as exc:
                 entry.update(status="failed", reason=str(exc))
@@ -609,6 +665,9 @@ class Queue:
             else:
                 entry["status"] = status
             self.manifest.save()
+            self.manifest.job_finished(job, entry["status"])
+        self.manifest.current = {}
+        self.manifest.save()
         return int(any(entry["status"] == "failed" for entry in self.jobs.values()))
 
 
@@ -647,8 +706,8 @@ def main():
 
     signal.signal(signal.SIGTERM, interrupt)
     print(f"Night queue output: {out}", flush=True)
-    with queue_lock(out):
-        manifest = Manifest(out, jobs, settings)
+    with queue_lock(out), Notifications(out) as notifications:
+        manifest = Manifest(out, jobs, settings, notifications)
         server = SharedServer(manifest, port, batch)
         try:
             return Queue(manifest, server, dry).run()
