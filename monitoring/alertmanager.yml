@@ -1,0 +1,16 @@
+route:
+  receiver: incidents
+  group_by: [alertname, group, severity]
+  group_wait: 5s
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['alertname="Watchdog"']
+      receiver: heartbeat
+      repeat_interval: 5m
+receivers:
+  - name: incidents
+    webhook_configs:
+      - url: http://127.0.0.1:8010/alerts
+  - name: heartbeat
+    # start adds a url_file webhook here when OPS_HC_URL is configured.

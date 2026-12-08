@@ -1,0 +1,7 @@
+alert: GatewayTTFTBurn
+expr: |-
+  (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{$selector,le=$edge}[$long])) / sum by (group) (rate(gateway_ttft_seconds_count{$selector}[$long]))) > $limit
+  and
+  (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{$selector,le=$edge}[$short])) / sum by (group) (rate(gateway_ttft_seconds_count{$selector}[$short]))) > $limit
+labels:
+  severity: $severity
