@@ -80,19 +80,33 @@
       "summary": "gateway/report-106ul7s3"
     },
     "crosscheck": {
-      "status": "running",
+      "status": "completed",
       "reason": "",
       "steps": {
         "p256_o64-c64-vllm": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "crosscheck/p256_o64-c64-vllm/attempt-01-y1ssygg7",
+              "status": "completed",
+              "started_at": "2026-12-08T10:30:19+00:00",
+              "finished_at": "2026-12-08T10:31:09+00:00"
+            }
+          ],
+          "result": "crosscheck/p256_o64-c64-vllm/attempt-01-y1ssygg7"
+        }
+      },
+      "summary": "crosscheck/report-wj2py9xc"
+    },
+    "repeats": {
+      "status": "running",
+      "reason": "",
+      "steps": {
+        "p256_o64-c64-r1": {
           "status": "pending",
           "attempts": []
         }
       }
-    },
-    "repeats": {
-      "status": "pending",
-      "reason": "",
-      "steps": {}
     },
     "openloop": {
       "status": "pending",
@@ -100,10 +114,10 @@
       "steps": {}
     }
   },
-  "updated_at": "2026-12-08T10:30:19+00:00",
+  "updated_at": "2026-12-08T10:31:09+00:00",
   "current": {
-    "job": "crosscheck",
-    "key": "p256_o64-c64-vllm",
+    "job": "repeats",
+    "key": "p256_o64-c64-r1",
     "shape": "256:64",
     "level": 64
   }
