@@ -47,15 +47,20 @@ fi
 commit=$(git -C "$HERE" rev-parse HEAD) || fail "Could not identify the Git revision"
 selector=${CUDA_VISIBLE_DEVICES:-0}
 [[ $selector =~ ^([0-9]+|GPU-[[:xdigit:]-]+)$ ]] || fail "Select one GPU in CUDA_VISIBLE_DEVICES by index or GPU UUID"
-gpu=$(nvidia-smi -i "$selector" --query-gpu=index,uuid,memory.used --format=csv,noheader,nounits) || fail "GPU preflight query failed for $selector"
-gpu=${gpu//[[:space:]]/}
-[[ $gpu =~ ^([0-9]+),(GPU-[[:xdigit:]-]+),([0-9]+)$ ]] || fail "GPU preflight returned unexpected device data"
-export GPU_INDEX=${BASH_REMATCH[1]}
-gpu_uuid=${BASH_REMATCH[2]}
-used=${BASH_REMATCH[3]}
-if (( used > 2048 )) && [[ ${FORCE:-0} != 1 ]]; then
-  fail "GPU already has $used MiB in use. Set FORCE=1 to override."
-fi
+gpu_deadline=$((SECONDS + 120))
+while :; do
+  gpu=$(nvidia-smi -i "$selector" --query-gpu=index,uuid,memory.used --format=csv,noheader,nounits) || fail "GPU preflight query failed for $selector"
+  gpu=${gpu//[[:space:]]/}
+  [[ $gpu =~ ^([0-9]+),(GPU-[[:xdigit:]-]+),([0-9]+)$ ]] || fail "GPU preflight returned unexpected device data"
+  export GPU_INDEX=${BASH_REMATCH[1]}
+  gpu_uuid=${BASH_REMATCH[2]}
+  used=${BASH_REMATCH[3]}
+  if (( used <= 2048 )) || [[ ${FORCE:-0} == 1 ]]; then break; fi
+  remaining=$((gpu_deadline - SECONDS))
+  (( remaining > 0 )) || fail "GPU still has $used MiB in use after 120 s. Set FORCE=1 to override."
+  echo "GPU has $used MiB in use; waiting for release ($remaining s remaining)" >&2
+  sleep "$((remaining < 5 ? remaining : 5))"
+done
 if [[ $selector =~ ^[0-9]+$ ]]; then
   export CUDA_VISIBLE_DEVICES="$selector"
 else
@@ -73,6 +78,7 @@ cleanup() {
     sleep 5
     kill -KILL -- "-$pid" 2>/dev/null || true
   fi
+  if [[ -n $pid ]]; then wait "$pid" 2>/dev/null || true; fi
 }
 on_exit() {
   if declare -F cleanup_gateway_acceptance >/dev/null; then

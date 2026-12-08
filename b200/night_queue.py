@@ -95,7 +95,7 @@ def print_plan(jobs, dry, batch_tokens):
         "sweep": "streaming; KV flag and preemptions",
         "gateway": "direct/gateway arms; existing acceptance thresholds",
         "crosscheck": "ours vs vLLM bench serve; fixed request count",
-        "repeats": "median and min–max across repeats",
+        "repeats": "median and minâ€“max across repeats",
         "openloop": "Poisson arrivals; skip if sweep fails",
     }
     print(f"DRY_RUN={int(dry)} plan | MAX_BATCHED_TOKENS={batch_tokens or 'vLLM default'}")
@@ -248,6 +248,9 @@ class SharedServer:
         return self.manifest.data["server_attempts"]
 
     def owned(self, attempt):
+        if self.process is not None and self.process.pid == attempt["wrapper_pid"]:
+            if self.process.poll() is not None:
+                return False
         return attempt.get("proc_start") is not None and process_start(attempt["wrapper_pid"]) == attempt["proc_start"]
 
     def stop(self, attempt):
@@ -323,7 +326,7 @@ class SharedServer:
                 return ready
 
     def wait_ready(self, attempt):
-        deadline = monotonic() + 1220
+        deadline = monotonic() + 120 + 1220
         while self.owned(attempt) and monotonic() < deadline:
             self.manifest.tick()
             ready = self.ready(attempt)
