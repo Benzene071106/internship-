@@ -4,7 +4,7 @@
 #   tmux new -d -s sweep 'source ~/venvs/ops/bin/activate; bash ~/internship-/b200/full_sweep.sh 2>&1 | tee ~/sweep.out'
 #
 # Settings (env vars): MODEL, LEVELS, SHAPES ("prompt:output" pairs), DURATION, WARMUP,
-# MAX_SEQS, MAX_LEN, GPU_UTIL, PORT, OUT, FORCE=1 (run even if the GPU is in use),
+# MAX_SEQS, MAX_LEN, MAX_BATCHED_TOKENS, GPU_UTIL, PORT, OUT, FORCE=1 (allow a busy GPU),
 # CUDA_VISIBLE_DEVICES (one index or GPU UUID), HF_HOME, VLLM_ATTENTION_BACKEND, OPS_API_KEY.
 set -uo pipefail
 
@@ -15,6 +15,7 @@ DURATION=${DURATION:-240}
 WARMUP=${WARMUP:-30}
 MAX_SEQS=${MAX_SEQS:-512}
 MAX_LEN=${MAX_LEN:-4096}
+MAX_BATCHED_TOKENS=${MAX_BATCHED_TOKENS:-}
 GPU_UTIL=${GPU_UTIL:-0.85}
 PORT=${PORT:-8000}
 export HF_HOME=${HF_HOME:-$HOME/hf}
@@ -33,6 +34,11 @@ for shape in "${shapes[@]}"; do
   [[ $shape =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "Invalid shape: $shape (expected positive int:int)"
 done
 [[ $LEVELS =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]] || fail "LEVELS must be comma-separated positive integers"
+batch_args=()
+if [[ -n $MAX_BATCHED_TOKENS ]]; then
+  [[ $MAX_BATCHED_TOKENS =~ ^[1-9][0-9]*$ ]] || fail "MAX_BATCHED_TOKENS must be a positive integer"
+  batch_args=(--max-num-batched-tokens "$MAX_BATCHED_TOKENS")
+fi
 commit=$(git -C "$HERE" rev-parse HEAD) || fail "Could not identify the Git revision"
 selector=${CUDA_VISIBLE_DEVICES:-0}
 [[ $selector =~ ^([0-9]+|GPU-[[:xdigit:]-]+)$ ]] || fail "Select one GPU in CUDA_VISIBLE_DEVICES by index or GPU UUID"
@@ -81,6 +87,7 @@ server_log="$OUT/vllm_$stamp.log"
   {
     echo "model=$MODEL levels=$LEVELS shapes=$SHAPES duration=$DURATION warmup=$WARMUP"
     echo "max_num_seqs=$MAX_SEQS max_model_len=$MAX_LEN gpu_util=$GPU_UTIL backend=$VLLM_ATTENTION_BACKEND"
+    echo "max_num_batched_tokens=${MAX_BATCHED_TOKENS:-server-default}"
     echo "git=$commit gpu_index=$GPU_INDEX gpu_uuid=$gpu_uuid"
     nvidia-smi -i "$gpu_uuid" --query-gpu=name,driver_version,memory.total --format=csv,noheader
   } > "$config"
@@ -97,6 +104,7 @@ verify_identity() {
 VLLM_API_KEY=${OPS_API_KEY:-} setsid vllm serve "$MODEL" --host 127.0.0.1 --port "$PORT" \
   --served-model-name "$MODEL" "$alias" --gpu-memory-utilization "$GPU_UTIL" \
   --max-model-len "$MAX_LEN" --max-num-seqs "$MAX_SEQS" --disable-uvicorn-access-log \
+  "${batch_args[@]}" \
   >> "$server_log" 2>&1 &
 VPID=$!
 log "vLLM pid $VPID; waiting for /health"

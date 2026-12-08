@@ -1,5 +1,6 @@
 import asyncio
 import csv
+import json
 import math
 import sys
 from contextlib import asynccontextmanager
@@ -93,6 +94,27 @@ def test_parse_metrics_histogram_quantile_and_reset():
     after = parse_metrics(METRICS.replace('worker="a"} 12', 'worker="a"} 1')
                           .replace('worker="b"} 10', 'worker="b"} 30'))
     assert counter_reset(metrics, after)
+
+
+def test_gpu_clock_telemetry_uses_only_samples_in_the_level(monkeypatch):
+    monkeypatch.setattr(loadtest, "psutil", None)
+    monkeypatch.setattr(loadtest, "pynvml", None)
+    sampler = loadtest.Sampler(None, "", 0)
+    sampler.rows = [
+        {"t": 0, "gpu_clock_reasons": 4},
+        {"t": 1, "gpu_clock_mhz": 1500, "gpu_mem_clock_mhz": 2200, "gpu_clock_reasons": 0},
+        {"t": 2, "gpu_clock_mhz": 1300, "gpu_mem_clock_mhz": 2000, "gpu_clock_reasons": 0x24},
+        {"t": 3, "gpu_clock_reasons": 0x24},
+        {"t": 4},
+    ]
+    result = sampler.window(1, 3)
+    assert result["gpu_clock_avg"] == 1400
+    assert result["gpu_mem_clock_avg"] == 2100
+    assert result["gpu_clock_reason_samples"] == 3
+    assert json.loads(result["gpu_clock_reasons"]) == {"0x0": 1, "0x24": 2}
+    result = sampler.window(4, 5)
+    assert result["gpu_clock_reason_samples"] == 0
+    assert result["gpu_clock_reasons"] == "{}"
 
 
 def test_failed_metrics_response_is_missing():

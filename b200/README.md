@@ -66,3 +66,95 @@ with every level present and marked complete.
 A complete shape can include invalid levels. The client records them in
 `invalid_reason`, continues to the remaining levels, and returns exit code 2.
 Use the root README's B200 conversion command to import valid levels for fitting.
+
+## After Stage 0 on the DGX
+
+Run these blocks only after the Stage 0 `sweep` tmux session has exited. A
+`SWEEP_DONE` line in the older runner does not by itself prove every shape
+finished. Check that all four CSVs exist and have the expected eight data rows.
+
+```bash
+(
+  set -euo pipefail
+  if tmux has-session -t '=sweep' 2>/dev/null; then
+    echo 'Stage 0 is still running' >&2
+    exit 1
+  fi
+  grep -F 'SWEEP_DONE ' "$HOME/sweep.out" | tail -n 1
+  for shape in p256_o64 p256_o512 p2048_o64 p2048_o512; do
+    csv="$HOME/sweeps/full1/points_$shape.csv"
+    test -s "$csv"
+    awk 'END { printf "%d data rows in %s\n", NR-1, FILENAME; exit (NR != 9) }' "$csv"
+  done
+  cd "$HOME/internship-"
+  test -z "$(git status --porcelain)"
+  git fetch origin
+  if git show-ref --verify --quiet refs/heads/main; then
+    git switch main
+  else
+    git switch --track -c main origin/main
+  fi
+  git pull --ff-only origin main
+  out=$(mktemp -d "$HOME/sweeps/full1_import_XXXXXX")
+  "$HOME/venvs/ops/bin/python" -m twinpipe import-b200 \
+    --points "$HOME"/sweeps/full1/points_*.csv --out "$out"
+  ls -lh "$out/sweep_points.csv" "$out/sweep_config.json"
+)
+```
+
+Expect `imported N B200 points ... (skipped M rows)` and two files in the new
+output directory. The original `full1` CSVs stay in place. Older rows use the
+marked ITL mean fallback. The import requires the existing TwinPipe Python
+dependencies in `~/venvs/ops`.
+
+Download only the two raw traces, about 197 MB combined at the pinned
+[BurstGPT dataset revision](https://huggingface.co/datasets/lzzmm/BurstGPT/tree/46208e6e8f710e67660d98d986e31276f623678b/data).
+Run this separately from the diagnostic so network and disk activity cannot
+affect the measurements.
+
+```bash
+(
+  set -euo pipefail
+  dest="$HOME/data/burstgpt"
+  mkdir -p "$dest"
+  df -h "$dest"
+  args=(lzzmm/BurstGPT data/BurstGPT_1.csv data/BurstGPT_2.csv
+        --repo-type dataset --revision 46208e6e8f710e67660d98d986e31276f623678b
+        --local-dir "$dest" --max-workers 1)
+  hf="$HOME/venvs/ops/bin/hf"
+  nice -n 10 ionice -c 3 "$hf" download "${args[@]}" --dry-run
+  nice -n 10 ionice -c 3 "$hf" download "${args[@]}"
+  test -s "$dest/data/BurstGPT_1.csv" && test -s "$dest/data/BurstGPT_2.csv" || exit 1
+  ls -lh "$dest/data/BurstGPT_1.csv" "$dest/data/BurstGPT_2.csv"
+  du -sh "$dest"
+)
+```
+
+### Diagnose the throughput dip
+
+After the diagnosis branch is reviewed and available in the DGX checkout,
+activate the existing environment and start the script in tmux:
+
+```bash
+cd "$HOME/internship-"
+tmux new -s diagnose-dip 'source ~/venvs/ops/bin/activate && export PIP_USER=0 && bash b200/diagnose_dip.sh'
+```
+
+The script prints a fresh directory under `~/sweeps/diagnostics` and runs
+128, 256 and 384 concurrent requests for 180 seconds each, following a
+30-second warmup, for shape `256:64`. A leaves the token budget at the
+vLLM default. B requests `--max-num-batched-tokens 8192`. The next arm starts
+only after the prior arm finishes successfully and releases the server.
+
+Each arm has a `points_p256_o64.csv` and timestamped config and vLLM logs.
+Compare `out_tok_per_s_server`, `itl_p95_s`, `gpu_clock_avg` and
+`gpu_mem_clock_avg`. `gpu_clock_reasons` maps hexadecimal NVML bitmasks to
+the sample count in each measurement window. `0x0` means no
+active reason. `gpu_clock_reason_samples=0` means telemetry was unavailable.
+See the [NVML bitmask definitions](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlClocksEventReasons.html).
+
+Check the effective `max_num_batched_tokens` in the original Stage 0 log
+and the two new `vllm_*.log` files. [vLLM 0.11.1](https://github.com/vllm-project/vllm/blob/v0.11.1/vllm/engine/arg_utils.py)
+can already default to 8192 on the B200. If both arms resolve to 8192,
+treat the comparison as a repeatability check. A different approved token
+budget would be needed to test the scheduler hypothesis.

@@ -22,6 +22,7 @@ import random
 import re
 import sys
 import time
+from collections import Counter
 
 try:
     import psutil
@@ -199,6 +200,12 @@ class Sampler:
             except Exception:
                 self.gpu = None
 
+    def _clock_reasons(self):
+        try:
+            return pynvml.nvmlDeviceGetCurrentClocksEventReasons(self.gpu)
+        except (AttributeError, pynvml.NVMLError_FunctionNotFound):
+            return pynvml.nvmlDeviceGetCurrentClocksThrottleReasons(self.gpu)
+
     def _vllm_cpu(self):
         if not self.vllm:
             return float("nan")
@@ -220,13 +227,6 @@ class Sampler:
         while not stop.is_set():
             await asyncio.sleep(1.0)
             row = {"t": time.perf_counter()}
-            try:
-                m = await fetch_metrics(self.session, self.base)
-                if m is not None:
-                    for k, names in GAUGE.items():
-                        row[k] = scalar(m, names)
-            except Exception:
-                pass
             if self.gpu:
                 try:
                     row["gpu_util"] = pynvml.nvmlDeviceGetUtilizationRates(self.gpu).gpu
@@ -235,6 +235,21 @@ class Sampler:
                     row["gpu_temp_c"] = pynvml.nvmlDeviceGetTemperature(self.gpu, pynvml.NVML_TEMPERATURE_GPU)
                 except Exception:
                     pass
+                try:
+                    row["gpu_mem_clock_mhz"] = pynvml.nvmlDeviceGetClockInfo(self.gpu, pynvml.NVML_CLOCK_MEM)
+                except pynvml.NVMLError:
+                    pass
+                try:
+                    row["gpu_clock_reasons"] = self._clock_reasons()
+                except (AttributeError, pynvml.NVMLError):
+                    pass
+            try:
+                m = await fetch_metrics(self.session, self.base)
+                if m is not None:
+                    for k, names in GAUGE.items():
+                        row[k] = scalar(m, names)
+            except Exception:
+                pass
             row["client_cpu"] = self.client.cpu_percent(None) if self.client else float("nan")
             row["vllm_cpu"] = self._vllm_cpu()
             self.rows.append(row)
@@ -250,11 +265,15 @@ class Sampler:
             v = [r[k] for r in sel if k in r and not math.isnan(r[k])]
             return max(v) if v else float("nan")
 
+        clock_reasons = Counter(r["gpu_clock_reasons"] for r in sel if "gpu_clock_reasons" in r)
         return {
             "running_avg": avg("running"), "waiting_avg": avg("waiting"),
             "kv_avg": avg("kv"), "kv_max": mx("kv"),
             "gpu_util_avg": avg("gpu_util"), "gpu_mem_gb": mx("gpu_mem_gb"),
             "gpu_clock_avg": avg("gpu_clock_mhz"), "gpu_temp_max": mx("gpu_temp_c"),
+            "gpu_mem_clock_avg": avg("gpu_mem_clock_mhz"),
+            "gpu_clock_reason_samples": sum(clock_reasons.values()),
+            "gpu_clock_reasons": json.dumps({hex(mask): n for mask, n in sorted(clock_reasons.items())}),
             "client_cpu_avg": avg("client_cpu"), "vllm_cpu_avg": avg("vllm_cpu"),
         }
 
