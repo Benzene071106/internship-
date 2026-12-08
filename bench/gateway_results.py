@@ -106,7 +106,7 @@ def show_table(rows):
     print("|---|---:|---|---|")
     for row in rows:
         failures = ", ".join(key for key, check in row["criteria"].items() if not check["pass"])
-        print(f"| {row['mode']} | {row['level']} | {'PASS' if row['pass'] else 'FAIL'} | {failures or '—'} |")
+        print(f"| {row['mode']} | {row['level']} | {'PASS' if row['pass'] else 'FAIL'} | {failures or 'none'} |")
 
 
 def save_results(path, metadata, workload, rows):
