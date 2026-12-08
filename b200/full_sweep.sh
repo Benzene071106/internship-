@@ -56,7 +56,11 @@ used=${BASH_REMATCH[3]}
 if (( used > 2048 )) && [[ ${FORCE:-0} != 1 ]]; then
   fail "GPU already has $used MiB in use. Set FORCE=1 to override."
 fi
-export CUDA_VISIBLE_DEVICES=$gpu_uuid
+if [[ $selector =~ ^[0-9]+$ ]]; then
+  export CUDA_VISIBLE_DEVICES="$selector"
+else
+  export CUDA_VISIBLE_DEVICES="$GPU_INDEX"
+fi
 
 mkdir -p "$OUT" || fail "Cannot create $OUT"
 mkdir "$OUT/.sweep.lock" || fail "Cannot acquire sweep lock in $OUT"
