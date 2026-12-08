@@ -118,21 +118,25 @@
       "summary": "repeats/report-4eur4g0x"
     },
     "openloop": {
-      "status": "running",
+      "status": "completed",
       "reason": "",
       "steps": {
         "p256_o64-q50": {
-          "status": "pending",
-          "attempts": []
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "openloop/p256_o64-q50/attempt-01-0zp5mxty",
+              "status": "completed",
+              "started_at": "2026-12-08T10:31:44+00:00",
+              "finished_at": "2026-12-08T10:32:31+00:00"
+            }
+          ],
+          "result": "openloop/p256_o64-q50/attempt-01-0zp5mxty"
         }
-      }
+      },
+      "summary": "openloop/report-9cyo1ld3"
     }
   },
-  "updated_at": "2026-12-08T10:31:44+00:00",
-  "current": {
-    "job": "openloop",
-    "key": "p256_o64-q50",
-    "shape": "256:64",
-    "level": "50% open loop"
-  }
+  "updated_at": "2026-12-08T10:32:31+00:00",
+  "current": {}
 }
