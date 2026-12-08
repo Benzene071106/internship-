@@ -20,7 +20,7 @@ from b200.loadtest import (
 from b200.sweep_manifest import shape_result
 from twinpipe.b200_import import import_points
 from twinpipe.client import auth_headers
-from twinpipe.curves import load_points
+from twinpipe.curves import fit_mechanism, load_points
 
 
 def test_pick_and_knee_use_client_throughput_when_server_value_is_nan():
@@ -114,14 +114,19 @@ def test_shape_completion_requires_every_level(tmp_path):
     assert shape_result(path, "other", [1], 2)[0] == "failed"
 
 
-def test_import_b200_points_round_trips_through_sweep_contract(tmp_path):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_import_b200_points_round_trips_through_sweep_contract(tmp_path, legacy):
     path = tmp_path / "points_p256_o64.csv"
     row = dict(
         valid=True, model="m", prompt_len=256, max_tokens=64, concurrency=4,
         completed=99, errors=1, req_per_s=3, ttft_p50_s=0.1, ttft_p95_s=0.2,
-        itl_p50_s=0.01, itl_p95_s=0.02, e2e_p50_s_client=2,
+        itl_mean_s=0.015, itl_p95_s=0.02, e2e_p50_s_client=2,
         out_tok_per_s_server="nan", out_tok_per_s_client=192,
     )
+    if legacy:
+        row["note"] = ""
+    else:
+        row.update(itl_p50_s=0.01, invalid_reason="", status="complete")
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(row))
         writer.writeheader()
@@ -131,7 +136,10 @@ def test_import_b200_points_round_trips_through_sweep_contract(tmp_path):
     assert import_points([path], out) == 1
     point, = load_points(out / "sweep_points.csv")
     assert (point.shape, point.n_requests, point.error_rate) == ("p256_o64", 100, 0.01)
-    assert (point.itl_p50_s, point.throughput_tok_s) == (0.01, 192)
+    expected_itl = 0.015 if legacy else 0.01
+    assert (point.itl_p50_s, point.throughput_tok_s) == (expected_itl, 192)
+    assert point.itl_p50_source == ("mean_fallback" if legacy else "histogram")
+    assert fit_mechanism([point]).shapes[0].curves["itl_p50_s"].values == [expected_itl]
 
 
 def test_auth_comes_from_environment(monkeypatch):

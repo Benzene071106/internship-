@@ -37,6 +37,13 @@ def import_points(paths: list[Path], out: Path) -> int:
                         raise ValueError("valid point has no requests")
                     throughput = number(row, "out_tok_per_s_server")
                     e2e = number(row, "e2e_p50_s_server")
+                    itl_p50 = number(row, "itl_p50_s")
+                    itl_p50_source = "histogram"
+                    if itl_p50 is None:
+                        itl_p50 = number(row, "itl_mean_s")
+                        itl_p50_source = "mean_fallback"
+                    if itl_p50 is None:
+                        raise ValueError("missing both ITL p50 and ITL mean")
                     points.append(SweepPoint(
                         shape=shape,
                         prompt_tokens=prompt,
@@ -46,7 +53,8 @@ def import_points(paths: list[Path], out: Path) -> int:
                         error_rate=int(row["errors"]) / n,
                         ttft_p50_s=number(row, "ttft_p50_s"),
                         ttft_p95_s=number(row, "ttft_p95_s"),
-                        itl_p50_s=number(row, "itl_p50_s"),
+                        itl_p50_s=itl_p50,
+                        itl_p50_source=itl_p50_source,
                         itl_p95_s=number(row, "itl_p95_s"),
                         e2e_p50_s=e2e if e2e is not None else number(row, "e2e_p50_s_client"),
                         throughput_tok_s=throughput if throughput is not None else number(row, "out_tok_per_s_client"),

@@ -23,7 +23,7 @@ The first run downloads the model to `~/hf` (about 32 GB for the FP8 32B), so al
 
 Useful options:
 
-| Setting | Sample value | Effect |
+| Setting | Example | Effect |
 |---|---|---|
 | `RUN_BOTH=1` | `RUN_BOTH=1 bash smoke_test.sh` | also runs the 14B, to compare the two knees |
 | `LEVELS` | `LEVELS=8,32,64,128,192,256` | different concurrency levels |
@@ -57,12 +57,12 @@ scp -r labuser-AI-31@<host>:~/ops-smoke/<date-time> ./results/b200/
 
 ## Full sweep and resume
 
-Run \`bash b200/full_sweep.sh\` from the checkout with the B200 environment active.
-Set \`CUDA_VISIBLE_DEVICES\` to a single GPU index or UUID and reuse \`OUT\` to
-resume. The script writes \`manifest.json\` and timestamped run configuration
+Run `bash b200/full_sweep.sh` from the checkout with the B200 environment active.
+Set `CUDA_VISIBLE_DEVICES` to a single GPU index or UUID and reuse `OUT` to
+resume. The script writes `manifest.json` and timestamped run configuration
 and server logs. Resume requires matching model, Git revision and levels,
 with every level present and marked complete.
 
 A complete shape can include invalid levels. The client records them in
-\`invalid_reason\`, continues to the remaining levels, and returns exit code 2.
+`invalid_reason`, continues to the remaining levels, and returns exit code 2.
 Use the root README's B200 conversion command to import valid levels for fitting.

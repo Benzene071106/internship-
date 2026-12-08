@@ -54,18 +54,19 @@ Two findings worth knowing before using it for real:
 
 ## Fitting from B200 measurements
 
-From a source checkout with \`pip install -e .\`, convert the B200 sweep CSVs and fit the curves:
+From a source checkout with `pip install -e .`, convert the B200 sweep CSVs and fit the curves:
 
-\`\`\`bash
+```bash
 python -m twinpipe import-b200 --points /path/to/sweep/points_*.csv --out runs/b200
 python -m twinpipe fit --run runs/b200
-\`\`\`
+```
 
 Use the point files from one model and sweep. Invalid levels stay in the B200
-CSV and are excluded by the conversion. Curve fitting requires the measured
-ITL p50 included in current B200 exports.
+CSV and are excluded by the conversion. When an export lacks ITL p50, the
+importer uses its ITL mean as a proxy and marks that row with
+`itl_p50_source=mean_fallback`.
 
-Set \`OPS_API_KEY\` in the environment when the endpoint requires authentication.
+Set `OPS_API_KEY` in the environment when the endpoint requires authentication.
 
 ## Running against vLLM
 
@@ -82,7 +83,7 @@ python -m twinpipe fit --run runs/vllm-run
 
 # 3. Traffic: import a real gateway log, or start with the synthetic burst day
 python -m twinpipe traffic import --log gateway.jsonl --name monday \
-       --tenant-map configs/tenant_map.sample.yaml --out runs/vllm-run/traffic.jsonl
+       --tenant-map configs/tenant_map.example.yaml --out runs/vllm-run/traffic.jsonl
 
 # 4. Predict
 python -m twinpipe simulate --run runs/vllm-run \
