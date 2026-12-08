@@ -162,6 +162,8 @@ def counter_reset(before, after):
 
 def invalid_reason(errors, completed, ttft_count, reset, client_cpu, gpu):
     reasons = []
+    if completed == 0:
+        reasons.append("no completions")
     if errors > 0.01 * (errors + completed):
         reasons.append("error rate > 1%")
     if math.isnan(ttft_count):
@@ -170,7 +172,7 @@ def invalid_reason(errors, completed, ttft_count, reset, client_cpu, gpu):
         reasons.append("zero TTFT histogram count delta")
     if reset or ttft_count < 0:
         reasons.append("negative counter or histogram delta")
-    if client_cpu >= 85 and gpu < 80:
+    if client_cpu >= 85 and (math.isnan(gpu) or gpu < 80):
         reasons.append("CPU-limited client")
     return "; ".join(reasons)
 
@@ -442,6 +444,9 @@ async def main(args):
                   f"{fmt(p['out_tok_per_s_server'], 0)} tok/s, TTFT p95 {fmt(p['ttft_p95_s'], 3)} s, "
                   f"client CPU {fmt(p['client_cpu_avg'], 0)}%, GPU {fmt(p['gpu_util_avg'], 0)}% "
                   f"{p['invalid_reason']}", flush=True)
+            if p["completed"] == 0:
+                print(f"  stopping after level {lv}: no completions", flush=True)
+                break
         stop.set()
         await stask
 

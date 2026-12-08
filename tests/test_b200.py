@@ -1,10 +1,13 @@
 import asyncio
 import csv
 import math
+import sys
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 
+from b200 import loadtest
 from b200.loadtest import (
     counter_reset,
     fetch_metrics,
@@ -19,6 +22,7 @@ from b200.loadtest import (
 )
 from b200.sweep_manifest import shape_result
 from twinpipe.b200_import import import_points
+from twinpipe.cli import main as cli_main
 from twinpipe.client import auth_headers
 from twinpipe.curves import fit_mechanism, load_points
 
@@ -43,7 +47,9 @@ def test_pick_and_knee_use_client_throughput_when_server_value_is_nan():
     ((0, 100, 3, True, 0, 0), "negative counter or histogram delta"),
     ((0, 100, -1, False, 0, 0), "negative counter or histogram delta"),
     ((0, 100, 3, False, 85, 79), "CPU-limited client"),
-    ((0, 100, 3, False, 85, math.nan), ""),
+    ((0, 100, 3, False, 85, math.nan), "CPU-limited client"),
+    ((0, 100, 3, False, 84, math.nan), ""),
+    ((0, 0, 3, False, 0, 0), "no completions"),
     ((2, 98, 0, True, 85, 79),
      "error rate > 1%; zero TTFT histogram count delta; negative counter or histogram delta; CPU-limited client"),
 ])
@@ -104,6 +110,46 @@ def test_failed_metrics_response_is_missing():
     assert asyncio.run(fetch_metrics(Session(), "http://localhost")) is None
 
 
+def test_zero_completions_stops_remaining_levels(monkeypatch, tmp_path):
+    @asynccontextmanager
+    async def session(**kwargs):
+        yield object()
+
+    async def sample_until_stopped(stop):
+        await stop.wait()
+
+    called_levels = []
+
+    async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
+        called_levels.append(level)
+        completed = 10 if level == 1 else 0
+        reason = invalid_reason(0, completed, 1, False, 0, 0)
+        return dict(
+            concurrency=level, completed=completed, errors=0, out_tok_per_s_server=0,
+            ttft_p95_s=0.1, client_cpu_avg=0, gpu_util_avg=0,
+            status="complete", invalid_reason=reason, valid=not reason,
+        )
+
+    monkeypatch.setitem(sys.modules, "aiohttp", SimpleNamespace(
+        TCPConnector=dict, ClientTimeout=dict, ClientSession=session,
+    ))
+    monkeypatch.setattr(loadtest, "Sampler", lambda *_: SimpleNamespace(run=sample_until_stopped))
+    monkeypatch.setattr(loadtest, "run_level", run_level)
+    monkeypatch.setattr(loadtest, "print_table", lambda *_: None)
+
+    out = tmp_path / "points.csv"
+    args = parse_args(["--model", "m", "--levels", "1,2,3", "--out", str(out)])
+    assert asyncio.run(loadtest.main(args)) == 2
+    assert called_levels == [1, 2]
+    with out.open(encoding="utf-8", newline="") as file:
+        _, final = csv.DictReader(file)
+    assert final["valid"] == "False"
+    assert final["invalid_reason"] == "no completions"
+    status, levels, reason = shape_result(out, "m", [1, 2, 3], 2)
+    assert (status, levels) == ("early_stop", [1, 2])
+    assert "no completions" in reason
+
+
 def test_shape_completion_requires_every_level(tmp_path):
     path = tmp_path / "points.csv"
     path.write_text("concurrency,status,model,valid\n1,complete,m,False\n", encoding="utf-8")
@@ -132,14 +178,23 @@ def test_import_b200_points_round_trips_through_sweep_contract(tmp_path, legacy)
         writer.writeheader()
         writer.writerow(row)
         writer.writerow(dict(row, concurrency=8, valid=False))
+        writer.writerow(dict(row, concurrency=16, completed=98, errors=2))
+        writer.writerow(dict(row, concurrency=32, ttft_p95_s="nan"))
+        writer.writerow(dict(row, concurrency=64, ttft_p95_s=""))
     out = tmp_path / "run"
-    assert import_points([path], out) == 1
+    assert import_points([path], out) == (1, 4)
     point, = load_points(out / "sweep_points.csv")
     assert (point.shape, point.n_requests, point.error_rate) == ("p256_o64", 100, 0.01)
     expected_itl = 0.015 if legacy else 0.01
     assert (point.itl_p50_s, point.throughput_tok_s) == (expected_itl, 192)
     assert point.itl_p50_source == ("mean_fallback" if legacy else "histogram")
     assert fit_mechanism([point]).shapes[0].curves["itl_p50_s"].values == [expected_itl]
+
+
+def test_import_cli_prints_skip_count(monkeypatch, capsys):
+    monkeypatch.setattr("twinpipe.b200_import.import_points", lambda *_: (1, 4))
+    cli_main(["import-b200", "--points", "points.csv", "--out", "run"])
+    assert "skipped 4 rows" in capsys.readouterr().out
 
 
 def test_auth_comes_from_environment(monkeypatch):

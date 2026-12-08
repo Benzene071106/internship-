@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # Run one vLLM server and sweep every configured request shape and concurrency.
+#
+#   tmux new -d -s sweep 'source ~/venvs/ops/bin/activate; bash ~/internship-/b200/full_sweep.sh 2>&1 | tee ~/sweep.out'
+#
+# Settings (env vars): MODEL, LEVELS, SHAPES ("prompt:output" pairs), DURATION, WARMUP,
+# MAX_SEQS, MAX_LEN, GPU_UTIL, PORT, OUT, FORCE=1 (run even if the GPU is in use),
+# CUDA_VISIBLE_DEVICES (one index or GPU UUID), HF_HOME, VLLM_ATTENTION_BACKEND, OPS_API_KEY.
 set -uo pipefail
 
 MODEL=${MODEL:-Qwen/Qwen3-32B-FP8}

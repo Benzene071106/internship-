@@ -75,10 +75,10 @@ def cmd_import_b200(a: argparse.Namespace) -> None:
     from .b200_import import import_points
 
     try:
-        count = import_points([Path(p) for p in a.points], Path(a.out))
+        count, skipped = import_points([Path(p) for p in a.points], Path(a.out))
     except (OSError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
-    _log(f"imported {count} B200 points into {a.out}/sweep_points.csv")
+    _log(f"imported {count} B200 points into {a.out}/sweep_points.csv (skipped {skipped} rows)")
 
 
 def cmd_fit(a: argparse.Namespace) -> None:

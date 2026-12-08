@@ -26,9 +26,12 @@ def shape_result(path, model, levels, code):
     if completed == levels:
         return "complete", completed, ""
     if code == 2 and completed and completed == levels[:len(completed)]:
-        return "early_stop", completed, (
-            f"loadtest exited 2 before completing levels {levels[len(completed):]}"
-        )
+        with path.open(encoding="utf-8", newline="") as file:
+            last_row = list(csv.DictReader(file))[-1]
+        reason = f"loadtest exited 2 before completing levels {levels[len(completed):]}"
+        if last_row.get("invalid_reason"):
+            reason += f": {last_row['invalid_reason']}"
+        return "early_stop", completed, reason
     return "failed", completed, f"loadtest exited {code} with incomplete results"
 
 

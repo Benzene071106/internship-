@@ -12,8 +12,9 @@ def number(row, key):
     return value if math.isfinite(value) else None
 
 
-def import_points(paths: list[Path], out: Path) -> int:
+def import_points(paths: list[Path], out: Path) -> tuple[int, int]:
     points = []
+    skipped = 0
     model = None
     seen = set()
     for path in paths:
@@ -21,6 +22,13 @@ def import_points(paths: list[Path], out: Path) -> int:
             for line, row in enumerate(csv.DictReader(file), start=2):
                 try:
                     if row["valid"].lower() != "true":
+                        skipped += 1
+                        continue
+                    errors = int(row["errors"])
+                    n = int(row["completed"]) + errors
+                    ttft_p95 = number(row, "ttft_p95_s")
+                    if not n or errors / n > 0.01 or ttft_p95 is None:
+                        skipped += 1
                         continue
                     if model is not None and model != row["model"]:
                         raise ValueError("input includes more than one model")
@@ -32,9 +40,6 @@ def import_points(paths: list[Path], out: Path) -> int:
                     if key in seen:
                         raise ValueError(f"duplicate shape and level: {shape}/{concurrency}")
                     seen.add(key)
-                    n = int(row["completed"]) + int(row["errors"])
-                    if not n:
-                        raise ValueError("valid point has no requests")
                     throughput = number(row, "out_tok_per_s_server")
                     e2e = number(row, "e2e_p50_s_server")
                     itl_p50 = number(row, "itl_p50_s")
@@ -50,9 +55,9 @@ def import_points(paths: list[Path], out: Path) -> int:
                         max_tokens=output,
                         concurrency=concurrency,
                         n_requests=n,
-                        error_rate=int(row["errors"]) / n,
+                        error_rate=errors / n,
                         ttft_p50_s=number(row, "ttft_p50_s"),
-                        ttft_p95_s=number(row, "ttft_p95_s"),
+                        ttft_p95_s=ttft_p95,
                         itl_p50_s=itl_p50,
                         itl_p50_source=itl_p50_source,
                         itl_p95_s=number(row, "itl_p95_s"),
@@ -71,7 +76,7 @@ def import_points(paths: list[Path], out: Path) -> int:
                     raise ValueError(f"{path}:{line}: {exc}") from exc
 
     if not points:
-        raise ValueError("the input files contain no valid B200 points")
+        raise ValueError(f"the input files contain no valid B200 points (skipped {skipped} rows)")
     out.mkdir(parents=True, exist_ok=True)
     with (out / "sweep_points.csv").open("w", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=list(SweepPoint.model_fields))
@@ -81,4 +86,4 @@ def import_points(paths: list[Path], out: Path) -> int:
         json.dumps({"labels": {"source": "b200", "model": model}}, indent=2),
         encoding="utf-8",
     )
-    return len(points)
+    return len(points), skipped
