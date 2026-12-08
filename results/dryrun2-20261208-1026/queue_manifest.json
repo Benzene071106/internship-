@@ -99,26 +99,40 @@
       "summary": "crosscheck/report-wj2py9xc"
     },
     "repeats": {
-      "status": "running",
+      "status": "completed",
       "reason": "",
       "steps": {
         "p256_o64-c64-r1": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "repeats/p256_o64-c64-r1/attempt-01-rsrdrad_",
+              "status": "completed",
+              "started_at": "2026-12-08T10:31:09+00:00",
+              "finished_at": "2026-12-08T10:31:44+00:00"
+            }
+          ],
+          "result": "repeats/p256_o64-c64-r1/attempt-01-rsrdrad_"
+        }
+      },
+      "summary": "repeats/report-4eur4g0x"
+    },
+    "openloop": {
+      "status": "running",
+      "reason": "",
+      "steps": {
+        "p256_o64-q50": {
           "status": "pending",
           "attempts": []
         }
       }
-    },
-    "openloop": {
-      "status": "pending",
-      "reason": "",
-      "steps": {}
     }
   },
-  "updated_at": "2026-12-08T10:31:09+00:00",
+  "updated_at": "2026-12-08T10:31:44+00:00",
   "current": {
-    "job": "repeats",
-    "key": "p256_o64-c64-r1",
+    "job": "openloop",
+    "key": "p256_o64-q50",
     "shape": "256:64",
-    "level": 64
+    "level": "50% open loop"
   }
 }
