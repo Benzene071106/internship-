@@ -52,14 +52,16 @@ case "${1:-}" in
     cp "$here/prometheus.yml" "$run/prometheus.yml"
     "$python" "$here/render_rules.py" --compression "${2:-1}" > "$run/slo_burn.yml"
     "$bin/promtool" check config "$run/prometheus.yml"
-    cp "$here/alertmanager.yml" "$run/alertmanager.yml"
+    watchdog_args=()
     if [[ -n "${OPS_HC_URL:-}" ]]; then
       printf '%s' "$OPS_HC_URL" > "$run/watchdog-url"
-      printf '    webhook_configs:\n      - url_file: %s/watchdog-url\n        send_resolved: false\n' "$run" >> "$run/alertmanager.yml"
+      watchdog_args=(--watchdog-url-file "$run/watchdog-url")
     else
       rm -f "$run/watchdog-url"
     fi
     unset OPS_HC_URL
+    "$python" "$here/render_alertmanager.py" --base "$here/alertmanager.yml" \
+      "${watchdog_args[@]}" > "$run/alertmanager.yml"
     "$bin/amtool" check-config "$run/alertmanager.yml"
     started=()
     trap 'code=$?; if ((code)); then for service in "${started[@]}"; do stop_one "$service"; done; fi' EXIT
