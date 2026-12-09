@@ -19,6 +19,17 @@ Phase 0 review. Main is `364b708`. Local validation includes `96b4121` (ASCII) a
 | G13 | PARTIAL | The rule renderer has C=1 and C=60 tests and Watchdog. Inhibition and checker evidence pending. promtool is unavailable locally. |
 | G14 | PARTIAL | Combined Windows `pytest -q` reported `126 passed, 1 skipped in 13.98s`. The replay fix passed 50 consecutive isolates. The combined head still needs Linux verification and an audit of timing-dependent tests. |
 | G15 | PARTIAL | The rate baseline records the source commit. Audit seed, exact commands, and per-result data provenance before reporting new measurements. |
+| G16 | MISSING | No neighbour GPU load during measurement. A pre-launch idle check is required but establishes startup conditions only. Attach same-window process-level neighbour activity or evidence of an exclusive slot. If unavailable or if neighbour load overlaps, mark the gate unverified or failed respectively. |
+
+## Shared-GPU evidence and fit exclusions, 2026-12-09 13:05 IST
+
+**No queue ran and no real benchmark data was produced on 9 December as of this update.** The following evidence is operator-reported and was not independently collected.
+
+- Operator samples (IST): 12:40, 101,935 MiB and 98% utilization; 12:45, 6.9 GB and 70-78%; 12:57, 24.7 GB and 98%; 13:01, 0 MiB and 0%. Harshit reports our processes were inactive apart from zombies. The prior night's `gpu_monitor.log` reportedly shows a second job at 12:33-12:43 UTC.
+- Published data reference `1315810:results/sweep/points_p2048_o64.csv`. **Exclude shape 2048:64 at c=256 and c=384 from F1 fitting until clean repeats confirm the points.** The published CSV confirms approximately 220 and 222 tok/s at those levels versus 322 at c=192 and 318 at c=512. The throughput difference and the shared-device observations motivate the exclusion. They do not prove the individual cause.
+- Label other published sweep rows **measured on a shared GPU**. Any shared-GPU result is published with its neighbour-load evidence, observation interval and source. Missing attribution is labelled **neighbour load unverified**. Keep suspect points available for diagnostics.
+- The current memory-only GPU gate cannot establish G16. The runbook requires three consecutive idle samples before launch. For measurements, retain process-level evidence or use an approved exclusive slot.
+
 
 ## Same-day follow-up
 
