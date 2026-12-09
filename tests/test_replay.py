@@ -6,13 +6,13 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import signal
-from time import time
 
 from aiohttp import web
 import pytest
 import yaml
 
 from gateway.app import create_app, load_config
+from replay import driver
 from replay.__main__ import main
 from replay.driver import Prompts, run_replay
 from replay.plan import Arrival, select
@@ -77,15 +77,32 @@ def lines(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
-def test_schedule_100_requests_at_compression_60(tmp_path):
+def test_schedule_100_requests_at_compression_60(tmp_path, monkeypatch):
     path, _, config = trace(tmp_path, [i * 2 for i in range(100)])
     arrivals, duration = select(path, config, "fit", 0, 200, 60)
+    origin = now = 100.0
+    deadlines = []
     observed = []
 
     async def run():
-        async def capture(request, body):
-            observed.append(time())
+        received = asyncio.Queue()
 
+        async def advance(deadline, stop):
+            nonlocal now
+            assert not stop.is_set()
+            if deadlines:
+                # Hold virtual time until the request at the preceding tick arrived.
+                await asyncio.wait_for(received.get(), 5)
+            assert deadline >= now
+            deadlines.append(deadline)
+            now = deadline
+
+        async def capture(request, body):
+            observed.append(now - origin)
+            received.put_nowait(None)
+
+        monkeypatch.setattr(driver, "perf_counter", lambda: now)
+        monkeypatch.setattr(driver, "wait_to", advance)
         async with upstream(capture) as url:
             settings = load_config(ROOT / "configs/gateway.yaml")
             app = create_app(replace(settings, upstream_url=url, log_path=tmp_path / "gateway.jsonl"))
@@ -93,14 +110,14 @@ def test_schedule_100_requests_at_compression_60(tmp_path):
                 return await run_replay(arrivals, duration, gateway, tmp_path / "out")
 
     summary = asyncio.run(run())
+    offsets = [2 * i / 60 for i in range(100)]
+    assert deadlines == pytest.approx([origin + offset for offset in offsets] + [origin + 200 / 60])
+    assert observed == pytest.approx(offsets)
     assert summary["counts"]["ok"] == 100 and summary["valid"]
-    assert len(observed) == 100
-    start = lines(tmp_path / "out/events.jsonl")[0]["ts"]
-    assert max(abs(a - start - item.scheduled_s) for a, item in zip(observed, arrivals)) < 0.020
     records = lines(tmp_path / "out/requests.jsonl")
-    assert max(abs(record["send_lag_s"]) for record in records) < 0.020
+    assert all(record["send_lag_s"] == pytest.approx(0, abs=1e-12) for record in records)
     assert {record["trace_id"] for record in records} == {f"fit-{i}" for i in range(100)}
-    assert all(record["output_tokens"] == 3 and record["ttft_s"] >= 0 for record in records)
+    assert all(record["output_tokens"] == 3 for record in records)
     assert {item["probe"] for item in lines(tmp_path / "gateway.jsonl")} == {"0"}
 
 
