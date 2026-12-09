@@ -1,5 +1,5 @@
-repeats # ~2h 06m (64/256/512 x 4 shapes x 3 trials)
-openloop # ~48m (50/80/100% of best eligible repeat per shape)
 crosscheck # ~10m (64 and 384, shape 256:64)
-gateway-controls # ~15m (A/A, delay10, and normal controls)
+openloop # ~48m (50/80/100% of each shape baseline from the published sweep)
+gateway-controls # ~15m (3 modes x 4 arms x 75 s; excludes drains)
 gateway # ~20m (open-loop ABAB at 10 and 20 req/s)
+repeats # ~2h 06m (64/256/512 x 4 shapes x 3 trials)

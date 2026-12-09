@@ -1,0 +1,21 @@
+{
+  "source_commit": "13158109e3cef666a2817c5668676605a99ae36c",
+  "shapes": {
+    "p2048_o512": {
+      "req_per_s": 2.929090560937675,
+      "concurrency": 128
+    },
+    "p2048_o64": {
+      "req_per_s": 4.733226132512443,
+      "concurrency": 192
+    },
+    "p256_o512": {
+      "req_per_s": 10.666427454770735,
+      "concurrency": 512
+    },
+    "p256_o64": {
+      "req_per_s": 25.599488669813844,
+      "concurrency": 512
+    }
+  }
+}

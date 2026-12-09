@@ -9,9 +9,9 @@ from b200 import night_queue as night
 
 def test_requested_order_and_dry_run_measure_one_level_for_each_job(capsys):
     jobs = night.read_jobs(night.ROOT / "b200/queues/tonight.txt")
-    assert jobs == ("repeats", "openloop", "crosscheck", "gateway-controls", "gateway")
-    assert [len(night.steps_for(job)) for job in jobs] == [36, 12, 2, 1, 8]
-    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 1, 4]
+    assert jobs == ("crosscheck", "openloop", "gateway-controls", "gateway", "repeats")
+    assert [len(night.steps_for(job)) for job in jobs] == [2, 12, 1, 8, 36]
+    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 4, 1]
     for job in jobs:
         dry = night.steps_for(job, True)
         assert all(step.shape == (256, 64) and night.seconds_for(step, True) == (372 if job == "gateway-controls" else 30) for step in dry)
@@ -58,8 +58,9 @@ def test_failed_job_continues_and_resume_keeps_completed_artifacts(tmp_path, mon
     monkeypatch.setattr(night.Queue, "attempt_step", attempt)
     monkeypatch.setattr(night.Queue, "summarize_job", lambda *_: None)
     assert night.Queue(manifest, manager, True).run() == 1
-    assert executed == [("repeats", "p256_o64-c16"), ("repeats", "p256_o64-c32"), ("gateway", "p256_o64-c64-direct")]
-    assert manifest.data["jobs"]["openloop"]["status"] == "skipped"
+    assert executed == [("repeats", "p256_o64-c16"), ("repeats", "p256_o64-c32"), ("gateway", "p256_o64-c64-direct"),
+                        ("openloop", "p256_o64-q50")]
+    assert manifest.data["jobs"]["openloop"]["status"] == "completed"
     assert "simulated failure" in (tmp_path / "STATUS.md").read_text(encoding="utf-8")
     failed = manifest.data["jobs"]["repeats"]["steps"]["p256_o64-c32"]["attempts"][0]["directory"]
 
@@ -67,7 +68,7 @@ def test_failed_job_continues_and_resume_keeps_completed_artifacts(tmp_path, mon
     executed.clear()
     resumed = night.Manifest(tmp_path, jobs, settings)
     assert night.Queue(resumed, manager, True).run() == 0
-    assert executed == [("repeats", "p256_o64-c32"), ("openloop", "p256_o64-q50")]
+    assert executed == [("repeats", "p256_o64-c32")]
     assert (tmp_path / failed / "data.txt").read_text(encoding="utf-8") == "preserve"
     saved = json.loads((tmp_path / "queue_manifest.json").read_text(encoding="utf-8"))
     attempts = saved["jobs"]["repeats"]["steps"]["p256_o64-c32"]["attempts"]
@@ -88,10 +89,6 @@ def test_server_attempt_budget_marks_remaining_jobs_unstable(tmp_path):
 
 
 def test_poisson_uses_eligible_closed_loop_rate_and_no_concurrency_cap(tmp_path):
-    path = tmp_path / "points.csv"
-    path.write_text("valid,beyond_kv_capacity,req_per_s\n"
-                    "True,False,40\nTrue,True,90\nFalse,False,100\n", encoding="utf-8")
-    assert night.best_rate(path) == 40
     step = night.Step((2048, 512), percent=80)
     command = night.native_command(step, {"base": "http://127.0.0.1:8000"}, Path("."), 30, 32)
     assert command[:3] == ["vllm", "bench", "serve"]
@@ -99,19 +96,55 @@ def test_poisson_uses_eligible_closed_loop_rate_and_no_concurrency_cap(tmp_path)
     assert "--max-concurrency" not in command
     assert command[command.index("--num-prompts") + 1] == "960"
 
-@pytest.mark.parametrize(("dirty", "same"), [(False, True), (True, True), (False, False), (True, False)])
-def test_git_preflight_refuses_unreviewed_checkout(monkeypatch, dirty, same):
-    results = {("rev-parse", "HEAD"): "abc", ("rev-parse", "origin/main"): "abc" if same else "def",
+@pytest.mark.parametrize(("fetch_ok", "fresh_head", "dirty", "problem"), [
+    (True, "abc", False, None),
+    (True, "abc", True, "working tree is dirty"),
+    (True, "def", False, "HEAD differs from origin/main"),
+    (False, "abc", False, "could not fetch origin main"),
+])
+def test_git_preflight(monkeypatch, fetch_ok, fresh_head, dirty, problem):
+    results = {("rev-parse", "HEAD"): "abc", ("rev-parse", "FETCH_HEAD"): fresh_head,
                ("status", "--porcelain", "--untracked-files=normal"): "?? untracked" if dirty else ""}
+    calls = []
+    def fetch(args, **kwargs):
+        assert args == ["git", "fetch", "origin", "main"] and kwargs["timeout"] == 30
+        calls.append(args)
+        if not fetch_ok:
+            raise night.subprocess.TimeoutExpired(args, 30)
+
+    monkeypatch.setattr(night.subprocess, "run", fetch)
     monkeypatch.setattr(night.subprocess, "check_output", lambda args, **_: results[tuple(args[1:])])
-    if dirty or not same:
-        with pytest.raises(ValueError, match="explicit override"):
+    if problem:
+        with pytest.raises(ValueError, match=problem):
             night.git_preflight(False)
     else:
         assert night.git_preflight(False) == ("abc", [])
-    commit, problems = night.git_preflight(True)
-    assert commit == "abc"
-    assert len(problems) == int(dirty) + int(not same)
+    assert night.git_preflight(True) == ("abc", [problem] if problem else [])
+    assert len(calls) == 2
+
+
+def test_published_baseline_selects_highest_eligible_rate(monkeypatch):
+    from b200 import make_rate_baseline
+
+    paths = [f"results/sweep/points_p2048_o{output}.csv" for output in (64, 512)]
+    def git(args, **kwargs):
+        if args[1] == "rev-parse":
+            return "results-sha"
+        assert args[2].split(":")[0] in ("-r", "results-sha")
+        if args[1] == "ls-tree":
+            return "\n".join(paths)
+        rate = 4.8 if args[2].endswith("_o64.csv") else 3.0
+        return ("concurrency,window_s,valid,beyond_kv_capacity,req_per_s\n"
+                "64,240,True,False,2.0\n"
+                f"192,240,True,False,{rate}\n"
+                "256,240,True,True,5.0\n"
+                "384,240,False,False,6.0\n")
+    monkeypatch.setattr(make_rate_baseline.subprocess, "check_output", git)
+    actual = make_rate_baseline.generate()
+    assert actual == {"source_commit": "results-sha", "shapes": {
+        "p2048_o64": {"concurrency": 192, "req_per_s": 4.8},
+        "p2048_o512": {"concurrency": 192, "req_per_s": 3.0},
+    }}
 
 
 @pytest.mark.parametrize("force", ["0", "1"])

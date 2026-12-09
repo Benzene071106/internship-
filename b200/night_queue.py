@@ -15,6 +15,7 @@ from tempfile import NamedTemporaryFile, mkdtemp
 from time import monotonic, sleep
 from urllib.request import Request, urlopen
 
+from b200.make_rate_baseline import BASELINE
 from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
@@ -27,6 +28,7 @@ MODEL = "Qwen/Qwen3-32B-FP8"
 SHAPES = ((256, 64), (256, 512), (2048, 64), (2048, 512))
 SWEEP_LEVELS = (16, 32, 64, 128, 192, 256, 384, 512)
 JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls")
+CONTROL_ARMS = 3 * len(ARMS)  # A/A, delay10, normal
 START_LIMIT = 3  # one initial start and at most two restarts
 
 
@@ -55,7 +57,7 @@ def steps_for(job, dry=False):
     if job == "sweep":
         return [Step(shape, level) for shape in shapes for level in ((64,) if dry else SWEEP_LEVELS)]
     if job == "gateway-controls":
-        return [Step(SHAPES[0], arm="controls", seconds=900)]
+        return [Step(SHAPES[0], arm="controls", seconds=CONTROL_ARMS * (60 + 15))]
     if job == "gateway":
         return [Step(SHAPES[0], rate, arm, seconds=120)
                 for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
@@ -80,7 +82,7 @@ def read_jobs(path):
 
 def seconds_for(step, dry):
     if step.arm == "controls":
-        return 372 if dry else step.seconds
+        return CONTROL_ARMS * (30 + 1) if dry else step.seconds
     return 30 if dry else step.seconds
 
 
@@ -99,8 +101,8 @@ def print_plan(jobs, dry, batch_tokens):
         "gateway": "Poisson ABAB at 10/20 req/s; direct-repeat noise gates",
         "gateway-controls": "A/A, delay10, and normal ABAB controls",
         "crosscheck": "ours vs vLLM bench serve; fixed request count",
-        "repeats": "median and minâ€“max across repeats",
-        "openloop": "Poisson arrivals based on eligible repeats",
+        "repeats": "median and min-max across repeats",
+        "openloop": "Poisson arrivals from the published sweep baseline",
     }
     print(f"DRY_RUN={int(dry)} plan | MAX_BATCHED_TOKENS={batch_tokens or 'vLLM default'}")
     print("| Order | Job | Work | Planned time |")
@@ -398,13 +400,6 @@ def output_json(path, value):
         file.write("\n")
 
 
-def best_rate(path):
-    with path.open(encoding="utf-8", newline="") as file:
-        rates = [numeric(row, "req_per_s") for row in csv.DictReader(file)
-                 if row["valid"] == "True" and row["beyond_kv_capacity"] != "True"]
-    return max((rate for rate in rates if rate and rate > 0), default=None)
-
-
 def wait_idle(manager, server):
     key = os.environ.get("OPS_API_KEY")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -449,21 +444,6 @@ class Queue:
         directory = self.manifest.result_dir("sweep", Step(step.shape, step.level).key)
         return read_point(directory / "point.csv") if directory else None
 
-    def repeat_rate(self, shape):
-        rates = []
-        for step in steps_for("repeats", self.dry):
-            if step.shape != shape:
-                continue
-            directory = self.manifest.result_dir("repeats", step.key)
-            if directory is None:
-                continue
-            point = read_point(directory / "point.csv")
-            if point["valid"] == "True" and point["beyond_kv_capacity"] != "True":
-                rate = numeric(point, "req_per_s")
-                if rate and rate > 0:
-                    rates.append(rate)
-        return max(rates, default=None)
-
     def rate_for(self, job, step):
         if job == "crosscheck":
             ours = self.sweep_point(step)
@@ -472,7 +452,7 @@ class Queue:
                 ours = read_point(directory / "point.csv")
             rate = numeric(ours, "req_per_s")
         else:
-            best = self.repeat_rate(step.shape)
+            best = self.openloop_baseline["shapes"].get(step.tag, {}).get("req_per_s")
             rate = best * step.percent / 100 if best else None
         if not rate or rate <= 0:
             raise ValueError(f"No usable closed-loop request rate for {step.key}")
@@ -646,7 +626,9 @@ class Queue:
                              "metrics": {key: summarize([numeric(point, key) for point in points]) for key in keys}})
             output_json(directory / "repeats_summary.json", {"git_commit": commit, "rows": rows})
         else:
-            output_json(directory / "openloop_summary.json", {"git_commit": commit, "steps": [s.key for s in steps]})
+            output_json(directory / "openloop_summary.json", {"git_commit": commit,
+                        "baseline_source_commit": self.openloop_baseline["source_commit"],
+                        "steps": [s.key for s in steps]})
             for step in steps:
                 path = self.manifest.result_dir(job, step.key)
                 # Each timed Poisson result remains under its immutable attempt.
@@ -657,7 +639,9 @@ class Queue:
         if job == "gateway-controls" and not (ROOT / "b200/gateway_controls.sh").is_file():
             raise RuntimeError("gateway_controls.sh is unavailable; requires Task 2")
         if job == "openloop":
-            rates = {step.tag: self.repeat_rate(step.shape) for step in steps if step.percent == 50}
+            self.openloop_baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
+            rates = {step.tag: self.openloop_baseline["shapes"].get(step.tag, {}).get("req_per_s")
+                     for step in steps if step.percent == 50}
             skipped = [tag for tag, rate in rates.items() if rate is None]
             if skipped:
                 self.jobs[job]["reason"] = "No usable closed-loop rate for " + ", ".join(skipped)
@@ -715,8 +699,16 @@ def git_preflight(allow_unreviewed):
     problems = []
     if git("status", "--porcelain", "--untracked-files=normal"):
         problems.append("working tree is dirty")
-    if commit != git("rev-parse", "origin/main"):
-        problems.append("HEAD differs from origin/main")
+    try:
+        subprocess.run(["git", "fetch", "origin", "main"], cwd=ROOT, timeout=30, check=True,
+                       env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="Never"),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        problems.append("could not fetch origin main")
+    else:
+        # FETCH_HEAD identifies this fetch even if origin has a restricted refspec.
+        if commit != git("rev-parse", "FETCH_HEAD"):
+            problems.append("HEAD differs from origin/main")
     if problems and not allow_unreviewed:
         raise ValueError("; ".join(problems) + " (explicit override: --allow-unreviewed)")
     return commit, problems
