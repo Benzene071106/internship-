@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import math
 import os
+import re
 from pathlib import Path
 import signal
 import subprocess
@@ -15,6 +16,7 @@ from tempfile import NamedTemporaryFile, mkdtemp
 from time import monotonic, sleep
 from urllib.request import Request, urlopen
 
+from b200.git_remote import remote_name, verify_remote
 from b200.make_rate_baseline import BASELINE
 from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
@@ -748,27 +750,68 @@ def force_value(manifest):
     return manifest.data["settings"].get("force", "0")
 
 
-def git_preflight(allow_unreviewed):
+def git_preflight(allow_unreviewed, remote):
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=ROOT, encoding="utf-8").strip()
+        return subprocess.check_output(["git", *args], cwd=ROOT, encoding="utf-8",
+                                       stderr=subprocess.DEVNULL).strip()
 
+    url = verify_remote(git, remote)
+    print(f"Queue Git remote {remote}: {url}", flush=True)
     commit = git("rev-parse", "HEAD")
     problems = []
     if git("status", "--porcelain", "--untracked-files=normal"):
         problems.append("working tree is dirty")
     try:
-        subprocess.run(["git", "fetch", "origin", "main"], cwd=ROOT, timeout=30, check=True,
+        subprocess.run(["git", "fetch", remote, "main"], cwd=ROOT, timeout=30, check=True,
                        env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="Never"),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
-        problems.append("could not fetch origin main")
+        problems.append(f"could not fetch {remote} main")
     else:
         # FETCH_HEAD identifies this fetch even if origin has a restricted refspec.
         if commit != git("rev-parse", "FETCH_HEAD"):
-            problems.append("HEAD differs from origin/main")
+            problems.append(f"HEAD differs from {remote}/main")
     if problems and not allow_unreviewed:
         raise ValueError("; ".join(problems) + " (explicit override: --allow-unreviewed)")
     return commit, problems
+
+
+def gpu_snapshot(selector):
+    if not re.fullmatch(r"(?:[0-9]+|GPU-[0-9a-fA-F-]+)", selector):
+        raise ValueError("select one GPU index or GPU UUID")
+    fields = "index,uuid,memory.used,utilization.gpu"
+    result = subprocess.run(["nvidia-smi", "-i", selector, f"--query-gpu={fields}",
+                             "--format=csv,noheader,nounits"], cwd=ROOT, timeout=10, check=True,
+                            capture_output=True, encoding="utf-8")
+    lines = result.stdout.strip().splitlines()
+    if len(lines) != 1:
+        raise ValueError("expected one GPU snapshot")
+    index, uuid, memory, util = (part.strip() for part in lines[0].split(","))
+    if (not all(re.fullmatch(r"[0-9]+", value) for value in (index, memory, util))
+            or not re.fullmatch(r"GPU-[0-9a-fA-F-]+", uuid) or int(util) > 100):
+        raise ValueError("invalid GPU snapshot")
+    return {"gpu_index": int(index), "gpu_uuid": uuid, "memory_used_mib": int(memory),
+            "utilization_pct": int(util)}
+
+
+def record_gpu_preflight(manifest, selector, force):
+    evidence = {"at": stamp(), "selector": selector, "force": force == "1"}
+    reason = None
+    try:
+        evidence.update(gpu_snapshot(selector))
+        if evidence["utilization_pct"] > 5 and not evidence["force"]:
+            reason = "GPU utilization exceeds 5%"
+    except (OSError, ValueError, subprocess.SubprocessError):
+        reason = "GPU memory/utilization snapshot unavailable"
+    manifest.data.setdefault("gpu_preflight", []).append(
+        dict(evidence, status="blocked" if reason else "allowed", reason=reason))
+    manifest.save()
+    if reason:
+        print(f"GPU preflight blocked: {reason}", file=sys.stderr, flush=True)
+    else:
+        print(f"GPU preflight: {evidence['memory_used_mib']} MiB, {evidence['utilization_pct']}% utilization",
+              flush=True)
+    return reason is None
 
 
 class QueueLog:
@@ -792,7 +835,7 @@ def main():
     parser.add_argument("--out", type=Path, default=os.environ.get("OUT"))
     parser.add_argument("--plan", action="store_true", help="print the plan without touching vLLM or results")
     parser.add_argument("--allow-unreviewed", action="store_true",
-                        help="allow a dirty tree or HEAD differing from origin/main")
+                        help="allow a dirty tree or HEAD differing from the selected remote main")
     args = parser.parse_args()
     dry = os.environ.get("DRY_RUN") == "1"
     batch = os.environ.get("MAX_BATCHED_TOKENS", "")
@@ -815,13 +858,14 @@ def main():
     suffix = "-dry-run" if dry else ""
     out = (args.out or Path.home() / "sweeps" / f"night-{date}{suffix}").expanduser().resolve()
     try:
-        commit, problems = git_preflight(args.allow_unreviewed)
+        remote = remote_name()
+        commit, problems = git_preflight(args.allow_unreviewed, remote)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         parser.error(str(exc))
     force = "1" if os.environ.get("FORCE") == "1" else "0"
     settings = {"force": force, "dry_run": dry, "batch_tokens": batch, "port": port,
                 "gpu_selector": os.environ.get("CUDA_VISIBLE_DEVICES", "0"), "model": MODEL,
-                "commit": commit}
+                "commit": commit, "git_remote": remote}
 
     def interrupt(signum, frame):
         raise KeyboardInterrupt
@@ -829,25 +873,28 @@ def main():
     signal.signal(signal.SIGTERM, interrupt)
     print(f"Night queue output: {out}", flush=True)
     with queue_lock(out), (out / "queue.log").open("a", encoding="utf-8") as log, \
-            redirect_stdout(QueueLog(sys.stdout, log)), redirect_stderr(QueueLog(sys.stderr, log)), \
-            Notifications(out) as notifications:
-        print(f"Queue Git commit: {commit}", flush=True)
+            redirect_stdout(QueueLog(sys.stdout, log)), redirect_stderr(QueueLog(sys.stderr, log)):
+        print(f"Queue Git commit: {commit}; remote {remote}", flush=True)
         if force == "1":
-            print("WARNING: FORCE=1 bypasses the GPU memory check", file=sys.stderr, flush=True)
+            print("WARNING: FORCE=1 bypasses the GPU memory and utilization checks", file=sys.stderr, flush=True)
         if args.allow_unreviewed:
             print("WARNING: --allow-unreviewed enabled (" + ("; ".join(problems) or "clean main") + ")",
                   file=sys.stderr, flush=True)
-        manifest = Manifest(out, jobs, settings, notifications)
-        server = SharedServer(manifest, port, batch)
-        try:
-            return Queue(manifest, server, dry).run()
-        except KeyboardInterrupt:
-            print("Queue interrupted; completed steps remain resumable.", file=sys.stderr)
-            return 130
-        finally:
-            if server.attempts:
-                server.stop(server.attempts[-1])
-                manifest.save()
+        manifest = Manifest(out, jobs, settings)
+        if not record_gpu_preflight(manifest, settings["gpu_selector"], force):
+            return 1
+        with Notifications(out) as notifications:
+            manifest.notifications = notifications
+            server = SharedServer(manifest, port, batch)
+            try:
+                return Queue(manifest, server, dry).run()
+            except KeyboardInterrupt:
+                print("Queue interrupted; completed steps remain resumable.", file=sys.stderr)
+                return 130
+            finally:
+                if server.attempts:
+                    server.stop(server.attempts[-1])
+                    manifest.save()
 
 
 if __name__ == "__main__":
