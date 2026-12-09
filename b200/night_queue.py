@@ -20,7 +20,7 @@ from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
 from bench.b200_gateway_results import ARMS, RATES, report as gateway_report
-from bench.gateway_results import summarize
+from bench.gateway_results import MIN_P95_REQUESTS, summarize
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -224,7 +224,7 @@ def queue_lock(out):
     import fcntl
 
     out.mkdir(parents=True, exist_ok=True)
-    with (out / ".night-queue.lock").open("a") as lock:
+    with (out / ".night-queue.lock").open("a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
 
@@ -397,6 +397,54 @@ def numeric(row, field):
     return value if math.isfinite(value) else None
 
 
+def eligible_point(point):
+    return bool(point and point.get("valid") == "True" and not point.get("invalid_reason"))
+
+
+REPEAT_SPREAD_LIMIT = 0.10
+
+
+def crosscheck_metrics(ours, native):
+    def compare(left, right, limit):
+        delta = (left - right) / right if left is not None and right is not None and right > 0 else None
+        status = "missing" if delta is None else "PASS" if abs(delta) <= limit else "FAIL"
+        return {"ours": left, "vllm_bench_serve": right, "relative_delta": delta,
+                "relative_limit": limit, "status": status}
+
+    if not eligible_point(ours) or native.get("failed", 0):
+        return {"verdict": "INCONCLUSIVE", "reason": "invalid workload"}
+    throughput = compare(numeric(ours, "req_per_s"), numeric(native, "request_throughput"), 0.10)
+    samples = (numeric(ours, "ttft_samples_client"), numeric(native, "completed"))
+    if any(count is None or count < MIN_P95_REQUESTS for count in samples):
+        ttft = {"status": "low n"}
+    else:
+        seconds = numeric(ours, "ttft_p95_s_client")
+        ttft = compare(seconds * 1000 if seconds is not None else None, numeric(native, "p95_ttft_ms"), 0.15)
+    statuses = {throughput["status"], ttft["status"]}
+    verdict = "FAIL" if "FAIL" in statuses else "PASS" if statuses == {"PASS"} else "INCONCLUSIVE"
+    return {"verdict": verdict, "throughput_req_per_s": throughput, "ttft_p95_ms": ttft,
+            "ttft_samples": {"ours": samples[0], "vllm_bench_serve": samples[1]}}
+
+
+def repeat_metrics(points, keys):
+    eligible = [point for point in points if eligible_point(point)]
+    result = {}
+    for key in keys:
+        usable = eligible
+        if "_p95_" in key:
+            sample_field = {"ttft": "ttft_samples_client", "itl": "itl_samples_client",
+                            "e2e": "completed"}[key.split("_")[0]]
+            usable = [p for p in eligible if (numeric(p, sample_field) or 0) >= MIN_P95_REQUESTS]
+        stats = summarize([numeric(p, key) for p in usable]) if usable else dict.fromkeys(("median", "min", "max"))
+        mid = stats["median"]
+        spread = (stats["max"] - stats["min"]) / mid if mid is not None and mid > 0 else None
+        status = "low n" if "_p95_" in key and eligible and not usable else "insufficient trials"
+        if len(usable) >= 3 and spread is not None:
+            status = "unstable" if spread > REPEAT_SPREAD_LIMIT else "stable"
+        result[key] = dict(stats, eligible_trials=len(usable), spread_ratio=spread, status=status)
+    return result
+
+
 def output_json(path, value):
     with path.open("x", encoding="utf-8") as file:
         json.dump(value, file, indent=2, allow_nan=False)
@@ -427,7 +475,7 @@ def native_command(step, server, directory, duration, rate):
         "vllm", "bench", "serve", "--backend", "openai", "--base-url", server["base"],
         "--model", MODEL, "--dataset-name", "random", "--random-input-len", str(step.shape[0]),
         "--random-output-len", str(step.shape[1]), "--random-range-ratio", "0",
-        "--num-prompts", str(prompts), "--ignore-eos", "--disable-tqdm", "--save-result",
+        "--num-prompts", str(prompts), "--seed", "7", "--ignore-eos", "--disable-tqdm", "--save-result",
         "--result-dir", str(directory), "--result-filename", "vllm.json",
         "--percentile-metrics", "ttft,tpot,e2el", "--metric-percentiles", "50,95",
     ]
@@ -450,7 +498,7 @@ class Queue:
     def rate_for(self, job, step):
         if job == "crosscheck":
             ours = self.sweep_point(step)
-            if not ours or not numeric(ours, "req_per_s"):
+            if not eligible_point(ours) or not numeric(ours, "req_per_s"):
                 directory = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
                 ours = read_point(directory / "point.csv")
             rate = numeric(ours, "req_per_s")
@@ -598,8 +646,10 @@ class Queue:
             directories = {}
             for step in steps:
                 directories.setdefault(step.level, {})[step.arm] = self.manifest.result_dir(job, step.key)
+            controls_failed = self.jobs.get("gateway-controls", {}).get("status") != "completed"
             verdict = gateway_report(directory, self.manifest.data["settings"]["commit"],
-                                     directories, seconds_for(steps[0], self.dry))
+                                     directories, seconds_for(steps[0], self.dry),
+                                     controls_failed=controls_failed)
             self.jobs[job]["verdict"] = verdict
             if verdict == "FAIL":
                 raise RuntimeError(f"gateway acceptance failed; see {directory / 'acceptance.json'}")
@@ -607,18 +657,18 @@ class Queue:
             rows = []
             for step in steps:
                 ours = self.sweep_point(step)
-                if not ours or not numeric(ours, "req_per_s"):
+                if not eligible_point(ours) or not numeric(ours, "req_per_s"):
                     ours_dir = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
                     ours = read_point(ours_dir / "point.csv")
                 theirs = json.loads((self.manifest.result_dir(job, step.key) / "vllm.json").read_text(encoding="utf-8"))
-                our_ttft = numeric(ours, "ttft_p95_s_client")
-                their_ttft = numeric(theirs, "p95_ttft_ms")
-                rows.append({
-                    "level": step.level, "ours": ours, "vllm_bench_serve": theirs,
-                    "ttft_p95_ms_delta_vllm_minus_ours":
-                        their_ttft - our_ttft * 1000 if None not in (their_ttft, our_ttft) else None,
-                })
-            output_json(directory / "comparison_summary.json", {"git_commit": commit, "rows": rows})
+                rows.append({"concurrency": step.level, **crosscheck_metrics(ours, theirs)})
+            verdicts = {row["verdict"] for row in rows}
+            verdict = "FAIL" if "FAIL" in verdicts else "PASS" if verdicts == {"PASS"} else "INCONCLUSIVE"
+            output_json(directory / "comparison_summary.json",
+                        {"git_commit": commit, "load_mode": "closed-loop", "verdict": verdict, "rows": rows})
+            self.jobs[job]["verdict"] = verdict
+            if verdict == "FAIL":
+                raise RuntimeError(f"vLLM crosscheck outside tolerance; see {directory / 'comparison_summary.json'}")
         elif job == "repeats":
             rows = []
             for shape, level in dict.fromkeys((step.shape, step.level) for step in steps):
@@ -627,13 +677,14 @@ class Queue:
                 keys = ("ttft_p95_s_client", "itl_p95_s_client", "e2e_p95_s_client",
                         "out_tok_per_s_client", "req_per_s", "preemptions")
                 rows.append({"shape": list(shape), "level": level, "trials": len(points),
-                             "valid_trials": sum(point["valid"] == "True" for point in points),
+                             "valid_trials": sum(eligible_point(point) for point in points),
                              "beyond_kv_capacity": points[0]["beyond_kv_capacity"] or None,
-                             "metrics": {key: summarize([numeric(point, key) for point in points]) for key in keys}})
-            output_json(directory / "repeats_summary.json", {"git_commit": commit, "rows": rows})
+                             "metrics": repeat_metrics(points, keys)})
+            output_json(directory / "repeats_summary.json", {"git_commit": commit, "load_mode": "closed-loop", "rows": rows})
         else:
             output_json(directory / "openloop_summary.json", {"git_commit": commit,
                         "baseline_source_commit": self.openloop_baseline["source_commit"],
+                        "load_mode": "open-loop",
                         "steps": [s.key for s in steps]})
             for step in steps:
                 path = self.manifest.result_dir(job, step.key)
@@ -657,7 +708,7 @@ class Queue:
         for step in steps:
             if job == "crosscheck":
                 point = self.sweep_point(step)
-                if not point or not numeric(point, "req_per_s"):
+                if not eligible_point(point) or not numeric(point, "req_per_s"):
                     self.run_step(job, Step(step.shape, step.level, "ours"))
             self.run_step(job, step)
         self.summarize_job(job, steps)

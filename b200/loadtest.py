@@ -609,21 +609,44 @@ def knee_hint(points):
 
 
 def fmt(v, d=2):
-    return "â€”" if isinstance(v, float) and math.isnan(v) else (f"{v:.{d}f}" if isinstance(v, float) else str(v))
+    if isinstance(v, float):
+        return "-" if math.isnan(v) else f"{v:.{d}f}"
+    return str(v).encode("ascii", "backslashreplace").decode("ascii")
 
 
-def print_table(points, model):
-    cols = [("concurrency", 0), ("out_tok_per_s_server", 0), ("req_per_s", 2), ("ttft_p95_s", 3),
-            ("itl_mean_s", 4), ("e2e_p95_s_client", 2), ("kv_max", 2), ("waiting_avg", 1),
+def client_p95(point, key, digits):
+    from bench.gateway_results import MIN_P95_REQUESTS
+
+    sample_fields = {"ttft_p95_s_client": "ttft_samples_client",
+                     "itl_p95_s_client": "itl_samples_client", "e2e_p95_s_client": "completed"}
+    if point.get(sample_fields[key], 0) < MIN_P95_REQUESTS:
+        return "low n"
+    return fmt(point[key], digits)
+
+
+def print_table(points, model, load_mode="closed-loop"):
+    load = "arrival_rate_req_per_s" if load_mode == "open-loop" else "concurrency"
+    cols = [(load, 2 if load_mode == "open-loop" else 0), ("out_tok_per_s_server", 0),
+            ("req_per_s", 2), ("e2e_p95_s_client", 2), ("kv_max", 2), ("waiting_avg", 1),
             ("kv_capacity_seqs", 1), ("beyond_kv_capacity", 0), ("preemptions", 0),
             ("gpu_util_avg", 0), ("client_cpu_avg", 0), ("invalid_reason", 0)]
     if points and points[0].get("stream"):
-        cols[4:4] = [("ttft_p95_s_client", 3), ("itl_p95_s_client", 4)]
-    print(f"\n### {model}\n")
+        cols[3:3] = [("ttft_p95_s_client", 3), ("itl_p95_s_client", 4)]
+    print(f"\n### {model} ({load_mode})\n")
     print("| " + " | ".join(c for c, _ in cols) + " |")
     print("|" + "---|" * len(cols))
     for p in points:
-        print("| " + " | ".join(fmt(p[c], d) if c != "invalid_reason" else (p[c] or "ok") for c, d in cols) + " |")
+        cells = []
+        for key, digits in cols:
+            if key.endswith("_p95_s_client"):
+                cells.append(client_p95(p, key, digits))
+            elif key == "invalid_reason":
+                cells.append(fmt(p[key] or "ok"))
+            else:
+                cells.append(fmt(p[key], digits))
+        print("| " + " | ".join(cells) + " |")
+    if load_mode == "open-loop":
+        return None
     k = knee_hint(points)
     print("\nKnee hint: " + (f"between {k[0]} and {k[1]} concurrent requests" if k
                              else "not reached in this range (try higher levels or a bigger model)"))
@@ -689,6 +712,8 @@ async def main(args):
             csv.writer(file).writerow(REQUEST_FIELDS)
     pool = make_prompt_pool(64, args.prompt_len, args.seed, args.token_lo, args.token_hi)
     conn = aiohttp.TCPConnector(limit=0 if getattr(args, "rate", None) else max(args.levels) + 8, ttl_dns_cache=300)
+    rate = getattr(args, "rate", None)
+    load_mode = "open-loop" if rate is not None else "closed-loop"
     timeout = aiohttp.ClientTimeout(total=600)
     key = os.environ.get("OPS_API_KEY")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -699,7 +724,8 @@ async def main(args):
         points = []
         previous_drained = not args.previous_not_drained
         for lv in args.levels:
-            print(f"level {lv}: warmup {args.warmup:.0f}s + measure {args.duration:.0f}s ...", flush=True)
+            load_label = f"{rate:g} req/s" if rate is not None else f"level {lv}"
+            print(f"{load_mode} {load_label}: warmup {args.warmup:.0f}s + measure {args.duration:.0f}s ...", flush=True)
             p = await run_level(session, args.base, args.model, pool, args, lv, sampler,
                                 args.token_lo, args.token_hi)
             if not previous_drained:
@@ -708,10 +734,12 @@ async def main(args):
             previous_drained = p["drained"]
             if not previous_drained:
                 print(f"  drain timed out after {DRAIN_TIMEOUT_S}s at level {lv}", flush=True)
-            p.update({"model": args.model, "prompt_len": args.prompt_len, "max_tokens": args.max_tokens})
+            p.update({"model": args.model, "prompt_len": args.prompt_len, "max_tokens": args.max_tokens,
+                      "load_mode": load_mode, "arrival_rate_req_per_s": rate, "seed": args.seed})
             points.append(p)
+            ttft = client_p95(p, "ttft_p95_s_client", 3) if p.get("stream") else "unavailable without streaming"
             print(f"  done: {p['completed']} ok, {p['errors']} errors, "
-                  f"{fmt(p['out_tok_per_s_server'], 0)} tok/s, TTFT p95 {fmt(p['ttft_p95_s'], 3)} s, "
+                  f"{fmt(p['out_tok_per_s_server'], 0)} tok/s, client TTFT p95 (s) {ttft}, "
                   f"client CPU {fmt(p['client_cpu_avg'], 0)}%, GPU {fmt(p['gpu_util_avg'], 0)}% "
                   f"{p['invalid_reason']}", flush=True)
             if p["completed"] == 0 and not p.get("beyond_kv_capacity"):
@@ -720,13 +748,14 @@ async def main(args):
         stop.set()
         await stask
 
-    with open(args.out, "w", newline="") as f:
+    with open(args.out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(points[0].keys()))
         w.writeheader()
         w.writerows(points)
-    k = print_table(points, args.model)
-    with open(os.path.splitext(args.out)[0] + "_summary.json", "w") as f:
-        json.dump({"model": args.model, "knee_between": k, "points": points}, f, indent=2, default=str)
+    k = print_table(points, args.model, load_mode)
+    with open(os.path.splitext(args.out)[0] + "_summary.json", "w", encoding="utf-8") as f:
+        json.dump({"model": args.model, "load_mode": load_mode, "arrival_rate_req_per_s": rate,
+                   "seed": args.seed, "knee_between": k, "points": points}, f, indent=2, default=str)
     return 0 if all(p["valid"] for p in points) else 2
 
 

@@ -9,7 +9,7 @@ import platform
 from statistics import mean, median
 from time import perf_counter
 
-from .gateway_results import LIMITS, percentile
+from .gateway_results import LIMITS, MIN_P95_REQUESTS, percentile
 
 
 RATES = (10, 20)
@@ -53,6 +53,8 @@ def read_arm(out, level, path):
         "itl_p95_ms": number("itl_p95_s_client", 1000),
         "e2e_p95_ms": number("e2e_p95_s_client", 1000),
         "tokens_per_s": number("out_tok_per_s_client"),
+        "ttft_samples": number("ttft_samples_client"), "itl_samples": number("itl_samples_client"),
+        "e2e_samples": number("completed"),
         "gateway_cpu_pct": number("gateway_cpu_pct"), "vllm_cpu_pct": number("vllm_cpu_pct"),
         "valid": point["valid"] == "True" and point["drained"] == "True", "invalid_reason": point["invalid_reason"],
     }
@@ -99,7 +101,7 @@ def metric_result(key, arms):
     if key == "ttft_p95_ms":
         row["delta_ms"] = delta
         limit = LIMITS["added_ttft_p95_ms"]
-        noisy, passed = noise > limit, delta <= limit
+        noisy, passed = noise > limit, delta < limit
     elif key == "gateway_cpu_pct":
         limit = LIMITS[key]
         noisy, passed = noise > limit, median(g) < limit
@@ -109,7 +111,7 @@ def metric_result(key, arms):
         threshold = {"tokens_per_s": "throughput_change_pct", "itl_p95_ms": "itl_p95_change_pct",
                      "e2e_p95_ms": "e2e_p95_change_pct"}[key]
         limit = LIMITS[threshold]
-        overhead = -row["delta_pct"] if key == "tokens_per_s" else row["delta_pct"]
+        overhead = abs(row["delta_pct"])
         noisy, passed = row["noise_pct"] > limit, overhead <= limit
     row["verdict"] = "INCONCLUSIVE" if noisy else "PASS" if passed else "FAIL"
     return row
@@ -130,18 +132,37 @@ def rate_result(rate, directories, control):
     if control == "aa":
         keys = keys[:-2]  # No proxy process or proxy-side trace exists in A/A.
     metrics = {key: metric_result(key, arms) for key in keys}
+    for key, field in (("ttft_p95_ms", "ttft_samples"), ("itl_p95_ms", "itl_samples"),
+                       ("e2e_p95_ms", "e2e_samples")):
+        counts = {arm: values[field] for arm, values in arms.items()}
+        if any(count is None or count < MIN_P95_REQUESTS for count in counts.values()):
+            metrics[key] = dict.fromkeys(ARMS + ("delta_ms", "delta_pct", "noise_pct"))
+            metrics[key].update(verdict="INCONCLUSIVE", reason="low n", counts=counts)
+            for values in arms.values():
+                values[key] = None
+    if control != "aa":
+        pairs = [arms[key] for key in ("gateway_1", "gateway_2")]
+        if all(0 < arm["paired_requests"] == arm["selected_requests"] for arm in pairs):
+            if any(arm["paired_requests"] < MIN_P95_REQUESTS for arm in pairs):
+                metrics["ttft_gap_p95_ms"] = dict.fromkeys(ARMS + ("delta_pct", "noise_pct"))
+                metrics["ttft_gap_p95_ms"].update(verdict="INCONCLUSIVE", reason="low n")
+                for arm in pairs:
+                    arm["ttft_gap_p95_ms"] = None
     valid = all(arm["valid"] for arm in arms.values())
     verdict = overall(row["verdict"] for row in metrics.values()) if valid else "FAIL"
     return dict(rate=rate, arms=arms, metrics=metrics, valid=valid, verdict=verdict)
 
 
-def report(out, commit, directories, duration, control="none"):
+def report(out, commit, directories, duration, control="none", *, controls_failed=False):
     rows = [rate_result(rate, arms, control) for rate, arms in directories.items()]
     verdict = overall(row["verdict"] for row in rows)
-    result = dict(schema_version="2", git_commit=commit, os=platform.platform(), seed=7,
+    result = dict(schema_version="2", git_commit=commit, os=platform.platform(), load_mode="open-loop", seed=7,
                   prompt_tokens=256, output_tokens=64, duration_s=duration, order=ARMS,
                   limits=LIMITS, rows=rows, verdict=verdict)
     result.update(control=control, label=CONTROLS[control])
+    if controls_failed:
+        result.update(raw_verdict=verdict, verdict="INCONCLUSIVE", reason="gateway controls failed")
+        verdict = result["verdict"]
     if control == "delay10":
         result["expected_added_ttft_ms"] = 10
     with (out / "acceptance.json").open("x", encoding="utf-8") as file:
@@ -153,10 +174,10 @@ def report(out, commit, directories, duration, control="none"):
     for row in rows:
         for key, metric in row["metrics"].items():
             cells = [f"{metric[c]:.3f}" if metric[c] is not None else "n/a" for c in columns]
-            lines.append("| " + " | ".join([str(row["rate"]), key, *cells, metric["verdict"]]) + " |")
+            lines.append("| " + " | ".join([str(row["rate"]), key, *cells, metric.get("reason", metric["verdict"])]) + " |")
         summaries.append(f"{row['rate']} req/s: {row['verdict']} (valid arms: {row['valid']})")
     lines.extend(["", *summaries])
-    lines.append(f"Overall: {verdict}")
+    lines.append(f"Overall: {verdict}" + (" (gateway controls failed)" if controls_failed else ""))
     table = "\n".join(lines)
     with (out / "acceptance.md").open("x", encoding="utf-8") as file:
         print(table, file=file)
