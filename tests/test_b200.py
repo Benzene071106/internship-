@@ -561,6 +561,9 @@ def test_enginecore_cpu_baseline_survives_child_rediscovery():
             assert recursive
             return [Process(2)]
 
+        def name(self):
+            return {1: "vllm", 2: "VLLM::EngineCor"}[self.pid]
+
         def cpu_percent(self, interval):
             value = {1: 2, 2: 108}[self.pid] if self.primed else 0
             self.primed = True
@@ -571,6 +574,7 @@ def test_enginecore_cpu_baseline_survives_child_rediscovery():
     sampler.cpu_handles = {}
     assert sampler._vllm_cpu() == 0
     assert sampler._vllm_cpu() == 110
+    assert sampler.engine_cpu == 108
 
 
 def test_fmt_uses_ascii_for_missing_measurements():

@@ -26,6 +26,11 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
+if __package__:
+    from . import run_evidence
+else:
+    import run_evidence
+
 try:
     import psutil
 except ImportError:
@@ -230,6 +235,7 @@ class Sampler:
         self.client = psutil.Process(os.getpid()) if psutil else None
         self.vllm = None
         self.cpu_handles = {}
+        self.engine_cpu = math.nan
         if psutil and vllm_pid:
             try:
                 self.vllm = psutil.Process(vllm_pid)
@@ -250,9 +256,11 @@ class Sampler:
             return pynvml.nvmlDeviceGetCurrentClocksThrottleReasons(self.gpu)
 
     def _vllm_cpu(self):
+        self.engine_cpu = math.nan
         if not self.vllm:
             return float("nan")
         total = 0.0
+        engine_samples = []
         try:
             processes = [self.vllm] + self.vllm.children(recursive=True)
             # cpu_percent stores the previous reading on the Process instance.
@@ -260,12 +268,20 @@ class Sampler:
             self.cpu_handles = {p: self.cpu_handles.get(p, p) for p in processes}
             for p in self.cpu_handles.values():
                 try:
-                    total += p.cpu_percent(None)
+                    cpu = p.cpu_percent(None)
+                    total += cpu
+                    if p is not self.vllm and p.name().upper().startswith("VLLM::ENGINECOR"):
+                        engine_samples.append(cpu)
                 except psutil.Error:
                     pass
         except psutil.Error:
             return float("nan")
+        if engine_samples:
+            self.engine_cpu = sum(engine_samples)
         return total
+
+    def neighbour_memory(self):
+        return run_evidence.other_compute_memory_mib(pynvml, self.gpu, self.vllm, psutil)
 
     async def run(self, stop):
         if self.client:
@@ -306,6 +322,7 @@ class Sampler:
                 pass
             row["client_cpu"] = self.client.cpu_percent(None) if self.client else float("nan")
             row["vllm_cpu"] = self._vllm_cpu()
+            row["vllm_engine_cpu"] = self.engine_cpu
             self.rows.append(row)
 
     def window(self, t0, t1):
@@ -337,6 +354,7 @@ class Sampler:
             "gpu_clock_reason_samples": sum(clock_reasons.values()),
             "gpu_clock_reasons": json.dumps({hex(mask): n for mask, n in sorted(clock_reasons.items())}),
             "client_cpu_avg": avg("client_cpu"), "vllm_cpu_avg": avg("vllm_cpu"),
+            "vllm_engine_cpu_avg": avg("vllm_engine_cpu"),
         }
 
 
@@ -495,6 +513,8 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     await asyncio.sleep(max(0.0, warmup_end - time.perf_counter()))
     idle_before = await drain_level(session, metrics_base, warmup_tasks)
     m0 = idle_before if idle_before is not None else await fetch_metrics(session, metrics_base) or {}
+    neighbour_memory = getattr(sampler, "neighbour_memory", lambda: None)
+    neighbor_memory_before = neighbour_memory()
     cpu_start = read_cpu() if read_cpu else None
 
     t_meas = time.perf_counter()
@@ -504,6 +524,7 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     m1 = await fetch_metrics(session, metrics_base) or {}
     t_end_real = time.perf_counter()
     cpu_end = read_cpu() if read_cpu else None
+    neighbor_memory_after = neighbour_memory()
     idle_after = await drain_level(session, metrics_base, tasks)
     drained = idle_after is not None
 
@@ -570,6 +591,9 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         "beyond_kv_capacity": beyond_capacity,
         "preemptions": pre1 - pre0,
         **phase_means(m0, m1),
+        **run_evidence.prefix_cache(m0, m1, getattr(args, "prefix_cache_enabled", None)),
+        "other_gpu_memory_before_mib": neighbor_memory_before,
+        "other_gpu_memory_after_mib": neighbor_memory_after,
         **res,
     }
     if args.stream:
@@ -703,6 +727,10 @@ def parse_args(argv=None):
 async def main(args):
     import aiohttp
 
+    version, flags = run_evidence.server_config(args.vllm_log)
+    args.prefix_cache_enabled = flags.get("enable_prefix_caching")
+    environment = {"git_commit": run_evidence.git_commit(Path(__file__).resolve().parents[1]),
+                   "vllm_version": version, "vllm_flags": flags}
     tokens = parse_kv_cache_tokens(args.vllm_log) if args.vllm_log else None
     args.kv_capacity_seqs = tokens / (args.prompt_len + args.max_tokens) if tokens else None
     if args.vllm_log and tokens is None:
@@ -719,6 +747,7 @@ async def main(args):
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     async with aiohttp.ClientSession(connector=conn, timeout=timeout, headers=headers) as session:
         sampler = Sampler(session, args.metrics_base or args.base, args.vllm_pid)
+        environment.update(run_evidence.gpu_details(pynvml, getattr(sampler, "gpu", None)))
         stop = asyncio.Event()
         stask = asyncio.create_task(sampler.run(stop))
         points = []
@@ -755,7 +784,9 @@ async def main(args):
     k = print_table(points, args.model, load_mode)
     with open(os.path.splitext(args.out)[0] + "_summary.json", "w", encoding="utf-8") as f:
         json.dump({"model": args.model, "load_mode": load_mode, "arrival_rate_req_per_s": rate,
-                   "seed": args.seed, "knee_between": k, "points": points}, f, indent=2, default=str)
+                   "seed": args.seed, "knee_between": k, "points": points,
+                   "git_commit": environment["git_commit"],
+                   "environment": run_evidence.summarize_environment(environment, points)}, f, indent=2, default=str)
     return 0 if all(p["valid"] for p in points) else 2
 
 
