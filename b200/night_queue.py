@@ -1,6 +1,6 @@
 """Run an ordered, resumable queue on the dedicated B200 after Stage 0."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import csv
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -15,6 +15,7 @@ from tempfile import NamedTemporaryFile, mkdtemp
 from time import monotonic, sleep
 from urllib.request import Request, urlopen
 
+from b200.make_rate_baseline import BASELINE
 from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
@@ -26,7 +27,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MODEL = "Qwen/Qwen3-32B-FP8"
 SHAPES = ((256, 64), (256, 512), (2048, 64), (2048, 512))
 SWEEP_LEVELS = (16, 32, 64, 128, 192, 256, 384, 512)
-JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop")
+JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls")
+CONTROL_ARMS = 3 * len(ARMS)  # A/A, delay10, normal
 START_LIMIT = 3  # one initial start and at most two restarts
 
 
@@ -54,6 +56,8 @@ def steps_for(job, dry=False):
     shapes = SHAPES[:1] if dry else SHAPES
     if job == "sweep":
         return [Step(shape, level) for shape in shapes for level in ((64,) if dry else SWEEP_LEVELS)]
+    if job == "gateway-controls":
+        return [Step(SHAPES[0], arm="controls", seconds=CONTROL_ARMS * (60 + 15))]
     if job == "gateway":
         return [Step(SHAPES[0], rate, arm, seconds=120)
                 for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
@@ -69,13 +73,16 @@ def steps_for(job, dry=False):
 
 
 def read_jobs(path):
-    jobs = tuple(line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    entries = (line.partition("#")[0].strip() for line in path.read_text(encoding="utf-8").splitlines())
+    jobs = tuple(filter(None, entries))
     if not jobs or len(set(jobs)) != len(jobs) or any(job not in JOBS for job in jobs):
         raise ValueError(f"Expected distinct job names from {', '.join(JOBS)} in {path}")
     return jobs
 
 
 def seconds_for(step, dry):
+    if step.arm == "controls":
+        return CONTROL_ARMS * (30 + 1) if dry else step.seconds
     return 30 if dry else step.seconds
 
 
@@ -92,9 +99,10 @@ def print_plan(jobs, dry, batch_tokens):
     descriptions = {
         "sweep": "streaming; KV flag and preemptions",
         "gateway": "Poisson ABAB at 10/20 req/s; direct-repeat noise gates",
+        "gateway-controls": "A/A, delay10, and normal ABAB controls",
         "crosscheck": "ours vs vLLM bench serve; fixed request count",
-        "repeats": "median and minâ€“max across repeats",
-        "openloop": "Poisson arrivals; skip if sweep fails",
+        "repeats": "median and min-max across repeats",
+        "openloop": "Poisson arrivals from the published sweep baseline",
     }
     print(f"DRY_RUN={int(dry)} plan | MAX_BATCHED_TOKENS={batch_tokens or 'vLLM default'}")
     print("| Order | Job | Work | Planned time |")
@@ -108,7 +116,7 @@ def print_plan(jobs, dry, batch_tokens):
         total += seconds
         first = steps[0]
         count = f"{len(steps)} arm(s)"
-        if dry:
+        if dry and job != "gateway-controls":
             where = f"{first.shape[0]}:{first.shape[1]}"
             where += (f", {first.level} req/s" if job == "gateway" else
                       f", c={first.level}" if first.level else f", {first.percent}% rate")
@@ -307,7 +315,7 @@ class SharedServer:
             parent.mkdir(exist_ok=True)
             directory = Path(mkdtemp(prefix=f"start-{len(self.attempts) + 1:02}-", dir=parent))
             env = dict(os.environ, OUT=str(directory), MODEL=MODEL, PORT=str(self.port),
-                       MAX_BATCHED_TOKENS=self.batch_tokens, FORCE="0", QUEUE_SERVER_ONLY="1",
+                       MAX_BATCHED_TOKENS=self.batch_tokens, FORCE=force_value(self.manifest), QUEUE_SERVER_ONLY="1",
                        GATEWAY_ACCEPTANCE="0", MAX_SEQS="512", MAX_LEN="4096", GPU_UTIL="0.85",
                        PIP_USER="0", SHAPES="256:64", LEVELS="64",
                        VLLM_ATTENTION_BACKEND="FLASH_ATTN", VLLM_USE_FLASHINFER_SAMPLER="0")
@@ -392,13 +400,6 @@ def output_json(path, value):
         file.write("\n")
 
 
-def best_rate(path):
-    with path.open(encoding="utf-8", newline="") as file:
-        rates = [numeric(row, "req_per_s") for row in csv.DictReader(file)
-                 if row["valid"] == "True" and row["beyond_kv_capacity"] != "True"]
-    return max((rate for rate in rates if rate and rate > 0), default=None)
-
-
 def wait_idle(manager, server):
     key = os.environ.get("OPS_API_KEY")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -451,8 +452,7 @@ class Queue:
                 ours = read_point(directory / "point.csv")
             rate = numeric(ours, "req_per_s")
         else:
-            summary = self.manifest.out / self.jobs["sweep"]["summary"]
-            best = best_rate(summary / f"points_{step.tag}.csv")
+            best = self.openloop_baseline["shapes"].get(step.tag, {}).get("req_per_s")
             rate = best * step.percent / 100 if best else None
         if not rate or rate <= 0:
             raise ValueError(f"No usable closed-loop request rate for {step.key}")
@@ -464,9 +464,23 @@ class Queue:
         selector = os.environ.get("CUDA_VISIBLE_DEVICES", "0")
         if not selector.isdecimal():
             selector = server["gpu_index"]
-        env = dict(os.environ, PIP_USER="0", GPU_INDEX=server["gpu_index"], CUDA_VISIBLE_DEVICES=selector)
+        env = dict(os.environ, PIP_USER="0", GPU_INDEX=server["gpu_index"], CUDA_VISIBLE_DEVICES=selector,
+                   FORCE=force_value(self.manifest))
+        commit = self.manifest.data["settings"]["commit"]
         attempt = server["attempt"]
         previous_not_drained = attempt["pending_drain"]
+        if job == "gateway-controls":
+            env.pop("CONTROL", None)  # Always run all three modes in the queue.
+            env.update(OUT=str(directory / "controls"), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
+                       DRY_RUN=str(int(self.dry)), GIT_COMMIT=commit)
+            attempt["pending_drain"] = True
+            self.manifest.save()
+            code = run_child(["bash", "b200/gateway_controls.sh"], env, directory / "run.log",
+                             self.server, server, seconds + 12 * 1250)
+            attempt["pending_drain"] = not wait_idle(self.server, server)
+            if code or attempt["pending_drain"]:
+                raise RuntimeError(f"gateway controls exited {code} or did not drain; see run.log")
+            return
         native = step.arm == "vllm" or job == "openloop"
         if native:
             if not wait_idle(self.server, server):
@@ -510,6 +524,10 @@ class Queue:
             if code not in (0, 2):
                 raise RuntimeError(f"load test exited {code}; see run.log")
             filename = f"{step.level}-{step.arm}.csv" if job == "gateway" else "point.csv"
+            summary = directory / (Path(filename).stem + "_summary.json")
+            data = json.loads(summary.read_text(encoding="utf-8"))
+            data["git_commit"] = commit
+            write_state_file(summary, json.dumps(data, indent=2) + "\n")
             point = read_point(directory / filename)
             if point["status"] != "complete":
                 raise RuntimeError("load test did not emit a complete point")
@@ -559,7 +577,11 @@ class Queue:
         directory = Path(mkdtemp(prefix="report-", dir=base))
         self.jobs[job]["summary"] = str(directory.relative_to(self.manifest.out))
         self.manifest.save()
-        if job == "sweep":
+        commit = self.manifest.data["settings"]["commit"]
+        if job == "gateway-controls":
+            output_json(directory / "controls_summary.json", {
+                "git_commit": commit, "result": self.jobs[job]["steps"][steps[0].key]["result"]})
+        elif job == "sweep":
             for tag in dict.fromkeys(step.tag for step in steps):
                 rows = [read_point(self.manifest.result_dir(job, step.key) / "point.csv")
                         for step in steps if step.tag == tag]
@@ -591,7 +613,7 @@ class Queue:
                     "ttft_p95_ms_delta_vllm_minus_ours":
                         their_ttft - our_ttft * 1000 if None not in (their_ttft, our_ttft) else None,
                 })
-            output_json(directory / "comparison.json", rows)
+            output_json(directory / "comparison_summary.json", {"git_commit": commit, "rows": rows})
         elif job == "repeats":
             rows = []
             for shape, level in dict.fromkeys((step.shape, step.level) for step in steps):
@@ -603,8 +625,11 @@ class Queue:
                              "valid_trials": sum(point["valid"] == "True" for point in points),
                              "beyond_kv_capacity": points[0]["beyond_kv_capacity"] or None,
                              "metrics": {key: summarize([numeric(point, key) for point in points]) for key in keys}})
-            output_json(directory / "repeats.json", rows)
+            output_json(directory / "repeats_summary.json", {"git_commit": commit, "rows": rows})
         else:
+            output_json(directory / "openloop_summary.json", {"git_commit": commit,
+                        "baseline_source_commit": self.openloop_baseline["source_commit"],
+                        "steps": [s.key for s in steps]})
             for step in steps:
                 path = self.manifest.result_dir(job, step.key)
                 # Each timed Poisson result remains under its immutable attempt.
@@ -612,9 +637,12 @@ class Queue:
 
     def run_job(self, job):
         steps = steps_for(job, self.dry)
+        if job == "gateway-controls" and not (ROOT / "b200/gateway_controls.sh").is_file():
+            raise RuntimeError("gateway_controls.sh is unavailable; requires Task 2")
         if job == "openloop":
-            summary = self.manifest.out / self.jobs["sweep"]["summary"]
-            rates = {tag: best_rate(summary / f"points_{tag}.csv") for tag in dict.fromkeys(s.tag for s in steps)}
+            self.openloop_baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
+            rates = {step.tag: self.openloop_baseline["shapes"].get(step.tag, {}).get("req_per_s")
+                     for step in steps if step.percent == 50}
             skipped = [tag for tag, rate in rates.items() if rate is None]
             if skipped:
                 self.jobs[job]["reason"] = "No usable closed-loop rate for " + ", ".join(skipped)
@@ -636,11 +664,6 @@ class Queue:
                 print(f"{job}: already complete", flush=True)
                 continue
             self.manifest.current = {"job": job}
-            if job == "openloop" and self.jobs.get("sweep", {}).get("status") != "completed":
-                entry.update(status="skipped", reason="sweep did not complete; no closed-loop rate baseline")
-                self.manifest.save()
-                self.manifest.job_finished(job, entry["status"])
-                continue
             entry.update(status="running", reason="")
             self.manifest.save()
             try:
@@ -665,11 +688,55 @@ class Queue:
         return int(any(entry["status"] == "failed" for entry in self.jobs.values()))
 
 
+def force_value(manifest):
+    return manifest.data["settings"].get("force", "0")
+
+
+def git_preflight(allow_unreviewed):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, encoding="utf-8").strip()
+
+    commit = git("rev-parse", "HEAD")
+    problems = []
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        problems.append("working tree is dirty")
+    try:
+        subprocess.run(["git", "fetch", "origin", "main"], cwd=ROOT, timeout=30, check=True,
+                       env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="Never"),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        problems.append("could not fetch origin main")
+    else:
+        # FETCH_HEAD identifies this fetch even if origin has a restricted refspec.
+        if commit != git("rev-parse", "FETCH_HEAD"):
+            problems.append("HEAD differs from origin/main")
+    if problems and not allow_unreviewed:
+        raise ValueError("; ".join(problems) + " (explicit override: --allow-unreviewed)")
+    return commit, problems
+
+
+class QueueLog:
+    def __init__(self, console, file):
+        self.console = console
+        self.file = file
+
+    def write(self, text):
+        self.file.write(text)
+        self.file.flush()
+        return self.console.write(text)
+
+    def flush(self):
+        self.file.flush()
+        self.console.flush()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=Path, default=ROOT / "b200/queues/tonight.txt")
     parser.add_argument("--out", type=Path, default=os.environ.get("OUT"))
     parser.add_argument("--plan", action="store_true", help="print the plan without touching vLLM or results")
+    parser.add_argument("--allow-unreviewed", action="store_true",
+                        help="allow a dirty tree or HEAD differing from origin/main")
     args = parser.parse_args()
     dry = os.environ.get("DRY_RUN") == "1"
     batch = os.environ.get("MAX_BATCHED_TOKENS", "")
@@ -691,16 +758,29 @@ def main():
     date = (datetime.now(timezone(timedelta(hours=5, minutes=30))) - timedelta(hours=12)).date()
     suffix = "-dry-run" if dry else ""
     out = (args.out or Path.home() / "sweeps" / f"night-{date}{suffix}").expanduser().resolve()
-    settings = {"dry_run": dry, "batch_tokens": batch, "port": port,
+    try:
+        commit, problems = git_preflight(args.allow_unreviewed)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        parser.error(str(exc))
+    force = "1" if os.environ.get("FORCE") == "1" else "0"
+    settings = {"force": force, "dry_run": dry, "batch_tokens": batch, "port": port,
                 "gpu_selector": os.environ.get("CUDA_VISIBLE_DEVICES", "0"), "model": MODEL,
-                "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()}
+                "commit": commit}
 
     def interrupt(signum, frame):
         raise KeyboardInterrupt
 
     signal.signal(signal.SIGTERM, interrupt)
     print(f"Night queue output: {out}", flush=True)
-    with queue_lock(out), Notifications(out) as notifications:
+    with queue_lock(out), (out / "queue.log").open("a", encoding="utf-8") as log, \
+            redirect_stdout(QueueLog(sys.stdout, log)), redirect_stderr(QueueLog(sys.stderr, log)), \
+            Notifications(out) as notifications:
+        print(f"Queue Git commit: {commit}", flush=True)
+        if force == "1":
+            print("WARNING: FORCE=1 bypasses the GPU memory check", file=sys.stderr, flush=True)
+        if args.allow_unreviewed:
+            print("WARNING: --allow-unreviewed enabled (" + ("; ".join(problems) or "clean main") + ")",
+                  file=sys.stderr, flush=True)
         manifest = Manifest(out, jobs, settings, notifications)
         server = SharedServer(manifest, port, batch)
         try:
