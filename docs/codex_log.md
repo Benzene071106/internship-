@@ -6,3 +6,4 @@
 - 2026-12-09 IST | T3 | 96b4121 | ASCII formatter test 20/20; combined Windows pytest 126 passed, 1 skipped in 13.98s | review and Linux pending.
 - 2026-12-09 IST | Audit 1 | Phase 0 candidate includes 96b4121 and f038c12 | G1-G15 reviewed | hardware gaps logged in DGX_REQUESTS.md.
 - 2026-12-09 IST | Benchmark comparison | 115e04d | Windows: 131 passed, 1 skipped in 12.88s; 20 repeats per new case, 100 passed | needs a DGX crosscheck.
+- 2026-12-09 IST | Acceptance gate alignment | codex/acceptance-gate | Windows: 131 passed, 1 skipped in 15.18s; repeated verdict tests 40/40 | live control evidence pending.

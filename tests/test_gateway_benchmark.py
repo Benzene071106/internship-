@@ -91,12 +91,14 @@ def test_abab_noise_and_verdict_priority():
             ("direct_1", "direct_2", "gateway_1", "gateway_2"), (d1, d2, g1, g2))}
         return metric_result(key, arms)
 
-    assert check("ttft_p95_ms", 200, 204, 206, 208)["verdict"] == "PASS"
+    assert check("ttft_p95_ms", 200, 204, 205, 208)["verdict"] == "PASS"
     assert check("ttft_p95_ms", 200, 210, 220, 230)["verdict"] == "INCONCLUSIVE"
     assert check("ttft_p95_ms", 200, 204, 209, 210)["verdict"] == "FAIL"
     noisy = check("tokens_per_s", 98, 102, 115, 120)
     assert (noisy["noise_pct"], noisy["delta_pct"], noisy["verdict"]) == (4, 17.5, "INCONCLUSIVE")
     assert check("tokens_per_s", 100, 100, 94, 96)["verdict"] == "FAIL"
+    assert check("tokens_per_s", 100, 100, 103, 103)["verdict"] == "FAIL"
+    assert check("ttft_p95_ms", 200, 200, 205, 205)["verdict"] == "FAIL"
     assert check("gateway_cpu_pct", 0, 0, 50, 52)["verdict"] == "FAIL"
     assert check("ttft_gap_p95_ms", None, None, 4, 5)["verdict"] == "PASS"
     assert check("ttft_gap_p95_ms", None, None, 1, 6)["verdict"] == "FAIL"
@@ -129,19 +131,38 @@ def test_abab_report_keeps_noisy_data_and_pairs_each_gateway_arm(tmp_path):
         ttft = 0.2 if arm == "direct_1" else 0.3
         (directory / f"10-{arm}.csv").write_text(
             "ttft_p95_s_client,itl_p50_s_client,itl_p95_s_client,e2e_p95_s_client,"
-            "out_tok_per_s_client,gateway_cpu_pct,vllm_cpu_pct,valid,invalid_reason,drained\n"
-            f"{ttft},0.02,0.03,2,640,10,100,True,,True\n")
+            "out_tok_per_s_client,gateway_cpu_pct,vllm_cpu_pct,valid,invalid_reason,drained,ttft_samples_client,itl_samples_client,completed\n"
+            f"{ttft},0.02,0.03,2,640,10,100,True,,True,200,200,200\n")
         if arm.startswith("gateway"):
+            traces = [f"{arm}-{index}" for index in range(200)]
             (directory / f"10-{arm}_requests.csv").write_text(
-                "trace_id,in_measurement_window,ok,ttft_s\n" + f"{arm},True,True,0.302\n")
+                "trace_id,in_measurement_window,ok,ttft_s\n"
+                + "".join(f"{trace},True,True,0.302\n" for trace in traces), encoding="utf-8")
             (directory / "gateway_requests.jsonl").write_text(
-                json.dumps(dict(trace_id=arm, status="ok", ttft_s=0.3)) + "\n")
+                "".join(json.dumps(dict(trace_id=trace, status="ok", ttft_s=0.3)) + "\n"
+                        for trace in traces), encoding="utf-8")
     assert report(tmp_path, "fixture", {10: directories}, 30) == "INCONCLUSIVE"
     result = json.loads((tmp_path / "acceptance.json").read_text())
     metrics = result["rows"][0]["metrics"]
     assert metrics["ttft_p95_ms"]["noise_pct"] == 40
     assert metrics["ttft_gap_p95_ms"]["verdict"] == "PASS"
     assert "Overall: INCONCLUSIVE" in (tmp_path / "acceptance.md").read_text()
+    first = directories["direct_1"] / "10-direct_1.csv"
+    first.write_text(first.read_text(encoding="utf-8").replace("\n0.2,", "\n0.3,"), encoding="utf-8")
+    result_dir = tmp_path / "failed-controls"
+    result_dir.mkdir()
+    assert report(result_dir, "fixture", {10: directories}, 30, controls_failed=True) == "INCONCLUSIVE"
+    gated = json.loads((result_dir / "acceptance.json").read_text())
+    assert gated["reason"] == "gateway controls failed" and gated["raw_verdict"] == "PASS"
+    for arm, path in directories.items():
+        csv_path = path / f"10-{arm}.csv"
+        csv_path.write_text(csv_path.read_text().replace(",200,200,200", ",199,199,199"))
+    low_n_dir = tmp_path / "low-n"
+    low_n_dir.mkdir()
+    report(low_n_dir, "fixture", {10: directories}, 30)
+    low_n = json.loads((low_n_dir / "acceptance.json").read_text())
+    metric = low_n["rows"][0]["metrics"]["ttft_p95_ms"]
+    assert metric["reason"] == "low n" and metric["direct_1"] is None
 
 
 def test_control_expectations():

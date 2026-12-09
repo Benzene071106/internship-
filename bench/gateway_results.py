@@ -5,6 +5,9 @@ from pathlib import Path
 from statistics import median
 
 
+MIN_P95_REQUESTS = 200
+
+
 METRICS = {
     "ttft_p95_ms": "TTFT p95 ms",
     "itl_p50_ms": "ITL p50 ms",

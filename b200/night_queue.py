@@ -20,7 +20,7 @@ from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
 from bench.b200_gateway_results import ARMS, RATES, report as gateway_report
-from bench.gateway_results import summarize
+from bench.gateway_results import MIN_P95_REQUESTS, summarize
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -401,7 +401,6 @@ def eligible_point(point):
     return bool(point and point.get("valid") == "True" and not point.get("invalid_reason"))
 
 
-MIN_P95_REQUESTS = 200
 REPEAT_SPREAD_LIMIT = 0.10
 
 
@@ -648,7 +647,8 @@ class Queue:
             for step in steps:
                 directories.setdefault(step.level, {})[step.arm] = self.manifest.result_dir(job, step.key)
             verdict = gateway_report(directory, self.manifest.data["settings"]["commit"],
-                                     directories, seconds_for(steps[0], self.dry))
+                                     directories, seconds_for(steps[0], self.dry),
+                                     controls_failed=self.jobs.get("gateway-controls", {}).get("status") == "failed")
             self.jobs[job]["verdict"] = verdict
             if verdict == "FAIL":
                 raise RuntimeError(f"gateway acceptance failed; see {directory / 'acceptance.json'}")
