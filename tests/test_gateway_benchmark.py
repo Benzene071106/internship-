@@ -142,3 +142,19 @@ def test_abab_report_keeps_noisy_data_and_pairs_each_gateway_arm(tmp_path):
     assert metrics["ttft_p95_ms"]["noise_pct"] == 40
     assert metrics["ttft_gap_p95_ms"]["verdict"] == "PASS"
     assert "Overall: INCONCLUSIVE" in (tmp_path / "acceptance.md").read_text()
+
+
+def test_control_expectations():
+    from bench.gateway_controls import control_ok
+
+    assert control_ok("aa", "PASS", -2.99)
+    assert not control_ok("aa", "PASS", -3)
+    assert not control_ok("aa", "INCONCLUSIVE", 0)
+    assert control_ok("delay10", "FAIL", 7)
+    assert control_ok("delay10", "FAIL", 13)
+    assert not control_ok("delay10", "FAIL", 13.01)
+    assert not control_ok("delay10", "PASS", 10)
+    assert not control_ok("delay10", "FAIL", None)
+    assert control_ok("none", "PASS", 0)
+    assert control_ok("none", "INCONCLUSIVE", 5)
+    assert not control_ok("none", "FAIL", 0)

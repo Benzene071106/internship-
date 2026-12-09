@@ -478,7 +478,7 @@ class Queue:
             output_json(directory / "workload.json", {"duration_target_s": seconds, "rate": rate,
                                                         "command": command})
         elif job == "gateway":
-            env.update(OUT=str(directory), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
+            env.update(CONTROL="none", OUT=str(directory), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
                        GATEWAY_ACCEPTANCE_RATE=str(step.level), GATEWAY_ACCEPTANCE_ARM=step.arm,
                        GATEWAY_ACCEPTANCE_DURATION=str(seconds), GATEWAY_ACCEPTANCE_WARMUP=str(warmup),
                        GATEWAY_ACCEPTANCE_PREVIOUS_NOT_DRAINED=str(int(previous_not_drained)))

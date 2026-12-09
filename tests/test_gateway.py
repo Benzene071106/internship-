@@ -275,3 +275,31 @@ def test_gateway_overhead_smoke(tmp_path):
                 await wave(client, gateway)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("delay", [None, "0", "10"])
+def test_gateway_test_delay(monkeypatch, caplog, tmp_path, delay):
+    calls = []
+
+    async def sleep(seconds):
+        calls.append(seconds)
+
+    if delay is None:
+        monkeypatch.delenv("OPS_GATEWAY_TEST_DELAY_MS", raising=False)
+    else:
+        monkeypatch.setenv("OPS_GATEWAY_TEST_DELAY_MS", delay)
+    monkeypatch.setattr(gateway_app, "sleep", sleep)
+
+    async def run():
+        async with serve(mock_app(delay=False)) as upstream:
+            config = replace(load_config(CONFIG), upstream_url=upstream, log_path=tmp_path / "requests")
+            async with serve(create_app(config)) as url, aiohttp.ClientSession() as client:
+                for path in ("/v1/chat/completions", "/v1/completions"):
+                    async with client.post(url + path, json={"model": "test"}) as response:
+                        assert response.status == 200
+                        await response.read()
+
+    asyncio.run(run())
+    assert calls == ([0.01, 0.01] if delay == "10" else [])
+    warnings = [r for r in caplog.records if r.getMessage() == "TEST DELAY ACTIVE"]
+    assert [r.levelname for r in warnings] == (["WARNING"] if delay == "10" else [])

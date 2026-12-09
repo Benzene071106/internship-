@@ -6,9 +6,7 @@ import subprocess
 import pytest
 
 
-@pytest.mark.parametrize(("selector", "expected"), [("0", "0"), ("GPU-efbe73dd-1234", "7")])
-@pytest.mark.parametrize("stays_busy", [False, True])
-def test_full_sweep_exports_a_numeric_cuda_device(selector, expected, stays_busy):
+def require_bash():
     if os.name == "nt":
         git = shutil.which("git")
         bash = Path(git).parents[1] / "bin" / "bash.exe" if git else None
@@ -18,6 +16,13 @@ def test_full_sweep_exports_a_numeric_cuda_device(selector, expected, stays_busy
         bash = shutil.which("bash")
     if bash is None:
         pytest.skip("Bash is required to test the shell preflight")
+    return bash
+
+
+@pytest.mark.parametrize(("selector", "expected"), [("0", "0"), ("GPU-efbe73dd-1234", "7")])
+@pytest.mark.parametrize("stays_busy", [False, True])
+def test_full_sweep_exports_a_numeric_cuda_device(selector, expected, stays_busy):
+    bash = require_bash()
 
     script = Path(__file__).resolve().parents[1] / "b200" / "full_sweep.sh"
     # Intercept nvidia-smi and stop at the first mkdir, before any files or
@@ -45,3 +50,25 @@ def test_full_sweep_exports_a_numeric_cuda_device(selector, expected, stays_busy
     assert completed.returncode == 0
     assert completed.stdout.strip() == expected
     assert completed.stdout.strip().isdigit()
+
+@pytest.mark.parametrize(("control", "expected"), [(None, ("aa", "delay10", "none")),
+                                                  ("delay10", ("delay10",)),
+                                                  ("none", ("none",)), ("bad", ())])
+def test_controls_plan(tmp_path, control, expected):
+    bash = require_bash()
+    script = Path(__file__).resolve().parents[1] / "b200/gateway_controls.sh"
+    out = tmp_path / "unused"
+    env = dict(os.environ, OUT=str(out), DRY_RUN="1")
+    env.pop("CONTROL", None)
+    if control is not None:
+        env["CONTROL"] = control
+    result = subprocess.run([str(bash), script.as_posix(), "--plan"], env=env,
+                            capture_output=True, text=True, timeout=15)
+    assert not out.exists()
+    if expected:
+        assert result.returncode == 0
+        assert [line.split()[0] for line in result.stdout.splitlines()] == [f"CONTROL={c}" for c in expected]
+        assert result.stdout.count("30 s measurement + 1 s warmup") == len(expected)
+    else:
+        assert result.returncode == 2
+        assert "Invalid CONTROL" in result.stderr
