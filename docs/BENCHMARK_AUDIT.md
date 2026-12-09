@@ -19,3 +19,10 @@ Phase 0 review. Main is `364b708`. Local validation includes `96b4121` (ASCII) a
 | G13 | PARTIAL | The rule renderer has C=1 and C=60 tests and Watchdog. Inhibition and checker evidence pending. promtool is unavailable locally. |
 | G14 | PARTIAL | Combined Windows `pytest -q` reported `126 passed, 1 skipped in 13.98s`. The replay fix passed 50 consecutive isolates. The combined head still needs Linux verification and an audit of timing-dependent tests. |
 | G15 | PARTIAL | The rate baseline records the source commit. Audit seed, exact commands, and per-result data provenance before reporting new measurements. |
+
+## Same-day follow-up
+
+- `115e04d` addresses repeat eligibility and instability, crosscheck scoring, and low sample counts in both reports. Synthetic Windows evidence only. G2, G4, G5 and G6 still need broader coverage or real workload evidence.
+- `9b8cfd0` applies the fixed gateway boundaries and preserves both raw and effective verdicts when controls fail. It also applies the minimum sample count to gateway acceptance. G10 remains PARTIAL until hardware controls run.
+- `a6157c1` labels load mode and records seeds. Its load-test table uses client streaming latencies and omits the capacity knee hint on open-loop runs. G1, G3 and G15 still need an end-to-end artifact review.
+- Combined Windows `pytest -q`: `132 passed, 1 skipped in 12.08s`. Linux and DGX evidence remains pending. G7-G9 and G11-G13 retain the open tasks recorded above.

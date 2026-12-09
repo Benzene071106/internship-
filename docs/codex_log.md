@@ -7,3 +7,4 @@
 - 2026-12-09 IST | Audit 1 | Phase 0 candidate includes 96b4121 and f038c12 | G1-G15 reviewed | hardware gaps logged in DGX_REQUESTS.md.
 - 2026-12-09 IST | Benchmark comparison | 115e04d | Windows: 131 passed, 1 skipped in 12.88s; 20 repeats per new case, 100 passed | needs a DGX crosscheck.
 - 2026-12-09 IST | Acceptance gate alignment | codex/acceptance-gate | Windows: 131 passed, 1 skipped in 15.18s; repeated verdict tests 40/40 | live control evidence pending.
+- 2026-12-09 IST | Benchmark provenance | a6157c1 | Windows: 132 passed, 1 skipped in 12.08s; table test 20/20 | Linux and hardware verification pending.
