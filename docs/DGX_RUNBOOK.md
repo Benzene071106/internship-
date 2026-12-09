@@ -54,7 +54,7 @@ If the worktree already exists, enter it and run the same HEAD and status checks
 
 ## 4. Require three consecutive idle samples
 
-Paste the function one line at a time. Memory is reported in MiB. The limit is strictly below 1,000 MiB, which is conservative for 1 GB. Utilization must be strictly below 5%. Every sample is printed for the run evidence.
+Paste the function one line at a time. Memory is reported in MiB. The last allowed integer reading is 953 MiB, below one decimal GB. Utilization must be strictly below 5%. Every sample is printed for the run evidence.
 
 ```bash
 gpu_idle() {
@@ -66,8 +66,8 @@ gpu_idle() {
     printf '%s IST %s\n' "$(TZ=Asia/Kolkata date +%T)" "$sample"
     numeric='^[[:space:]]*[0-9]+[[:space:]]*$'
     awk -F, -v n="$numeric" '
-      NF==2 && $1~n && $2~n && $1<1000 && $2<5 {ok=1}
-      END {exit !ok}
+      NF==2 && $1~n && $2~n && $1<954 && $2<5 {ok=1}
+      END {exit !(NR==1 && ok)}
     ' \
       <<< "$sample" || return 1
     if [ "$i" -lt 3 ]; then sleep 5; fi
