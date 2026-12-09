@@ -3,6 +3,7 @@ import subprocess
 
 import pytest
 
+from b200 import git_remote
 from b200.publish_results import FILE_LIMIT, LOG_FILE_LIMIT, TOTAL_LIMIT, publish
 from b200.queue_notifications import Notifications, send_heartbeat
 
@@ -28,14 +29,17 @@ def repositories(tmp_path, monkeypatch):
     git(repo, "add", ".gitignore")
     git(repo, "commit", "-m", "main fixture")
     git(repo, "init", "--bare", str(remote))
-    git(repo, "remote", "add", "origin", str(remote))
+    # Only the temporary bare remote is accepted by this integration fixture.
+    monkeypatch.setattr(git_remote, "EXPECTED_URL", remote.as_posix().removesuffix(".git"))
+    monkeypatch.setenv("OPS_GIT_REMOTE", "upstream")
+    git(repo, "remote", "add", "upstream", str(remote).replace("\\", "/"))
     return repo, remote
 
 
 def test_only_small_allowed_results_are_added_to_results_worktree(repositories, tmp_path, capsys):
     repo, remote = repositories
     main = git(repo, "rev-parse", "main")
-    git(repo, "push", "origin", "main:results")
+    git(repo, "push", "upstream", "main:results")
     out = tmp_path / "night"
     out.mkdir()
     (out / "STATUS.md").write_text("Running\n", encoding="utf-8")
@@ -150,3 +154,15 @@ def test_publication_intervals_job_completion_and_disable(tmp_path, monkeypatch)
     with Notifications(tmp_path) as notes:
         notes.job_finished("sweep", "completed")
     assert calls == [("ping", False)]
+
+
+def test_publisher_rejects_wrong_push_url_before_creating_worktree(repositories, tmp_path, capsys):
+    repo, _ = repositories
+    git(repo, "remote", "set-url", "--push", "upstream", "https://dummy-secret@github.com/fork/repo")
+    out = tmp_path / "night"
+    out.mkdir()
+    assert not publish(out, repo)
+    captured = capsys.readouterr()
+    assert "publish failed:" in captured.err
+    assert "dummy-secret" not in captured.out + captured.err
+    assert not (repo / ".git/ops-results-worktree").exists()

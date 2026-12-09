@@ -10,6 +10,8 @@ if ! command -v python3 >/dev/null; then
   echo "publish failed: python3 unavailable" >&2
   exit 0
 fi
-python3 "$root/b200/publish_results.py" "$1" || {
+out="$(cd "$1" && pwd)" || { echo "publish failed: output unavailable" >&2; exit 0; }
+cd "$root" || { echo "publish failed: checkout unavailable" >&2; exit 0; }
+python3 -m b200.publish_results "$out" || {
   echo "publish failed: publisher unavailable" >&2
 }

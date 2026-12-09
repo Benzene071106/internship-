@@ -9,6 +9,9 @@ import sys
 from tempfile import NamedTemporaryFile
 
 
+from b200.git_remote import remote_name, verify_remote
+
+
 ROOT = Path(__file__).resolve().parents[1]
 FILE_LIMIT = 1_000_000
 TOTAL_LIMIT = 5_000_000
@@ -65,18 +68,18 @@ def common_git_dir(repo):
     return (repo / git(repo, "rev-parse", "--git-common-dir").stdout.strip()).resolve()
 
 
-def results_worktree(repo, common):
+def results_worktree(repo, common, name):
     worktree = common / "ops-results-worktree"
     if not worktree.exists():
         branch = git(repo, "show-ref", "--verify", "--quiet", "refs/heads/results", accepted=(0, 1))
         if branch.returncode == 0:
             git(repo, "worktree", "add", str(worktree), "results", reason="cannot create results worktree")
         else:
-            remote = git(repo, "ls-remote", "--exit-code", "origin", "refs/heads/results",
+            remote = git(repo, "ls-remote", "--exit-code", name, "refs/heads/results",
                          reason="cannot check remote results branch (network or configured credentials)",
                          accepted=(0, 2))
             if remote.returncode == 0:
-                git(repo, "fetch", "--no-tags", "--refmap=", "origin", "refs/heads/results",
+                git(repo, "fetch", "--no-tags", "--refmap=", name, "refs/heads/results",
                     reason="cannot fetch results branch (network or configured credentials)")
                 start = "FETCH_HEAD"
             else:
@@ -184,15 +187,19 @@ def publish(out, repo=ROOT, *, job=None, status=None):
         if not out.is_dir() or not out.name:
             raise PublishError("OUT_DIR must be a named directory")
         repo = Path(repo).resolve()
+        name = remote_name()
+        verify_remote(lambda *args: git(repo, *args, reason="cannot inspect the selected remote").stdout.strip(), name)
         common = common_git_dir(repo)
         with publisher_lock(common / "ops-results-publish.lock"):
-            worktree = results_worktree(repo, common)
+            worktree = results_worktree(repo, common, name)
+            verify_remote(
+                lambda *args: git(worktree, *args, reason="cannot verify results worktree remote").stdout.strip(), name)
             if copy_results(out, worktree):
                 git(worktree, "commit", "-m", commit_subject(out, job, status), reason="cannot commit results")
-            git(worktree, "push", "origin", "refs/heads/results:refs/heads/results",
+            git(worktree, "push", name, "refs/heads/results:refs/heads/results",
                 reason="push rejected or unavailable (check network or configured credentials)")
         return True
-    except PublishError as exc:
+    except (PublishError, ValueError) as exc:
         print(f"publish failed: {exc}", file=sys.stderr)
     except OSError:
         print("publish failed: results files unavailable or publisher already running", file=sys.stderr)
