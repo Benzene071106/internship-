@@ -1,16 +1,17 @@
 # DGX queue launch checklist
 
-Harshit runs these commands in Bash on the DGX after reviewing the commit and confirming the slot. Paste one short line at a time. The example uses reviewed commit `c999da3` and GPU index `0`. Check the assigned index before continuing. If any verification fails, stop the launch.
+Harshit runs these commands in Bash on the DGX after reviewing the commit and confirming the slot. Paste one short line at a time. Set the reviewed commit once from Harshit's explicit `queue-ready <hash>` approval. The example uses GPU index `0`. Check the assigned index before continuing. If any verification fails, stop the launch.
 
 ## 1. Start a dedicated tmux session and verify the remote
 
 ```bash
-tmux -L ops-c999da3 new-session -s ops
+tmux -L ops-queue new-session -s ops
 cd ~/internship-
 want=https://github.com/Benzene071106/internship-
 url=$(git remote get-url origin)
 push_url=$(git remote get-url --push origin)
-test "${url%.git}" = "$want" && test "${push_url%.git}" = "$want"
+test "${url%.git}" = "$want" || exit 1
+test "${push_url%.git}" = "$want" || exit 1
 ```
 
 The final command must exit 0. A fork, SSH URL, credential-bearing URL, or unexpected push URL fails this check. Keep remote variables out of terminal output.
@@ -38,19 +39,28 @@ unset gh_user gh_pat
 ## 3. Use the detached worktree
 
 ```bash
-git fetch origin main
-review=c999da3ad8e2a8ec4796f8d2e614f8f3969f7696
-test "$(git rev-parse FETCH_HEAD)" = "$review"
-git worktree add --detach ~/run-c999da3 "$review"
-cd ~/run-c999da3
-test "$(git rev-parse HEAD)" = "$review"
-test -z "$(git status --porcelain)"
-source ~/venvs/ops/bin/activate
+read -r -p "Paste Harshit's queue-ready message: " tag REVIEW_HASH rest
+test "$tag" = queue-ready && test -z "$rest" || exit 1
+[[ $REVIEW_HASH =~ ^[0-9a-f]{7,40}$ ]] || exit 1
+readonly REVIEW_HASH
+git fetch origin main || exit 1
+review=$(git rev-parse --verify "$REVIEW_HASH^{commit}") || exit 1
+test "$(git rev-parse FETCH_HEAD)" = "$review" || exit 1
+work="$HOME/run-${review:0:7}"
+if [ ! -d "$work" ]; then
+  git worktree add --detach "$work" "$review" || exit 1
+fi
+cd "$work" || exit 1
+test "$(git rev-parse HEAD)" = "$review" || exit 1
+if git symbolic-ref -q HEAD; then exit 1; fi
+state=$(git status --porcelain) || exit 1
+test -z "$state" || exit 1
+source ~/venvs/ops/bin/activate || exit 1
 export PIP_USER=0 CUDA_VISIBLE_DEVICES=0
 unset FORCE
 ```
 
-If the worktree already exists, enter it and run the same HEAD and status checks. The queue requires the reviewed commit to match fetched main. If main advanced, stop and request a newly reviewed launch commit. Use only the dedicated worktree for this run.
+If the worktree already exists, the same HEAD, detached-state and status checks apply. The queue requires the reviewed commit to match fetched main. If main advanced, stop and request a newly reviewed launch commit. Use only the dedicated worktree for this run.
 
 ## 4. Require three consecutive idle samples
 
@@ -84,7 +94,7 @@ Use the same reviewed worktree and same model and batch settings throughout. Sel
 
 ```bash
 DRY_RUN=1 python -m b200.night_queue --plan
-dry_out=$HOME/sweeps/dry-c999da3-$(date +%Y%m%d)
+dry_out=$HOME/sweeps/dry-${review:0:7}-$(date +%Y%m%d)
 test ! -e "$dry_out" && gpu_idle && \
   DRY_RUN=1 OUT="$dry_out" python -m b200.night_queue
 cat "$dry_out/STATUS.md"
@@ -94,7 +104,7 @@ Inspect the dry run's job statuses, controls, and logs. Start the real queue onl
 
 ```bash
 python -m b200.night_queue --plan
-real_out=$HOME/sweeps/night-c999da3-$(date +%Y%m%d)
+real_out=$HOME/sweeps/night-${review:0:7}-$(date +%Y%m%d)
 test ! -e "$real_out" && gpu_idle && \
   DRY_RUN=0 OUT="$real_out" python -m b200.night_queue
 cat "$real_out/STATUS.md"
@@ -103,15 +113,16 @@ cat "$real_out/STATUS.md"
 ## 6. Reattach or resume
 
 ```bash
-tmux -L ops-c999da3 attach-session -t ops
+tmux -L ops-queue attach-session -t ops
 ```
 
 If the queue is still running, monitor the existing session. If it stopped, check the recorded `STATUS.md` and confirm the old queue is no longer running. Recreate the credential-cache session if it expired or the container restarted. Reuse the same detached checkout, exact OUT path, dry-run flag, device, and batch settings. The example resumes the real queue using the retained shell variable. If starting a new shell, repeat the setup in steps 2 through 4 without creating another worktree, and set `real_out` to the exact recorded path.
 
 ```bash
-cd ~/run-c999da3
-test "$(git rev-parse HEAD)" = "$review"
-test -z "$(git status --porcelain)"
+cd "$work" || exit 1
+test "$(git rev-parse HEAD)" = "$review" || exit 1
+state=$(git status --porcelain) || exit 1
+test -z "$state" || exit 1
 test -f "$real_out/queue_manifest.json" && gpu_idle && \
   DRY_RUN=0 OUT="$real_out" python -m b200.night_queue
 ```

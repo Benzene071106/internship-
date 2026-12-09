@@ -36,10 +36,10 @@ The earlier queue, controls, replay timing, ASCII and benchmark-reporting change
 
 ## DGX next actions for Harshit
 
-Follow [DGX_RUNBOOK.md](DGX_RUNBOOK.md) for short pasteable commands. It checks the upstream and credential cache, creates or verifies `~/run-c999da3`, runs the 3-sample idle gate, and shows dry/real launch and resume commands. No one else runs these commands from this handoff. Inside the verified detached worktree after activating the ops venv:
+Follow [DGX_RUNBOOK.md](DGX_RUNBOOK.md) for short pasteable commands. It checks the upstream and credential cache, creates or verifies the detached worktree derived from Harshit's `queue-ready <hash>` message, runs the 3-sample idle gate, and shows dry/real launch and resume commands. No one else runs these commands from this handoff. Inside the verified detached worktree after activating the ops venv:
 
 ```bash
-cd ~/run-c999da3
+cd "$work"
 python -m pytest -q
 DRY_RUN=1 python -m b200.night_queue --plan
 ```
