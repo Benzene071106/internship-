@@ -23,3 +23,4 @@
 - 2026-12-09 IST | T16 | ba91660 | 146 passed, 1 skipped in 13.58s; 180 repeated passes | frozen and unmerged.
 - 2026-12-09 IST | T12 | 77bbb1b | integrated 210 passed, 2 skipped in 15.34s | hardware and diagram mapping pending.
 - 2026-12-09 IST | T13 | Friday handoff candidate | integrated 210 passed, 2 skipped in 12.94s | amtool/promtool, Linux and live gates outstanding.
+- 2026-12-09 IST | Cross-platform handoff | 920385e | Windows 217 passed, 2 skipped in 14.39s; WSL Linux 217 passed, 2 skipped in 37.57s | amtool/promtool and hardware pending.
