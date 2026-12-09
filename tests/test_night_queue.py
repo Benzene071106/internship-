@@ -174,3 +174,31 @@ def test_force_reaches_shared_launcher_and_controls(tmp_path, monkeypatch, force
     night.Queue(manifest, manager, False).attempt_step(
         "gateway-controls", night.steps_for("gateway-controls")[0], server, tmp_path)
     assert captured == [(["bash", "b200/full_sweep.sh"], force), (["bash", "b200/gateway_controls.sh"], force)]
+
+
+@pytest.mark.parametrize(("rate", "ttft", "n", "verdict"), [
+    (10.9, 114, 200, "PASS"),
+    (11.1, 114, 200, "FAIL"),
+    (10.0, 116, 200, "FAIL"),
+    (10.0, 116, 199, "INCONCLUSIVE"),
+])
+def test_crosscheck_scores_client_metrics(rate, ttft, n, verdict):
+    point = dict(valid="True", invalid_reason="", req_per_s=str(rate),
+                 ttft_p95_s_client=str(ttft / 1000), ttft_samples_client=str(n))
+    native = dict(request_throughput=10, p95_ttft_ms=100, completed=200)
+    result = night.crosscheck_metrics(point, native)
+    assert result["verdict"] == verdict
+    if n < 200:
+        assert result["ttft_p95_ms"] == {"status": "low n"}
+    assert night.crosscheck_metrics(dict(point, invalid_reason="not drained"), native)["verdict"] == "INCONCLUSIVE"
+
+
+def test_repeats_excludes_invalid_trials_and_flags_instability():
+    point = dict(valid="True", invalid_reason="", ttft_samples_client="199", ttft_p95_s_client="0.5")
+    points = [dict(point, req_per_s=str(rate)) for rate in (9, 10, 11)]
+    points.append(dict(point, invalid_reason="not drained", req_per_s="999"))
+    metrics = night.repeat_metrics(points, ("req_per_s", "ttft_p95_s_client"))
+    assert metrics["req_per_s"] == dict(median=10, min=9, max=11, eligible_trials=3,
+                                         spread_ratio=0.2, status="unstable")
+    assert metrics["ttft_p95_s_client"]["status"] == "low n"
+    assert metrics["ttft_p95_s_client"]["median"] is None
