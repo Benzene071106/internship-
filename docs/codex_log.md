@@ -8,3 +8,8 @@
 - 2026-12-09 IST | Benchmark comparison | 115e04d | Windows: 131 passed, 1 skipped in 12.88s; 20 repeats per new case, 100 passed | needs a DGX crosscheck.
 - 2026-12-09 IST | Acceptance gate alignment | codex/acceptance-gate | Windows: 131 passed, 1 skipped in 15.18s; repeated verdict tests 40/40 | live control evidence pending.
 - 2026-12-09 IST | Benchmark provenance | a6157c1 | Windows: 132 passed, 1 skipped in 12.08s; table test 20/20 | Linux and hardware verification pending.
+- 2026-12-09 IST | T5 | 4e6a1b416a01b936343f87250af6febc2ac9758d | Windows pytest: 146 passed, 1 skipped in 16.92s. Repeated cases: 180 passed in 0.30s | Linux unverified.
+- 2026-12-09 IST | T6 | 56d82226592829e4be3a8f609ac6175f45a998e5 | Windows pytest: 151 passed, 1 skipped in 16.12s. Repeated cases: 100 passed in 2.46s | Linux unverified.
+- 2026-12-09 IST | T7 | 8becd124a6d6e029316fbe0bbb4423a11a95a175 | Windows pytest: 158 passed, 1 skipped in 12.41s. Repeated cases: 140 passed in 0.16s | Linux unverified.
+- 2026-12-09 IST | T8 | cb7af753ea3d1d42d9270d9ac790768eafeee435 | Windows pytest: 164 passed, 1 skipped in 16.22s. Repeated cases: 120 passed in 6.49s | Linux unverified.
+- 2026-12-09 IST | T9 | c8bef2d2b88516055ee58e9b5369a904827cc014 | Windows pytest: 175 passed, 1 skipped in 12.63s. Repeated workflow: 220 passed in 7.39s | synthetic only; Linux unverified.

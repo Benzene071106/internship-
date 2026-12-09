@@ -1,0 +1,8 @@
+# Review these placeholders before evaluating measured data.
+drift:
+  window_size: 20
+  consecutive_windows: 3
+  median_ape_limit: 0.30
+  p90_ape_limit: null
+  knee_ape_limit: null
+  coverage_min: null
