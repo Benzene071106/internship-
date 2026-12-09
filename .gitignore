@@ -12,3 +12,4 @@ results/
 data/
 **/data/**/*.csv
 BurstGPT_*.csv
+local_sweep/
