@@ -1,5 +1,14 @@
-# TTFT targets per tenant/workload, checked over fixed windows.
 window_s: 10
+
 targets:
-  AIML/ai-tutor: {ttft_p95_s: 1.5}
-  ECE/lab-assistant: {ttft_p95_s: 3.0}
+  ChatGPT-API log:
+    ttft_p95_s: 3.0
+
+  ChatGPT-Conversation log:
+    ttft_p95_s: 3.0
+
+  GPT-4-API log:
+    ttft_p95_s: 5.0
+
+  GPT-4-Conversation log:
+    ttft_p95_s: 5.0
