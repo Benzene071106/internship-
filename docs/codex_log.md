@@ -9,3 +9,4 @@
 - 2026-12-09 IST | Acceptance gate alignment | codex/acceptance-gate | Windows: 131 passed, 1 skipped in 15.18s; repeated verdict tests 40/40 | live control evidence pending.
 - 2026-12-09 IST | Benchmark provenance | a6157c1 | Windows: 132 passed, 1 skipped in 12.08s; table test 20/20 | Linux and hardware verification pending.
 - 2026-12-09 IST | T5 | 4e6a1b416a01b936343f87250af6febc2ac9758d | Windows pytest: 146 passed, 1 skipped in 16.92s. Repeated cases: 180 passed in 0.30s | Linux unverified.
+- 2026-12-09 IST | T6 | 56d82226592829e4be3a8f609ac6175f45a998e5 | Windows pytest: 151 passed, 1 skipped in 16.12s. Repeated cases: 100 passed in 2.46s | Linux unverified.
