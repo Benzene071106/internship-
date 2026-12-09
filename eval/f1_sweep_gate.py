@@ -1,4 +1,5 @@
 """Audit F1 leave-one-shape-out quality on the pinned historical closed-loop sweep."""
+import argparse
 import csv
 import io
 import json
@@ -68,14 +69,18 @@ def scored_metric(pairs):
             "mae": mean(errors) if errors else None, "median_ape": typical, "status": status}
 
 
-def audit(shape_rows, *, fit_shape, predict):
+def audit(shape_rows, *, fit_shape, predict, fit_cross=None, predict_cross=None):
     eligible, excluded = screen_historical_sweep(shape_rows)
     fits = {shape: fit_shape(rows, shape) for shape, rows in eligible.items() if rows}
     folds = {}
     all_pairs = {metric: [] for metric in METRICS}
     for hold, rows in eligible.items():
         training = sorted(shape for shape in fits if shape != hold)
-        outputs = [predict(fits[shape], rows) for shape in training]
+        if fit_cross is not None:
+            cross = fit_cross({shape: eligible[shape] for shape in training})
+            outputs = [predict_cross(cross, rows)]
+        else:
+            outputs = [predict(fits[shape], rows) for shape in training]
         metrics = {}
         for name, (actual_key, predicted_key) in METRICS.items():
             pairs = []
@@ -112,10 +117,14 @@ def load_published():
 
 
 def main():
-    # The offline diagnostic calls Person B's existing read-only fit/predict API.
-    from twin.f1_curves import fit_shape_rows, predict_rows
+    from twin.f1_curves import fit_shape_rows, predict_rows, fit_response_rows, predict_response_rows
 
-    report = audit(load_published(), fit_shape=fit_shape_rows, predict=predict_rows)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", choices=("legacy", "candidate"), default="candidate")
+    args = parser.parse_args()
+    cross = ({"fit_cross": fit_response_rows, "predict_cross": predict_response_rows}
+             if args.model == "candidate" else {})
+    report = audit(load_published(), fit_shape=fit_shape_rows, predict=predict_rows, **cross)
     print(json.dumps(report, indent=2, allow_nan=False))
     return 0 if report["verdict"] == "PASS" else 1
 

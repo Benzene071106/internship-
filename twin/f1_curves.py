@@ -4,8 +4,13 @@ import argparse
 import csv
 import glob
 import math
+import re
 from pathlib import Path
+from statistics import median
 from typing import Any
+
+import numpy as np
+from scipy.optimize import nnls
 
 
 def _to_float(val: Any) -> float:
@@ -26,17 +31,30 @@ def _to_bool(val: Any) -> bool:
     return str(val).strip().lower() in {"1", "true", "t", "yes", "y"}
 
 
-def _clean_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
-    cleaned: list[dict[str, str]] = []
-    for r in rows:
-        reason = str(r.get("invalid_reason") or "").strip().lower()
-        if reason and reason != "nan":
-            continue
-        part = str(r.get("part") or "").strip().lower()
-        if part == "heldout":
-            continue
-        cleaned.append(r)
-    return cleaned
+# Provisional exclusion until reviewed clean repeats replace the shared-GPU sweep.
+# Do not remove merely because the original CSV says valid=True.
+SUSPECT_POINTS = {(2048, 64, 256), (2048, 64, 384)}
+
+
+def exclusion_reason(row: dict[str, str], shape_name: str = "") -> str | None:
+    if str(row.get("part") or "").strip().lower() == "heldout":
+        return "heldout traffic is not fit data"
+    shape = re.fullmatch(r"p(\d+)_o(\d+)", shape_name)
+    p = _to_float(row.get("prompt_len", shape[1] if shape else None))
+    o = _to_float(row.get("max_tokens", shape[2] if shape else None))
+    c = _to_float(row.get("concurrency"))
+    if (p, o, c) in SUSPECT_POINTS:
+        return "suspect shared GPU point; require reviewed clean repeat"
+    if "valid" in row and not _to_bool(row["valid"]):
+        return "invalid measurement"
+    reason = str(row.get("invalid_reason") or "").strip()
+    if reason.lower() not in {"", "nan"}:
+        return reason
+    return None
+
+
+def _clean_rows(rows: list[dict[str, str]], shape_name: str = "") -> list[dict[str, str]]:
+    return [r for r in rows if exclusion_reason(r, shape_name) is None]
 
 
 def _beyond_mask(rows: list[dict[str, str]], kv_cap: float) -> list[bool]:
@@ -108,7 +126,7 @@ def _pred_1d(model: dict[str, Any], xs: list[float]) -> list[float]:
 
 
 def fit_shape_rows(rows: list[dict[str, str]], shape_name: str) -> dict[str, Any]:
-    clean = _clean_rows(rows)
+    clean = _clean_rows(rows, shape_name)
     kv_vals = [_to_float(r.get("kv_capacity_seqs")) for r in clean]
     kv_vals = [v for v in kv_vals if math.isfinite(v)]
     if not kv_vals:
@@ -134,6 +152,9 @@ def fit_shape_rows(rows: list[dict[str, str]], shape_name: str) -> dict[str, Any
         "shape": shape_name,
         "kv_capacity_seqs": kv_cap,
         "n_total": len(clean),
+        "n_excluded": len(rows) - len(clean),
+        "exclusions": [{"concurrency": r.get("concurrency"), "reason": exclusion_reason(r, shape_name)}
+                       for r in rows if exclusion_reason(r, shape_name)],
         "n_beyond": sum(1 for b in beyond if b),
         "tput_pre": _fit_1d(c_pre, t_pre, "saturating"),
         "tput_post": _fit_1d(cn_post, t_post, "linear"),
@@ -170,13 +191,81 @@ def _mae(y_true: list[float], y_pred: list[float]) -> float:
     return sum(errs) / len(errs) if errs else math.nan
 
 
+def _features(row: dict[str, str]) -> tuple[np.ndarray, np.ndarray, float]:
+    c, p, o, kv = (_to_float(row.get(k)) for k in
+                    ("concurrency", "prompt_len", "max_tokens", "kv_capacity_seqs"))
+    if not all(math.isfinite(v) and v > 0 for v in (c, p, o, kv)):
+        raise ValueError("positive finite concurrency, prompt_len, max_tokens and KV capacity required")
+    # Work per request, including batch-dependent prefill and decode contention.
+    service = np.array([p, o, c * p, c * o])
+    # Positive latency model; no target-row telemetry or measured outcomes as features.
+    latency = np.array([1.0, math.log(c), math.log(p), math.log(o), math.log1p(c / kv)])
+    return service, latency, c * o
+
+
+def fit_response_rows(shape_rows: dict[str, list[dict[str, str]]]) -> dict[str, Any]:
+    """Fit a provisional cross-shape, pre-KV model on training shapes only.
+
+    Service demand = concurrency * output_tokens / output_tokens_per_second.
+    NNLS fits relative service residuals; the coefficients cannot imply negative work.
+    TTFT is log-linear in workload inputs. Neither model consumes measured target telemetry.
+    """
+    rows = []
+    for shape, raw in sorted(shape_rows.items()):
+        for row in _clean_rows(raw, shape):
+            kv = _to_float(row.get("kv_capacity_seqs"))
+            _features(row)  # refuse malformed workload inputs, never silently impute
+            if not _beyond_mask([row], kv)[0]:
+                rows.append(row)
+    result: dict[str, Any] = {"kind": "token_service_v1", "training_shapes": sorted(shape_rows),
+                              "n": len(rows), "throughput": None, "ttft": None,
+                              "scope": "pre-KV only; provisional shared-GPU data"}
+    features = [_features(r) for r in rows]
+    for key, field in (("throughput", "out_tok_per_s_server"), ("ttft", "ttft_p95_s_client")):
+        indices = [i for i, r in enumerate(rows) if math.isfinite(_to_float(r.get(field)))
+                   and _to_float(r.get(field)) > 0]
+        if not indices:
+            continue
+        y = np.array([_to_float(rows[i][field]) for i in indices])
+        if key == "throughput":
+            x = np.array([features[i][0] for i in indices])
+            y = np.array([features[i][2] for i in indices]) / y
+            scale = x.max(axis=0)
+            coefficients = nnls(x / scale / y[:, None], np.ones(len(y)))[0] / scale
+        else:
+            x = np.array([features[i][1] for i in indices])
+            coefficients = np.linalg.lstsq(x, np.log(y), rcond=None)[0]
+        if np.linalg.matrix_rank(x) < x.shape[1]:
+            continue  # insufficient shape/level coverage is unknown, never a success
+        result[key] = coefficients.tolist()
+    return result
+
+
+def predict_response_rows(fit: dict[str, Any], rows: list[dict[str, str]]) -> list[dict[str, float]]:
+    output = []
+    for row in rows:
+        service, latency, work = _features(row)
+        t, f = math.nan, math.nan
+        if not _beyond_mask([row], _to_float(row.get("kv_capacity_seqs")))[0]:
+            if fit["throughput"] is not None:
+                demand = float(service @ fit["throughput"])
+                if demand > 0:
+                    t = work / demand
+            if fit["ttft"] is not None:
+                log_ttft = float(latency @ fit["ttft"])
+                if log_ttft < 709:
+                    f = math.exp(log_ttft)
+        output.append({"pred_out_tok_per_s": t, "pred_ttft_p95_s": f})
+    return output
+
+
 def evaluate_shapes(shape_rows: dict[str, list[dict[str, str]]]) -> dict[str, Any]:
     fits = {name: fit_shape_rows(rows, name) for name, rows in sorted(shape_rows.items())}
     per_shape: dict[str, Any] = {}
     loso: dict[str, Any] = {}
 
     for held_out, rows in sorted(shape_rows.items()):
-        clean = _clean_rows(rows)
+        clean = _clean_rows(rows, held_out)
         y_t = [_to_float(r.get("out_tok_per_s_server")) for r in clean]
         y_f = [_to_float(r.get("ttft_p95_s_client")) for r in clean]
 
@@ -187,17 +276,34 @@ def evaluate_shapes(shape_rows: dict[str, list[dict[str, str]]]) -> dict[str, An
             "n_beyond": fits[held_out]["n_beyond"],
         }
 
-        train_fits = [fits[s] for s in sorted(shape_rows) if s != held_out]
-        fold_preds = [predict_rows(tf, clean) for tf in train_fits]
-        mean_t = [
-            sum(fp[i]["pred_out_tok_per_s"] for fp in fold_preds) / len(fold_preds)
-            for i in range(len(clean))
-        ]
-        mean_f = [
-            sum(fp[i]["pred_ttft_p95_s"] for fp in fold_preds) / len(fold_preds)
-            for i in range(len(clean))
-        ]
+        train_rows = {s: shape_rows[s] for s in sorted(shape_rows) if s != held_out}
+        # Missing workload metadata cannot support cross-shape predictions.
+        has_shape_metadata = all("prompt_len" in r and "max_tokens" in r
+                                 for rr in shape_rows.values() for r in rr)
+        if has_shape_metadata:
+            cross_fit = fit_response_rows(train_rows)
+            predictions = predict_response_rows(cross_fit, clean)
+            mean_t = [p["pred_out_tok_per_s"] for p in predictions]
+            mean_f = [p["pred_ttft_p95_s"] for p in predictions]
+        else:
+            mean_t = [math.nan] * len(clean)
+            mean_f = [math.nan] * len(clean)
+        pre = [i for i, r in enumerate(clean)
+               if not _beyond_mask([r], _to_float(r.get("kv_capacity_seqs")))[0]]
+        def quality(actual, predicted):
+            errors = [abs(actual[i] - predicted[i]) / actual[i] for i in pre
+                      if math.isfinite(actual[i]) and actual[i] > 0
+                      and math.isfinite(predicted[i]) and predicted[i] >= 0]
+            ape = median(errors) if errors else None
+            status = ("FAIL" if ape is not None and ape > 0.30 else
+                      "INCONCLUSIVE" if not pre or len(errors) != len(pre) else "PASS")
+            return {"median_ape": ape, "limit": 0.30, "status": status,
+                    "scored": len(errors), "eligible": len(pre)}
         loso[held_out] = {
+            "training_shapes": sorted(train_rows),
+            "scope": "pre-KV; beyond-KV predictions unavailable",
+            "throughput": quality(y_t, mean_t),
+            "client_ttft": quality(y_f, mean_f),
             "tput_mae": _mae(y_t, mean_t),
             "ttft_mae": _mae(y_f, mean_f),
         }
@@ -228,7 +334,9 @@ def main() -> None:
         print(
             f"{name}: kv={res['fits'][name]['kv_capacity_seqs']:.2f} beyond={m['n_beyond']} "
             f"fit_tput={m['tput_mae']:.2f} fit_ttft={m['ttft_mae']:.2f} "
-            f"loso_tput={lm['tput_mae']:.2f} loso_ttft={lm['ttft_mae']:.2f}"
+            f"loso_tput={lm['tput_mae']:.2f} loso_ttft={lm['ttft_mae']:.2f} "
+            f"excluded={res['fits'][name]['n_excluded']} "
+            f"tput_gate={lm['throughput']['status']} ttft_gate={lm['client_ttft']['status']}"
         )
 
     if args.report_out:
@@ -250,7 +358,7 @@ def main() -> None:
                 "## Where Fits Are Poor & Caveats",
                 "- Provisional closed-loop sweep data; open-loop and repeat runs are pending.",
                 "- Sparse or noisy samples beyond KV capacity.",
-                "- Cross-shape LOSO throughput error is large when shapes differ in throughput scale and KV capacity.",
+                "- Cross-shape LOSO uses token-service throughput and log-linear TTFT, pre-KV only; inspect the fixed 30% gate with python -m eval.f1_sweep_gate.",
             ]
         )
         out = Path(args.report_out)

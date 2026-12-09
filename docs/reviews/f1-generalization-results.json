@@ -1,0 +1,338 @@
+{
+  "baseline": {
+    "source_commit": "13158109e3cef666a2817c5668676605a99ae36c",
+    "workload": "historical closed-loop, measured on a shared GPU",
+    "median_ape_limit": 0.3,
+    "verdict": "FAIL",
+    "folds": {
+      "p256_o64": {
+        "training_shapes": [
+          "p2048_o512",
+          "p2048_o64",
+          "p256_o512"
+        ],
+        "eligible_rows": 8,
+        "metrics": {
+          "throughput": {
+            "samples": 8,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 647.1745323803032,
+            "median_ape": 0.5748419075270823,
+            "status": "FAIL"
+          },
+          "client_ttft": {
+            "samples": 8,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 8.913440517317976,
+            "median_ape": 1.8904962692467726,
+            "status": "FAIL"
+          }
+        }
+      },
+      "p256_o512": {
+        "training_shapes": [
+          "p2048_o512",
+          "p2048_o64",
+          "p256_o64"
+        ],
+        "eligible_rows": 8,
+        "metrics": {
+          "throughput": {
+            "samples": 8,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 2302.992737878382,
+            "median_ape": 0.6575243608523289,
+            "status": "FAIL"
+          },
+          "client_ttft": {
+            "samples": 8,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 7.783877538157265,
+            "median_ape": 0.8893022543816538,
+            "status": "FAIL"
+          }
+        }
+      },
+      "p2048_o64": {
+        "training_shapes": [
+          "p2048_o512",
+          "p256_o512",
+          "p256_o64"
+        ],
+        "eligible_rows": 5,
+        "metrics": {
+          "throughput": {
+            "samples": 5,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 1037.5639269367414,
+            "median_ape": 3.7679667047716503,
+            "status": "FAIL"
+          },
+          "client_ttft": {
+            "samples": 5,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 3.0446552237730917,
+            "median_ape": 0.3603920076019768,
+            "status": "FAIL"
+          }
+        }
+      },
+      "p2048_o512": {
+        "training_shapes": [
+          "p2048_o64",
+          "p256_o512",
+          "p256_o64"
+        ],
+        "eligible_rows": 4,
+        "metrics": {
+          "throughput": {
+            "samples": 4,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 407.6133273288341,
+            "median_ape": 0.42740020205538054,
+            "status": "FAIL"
+          },
+          "client_ttft": {
+            "samples": 4,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 1.4574006190095028,
+            "median_ape": 0.2640919623203142,
+            "status": "PASS"
+          }
+        }
+      }
+    },
+    "overall": {
+      "throughput": {
+        "samples": 25,
+        "missing_or_invalid": 0,
+        "nonphysical_predictions": 0,
+        "mae": 1216.7844442427408,
+        "median_ape": 0.6528315509271041,
+        "status": "FAIL"
+      },
+      "client_ttft": {
+        "samples": 25,
+        "missing_or_invalid": 0,
+        "nonphysical_predictions": 0,
+        "mae": 6.185256921548216,
+        "median_ape": 0.4357466228092195,
+        "status": "FAIL"
+      }
+    },
+    "excluded": [
+      {
+        "shape": "p2048_o64",
+        "concurrency": 256.0,
+        "reason": "suspect shared GPU point; require clean repeat"
+      },
+      {
+        "shape": "p2048_o64",
+        "concurrency": 384.0,
+        "reason": "suspect shared GPU point; require clean repeat"
+      },
+      {
+        "shape": "p2048_o64",
+        "concurrency": 512.0,
+        "reason": "beyond KV capacity"
+      },
+      {
+        "shape": "p2048_o512",
+        "concurrency": 192.0,
+        "reason": "beyond KV capacity"
+      },
+      {
+        "shape": "p2048_o512",
+        "concurrency": 256.0,
+        "reason": "beyond KV capacity"
+      },
+      {
+        "shape": "p2048_o512",
+        "concurrency": 384.0,
+        "reason": "beyond KV capacity"
+      },
+      {
+        "shape": "p2048_o512",
+        "concurrency": 512.0,
+        "reason": "beyond KV capacity"
+      }
+    ]
+  },
+  "candidate": {
+    "source_commit": "13158109e3cef666a2817c5668676605a99ae36c",
+    "workload": "historical closed-loop, measured on a shared GPU",
+    "median_ape_limit": 0.3,
+    "verdict": "FAIL",
+    "folds": {
+      "p256_o64": {
+        "training_shapes": [
+          "p2048_o512",
+          "p2048_o64",
+          "p256_o512"
+        ],
+        "eligible_rows": 8,
+        "metrics": {
+          "throughput": {
+            "samples": 8,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 444.8050352723592,
+            "median_ape": 0.4762461705868636,
+            "status": "FAIL"
+          },
+          "client_ttft": {
+            "samples": 8,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 1.616055359353364,
+            "median_ape": 0.2725311905756968,
+            "status": "PASS"
+          }
+        }
+      },
+      "p256_o512": {
+        "training_shapes": [
+          "p2048_o512",
+          "p2048_o64",
+          "p256_o64"
+        ],
+        "eligible_rows": 8,
+        "metrics": {
+          "throughput": {
+            "samples": 8,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 1089.1025061044484,
+            "median_ape": 0.2108661619482885,
+            "status": "PASS"
+          },
+          "client_ttft": {
+            "samples": 8,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 1.9406412105664623,
+            "median_ape": 0.4349905735532762,
+            "status": "FAIL"
+          }
+        }
+      },
+      "p2048_o64": {
+        "training_shapes": [
+          "p2048_o512",
+          "p256_o512",
+          "p256_o64"
+        ],
+        "eligible_rows": 5,
+        "metrics": {
+          "throughput": {
+            "samples": 5,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 43.85269693905321,
+            "median_ape": 0.13994444333704764,
+            "status": "PASS"
+          },
+          "client_ttft": {
+            "samples": 5,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 4.237241231617857,
+            "median_ape": 0.41557581095531343,
+            "status": "FAIL"
+          }
+        }
+      },
+      "p2048_o512": {
+        "training_shapes": [
+          "p2048_o64",
+          "p256_o512",
+          "p256_o64"
+        ],
+        "eligible_rows": 4,
+        "metrics": {
+          "throughput": {
+            "samples": 4,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 202.58891330052904,
+            "median_ape": 0.177229173547112,
+            "status": "PASS"
+          },
+          "client_ttft": {
+            "samples": 4,
+            "missing_or_invalid": 0,
+            "nonphysical_predictions": 0,
+            "mae": 2.1492257478900516,
+            "median_ape": 0.7496655333907545,
+            "status": "FAIL"
+          }
+        }
+      }
+    },
+    "overall": {
+      "throughput": {
+        "samples": 25,
+        "missing_or_invalid": 0,
+        "nonphysical_predictions": 0,
+        "mae": 532.0351787564737,
+        "median_ape": 0.19367814422801957,
+        "status": "PASS"
+      },
+      "client_ttft": {
+        "samples": 25,
+        "missing_or_invalid": 0,
+        "nonphysical_predictions": 0,
+        "mae": 2.3294672683603244,
+        "median_ape": 0.4316337071496629,
+        "status": "FAIL"
+      }
+    },
+    "excluded": [
+      {
+        "shape": "p2048_o64",
+        "concurrency": 256.0,
+        "reason": "suspect shared GPU point; require clean repeat"
+      },
+      {
+        "shape": "p2048_o64",
+        "concurrency": 384.0,
+        "reason": "suspect shared GPU point; require clean repeat"
+      },
+      {
+        "shape": "p2048_o64",
+        "concurrency": 512.0,
+        "reason": "beyond KV capacity"
+      },
+      {
+        "shape": "p2048_o512",
+        "concurrency": 192.0,
+        "reason": "beyond KV capacity"
+      },
+      {
+        "shape": "p2048_o512",
+        "concurrency": 256.0,
+        "reason": "beyond KV capacity"
+      },
+      {
+        "shape": "p2048_o512",
+        "concurrency": 384.0,
+        "reason": "beyond KV capacity"
+      },
+      {
+        "shape": "p2048_o512",
+        "concurrency": 512.0,
+        "reason": "beyond KV capacity"
+      }
+    ]
+  },
+  "development_only": true,
+  "new_hardware_measurement": false
+}
