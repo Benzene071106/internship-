@@ -224,7 +224,7 @@ def queue_lock(out):
     import fcntl
 
     out.mkdir(parents=True, exist_ok=True)
-    with (out / ".night-queue.lock").open("a") as lock:
+    with (out / ".night-queue.lock").open("a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
 

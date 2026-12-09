@@ -571,3 +571,8 @@ def test_enginecore_cpu_baseline_survives_child_rediscovery():
     sampler.cpu_handles = {}
     assert sampler._vllm_cpu() == 0
     assert sampler._vllm_cpu() == 110
+
+
+def test_fmt_uses_ascii_for_missing_measurements():
+    assert loadtest.fmt(float("nan")) == "-"
+    assert all(loadtest.fmt(value).isascii() for value in (float("nan"), 1.25, 42, "not drained", "\u2014"))
