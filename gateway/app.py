@@ -1,5 +1,7 @@
 from dataclasses import dataclass
+from asyncio import sleep
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -54,6 +56,9 @@ def load_config(path):
 class Gateway:
     def __init__(self, config):
         self.config = config
+        self.test_delay_s = float(os.environ.get("OPS_GATEWAY_TEST_DELAY_MS", "0")) / 1000
+        if not math.isfinite(self.test_delay_s) or self.test_delay_s < 0:
+            raise ValueError("OPS_GATEWAY_TEST_DELAY_MS must be finite and nonnegative")
         self.registry = CollectorRegistry()
         self.latency = {
             metric: Histogram(f"gateway_{metric}_seconds", f"Gateway {metric.upper()} in seconds",
@@ -68,6 +73,8 @@ class Gateway:
                               registry=self.registry)
 
     async def resources(self, app):
+        if self.test_delay_s:
+            logging.getLogger(__name__).warning("TEST DELAY ACTIVE")
         key = os.environ.get("OPS_API_KEY")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         headers["Accept-Encoding"] = "identity"
@@ -144,6 +151,8 @@ class Gateway:
             body.update(stream=True, stream_options=dict(options or {}, include_usage=True))
             completion = None if streaming else Completion(request.path.endswith("/chat/completions"))
             events = Events()
+            if self.test_delay_s:
+                await sleep(self.test_delay_s)
             async with self.session.post(self.config.upstream_url + request.path, json=body,
                                          allow_redirects=False) as upstream:
                 if not 200 <= upstream.status < 300:

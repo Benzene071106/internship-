@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Run manually on the DGX after Stage 0, with the existing ops venv active.
 # OUT must be new. Set MAX_BATCHED_TOKENS only if Stage 0 used an explicit override.
+CONTROL=${CONTROL-none}
+case "$CONTROL" in
+  none|aa|delay10) ;;
+  *) echo "Invalid CONTROL: expected none, aa or delay10" >&2; exit 2 ;;
+esac
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   set -euo pipefail
   HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -13,7 +18,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     export OUT=${OUT:-$HOME/sweeps/gateway-acceptance-$(date +%Y%m%d-%H%M%S)-$$}
     mkdir -p "$(dirname "$OUT")"
     mkdir "$OUT"
-    export GATEWAY_ACCEPTANCE=1 FORCE=0
+    export GATEWAY_ACCEPTANCE=1
     export SHAPES=256:64 LEVELS=1 DURATION=120 WARMUP=30 STREAM_REQUESTS=1
     export MODEL=Qwen/Qwen3-32B-FP8 MAX_SEQS=512 MAX_LEN=4096 GPU_UTIL=0.85
     export VLLM_ATTENTION_BACKEND=FLASH_ATTN VLLM_USE_FLASHINFER_SAMPLER=0
@@ -53,14 +58,7 @@ cleanup_gateway_acceptance() {
   fi
 }
 
-run_gateway_acceptance() {
-  local root gateway level arm endpoint status deadline duration warmup
-  local -a levels arms drain_args
-  root="$(cd "$HERE/.." && pwd)" || fail "Cannot locate the checkout"
-  gateway="http://127.0.0.1:8001"
-  OUT="$(cd "$OUT" && pwd)" || fail "Cannot resolve output directory"
-  cd "$root" || fail "Cannot enter the checkout"
-
+start_acceptance_gateway() {
   python3 - "$root" "$BASE" "$OUT" <<'PY' || fail "Cannot reserve gateway configuration or port 8001"
 import json
 from pathlib import Path
@@ -80,6 +78,8 @@ with (out / "gateway.json").open("x", encoding="utf-8") as file:
 PY
 
   (set -o noclobber; : > "$OUT/gateway.log") || fail "Cannot reserve gateway log"
+  unset OPS_GATEWAY_TEST_DELAY_MS
+  if [[ $CONTROL == delay10 ]]; then export OPS_GATEWAY_TEST_DELAY_MS=10; fi
   setsid python3 -m gateway --config "$OUT/gateway.json" >> "$OUT/gateway.log" 2>&1 &
   gateway_pid=$!
   deadline=$((SECONDS + 30))
@@ -88,13 +88,28 @@ PY
     (( SECONDS < deadline )) || fail "Gateway health check timed out"
     sleep 1
   done
+}
+
+run_gateway_acceptance() {
+  local root gateway level arm endpoint status deadline duration warmup
+  local -a levels arms drain_args
+  root="$(cd "$HERE/.." && pwd)" || fail "Cannot locate the checkout"
+  gateway="http://127.0.0.1:8001"
+  OUT="$(cd "$OUT" && pwd)" || fail "Cannot resolve output directory"
+  cd "$root" || fail "Cannot enter the checkout"
+
+  local -a profile_args=()
+  if [[ $CONTROL != aa ]]; then
+    start_acceptance_gateway
+    profile_args=(--profile-gateway-pid "$gateway_pid")
+  fi
 
   levels=(10 20)
   duration=120
   warmup=30
   if [[ ${DRY_RUN:-0} == 1 ]]; then levels=(10); duration=30; warmup=1; fi
   drain_args=()
-  if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} ]]; then
+  if [[ -n ${GATEWAY_ACCEPTANCE_RATE:-} ]]; then
     levels=("$GATEWAY_ACCEPTANCE_RATE")
     duration=${GATEWAY_ACCEPTANCE_DURATION:-120}
     warmup=${GATEWAY_ACCEPTANCE_WARMUP:-30}
@@ -104,18 +119,20 @@ PY
   fi
   for level in "${levels[@]}"; do
     arms=(direct_1 gateway_1 direct_2 gateway_2)
-    if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} ]]; then arms=("$GATEWAY_ACCEPTANCE_ARM"); fi
+    if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} && ${GATEWAY_ACCEPTANCE_ALL_ARMS:-0} != 1 ]]; then
+      arms=("$GATEWAY_ACCEPTANCE_ARM")
+    fi
     for arm in "${arms[@]}"; do
       verify_identity || fail "vLLM or GPU identity check failed before $level/$arm"
-      kill -0 "$gateway_pid" 2>/dev/null || fail "Gateway is no longer running"
+      [[ $CONTROL == aa ]] || kill -0 "$gateway_pid" 2>/dev/null || fail "Gateway is no longer running"
       endpoint=$BASE
-      if [[ $arm == gateway_* ]]; then endpoint=$gateway; fi
+      if [[ $CONTROL != aa && $arm == gateway_* ]]; then endpoint=$gateway; fi
       log "Rate $level req/s, $arm, $warmup s warmup + $duration s measurement"
       [[ ! -e $OUT/$level-$arm.csv && ! -e $OUT/${level}-${arm}_requests.csv ]] ||
         fail "Refusing to overwrite $level/$arm data"
       if python3 -m b200.loadtest --model "$MODEL" --base "$endpoint" --metrics-base "$BASE" \
         --levels 1 --rate "$level" --seed 7 --prompt-len 256 --max-tokens 64 --duration "$duration" --warmup "$warmup" --stream "${drain_args[@]}" \
-        --vllm-pid "$VPID" --vllm-log "$server_log" --profile-gateway-pid "$gateway_pid" \
+        --vllm-pid "$VPID" --vllm-log "$server_log" "${profile_args[@]}" \
         --out "$OUT/$level-$arm.csv" | tee "$OUT/$level-$arm.log"; then
         status=0
       else
@@ -129,14 +146,17 @@ PY
         drain_args=(--previous-not-drained)
       fi
       verify_identity || fail "vLLM or GPU identity check failed after $level/$arm"
-      kill -0 "$gateway_pid" 2>/dev/null || fail "Gateway exited during $level/$arm"
+      [[ $CONTROL == aa ]] || kill -0 "$gateway_pid" 2>/dev/null || fail "Gateway exited during $level/$arm"
     done
   done
 
-  if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} ]]; then return 0; fi
+  if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} ]]; then
+    if [[ ${GATEWAY_ACCEPTANCE_ALL_ARMS:-0} != 1 ]]; then return 0; fi
+    commit=${GIT_COMMIT:-$(git rev-parse HEAD)}
+  fi
 
   [[ ! -e $OUT/acceptance.json && ! -e $OUT/acceptance.md ]] || fail "Acceptance report already exists"
-  python3 -m bench.b200_gateway_results "$OUT" "$commit" --rates "${levels[@]}" --duration "$duration"
+  python3 -m bench.b200_gateway_results "$OUT" "$commit" --rates "${levels[@]}" --duration "$duration" --control "$CONTROL"
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then run_gateway_acceptance; fi

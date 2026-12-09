@@ -28,6 +28,8 @@ MODEL = "Qwen/Qwen3-32B-FP8"
 SHAPES = ((256, 64), (256, 512), (2048, 64), (2048, 512))
 SWEEP_LEVELS = (16, 32, 64, 128, 192, 256, 384, 512)
 JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls")
+CONTROL_DURATION = 120
+CONTROL_WARMUP = 30
 CONTROL_ARMS = 3 * len(ARMS)  # A/A, delay10, normal
 START_LIMIT = 3  # one initial start and at most two restarts
 
@@ -57,7 +59,7 @@ def steps_for(job, dry=False):
     if job == "sweep":
         return [Step(shape, level) for shape in shapes for level in ((64,) if dry else SWEEP_LEVELS)]
     if job == "gateway-controls":
-        return [Step(SHAPES[0], arm="controls", seconds=CONTROL_ARMS * (60 + 15))]
+        return [Step(SHAPES[0], arm="controls", seconds=CONTROL_ARMS * (CONTROL_DURATION + CONTROL_WARMUP))]
     if job == "gateway":
         return [Step(SHAPES[0], rate, arm, seconds=120)
                 for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
@@ -115,7 +117,8 @@ def print_plan(jobs, dry, batch_tokens):
             seconds += len(steps) * warmup_for(dry)
         total += seconds
         first = steps[0]
-        count = f"{len(steps)} arm(s)"
+        arms = CONTROL_ARMS if job == "gateway-controls" else len(steps)
+        count = f"{arms} arm(s)"
         if dry and job != "gateway-controls":
             where = f"{first.shape[0]}:{first.shape[1]}"
             where += (f", {first.level} req/s" if job == "gateway" else
@@ -472,7 +475,9 @@ class Queue:
         if job == "gateway-controls":
             env.pop("CONTROL", None)  # Always run all three modes in the queue.
             env.update(OUT=str(directory / "controls"), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
-                       DRY_RUN=str(int(self.dry)), GIT_COMMIT=commit)
+                       DRY_RUN=str(int(self.dry)), GIT_COMMIT=commit,
+                       CONTROL_DURATION=str(30 if self.dry else CONTROL_DURATION),
+                       CONTROL_WARMUP=str(1 if self.dry else CONTROL_WARMUP))
             attempt["pending_drain"] = True
             self.manifest.save()
             code = run_child(["bash", "b200/gateway_controls.sh"], env, directory / "run.log",
@@ -492,7 +497,7 @@ class Queue:
             output_json(directory / "workload.json", {"duration_target_s": seconds, "rate": rate,
                                                         "command": command})
         elif job == "gateway":
-            env.update(OUT=str(directory), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
+            env.update(CONTROL="none", OUT=str(directory), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
                        GATEWAY_ACCEPTANCE_RATE=str(step.level), GATEWAY_ACCEPTANCE_ARM=step.arm,
                        GATEWAY_ACCEPTANCE_DURATION=str(seconds), GATEWAY_ACCEPTANCE_WARMUP=str(warmup),
                        GATEWAY_ACCEPTANCE_PREVIOUS_NOT_DRAINED=str(int(previous_not_drained)))

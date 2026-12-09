@@ -13,6 +13,7 @@ from .gateway_results import LIMITS, percentile
 
 
 RATES = (10, 20)
+CONTROLS = {"aa": "A/A control", "delay10": "delay10 control", "none": "Normal acceptance"}
 ARMS = ("direct_1", "gateway_1", "direct_2", "gateway_2")
 
 
@@ -43,7 +44,7 @@ def read_arm(out, level, path):
         point, = csv.DictReader(file)
 
     def number(key, factor=1):
-        value = float(point[key]) * factor
+        value = float(point.get(key) or "nan") * factor
         return value if math.isfinite(value) else None
 
     return {
@@ -96,6 +97,7 @@ def metric_result(key, arms):
     if baseline > 0:
         row.update(noise_pct=100 * noise / baseline, delta_pct=100 * delta / baseline)
     if key == "ttft_p95_ms":
+        row["delta_ms"] = delta
         limit = LIMITS["added_ttft_p95_ms"]
         noisy, passed = noise > limit, delta <= limit
     elif key == "gateway_cpu_pct":
@@ -113,34 +115,39 @@ def metric_result(key, arms):
     return row
 
 
-def rate_result(rate, directories):
+def rate_result(rate, directories, control):
     arms = {}
     for arm in ARMS:
         directory = directories[arm]
         values = read_arm(directory, rate, arm)
-        if arm.startswith("gateway"):
+        if control != "aa" and arm.startswith("gateway"):
             with (directory / "gateway_requests.jsonl").open(encoding="utf-8") as file:
                 logs = {row["trace_id"]: row for row in map(json.loads, file)}
             gap, matched, total = paired_ttft(directory / f"{rate}-{arm}_requests.csv", logs)
             values.update(ttft_gap_p95_ms=gap, paired_requests=matched, selected_requests=total)
         arms[arm] = values
     keys = ("ttft_p95_ms", "itl_p95_ms", "e2e_p95_ms", "tokens_per_s", "gateway_cpu_pct", "ttft_gap_p95_ms")
+    if control == "aa":
+        keys = keys[:-2]  # No proxy process or proxy-side trace exists in A/A.
     metrics = {key: metric_result(key, arms) for key in keys}
     valid = all(arm["valid"] for arm in arms.values())
     verdict = overall(row["verdict"] for row in metrics.values()) if valid else "FAIL"
     return dict(rate=rate, arms=arms, metrics=metrics, valid=valid, verdict=verdict)
 
 
-def report(out, commit, directories, duration):
-    rows = [rate_result(rate, arms) for rate, arms in directories.items()]
+def report(out, commit, directories, duration, control="none"):
+    rows = [rate_result(rate, arms, control) for rate, arms in directories.items()]
     verdict = overall(row["verdict"] for row in rows)
     result = dict(schema_version="2", git_commit=commit, os=platform.platform(), seed=7,
                   prompt_tokens=256, output_tokens=64, duration_s=duration, order=ARMS,
                   limits=LIMITS, rows=rows, verdict=verdict)
+    result.update(control=control, label=CONTROLS[control])
+    if control == "delay10":
+        result["expected_added_ttft_ms"] = 10
     with (out / "acceptance.json").open("x", encoding="utf-8") as file:
         json.dump(result, file, indent=2, allow_nan=False)
     columns = ("direct_1", "direct_2", "gateway_1", "gateway_2", "noise_pct", "delta_pct")
-    lines = ["| req/s | metric | direct_1 | direct_2 | gateway_1 | gateway_2 | noise % | delta % | verdict |",
+    lines = [CONTROLS[control], "", "| req/s | metric | direct_1 | direct_2 | gateway_1 | gateway_2 | noise % | delta % | verdict |",
              "|---:|---|---:|---:|---:|---:|---:|---:|---|"]
     summaries = []
     for row in rows:
@@ -163,9 +170,10 @@ def main():
     parser.add_argument("commit")
     parser.add_argument("--rates", nargs="+", type=int, default=RATES)
     parser.add_argument("--duration", type=int, default=120)
+    parser.add_argument("--control", choices=CONTROLS, default="none")
     args = parser.parse_args()
     directories = {rate: dict.fromkeys(ARMS, args.out) for rate in args.rates}
-    raise SystemExit(report(args.out, args.commit, directories, args.duration) == "FAIL")
+    raise SystemExit(report(args.out, args.commit, directories, args.duration, args.control) == "FAIL")
 
 
 if __name__ == "__main__":
