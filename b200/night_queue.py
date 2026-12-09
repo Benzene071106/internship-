@@ -470,6 +470,7 @@ class Queue:
         attempt = server["attempt"]
         previous_not_drained = attempt["pending_drain"]
         if job == "gateway-controls":
+            env.pop("CONTROL", None)  # Always run all three modes in the queue.
             env.update(OUT=str(directory / "controls"), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
                        DRY_RUN=str(int(self.dry)), GIT_COMMIT=commit)
             attempt["pending_drain"] = True
