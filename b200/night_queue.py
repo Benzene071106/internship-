@@ -646,9 +646,10 @@ class Queue:
             directories = {}
             for step in steps:
                 directories.setdefault(step.level, {})[step.arm] = self.manifest.result_dir(job, step.key)
+            controls_failed = self.jobs.get("gateway-controls", {}).get("status") != "completed"
             verdict = gateway_report(directory, self.manifest.data["settings"]["commit"],
                                      directories, seconds_for(steps[0], self.dry),
-                                     controls_failed=self.jobs.get("gateway-controls", {}).get("status") == "failed")
+                                     controls_failed=controls_failed)
             self.jobs[job]["verdict"] = verdict
             if verdict == "FAIL":
                 raise RuntimeError(f"gateway acceptance failed; see {directory / 'acceptance.json'}")

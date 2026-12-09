@@ -202,3 +202,21 @@ def test_repeats_excludes_invalid_trials_and_flags_instability():
                                          spread_ratio=0.2, status="unstable")
     assert metrics["ttft_p95_s_client"]["status"] == "low n"
     assert metrics["ttft_p95_s_client"]["median"] is None
+
+
+@pytest.mark.parametrize("status", [None, "pending", "skipped", "failed", "completed"])
+def test_gateway_verdict_requires_completed_controls(tmp_path, monkeypatch, status):
+    jobs = ("gateway",) if status is None else ("gateway-controls", "gateway")
+    manifest = night.Manifest(tmp_path, jobs, {"commit": "fixture"})
+    if status is not None:
+        manifest.data["jobs"]["gateway-controls"]["status"] = status
+    calls = []
+
+    def report(*args, controls_failed):
+        calls.append(controls_failed)
+        return "INCONCLUSIVE" if controls_failed else "PASS"
+
+    monkeypatch.setattr(night, "gateway_report", report)
+    night.Queue(manifest, None, True).summarize_job("gateway", night.steps_for("gateway", True))
+    assert calls == [status != "completed"]
+    assert manifest.data["jobs"]["gateway"]["verdict"] == ("PASS" if status == "completed" else "INCONCLUSIVE")
