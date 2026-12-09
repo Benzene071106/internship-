@@ -1,9 +1,13 @@
 """Collect optional run evidence without exposing serving credentials."""
 from ast import literal_eval
+import json
 import math
 from pathlib import Path
+import os
 import re
 import subprocess
+import sys
+from time import perf_counter
 
 
 PREFIX_NAMES = ("vllm:prefix_cache", "vllm:gpu_prefix_cache")
@@ -32,8 +36,9 @@ def prefix_cache(before, after, enabled):
             if left.keys() != right.keys() or not left:
                 return None
             diffs = [right[labels] - value for labels, value in left.items()]
-            if all(math.isfinite(n) and n >= 0 for n in diffs):
-                return sum(diffs)
+            total = sum(diffs)
+            if math.isfinite(total) and all(math.isfinite(n) and n >= 0 for n in diffs):
+                return total
         return None
 
     for prefix in PREFIX_NAMES:
@@ -75,7 +80,7 @@ def git_commit(root: Path):
     try:
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root,
                                        encoding="utf-8", stderr=subprocess.DEVNULL, timeout=5).strip() or None
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
 
 
@@ -114,18 +119,123 @@ def other_compute_memory_mib(nvml, device, server, psutil):
     return sum(memory) / (1024**2)
 
 
-def summarize_environment(base, points):
-    required = ("git_commit", "gpu_name", "gpu_driver", "vllm_version", "gpu_power_limit_w")
-    missing = [key for key in required if base.get(key) is None]
-    missing.extend(f"vllm_flags.{name}" for name in ("max_model_len", "max_num_seqs", "max_num_batched_tokens", "gpu_memory_utilization")
-                   if base["vllm_flags"].get(name) is None)
-    windows = []
-    for point in points:
-        fields = ("gpu_clock_avg", "gpu_clock_min", "gpu_mem_clock_avg", "vllm_engine_cpu_avg",
-                  "other_gpu_memory_before_mib", "other_gpu_memory_after_mib")
-        window = {key: finite_metric(point.get(key)) for key in fields}
-        missing.extend(f"level.{point['concurrency']}.{key}" for key, value in window.items() if value is None)
-        if point.get("prefix_cache_hit_rate") is None and point.get("prefix_cache_status") != "caching disabled":
-            missing.append(f"level.{point['concurrency']}.prefix_cache_hit_rate")
-        windows.append({"concurrency": point["concurrency"], **window})
-    return dict(base, windows=windows, evidence_complete=not missing, missing_evidence=missing)
+def engine_cpu_time(server):
+    """Return cumulative seconds keyed by stable EngineCore process identity."""
+    return {f"{child.pid}:{child.create_time()}": sum(child.cpu_times()[:2])
+            for child in server.children(recursive=True)
+            if child.name().upper().startswith("VLLM::ENGINECOR")}
+
+
+def capture_worker(log_path, pid, before):
+    result = {"errors": {}}
+    def optional(name, fn):
+        try:
+            result[name] = fn()
+        except Exception as exc:
+            result["errors"][name] = type(exc).__name__
+
+    if before:
+        optional("server_config", lambda: server_config(log_path))
+
+    def process_snapshot():
+        import psutil
+        server = psutil.Process(pid)
+        optional("engine", lambda: {"at": perf_counter(), "seconds": engine_cpu_time(server)})
+        return server, psutil
+
+    server = psutil = None
+    if pid:
+        try:
+            server, psutil = process_snapshot()
+        except Exception as exc:
+            result["errors"]["vllm_process"] = type(exc).__name__
+
+    def gpu_snapshot():
+        import pynvml
+        pynvml.nvmlInit()
+        try:
+            device = pynvml.nvmlDeviceGetHandleByIndex(int(os.environ.get("GPU_INDEX", "0")))
+            if before:
+                optional("gpu", lambda: gpu_details(pynvml, device))
+            optional("other_gpu_memory_mib", lambda: other_compute_memory_mib(pynvml, device, server, psutil))
+        finally:
+            pynvml.nvmlShutdown()
+
+    optional("nvml", gpu_snapshot)
+    return result
+
+
+def capture(root, log_path, pid, *, before):
+    command = [sys.executable, "-m", "b200.run_evidence", str(log_path or ""), str(pid or 0),
+               "before" if before else "after"]
+    try:
+        result = subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, encoding="utf-8", timeout=5)
+        payload = json.loads(result.stdout)
+        if not isinstance(payload, dict):
+            raise ValueError("invalid evidence response")
+        return payload
+    except Exception as exc:
+        return {"errors": {"worker": type(exc).__name__}}
+
+
+def engine_cpu_pct(before, after):
+    if not before or not after or not before["seconds"] or before["seconds"].keys() != after["seconds"].keys():
+        return None
+    elapsed = after["at"] - before["at"]
+    diffs = [after["seconds"][key] - previous for key, previous in before["seconds"].items()]
+    if math.isfinite(elapsed) and elapsed > 0 and all(math.isfinite(n) and n >= 0 for n in diffs):
+        return 100 * sum(diffs) / elapsed
+    return None
+
+
+def evidence_fields(summary, metric_windows, commit, before, after):
+    """Add evidence without replacing or reordering existing summary and point fields."""
+    errors = {"before": before.get("errors", {}), "after": after.get("errors", {})}
+    if commit is None:
+        errors["git_commit"] = "unavailable"
+    version, flags = before.get("server_config", (None, {}))
+    gpu = dict.fromkeys(("gpu_name", "gpu_driver", "gpu_power_limit_w"))
+    gpu.update(before.get("gpu") or {})
+    environment = {"git_commit": commit, "vllm_version": version, "vllm_flags": flags, **gpu,
+                   "engine_cpu_pct_run": engine_cpu_pct(before.get("engine"), after.get("engine")),
+                   "other_gpu_memory_before_mib": before.get("other_gpu_memory_mib"),
+                   "other_gpu_memory_after_mib": after.get("other_gpu_memory_mib")}
+    required = ("git_commit", "vllm_version", "gpu_name", "gpu_driver", "gpu_power_limit_w",
+                "engine_cpu_pct_run", "other_gpu_memory_before_mib", "other_gpu_memory_after_mib")
+    missing = [key for key in required if environment[key] is None]
+    missing.extend(f"vllm_flags.{key}" for key in ("max_model_len", "max_num_seqs", "max_num_batched_tokens",
+                                                  "gpu_memory_utilization") if flags.get(key) is None)
+    windows, additions = [], []
+    for index, point in enumerate(summary["points"]):
+        m0, m1 = metric_windows[index] if index < len(metric_windows) else ({}, {})
+        prefix = prefix_cache(m0, m1, flags.get("enable_prefix_caching"))
+        additions.append(prefix)
+        clocks = {key: finite_metric(point.get(key)) for key in (
+            "gpu_clock_avg", "gpu_clock_min", "gpu_mem_clock_avg")}
+        level = point["concurrency"]
+        missing.extend(f"level.{level}.{key}" for key, value in clocks.items() if value is None)
+        if prefix["prefix_cache_hit_rate"] is None and prefix["prefix_cache_status"] != "caching disabled":
+            missing.append(f"level.{level}.prefix_cache_hit_rate")
+        windows.append({"concurrency": level, **clocks})
+    environment.update(windows=windows, missing_evidence=missing, capture_errors=errors,
+                       evidence_complete=not missing and not any(errors.values()))
+    return additions, environment
+
+
+def enrich(summary, metric_windows, commit, before, after):
+    try:
+        additions, environment = evidence_fields(summary, metric_windows, commit, before, after)
+    except Exception as exc:
+        additions = [prefix_cache({}, {}, None) for _ in summary["points"]]
+        environment = {"evidence_complete": False, "capture_errors": {"enrich": type(exc).__name__}}
+    for point, fields in zip(summary["points"], additions):
+        for key, value in fields.items():
+            point.setdefault(key, value)
+    summary.setdefault("git_commit", commit)
+    summary.setdefault("environment", environment)
+
+
+if __name__ == "__main__":
+    log, pid, phase = sys.argv[1:]
+    print(json.dumps(capture_worker(Path(log) if log else None, int(pid), phase == "before"), allow_nan=False))

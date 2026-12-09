@@ -1,4 +1,6 @@
 from pathlib import Path
+import json
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -64,13 +66,90 @@ def test_peer_memory_only_reported_if_vllm_pid_visible_to_nvml():
 
 
 def test_environment_flags_missing_fields_instead_of_zero():
-    env = dict(git_commit="fixture", gpu_name="fixture", gpu_driver=None, vllm_version=None,
-               gpu_power_limit_w=None, vllm_flags={"max_model_len": 4096, "gpu_memory_utilization": 0.85})
-    output = evidence.summarize_environment(env, [
-        {"concurrency": 64, "gpu_clock_avg": float("nan"), "vllm_engine_cpu_avg": 108,
-         "prefix_cache_status": "unavailable"}])
+    summary = {"points": [{"concurrency": 64, "gpu_clock_avg": float("nan")}]}
+    before = {"server_config": (None, {"max_model_len": 4096, "gpu_memory_utilization": 0.85}),
+              "engine": {"at": 10, "seconds": {"12:1.0": 2}}}
+    after = {"engine": {"at": 20, "seconds": {"12:1.0": 12.8}}}
+    evidence.enrich(summary, [], "fixture", before, after)
+    output = summary["environment"]
     assert not output["evidence_complete"]
     assert set(output["missing_evidence"]) >= {"gpu_driver", "vllm_flags.max_num_seqs",
-                                               "level.64.prefix_cache_hit_rate", "level.64.other_gpu_memory_after_mib"}
+                                               "level.64.prefix_cache_hit_rate", "other_gpu_memory_after_mib"}
     assert output["windows"][0]["gpu_clock_avg"] is None
-    assert output["windows"][0]["vllm_engine_cpu_avg"] == 108
+    assert output["engine_cpu_pct_run"] == 108
+
+
+def test_bounded_capture_and_malformed_evidence_do_not_replace_existing_values(monkeypatch):
+    def timeout(command, **kwargs):
+        assert kwargs["timeout"] == 5
+        raise subprocess.TimeoutExpired(command, 5)
+
+    monkeypatch.setattr(evidence.subprocess, "run", timeout)
+    assert evidence.capture(Path("."), None, 1, before=True) == {"errors": {"worker": "TimeoutExpired"}}
+    summary = {"points": [{"concurrency": 64, "ttft_p95_s_client": 0.125}]}
+    evidence.enrich(summary, [], None, {"engine": "invalid"}, {"engine": 1})
+    assert summary["points"][0]["ttft_p95_s_client"] == 0.125
+    assert not summary["environment"]["evidence_complete"]
+    assert "enrich" in summary["environment"]["capture_errors"]
+
+
+def test_recorded_summary_is_byte_identical_after_projecting_existing_fields():
+    point = json.loads((FIXTURES / "t16_recorded_point.json").read_text(encoding="utf-8"))
+    # c999da3 summary writer fields, field order and JSON encoder options.
+    old = dict(model=point["model"], load_mode="closed-loop", arrival_rate_req_per_s=None,
+               seed=7, knee_between=(16, 32), points=[point])
+    serialize = lambda value: json.dumps(value, indent=2, default=str).encode("utf-8")
+    old_bytes = serialize(old)
+    new = json.loads(old_bytes)
+    metric_windows = [(parse_metrics((FIXTURES / name).read_text(encoding="utf-8")))
+                      for name in ("vllm_prefix_before.prom", "vllm_prefix_after.prom")]
+    evidence.enrich(new, [tuple(metric_windows)], "fixture", {}, {})
+    projected = {key: value for key, value in new.items() if key in old}
+    projected["points"] = [{key: value for key, value in new["points"][0].items() if key in point}]
+    assert serialize(projected) == old_bytes
+    assert set(new) - set(old) == {"git_commit", "environment"}
+    assert set(new["points"][0]) - set(point) == {
+        "prefix_cache_status", "prefix_cache_hit_rate", "prefix_cache_hits", "prefix_cache_queries"}
+
+
+def test_capture_is_outside_entire_request_run(tmp_path, monkeypatch):
+    import asyncio
+    import sys
+    from contextlib import asynccontextmanager
+    from b200 import loadtest
+
+    events = []
+
+    @asynccontextmanager
+    async def session(**kwargs):
+        events.append("session-open")
+        yield object()
+        events.append("session-drained")
+
+    async def sample_until_stopped(stop):
+        await stop.wait()
+
+    async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
+        events.append(f"requests-{level}")
+        return dict(concurrency=level, completed=10, errors=0, out_tok_per_s_server=1,
+                    ttft_p95_s=0.1, client_cpu_avg=0, gpu_util_avg=0, drained=True,
+                    valid=True, status="complete", invalid_reason="")
+
+    def capture(*args, before):
+        events.append("capture-before" if before else "capture-after")
+        return {"errors": {"worker": "TimeoutExpired"}}
+
+    monkeypatch.setitem(sys.modules, "aiohttp", SimpleNamespace(
+        TCPConnector=dict, ClientTimeout=dict, ClientSession=session))
+    monkeypatch.setattr(loadtest, "Sampler", lambda *_: SimpleNamespace(run=sample_until_stopped))
+    monkeypatch.setattr(loadtest, "run_level", run_level)
+    monkeypatch.setattr(loadtest, "print_table", lambda *_: None)
+    monkeypatch.setattr(evidence, "capture", capture)
+    monkeypatch.setattr(evidence, "git_commit", lambda *_: "fixture")
+    out = tmp_path / "points.csv"
+    args = loadtest.parse_args(["--model", "m", "--levels", "1,2", "--out", str(out)])
+    assert asyncio.run(loadtest.main(args)) == 0
+    assert events == ["capture-before", "session-open", "requests-1", "requests-2",
+                      "session-drained", "capture-after"]
+    summary = json.loads(out.with_name("points_summary.json").read_text(encoding="utf-8"))
+    assert summary["environment"]["capture_errors"]["after"]["worker"] == "TimeoutExpired"
