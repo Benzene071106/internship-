@@ -14,3 +14,12 @@
 - 2026-12-09 IST | T7 | 8becd124a6d6e029316fbe0bbb4423a11a95a175 | Windows pytest: 158 passed, 1 skipped in 12.41s. Repeated cases: 140 passed in 0.16s | Linux unverified.
 - 2026-12-09 IST | T8 | cb7af753ea3d1d42d9270d9ac790768eafeee435 | Windows pytest: 164 passed, 1 skipped in 16.22s. Repeated cases: 120 passed in 6.49s | Linux unverified.
 - 2026-12-09 IST | T9 | c8bef2d2b88516055ee58e9b5369a904827cc014 | Windows pytest: 175 passed, 1 skipped in 12.63s. Repeated workflow: 220 passed in 7.39s | synthetic only; Linux unverified.
+- 2026-12-09 IST | C1 | 8eb9c93 | 9 Bash blocks valid; 8 mocked idle-gate cases passed | live launch pending.
+- 2026-12-09 IST | C2 | 36ed9dc | verified four cited throughputs against the published CSV | no new measurements; follow clean-repeat exclusions.
+- 2026-12-09 IST | C3 | fec54ea | 143 passed, 1 skipped in 16.75s; repeated suite 221 passed | optional, frozen and unmerged.
+- 2026-12-09 IST | T11 | 160e2a6 | 148 passed, 2 skipped in 11.30s; 220 repeated passes, 1 skip | native validation pending.
+- 2026-12-09 IST | T14 | d213adb | 157 passed, 1 skipped in 11.29s; 160 repeated passes | mocks only.
+- 2026-12-09 IST | T15 | 4fd9505 | 141 passed, 1 skipped in 12.77s; 80 repeated passes | BurstGPT SLOs missing.
+- 2026-12-09 IST | T16 | ba91660 | 146 passed, 1 skipped in 13.58s; 180 repeated passes | frozen and unmerged.
+- 2026-12-09 IST | T12 | 77bbb1b | integrated 210 passed, 2 skipped in 15.34s | hardware and diagram mapping pending.
+- 2026-12-09 IST | T13 | Friday handoff candidate | integrated 210 passed, 2 skipped in 12.94s | amtool/promtool, Linux and live gates outstanding.
