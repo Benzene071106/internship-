@@ -8,3 +8,4 @@
 - 2026-12-09 IST | Benchmark comparison | 115e04d | Windows: 131 passed, 1 skipped in 12.88s; 20 repeats per new case, 100 passed | needs a DGX crosscheck.
 - 2026-12-09 IST | Acceptance gate alignment | codex/acceptance-gate | Windows: 131 passed, 1 skipped in 15.18s; repeated verdict tests 40/40 | live control evidence pending.
 - 2026-12-09 IST | Benchmark provenance | a6157c1 | Windows: 132 passed, 1 skipped in 12.08s; table test 20/20 | Linux and hardware verification pending.
+- 2026-12-09 IST | T10 | d8e0cac4c42edeace6a652d000a326cb70aa301f | Windows pytest: 149 passed, 1 skipped in 13.38s. Repeated scorer cases: 240 passed in 1.04s | synthetic only; incident receiver and Linux verification pending.
