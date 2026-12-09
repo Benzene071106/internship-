@@ -12,7 +12,9 @@ from tempfile import NamedTemporaryFile
 ROOT = Path(__file__).resolve().parents[1]
 FILE_LIMIT = 1_000_000
 TOTAL_LIMIT = 5_000_000
-JOBS = {"sweep", "gateway", "crosscheck", "repeats", "openloop"}
+LOG_FILE_LIMIT = 5_000_000
+LOG_TOTAL_LIMIT = 20_000_000
+JOBS = {"sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls"}
 STATUSES = {"pending", "running", "completed", "failed", "skipped", "interrupted"}
 
 
@@ -107,7 +109,9 @@ def candidates(out):
         if not path.is_symlink() and path.is_file():
             yield path
     for path in regular_files(out):
-        if path.name.endswith("_summary.json") or (path.name.startswith("points_") and path.suffix == ".csv"):
+        if (path.suffix == ".log" or path.name in {"acceptance.json", "controls.json"}
+                or path.name.endswith("_summary.json")
+                or (path.name.startswith("points_") and path.suffix == ".csv")):
             yield path
 
 
@@ -122,30 +126,35 @@ def safe_directory(root, relative):
 
 def copy_results(out, worktree):
     target = safe_directory(worktree, Path("results") / out.name)
-    total = sum(path.stat().st_size for path in regular_files(target))
+    totals = {False: 0, True: 0}
+    for path in regular_files(target):
+        totals[path.suffix == ".log"] += path.stat().st_size
     copied = []
     for path in candidates(out):
         relative = path.relative_to(out)
-        if path.stat().st_size >= FILE_LIMIT:
+        is_log = path.suffix == ".log"
+        file_limit = LOG_FILE_LIMIT if is_log else FILE_LIMIT
+        total_limit = LOG_TOTAL_LIMIT if is_log else TOTAL_LIMIT
+        if path.stat().st_size >= file_limit:
             print(f"publish skipped: {relative} (file size limit)")
             continue
         with path.open("rb") as file:
-            data = file.read(FILE_LIMIT)
-        if len(data) >= FILE_LIMIT:
+            data = file.read(file_limit)
+        if len(data) >= file_limit:
             print(f"publish skipped: {relative} (file size limit)")
             continue
         destination = safe_directory(target, relative.parent) / relative.name
         if destination.is_symlink():
             raise PublishError("symbolic link in results destination")
         previous = destination.stat().st_size if destination.exists() else 0
-        updated = total - previous + len(data)
-        if updated >= TOTAL_LIMIT:
+        updated = totals[is_log] - previous + len(data)
+        if updated >= total_limit:
             print(f"publish skipped: {relative} (total size limit)")
             continue
         with NamedTemporaryFile(dir=destination.parent, delete=False) as scratch:
             scratch.write(data)
         Path(scratch.name).replace(destination)
-        total = updated
+        totals[is_log] = updated
         copied.append(destination.relative_to(worktree).as_posix())
     if copied:
         git(worktree, "--literal-pathspecs", "add", "-f", "--pathspec-from-file=-",

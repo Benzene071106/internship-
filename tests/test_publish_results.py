@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from b200.publish_results import FILE_LIMIT, TOTAL_LIMIT, publish
+from b200.publish_results import FILE_LIMIT, LOG_FILE_LIMIT, TOTAL_LIMIT, publish
 from b200.queue_notifications import Notifications, send_heartbeat
 
 
@@ -40,12 +40,14 @@ def test_only_small_allowed_results_are_added_to_results_worktree(repositories, 
     out.mkdir()
     (out / "STATUS.md").write_text("Running\n", encoding="utf-8")
     (out / "queue_manifest.json").write_text("{}", encoding="utf-8")
-    (out / "vllm.log").write_text("private log", encoding="utf-8")
+    (out / "queue.log").write_text("Queue Git commit: fixture", encoding="utf-8")
+    (out / "too-large.log").write_bytes(b"x" * LOG_FILE_LIMIT)
     (out / "points_too_large.csv").write_bytes(b"x" * FILE_LIMIT)
     for index in range(6):
         (out / f"points_{index}.csv").write_bytes(b"x" * 900_000)
     arm = out / "nested"
     arm.mkdir()
+    (arm / "gpu_monitor.log").write_bytes(b"x" * (FILE_LIMIT + 1))
     (arm / "sample summary_summary.json").write_text("{}", encoding="utf-8")
 
     assert publish(out, repo, job="sweep", status="completed")
@@ -59,8 +61,10 @@ def test_only_small_allowed_results_are_added_to_results_worktree(repositories, 
     sizes = [int(entry.split("\t", 1)[0].split()[-1]) for entry in entries]
     assert set(paths) == {"results/night/STATUS.md", "results/night/queue_manifest.json",
                           "results/night/nested/sample summary_summary.json",
+                          "results/night/queue.log", "results/night/nested/gpu_monitor.log",
                           *(f"results/night/points_{index}.csv" for index in range(5))}
-    assert max(sizes) < FILE_LIMIT and sum(sizes) < TOTAL_LIMIT
+    assert max(sizes) < LOG_FILE_LIMIT
+    assert sum(size for path, size in zip(paths, sizes) if not path.endswith(".log")) < TOTAL_LIMIT
     assert git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "results").splitlines() == sorted(paths)
     assert git(remote, "log", "-1", "--format=%s", "results").startswith("results: sweep completed ")
 
