@@ -576,3 +576,16 @@ def test_enginecore_cpu_baseline_survives_child_rediscovery():
 def test_fmt_uses_ascii_for_missing_measurements():
     assert loadtest.fmt(float("nan")) == "-"
     assert all(loadtest.fmt(value).isascii() for value in (float("nan"), 1.25, 42, "not drained", "\u2014"))
+
+
+def test_openloop_table_labels_rate_and_displays_client_latency_only(capsys):
+    point = dict(concurrency=1, arrival_rate_req_per_s=10, out_tok_per_s_server=640, req_per_s=10,
+                 e2e_p95_s_client=0.5, completed=200, kv_max=12, waiting_avg=0, kv_capacity_seqs=100,
+                 beyond_kv_capacity=False, preemptions=0, gpu_util_avg=65, client_cpu_avg=10,
+                 invalid_reason="", stream=True, ttft_p95_s=987, itl_mean_s=987, ttft_p95_s_client=0.15,
+                 ttft_samples_client=200, itl_p95_s_client=0.03, itl_samples_client=199)
+    assert loadtest.print_table([point], "fixture", "open-loop") is None
+    report = capsys.readouterr().out
+    assert "fixture (open-loop)" in report and "arrival_rate_req_per_s" in report
+    assert "ttft_p95_s_client" in report and "0.150" in report
+    assert "987" not in report and "low n" in report and "Knee hint" not in report

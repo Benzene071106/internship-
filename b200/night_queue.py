@@ -475,7 +475,7 @@ def native_command(step, server, directory, duration, rate):
         "vllm", "bench", "serve", "--backend", "openai", "--base-url", server["base"],
         "--model", MODEL, "--dataset-name", "random", "--random-input-len", str(step.shape[0]),
         "--random-output-len", str(step.shape[1]), "--random-range-ratio", "0",
-        "--num-prompts", str(prompts), "--ignore-eos", "--disable-tqdm", "--save-result",
+        "--num-prompts", str(prompts), "--seed", "7", "--ignore-eos", "--disable-tqdm", "--save-result",
         "--result-dir", str(directory), "--result-filename", "vllm.json",
         "--percentile-metrics", "ttft,tpot,e2el", "--metric-percentiles", "50,95",
     ]

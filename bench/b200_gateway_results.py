@@ -156,7 +156,7 @@ def rate_result(rate, directories, control):
 def report(out, commit, directories, duration, control="none", *, controls_failed=False):
     rows = [rate_result(rate, arms, control) for rate, arms in directories.items()]
     verdict = overall(row["verdict"] for row in rows)
-    result = dict(schema_version="2", git_commit=commit, os=platform.platform(), seed=7,
+    result = dict(schema_version="2", git_commit=commit, os=platform.platform(), load_mode="open-loop", seed=7,
                   prompt_tokens=256, output_tokens=64, duration_s=duration, order=ARMS,
                   limits=LIMITS, rows=rows, verdict=verdict)
     result.update(control=control, label=CONTROLS[control])
