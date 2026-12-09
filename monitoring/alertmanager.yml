@@ -14,3 +14,10 @@ receivers:
       - url: http://127.0.0.1:8010/alerts
   - name: heartbeat
     # start adds a url_file webhook here when OPS_HC_URL is configured.
+inhibit_rules:
+  - source_matchers: ['alertname="GatewayTTFTBurn"', 'severity="page"']
+    target_matchers: ['alertname="GatewayTTFTBurn"', 'severity=~"ticket|info"']
+    equal: [alertname, group]
+  - source_matchers: ['alertname="GatewayTTFTBurn"', 'severity="ticket"']
+    target_matchers: ['alertname="GatewayTTFTBurn"', 'severity="info"']
+    equal: [alertname, group]
