@@ -158,3 +158,21 @@ def test_control_expectations():
     assert control_ok("none", "PASS", 0)
     assert control_ok("none", "INCONCLUSIVE", 5)
     assert not control_ok("none", "FAIL", 0)
+
+
+def test_controls_summary_duration_matches_run(tmp_path, monkeypatch):
+    from bench.gateway_controls import summary
+
+    directory = tmp_path / "aa"
+    directory.mkdir()
+    data = dict(control="aa", duration_s=60, verdict="PASS",
+                rows=[dict(rate=10, valid=True, metrics={"ttft_p95_ms": {"delta_ms": 1, "noise_pct": 0}})])
+    path = directory / "acceptance.json"
+    monkeypatch.delenv("CONTROL_DURATION", raising=False)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert summary(tmp_path, controls=("aa",))
+    monkeypatch.setenv("CONTROL_DURATION", "120")
+    assert not summary(tmp_path, controls=("aa",))
+    data["duration_s"] = 120
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert summary(tmp_path, controls=("aa",))

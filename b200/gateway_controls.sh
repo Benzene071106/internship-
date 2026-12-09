@@ -12,6 +12,8 @@ esac
 duration=60
 warmup=15
 if [[ ${DRY_RUN:-0} == 1 ]]; then duration=30; warmup=1; fi
+duration=${CONTROL_DURATION:-$duration}
+warmup=${CONTROL_WARMUP:-$warmup}
 case "${1:-}" in
   --plan)
     for control in "${controls[@]}"; do

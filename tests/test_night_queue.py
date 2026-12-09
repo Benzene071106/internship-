@@ -18,6 +18,9 @@ def test_requested_order_and_dry_run_measure_one_level_for_each_job(capsys):
     assert [step.arm for step in night.steps_for("gateway")] == [
         "direct_1", "gateway_1", "direct_2", "gateway_2",
     ] * 2
+    night.print_plan(jobs, False, "8192")
+    plan = capsys.readouterr().out
+    assert "| 3 | gateway-controls | 12 arm(s); A/A, delay10, and normal ABAB controls | 0h 30m 00s |" in plan
     night.print_plan(jobs, True, "8192")
     plan = capsys.readouterr().out
     assert "DRY_RUN=1 plan | MAX_BATCHED_TOKENS=8192" in plan
@@ -160,7 +163,12 @@ def test_force_reaches_shared_launcher_and_controls(tmp_path, monkeypatch, force
     server = {"gpu_index": "0", "ready_file": "fixture", "attempt": {"pending_drain": False}}
     monkeypatch.setattr(night.subprocess, "Popen", popen)
     monkeypatch.setattr(manager, "wait_ready", lambda _: server)
-    monkeypatch.setattr(night, "run_child", lambda command, env, *_: captured.append((command, env["FORCE"])) or 0)
+    def run_child(command, env, *_):
+        assert (env["CONTROL_DURATION"], env["CONTROL_WARMUP"]) == ("120", "30")
+        captured.append((command, env["FORCE"]))
+        return 0
+
+    monkeypatch.setattr(night, "run_child", run_child)
     monkeypatch.setattr(night, "wait_idle", lambda *_: True)
     assert manager.acquire() is server
     night.Queue(manifest, manager, False).attempt_step(

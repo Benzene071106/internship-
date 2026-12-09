@@ -1,6 +1,7 @@
 """Summarize the three DGX control reports."""
 import argparse
 import json
+import os
 from pathlib import Path
 
 from .b200_gateway_results import CONTROLS
@@ -19,7 +20,9 @@ def control_ok(control, verdict, delta):
     return control == "delay10" and verdict == "FAIL" and 7 <= delta <= 13
 
 
-def summary(out, duration=60, controls=tuple(CONTROLS)):
+def summary(out, duration=None, controls=tuple(CONTROLS)):
+    if duration is None:
+        duration = int(os.environ.get("CONTROL_DURATION", "60"))
     print("| control | TTFT delta ms | noise % | verdict | expected | OK? |")
     print("|---|---:|---:|---|---|---|")
     success = True
@@ -46,7 +49,7 @@ def summary(out, duration=60, controls=tuple(CONTROLS)):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--duration", type=int, default=60)
+    parser.add_argument("--duration", type=int)
     parser.add_argument("--controls", nargs="+", choices=CONTROLS, default=tuple(CONTROLS))
     args = parser.parse_args()
     raise SystemExit(not summary(args.out, args.duration, args.controls))

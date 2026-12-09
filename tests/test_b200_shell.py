@@ -59,7 +59,8 @@ def test_controls_plan(tmp_path, control, expected):
     script = Path(__file__).resolve().parents[1] / "b200/gateway_controls.sh"
     out = tmp_path / "unused"
     env = dict(os.environ, OUT=str(out), DRY_RUN="1")
-    env.pop("CONTROL", None)
+    for key in ("CONTROL", "CONTROL_DURATION", "CONTROL_WARMUP"):
+        env.pop(key, None)
     if control is not None:
         env["CONTROL"] = control
     result = subprocess.run([str(bash), script.as_posix(), "--plan"], env=env,
@@ -72,3 +73,18 @@ def test_controls_plan(tmp_path, control, expected):
     else:
         assert result.returncode == 2
         assert "Invalid CONTROL" in result.stderr
+
+
+@pytest.mark.parametrize(("override", "duration", "warmup"), [(False, 60, 15), (True, 120, 30)])
+def test_controls_plan_duration(tmp_path, override, duration, warmup):
+    script = Path(__file__).resolve().parents[1] / "b200/gateway_controls.sh"
+    out = tmp_path / "unused"
+    env = dict(os.environ, OUT=str(out), DRY_RUN="0", CONTROL="aa")
+    env.pop("CONTROL_DURATION", None)
+    env.pop("CONTROL_WARMUP", None)
+    if override:
+        env.update(CONTROL_DURATION=str(duration), CONTROL_WARMUP=str(warmup))
+    result = subprocess.run([str(require_bash()), script.as_posix(), "--plan"], env=env,
+                            capture_output=True, text=True, timeout=15, check=True)
+    assert f"{duration} s measurement + {warmup} s warmup per arm" in result.stdout
+    assert not out.exists()
