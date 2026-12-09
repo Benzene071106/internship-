@@ -609,7 +609,9 @@ def knee_hint(points):
 
 
 def fmt(v, d=2):
-    return "â€”" if isinstance(v, float) and math.isnan(v) else (f"{v:.{d}f}" if isinstance(v, float) else str(v))
+    if isinstance(v, float):
+        return "-" if math.isnan(v) else f"{v:.{d}f}"
+    return str(v).encode("ascii", "backslashreplace").decode("ascii")
 
 
 def print_table(points, model):
@@ -720,12 +722,12 @@ async def main(args):
         stop.set()
         await stask
 
-    with open(args.out, "w", newline="") as f:
+    with open(args.out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(points[0].keys()))
         w.writeheader()
         w.writerows(points)
     k = print_table(points, args.model)
-    with open(os.path.splitext(args.out)[0] + "_summary.json", "w") as f:
+    with open(os.path.splitext(args.out)[0] + "_summary.json", "w", encoding="utf-8") as f:
         json.dump({"model": args.model, "knee_between": k, "points": points}, f, indent=2, default=str)
     return 0 if all(p["valid"] for p in points) else 2
 
