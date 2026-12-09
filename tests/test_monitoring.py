@@ -1,3 +1,5 @@
+import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -12,7 +14,7 @@ from monitoring.render_rules import render
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SLOS = yaml.safe_load((ROOT / "configs/slos.yaml").read_text())
+SLOS = yaml.safe_load((ROOT / "configs/slos.yaml").read_text(encoding="utf-8"))
 
 
 class FakeNVML:
@@ -69,19 +71,31 @@ def test_nvml_snapshot():
 def test_burn_rules(compression, windows, warn, capsys):
     rules = render(SLOS, compression)["groups"][0]["rules"]
     assert bool(capsys.readouterr().err) == warn
-    assert rules.pop()["expr"] == "vector(1)"
-    assert len(rules) == 6
-    for i, rule in enumerate(rules):
-        tier = i // 2
-        expr = rule["expr"]
-        group, target = list(SLOS["targets"].items())[i % 2]
-        assert expr.count(f'probe="0",group="{group}"') == 4
-        assert expr.count(f'le="{target["ttft_p95_s"]}"') == 2
-        assert expr.count(" and\n") == 0 and "\nand\n" in expr
-        assert expr.count("> " + ("0.720", "0.30", "0.05")[tier]) == 2
-        assert rule["labels"]["severity"] == ("page", "ticket", "info")[tier]
-        for duration in windows[tier]:
-            assert f"[{duration}s]" in expr
+    [watchdog] = [rule for rule in rules if rule["alert"] == "Watchdog"]
+    assert watchdog["expr"] == "vector(1)"
+    burn_rules = [rule for rule in rules if rule["alert"] == "GatewayTTFTBurn"]
+    assert len(rules) == len(burn_rules) + 1
+
+    tiers = ("page", "ticket", "info")
+    targets = SLOS["targets"]
+    by_group_and_tier = {(rule["labels"]["group"], rule["labels"]["severity"]): rule["expr"]
+                         for rule in burn_rules}
+    assert len(burn_rules) == len(by_group_and_tier) == len(tiers) * len(targets)
+    assert by_group_and_tier.keys() == {(group, tier) for group in targets for tier in tiers}
+    for group, target in targets.items():
+        for tier_index, tier in enumerate(tiers):
+            expr = by_group_and_tier[group, tier]
+            assert expr.count(f'probe="0",group={json.dumps(group)}') == 4
+            assert expr.count(f'le="{float(target["ttft_p95_s"])}"') == 2
+            assert "\nand\n" in expr
+            assert expr.count("> " + ("0.720", "0.30", "0.05")[tier_index]) == 2
+            long, short = windows[tier_index]
+            assert re.findall(r"\[(\d+)s\]", expr) == [str(long)] * 2 + [str(short)] * 2
+
+
+def test_checked_in_c60_rules_match_current_slos():
+    sample = ROOT / "monitoring/rules/slo_burn.C60.yml"
+    assert yaml.safe_load(sample.read_text(encoding="utf-8")) == render(SLOS, 60)
 
 
 @pytest.mark.skipif(not shutil.which("promtool"), reason="promtool unavailable")

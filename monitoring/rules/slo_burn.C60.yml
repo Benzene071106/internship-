@@ -2,71 +2,137 @@ groups:
 - name: gateway-slos
   rules:
   - alert: GatewayTTFTBurn
-    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[60s])))
-      > 0.720
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
+      log"}[60s]))) > 0.720
 
       and
 
-      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[30s])))
-      > 0.720'
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
+      log"}[30s]))) > 0.720'
     labels:
       severity: page
-      group: AIML/ai-tutor
+      group: ChatGPT-API log
   - alert: GatewayTTFTBurn
-    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[60s])))
-      > 0.720
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[60s]))) > 0.720
 
       and
 
-      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[30s])))
-      > 0.720'
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[30s]))) > 0.720'
     labels:
       severity: page
-      group: ECE/lab-assistant
+      group: ChatGPT-Conversation log
   - alert: GatewayTTFTBurn
-    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[360s])))
-      > 0.30
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
+      log"}[60s]))) > 0.720
 
       and
 
-      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[30s])))
-      > 0.30'
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
+      log"}[30s]))) > 0.720'
+    labels:
+      severity: page
+      group: GPT-4-API log
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[60s]))) > 0.720
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[30s]))) > 0.720'
+    labels:
+      severity: page
+      group: GPT-4-Conversation log
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
+      log"}[360s]))) > 0.30
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
+      log"}[30s]))) > 0.30'
     labels:
       severity: ticket
-      group: AIML/ai-tutor
+      group: ChatGPT-API log
   - alert: GatewayTTFTBurn
-    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[360s])))
-      > 0.30
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[360s]))) > 0.30
 
       and
 
-      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[30s])))
-      > 0.30'
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[30s]))) > 0.30'
     labels:
       severity: ticket
-      group: ECE/lab-assistant
+      group: ChatGPT-Conversation log
   - alert: GatewayTTFTBurn
-    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[4320s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[4320s])))
-      > 0.05
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
+      log"}[360s]))) > 0.30
 
       and
 
-      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="AIML/ai-tutor",le="1.5"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="AIML/ai-tutor"}[360s])))
-      > 0.05'
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
+      log"}[30s]))) > 0.30'
     labels:
-      severity: info
-      group: AIML/ai-tutor
+      severity: ticket
+      group: GPT-4-API log
   - alert: GatewayTTFTBurn
-    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[4320s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[4320s])))
-      > 0.05
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[360s]))) > 0.30
 
       and
 
-      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ECE/lab-assistant",le="3.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ECE/lab-assistant"}[360s])))
-      > 0.05'
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[30s]))) > 0.30'
+    labels:
+      severity: ticket
+      group: GPT-4-Conversation log
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[4320s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
+      log"}[4320s]))) > 0.05
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
+      log"}[360s]))) > 0.05'
     labels:
       severity: info
-      group: ECE/lab-assistant
+      group: ChatGPT-API log
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[4320s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[4320s]))) > 0.05
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[360s]))) > 0.05'
+    labels:
+      severity: info
+      group: ChatGPT-Conversation log
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[4320s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
+      log"}[4320s]))) > 0.05
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
+      log"}[360s]))) > 0.05'
+    labels:
+      severity: info
+      group: GPT-4-API log
+  - alert: GatewayTTFTBurn
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[4320s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[4320s]))) > 0.05
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[360s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[360s]))) > 0.05'
+    labels:
+      severity: info
+      group: GPT-4-Conversation log
   - alert: Watchdog
     expr: vector(1)
     labels:
