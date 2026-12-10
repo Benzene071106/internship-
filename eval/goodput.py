@@ -53,6 +53,8 @@ def score(path: Path, targets: dict, duration: float, *, group: str | None = Non
         if not {"started_in_measurement_window", "started_s"} & fields:
             raise ValueError("request start times or start-in-window flags are required")
         for row in rows:
+            if (row.get("probe") or "0").strip() == "1":
+                continue
             level = row.get("concurrency")
             if concurrency is not None and number(level) != concurrency:
                 continue

@@ -121,12 +121,15 @@ class DriftTracker:
         if coverage is not None and self.config.coverage_min is not None:
             comparable.append(("coverage", coverage < self.config.coverage_min))
         breaches = tuple(name for name, failed in comparable if failed)
+        complete = (len(ape) == len(state.rows)
+                    and all(value is not None for _, value, limit in checks if limit is not None)
+                    and (self.config.coverage_min is None or len(covered) == len(state.rows)))
         if breaches:
             state.bad_windows += 1
             state.good_windows = 0
             if state.bad_windows >= self.config.consecutive_windows:
                 state.active = True
-        elif comparable:
+        elif comparable and complete:
             state.bad_windows = 0
             state.good_windows += 1
             if state.good_windows >= self.config.consecutive_windows:

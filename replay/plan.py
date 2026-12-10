@@ -37,8 +37,11 @@ def read_capacity(path):
     rates = {}
     with path.open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
-            if (row.get("valid", "true").lower() != "true"
-                    or row.get("beyond_kv_capacity", "").lower() == "true"):
+            reason = (row.get("invalid_reason") or "").strip().lower()
+            mode = (row.get("load_mode") or "closed-loop").strip().lower()
+            if (row.get("valid", "true").strip().lower() != "true"
+                    or row.get("beyond_kv_capacity", "").strip().lower() == "true"
+                    or reason not in ("", "nan") or mode != "closed-loop"):
                 continue
             prompt = float(row.get("prompt_len") or row.get("prompt_tokens") or 0)
             output = float(row.get("max_tokens") or 0)

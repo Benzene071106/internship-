@@ -3,6 +3,7 @@ import asyncio
 from collections import Counter
 from contextlib import contextmanager
 import json
+import math
 import os
 import random
 import signal
@@ -75,8 +76,20 @@ async def wait_to(deadline, stop):
 
 
 async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflight=1024, seed=7, trace_window=None):
-    if max_inflight < 1:
-        raise ValueError("--max-inflight must be positive")
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("duration must be finite and positive")
+    if type(max_inflight) is not int or max_inflight < 1:
+        raise ValueError("--max-inflight must be a positive integer")
+    indices = set()
+    previous = -math.inf
+    for item in arrivals:
+        if type(item.index) is not int or item.index < 0 or item.index in indices:
+            raise ValueError("arrival indices must be unique nonnegative integers")
+        if (not math.isfinite(item.scheduled_s) or not 0 <= item.scheduled_s < duration
+                or item.scheduled_s < previous):
+            raise ValueError("arrivals must be ordered inside the measurement window")
+        indices.add(item.index)
+        previous = item.scheduled_s
     prompts = Prompts(arrivals, seed)
     out.mkdir(parents=True, exist_ok=True)
     destinations = [out / name for name in ("requests.jsonl", "events.jsonl", "summary.json")]
@@ -209,6 +222,8 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
 
         p99 = percentile(lags, 0.99)
         reasons = []
+        if pending:
+            reasons.append("drain timed out")
         if p99 is not None and p99 > 0.050:
             reasons.append("send_lag p99 > 50 ms")
         cpu_max = max(cpu_samples, default=None)

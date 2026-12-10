@@ -196,6 +196,10 @@ class Recalibration:
                 for shape, (old, new) in knee_errors.items()]
         scores = dict(window_id=window_id, incumbent_ape=before, candidate_ape=after, knees=knee,
                       improvement_margin=self.improvement_margin)
+        if after > 0.30:
+            self._transition(State.REJECTED, reason="candidate exceeds fixed median APE gate",
+                             median_ape_limit=0.30, **scores)
+            return False
         if before - after < self.improvement_margin or any(
                 item["candidate_ape"] > item["incumbent_ape"] for item in knee):
             self._transition(State.REJECTED, reason="shadow improvement or knee criterion not met", **scores)
