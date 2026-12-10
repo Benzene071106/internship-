@@ -1,0 +1,40 @@
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+____________ test_completion_response_is_repeatable_for_tool_calls ____________
+tests\test_frozen_gateway_findings.py:20: in test_completion_response_is_repeatable_for_tool_calls
+    assert json.dumps(completion.response(), sort_keys=True) == first
+                      ^^^^^^^^^^^^^^^^^^^^^
+gateway\sse.py:94: in response
+    message["tool_calls"] = [calls[index] for index in sorted(calls)]
+                             ^^^^^^^^^^^^
+E   TypeError: list indices must be integers or slices, not dict
+____________________ test_sse_accepts_cr_only_line_endings ____________________
+tests\test_frozen_gateway_findings.py:25: in test_sse_accepts_cr_only_line_endings
+    assert list(Events().feed(b'data: {"choices":[]}\r\r')) == [b'{"choices":[]}']
+E   assert [] == [b'{"choices":[]}']
+E     
+E     Right contains one more item: b'{"choices":[]}'
+E     Use -v to get more diff
+__________ test_done_without_any_completion_is_not_logged_as_success __________
+tests\test_frozen_gateway_findings.py:42: in test_done_without_any_completion_is_not_logged_as_success
+    asyncio.run(run())
+C:\Users\User\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+C:\Users\User\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\User\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\asyncio\base_events.py:691: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests\test_frozen_gateway_findings.py:41: in run
+    assert logs(path)[-1]["status"] == "error"
+E   AssertionError: assert 'ok' == 'error'
+E     
+E     - error
+E     + ok
+=========================== short test summary info ===========================
+FAILED tests/test_frozen_gateway_findings.py::test_completion_response_is_repeatable_for_tool_calls
+FAILED tests/test_frozen_gateway_findings.py::test_sse_accepts_cr_only_line_endings
+FAILED tests/test_frozen_gateway_findings.py::test_done_without_any_completion_is_not_logged_as_success
+3 failed in 0.47s

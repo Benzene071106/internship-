@@ -1,0 +1,14 @@
+........................................................................ [ 14%]
+........................................................................ [ 29%]
+........................................................................ [ 43%]
+........................................................................ [ 58%]
+....................................xxx............................s.... [ 73%]
+.......s................................................................ [ 87%]
+...........................................................              [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_monitoring.py:101: promtool unavailable
+SKIPPED [1] tests/test_monitoring_reliability.py:82: amtool unavailable
+XFAIL tests/test_frozen_gateway_findings.py::test_completion_response_is_repeatable_for_tool_calls - GW-01: response mutates tool calls; gateway frozen
+XFAIL tests/test_frozen_gateway_findings.py::test_sse_accepts_cr_only_line_endings - GW-02: CR-only SSE not parsed; gateway frozen
+XFAIL tests/test_frozen_gateway_findings.py::test_done_without_any_completion_is_not_logged_as_success - GW-03: DONE-only stream logged ok; gateway frozen
+486 passed, 2 skipped, 3 xfailed in 57.19s

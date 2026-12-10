@@ -24,3 +24,8 @@
 - 2026-12-09 IST | T12 | 77bbb1b | integrated 210 passed, 2 skipped in 15.34s | hardware and diagram mapping pending.
 - 2026-12-09 IST | T13 | Friday handoff candidate | integrated 210 passed, 2 skipped in 12.94s | amtool/promtool, Linux and live gates outstanding.
 - 2026-12-09 IST | Cross-platform handoff | 920385e | Windows 217 passed, 2 skipped in 14.39s; WSL Linux 217 passed, 2 skipped in 37.57s | amtool/promtool and hardware pending.
+
+
+## 2026-12-10 IST - adversarial laptop validation
+
+Review branch `codex/adversarial-validation` assembles the existing F1, non-frozen handoff, and queue-candidate review branches; main remains unchanged. Fix/test commit `2a5fb09`: seven reproduced defects corrected in replay validity/capacity handling, drift evidence completeness, recalibration fixed 30% gate, and probe-free goodput. Three gateway defects remain frozen with strict expected-failure reproductions. Full Windows: 486 passed, 2 skipped, 3 xfailed in 19.83s; local WSL Linux: 486 passed, 2 skipped, 3 xfailed in 57.19s. New regression/stress suite: 230 passed x20. Native promtool/amtool unavailable. No DGX, no held-out traffic, no new hardware benchmark, no threshold relaxation or frozen runtime edits. Full evidence and integration dependencies: `docs/reviews/adversarial-validation.md`.
