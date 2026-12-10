@@ -29,3 +29,7 @@
 ## 2026-12-10 IST - adversarial laptop validation
 
 Review branch `codex/adversarial-validation` assembles the existing F1, non-frozen handoff, and queue-candidate review branches; main remains unchanged. Fix/test commit `2a5fb09`: seven reproduced defects corrected in replay validity/capacity handling, drift evidence completeness, recalibration fixed 30% gate, and probe-free goodput. Three gateway defects remain frozen with strict expected-failure reproductions. Full Windows: 486 passed, 2 skipped, 3 xfailed in 19.83s; local WSL Linux: 486 passed, 2 skipped, 3 xfailed in 57.19s. New regression/stress suite: 230 passed x20. Native promtool/amtool unavailable. No DGX, no held-out traffic, no new hardware benchmark, no threshold relaxation or frozen runtime edits. Full evidence and integration dependencies: `docs/reviews/adversarial-validation.md`.
+
+## 2026-12-10 IST - replay interruption recovery
+
+Review branch `codex/replay-interruption-recovery`, stacked on `46b3c60`. Finalize cancelled/failed replay runs before propagating errors, shield child cleanup from repeated cancellation, and account for admitted tasks exactly once. Windows: 493 passed, 2 skipped, 3 xfailed in 20.67s; local WSL Linux: 493 passed, 2 skipped, 3 xfailed in 52.88s. Seven new regression cases repeated 20 times: 140 passed. No new dependencies, frozen runtime edits, DGX access or benchmark claim. Evidence: `docs/reviews/replay-interruption-recovery.md`.

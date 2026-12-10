@@ -96,7 +96,7 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
     if any(path.exists() for path in destinations):
         raise FileExistsError("Replay outputs already exist in " + str(out))
     stop = asyncio.Event()
-    active = set()
+    active = {}
     task_errors = []
     counts = Counter()
     sheds = Counter()
@@ -153,11 +153,19 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
         finally:
             if record["sent_s"] is not None:
                 record["e2e_s"] = perf_counter() - start - record["sent_s"]
-            save(record)
 
     def finished(task):
-        active.discard(task)
-        if not task.cancelled() and (exc := task.exception()) is not None:
+        record = active.pop(task)
+        # A task cancelled before its first instruction never enters send_one's
+        # finally block. Completion callbacks still account for it exactly once.
+        if task.cancelled():
+            record["status"] = "cancelled"
+        elif (exc := task.exception()) is not None:
+            task_errors.append(exc)
+            stop.set()
+        try:
+            save(record)
+        except Exception as exc:
             task_errors.append(exc)
             stop.set()
 
@@ -193,35 +201,64 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
 
             cpu_monitor = asyncio.create_task(monitor_cpu())
             processed = 0
-            for item in arrivals:
-                await wait_to(start + item.scheduled_s, stop)
-                if stop.is_set():
-                    break
-                record = new_record(item)
-                if len(active) >= max_inflight:
-                    record["status"] = "shed"
-                    save(record)
-                else:
-                    task = asyncio.create_task(send_one(item, record))
-                    active.add(task)
-                    task.add_done_callback(finished)
-                processed += 1
-                if processed % 64 == 0:
-                    await asyncio.sleep(0)
-            if not stop.is_set():
-                await wait_to(start + duration, stop)
-            sample_cpu()
-            cpu_monitor.cancel()
-            await asyncio.gather(cpu_monitor, return_exceptions=True)
             pending = set()
-            if active:
-                _, pending = await asyncio.wait(tuple(active), timeout=DRAIN_SECONDS)
-                for task in pending:
-                    task.cancel()
-                await asyncio.gather(*pending, return_exceptions=True)
+            failure = None
+            phase = "dispatch"
+            try:
+                for item in arrivals:
+                    await wait_to(start + item.scheduled_s, stop)
+                    if stop.is_set():
+                        break
+                    record = new_record(item)
+                    if len(active) >= max_inflight:
+                        record["status"] = "shed"
+                        save(record)
+                    else:
+                        task = asyncio.create_task(send_one(item, record))
+                        active[task] = record
+                        task.add_done_callback(finished)
+                    processed += 1
+                    if processed % 64 == 0:
+                        await asyncio.sleep(0)
+                if not stop.is_set():
+                    await wait_to(start + duration, stop)
+                sample_cpu()
+                cpu_monitor.cancel()
+                await asyncio.gather(cpu_monitor, return_exceptions=True)
+                phase = "drain"
+                if active:
+                    _, pending = await asyncio.wait(tuple(active), timeout=DRAIN_SECONDS)
+            except (asyncio.CancelledError, Exception) as exc:
+                failure = exc
+                stop.set()
+            finally:
+                # Keep the session and output handles alive until every child has
+                # finished. Shield cleanup against repeated caller cancellation.
+                async def cleanup():
+                    cpu_monitor.cancel()
+                    children = tuple(active)
+                    for task in children:
+                        task.cancel()
+                    await asyncio.gather(cpu_monitor, *children, return_exceptions=True)
+
+                cleanup_task = asyncio.create_task(cleanup())
+                while not cleanup_task.done():
+                    try:
+                        await asyncio.shield(cleanup_task)
+                    except asyncio.CancelledError as exc:
+                        if failure is None:
+                            failure = exc
+                        stop.set()
+                cleanup_task.result()
 
         p99 = percentile(lags, 0.99)
         reasons = []
+        if isinstance(failure, asyncio.CancelledError):
+            reasons.append("replay cancelled")
+        elif failure is not None:
+            reasons.append(f"{phase} failed")
+        if task_errors:
+            reasons.append("request task failed")
         if pending:
             reasons.append("drain timed out")
         if p99 is not None and p99 > 0.050:
@@ -244,6 +281,8 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
         json.dump(summary, summary_file, indent=2)
         summary_file.write("\n")
         event("replay_stop", summary)
+        if failure is not None:
+            raise failure
         if task_errors:
             raise task_errors[0]
         return summary
