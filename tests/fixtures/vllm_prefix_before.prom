@@ -1,0 +1,7 @@
+# Synthetic vLLM 0.11.1-shaped metrics scrape
+# TYPE vllm:prefix_cache_queries_total counter
+vllm:prefix_cache_queries_total{engine="0",model_name="fixture"} 100
+vllm:prefix_cache_queries_total{engine="1",model_name="fixture"} 40
+# TYPE vllm:prefix_cache_hits_total counter
+vllm:prefix_cache_hits_total{engine="0",model_name="fixture"} 20
+vllm:prefix_cache_hits_total{engine="1",model_name="fixture"} 5

@@ -26,6 +26,11 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
+if __package__:
+    from . import run_evidence
+else:
+    import run_evidence
+
 try:
     import psutil
 except ImportError:
@@ -587,6 +592,8 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     point["valid"] = not reason
     point["invalid_reason"] = reason
     point["status"] = "complete"
+    if hasattr(args, "metric_windows"):
+        args.metric_windows.append((m0, m1))
     return point
 
 
@@ -703,6 +710,10 @@ def parse_args(argv=None):
 async def main(args):
     import aiohttp
 
+    root = Path(__file__).resolve().parents[1]
+    git_commit = run_evidence.git_commit(root)
+    before = run_evidence.capture(root, args.vllm_log, args.vllm_pid, before=True)
+    args.metric_windows = []
     tokens = parse_kv_cache_tokens(args.vllm_log) if args.vllm_log else None
     args.kv_capacity_seqs = tokens / (args.prompt_len + args.max_tokens) if tokens else None
     if args.vllm_log and tokens is None:
@@ -748,14 +759,18 @@ async def main(args):
         stop.set()
         await stask
 
+    after = run_evidence.capture(root, args.vllm_log, args.vllm_pid, before=False)
+    summary = {"model": args.model, "load_mode": load_mode, "arrival_rate_req_per_s": rate,
+               "seed": args.seed, "knee_between": None, "points": points}
+    run_evidence.enrich(summary, args.metric_windows, git_commit, before, after)
     with open(args.out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(points[0].keys()))
         w.writeheader()
         w.writerows(points)
     k = print_table(points, args.model, load_mode)
     with open(os.path.splitext(args.out)[0] + "_summary.json", "w", encoding="utf-8") as f:
-        json.dump({"model": args.model, "load_mode": load_mode, "arrival_rate_req_per_s": rate,
-                   "seed": args.seed, "knee_between": k, "points": points}, f, indent=2, default=str)
+        summary["knee_between"] = k
+        json.dump(summary, f, indent=2, default=str)
     return 0 if all(p["valid"] for p in points) else 2
 
 

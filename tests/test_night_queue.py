@@ -102,15 +102,19 @@ def test_poisson_uses_eligible_closed_loop_rate_and_no_concurrency_cap(tmp_path)
 @pytest.mark.parametrize(("fetch_ok", "fresh_head", "dirty", "problem"), [
     (True, "abc", False, None),
     (True, "abc", True, "working tree is dirty"),
-    (True, "def", False, "HEAD differs from origin/main"),
-    (False, "abc", False, "could not fetch origin main"),
+    (True, "def", False, "HEAD differs from upstream/main"),
+    (False, "abc", False, "could not fetch upstream main"),
 ])
 def test_git_preflight(monkeypatch, fetch_ok, fresh_head, dirty, problem):
     results = {("rev-parse", "HEAD"): "abc", ("rev-parse", "FETCH_HEAD"): fresh_head,
                ("status", "--porcelain", "--untracked-files=normal"): "?? untracked" if dirty else ""}
+    from b200.git_remote import EXPECTED_URL
+    results[("remote", "get-url", "--all", "upstream")] = EXPECTED_URL
+    results[("remote", "get-url", "--push", "--all", "upstream")] = EXPECTED_URL + ".git"
     calls = []
+
     def fetch(args, **kwargs):
-        assert args == ["git", "fetch", "origin", "main"] and kwargs["timeout"] == 30
+        assert args == ["git", "fetch", "upstream", "main"] and kwargs["timeout"] == 30
         calls.append(args)
         if not fetch_ok:
             raise night.subprocess.TimeoutExpired(args, 30)
@@ -119,10 +123,10 @@ def test_git_preflight(monkeypatch, fetch_ok, fresh_head, dirty, problem):
     monkeypatch.setattr(night.subprocess, "check_output", lambda args, **_: results[tuple(args[1:])])
     if problem:
         with pytest.raises(ValueError, match=problem):
-            night.git_preflight(False)
+            night.git_preflight(False, "upstream")
     else:
-        assert night.git_preflight(False) == ("abc", [])
-    assert night.git_preflight(True) == ("abc", [problem] if problem else [])
+        assert night.git_preflight(False, "upstream") == ("abc", [])
+    assert night.git_preflight(True, "upstream") == ("abc", [problem] if problem else [])
     assert len(calls) == 2
 
 
@@ -220,3 +224,37 @@ def test_gateway_verdict_requires_completed_controls(tmp_path, monkeypatch, stat
     night.Queue(manifest, None, True).summarize_job("gateway", night.steps_for("gateway", True))
     assert calls == [status != "completed"]
     assert manifest.data["jobs"]["gateway"]["verdict"] == ("PASS" if status == "completed" else "INCONCLUSIVE")
+
+
+@pytest.mark.parametrize(("payload", "force", "allowed"), [
+    ("0, GPU-123, 512, 5", "0", True),
+    ("0, GPU-123, 512, 80", "0", False),
+    ("0, GPU-123, 512, 80", "1", True),
+    ("0, GPU-123, 512, N/A", "1", False),
+])
+def test_gpu_preflight_records_gate_evidence(tmp_path, monkeypatch, payload, force, allowed):
+    def smi(command, **kwargs):
+        assert command[:3] == ["nvidia-smi", "-i", "0"]
+        assert kwargs["timeout"] == 10
+        return SimpleNamespace(stdout=payload)
+
+    monkeypatch.setattr(night.subprocess, "run", smi)
+    manifest = night.Manifest(tmp_path, ("sweep",), {})
+    assert night.record_gpu_preflight(manifest, "0", force) is allowed
+    data = json.loads(manifest.path.read_text(encoding="utf-8"))
+    [snapshot] = data["gpu_preflight"]
+    assert snapshot["status"] == ("allowed" if allowed else "blocked")
+    if "N/A" not in payload:
+        assert snapshot["memory_used_mib"] == 512
+        assert snapshot["utilization_pct"] == int(payload.split(",")[-1])
+    else:
+        assert snapshot["reason"] == "GPU memory/utilization snapshot unavailable"
+
+
+def test_git_wrong_remote_cannot_be_overridden(monkeypatch, capsys):
+    monkeypatch.setattr(night.subprocess, "check_output", lambda *a, **kw: "https://dummy-secret@github.com/fork/repo")
+    monkeypatch.setattr(night.subprocess, "run", lambda *a, **kw: pytest.fail("must not fetch"))
+    with pytest.raises(ValueError) as error:
+        night.git_preflight(True, "origin")
+    assert "must fetch and push" in str(error.value)
+    assert "dummy-secret" not in str(error.value) + capsys.readouterr().out
