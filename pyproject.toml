@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mock = ["fastapi>=0.110", "uvicorn>=0.29"]
+recorder = ["pyarrow>=18", "duckdb>=1.2"]
 gpu = ["nvidia-ml-py>=12"]
 dev = ["pytest>=8", "fastapi>=0.110", "uvicorn>=0.29"]
 
@@ -26,4 +27,4 @@ dev = ["pytest>=8", "fastapi>=0.110", "uvicorn>=0.29"]
 twinpipe = "twinpipe.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["twinpipe*", "gateway*", "replay*", "b200*"]
+include = ["twinpipe*", "gateway*", "replay*", "b200*", "recorder*"]

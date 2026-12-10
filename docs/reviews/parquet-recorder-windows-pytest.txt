@@ -1,0 +1,30 @@
+Command: python -m pytest tests/test_recorder.py -q -ra --tb=short
+.......                                                                  [100%]
+7 passed in 3.41s
+
+Command: python -m pytest -q -ra --tb=short
+........................................................................ [ 44%]
+................FFFs.................................................... [ 89%]
+.................                                                        [100%]
+================================== FAILURES ===================================
+______________________ test_burn_rules[1-windows0-False] ______________________
+tests\test_monitoring.py:73: in test_burn_rules
+    assert len(rules) == 6
+E   assert 12 == 6
+E    +  where 12 = len([{'alert': 'GatewayTTFTBurn', 'expr': '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-...tGPT-Conversation log"}[1800s]))) > 0.30', 'labels': {'severity': 'ticket', 'group': 'ChatGPT-Conversation log'}}, ...])
+______________________ test_burn_rules[60-windows1-True] ______________________
+tests\test_monitoring.py:73: in test_burn_rules
+    assert len(rules) == 6
+E   assert 12 == 6
+E    +  where 12 = len([{'alert': 'GatewayTTFTBurn', 'expr': '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-...hatGPT-Conversation log"}[30s]))) > 0.30', 'labels': {'severity': 'ticket', 'group': 'ChatGPT-Conversation log'}}, ...])
+____________________ test_burn_rules[10000-windows2-True] _____________________
+tests\test_monitoring.py:73: in test_burn_rules
+    assert len(rules) == 6
+E   assert 12 == 6
+E    +  where 12 = len([{'alert': 'GatewayTTFTBurn', 'expr': '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-...hatGPT-Conversation log"}[30s]))) > 0.30', 'labels': {'severity': 'ticket', 'group': 'ChatGPT-Conversation log'}}, ...])
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_monitoring.py:87: promtool unavailable
+FAILED tests/test_monitoring.py::test_burn_rules[1-windows0-False] - assert 1...
+FAILED tests/test_monitoring.py::test_burn_rules[60-windows1-True] - assert 1...
+FAILED tests/test_monitoring.py::test_burn_rules[10000-windows2-True] - asser...
+3 failed, 157 passed, 1 skipped in 16.73s
