@@ -19,7 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 
-SOURCES = {"gateway": "logs", "replay": "traces", "events": "logs",
+SOURCES = {"gateway": "logs", "replay": "traces", "events": "logs", "alerts": "logs",
            "prometheus": "metrics", "host": "host"}
 DATASETS = tuple(sorted(set(SOURCES.values())))
 SCHEMA = pa.schema([
@@ -92,6 +92,18 @@ def normalize(kind, raw, run_id, origin):
         group = labels.get("group")
         # Prometheus series are aggregate evidence even if a label resembles an ID.
         payload = None
+    elif kind == "alerts":
+        if not isinstance(raw, dict) or not isinstance(raw.get("payload"), dict):
+            raise ValueError("expected an Alertmanager receipt envelope")
+        if not isinstance(raw["payload"].get("alerts"), list):
+            raise ValueError("receipt missing its alerts list")
+        if "receipt_id" in raw:
+            receipt = raw["receipt_id"]
+            if type(receipt) is not int or not 0 < receipt < 2**63:
+                raise ValueError("receipt ID must be a positive SQLite integer")
+        service, group = "alertmanager", None
+        ts = finite(raw.get("received_ts"))
+        payload = json_text(raw)
     else:
         if not isinstance(raw, dict):
             raise ValueError("expected an object")
@@ -243,6 +255,24 @@ def connect(root):
                    count(*) AS samples, avg(value) AS mean_sample
             FROM (SELECT * FROM metrics UNION ALL SELECT * FROM host) AS telemetry
             GROUP BY ALL
+        """)
+        db.execute("""
+            CREATE VIEW alert_receipts AS
+            SELECT run_id, ts, record_id,
+                   json_extract_string(payload, '$.receipt_id')::BIGINT AS receipt_id,
+                   json_extract(payload, '$.payload') AS webhook
+            FROM logs WHERE source = 'alerts'
+        """)
+        db.execute("""
+            CREATE VIEW alert_signals AS
+            SELECT r.run_id, r.ts, r.receipt_id, r.record_id,
+                   json_extract_string(a.value, '$.labels.alertname') AS alert_name,
+                   json_extract_string(a.value, '$.status') AS status,
+                   nullif(json_extract_string(a.value, '$.labels.topology'), '') AS topology,
+                   nullif(json_extract_string(a.value, '$.labels.service'), '') AS service,
+                   nullif(json_extract_string(a.value, '$.labels.group'), '') AS "group",
+                   nullif(json_extract_string(a.value, '$.labels.trace_id'), '') AS trace_id
+            FROM alert_receipts r, LATERAL json_each(r.webhook, '$.alerts') a
         """)
         return db
     except Exception:

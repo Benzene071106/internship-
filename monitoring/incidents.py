@@ -172,10 +172,13 @@ class Store:
             self.settle(db, now)
             return [dict(row) for row in db.execute("SELECT * FROM incidents ORDER BY id DESC")]
 
-    def export(self):
+    def export(self, *, include_ids=False):
         with closing(sqlite3.connect(self.path)) as db:
-            for now, payload in db.execute("SELECT received_ts,payload FROM receipts ORDER BY id"):
-                yield {"received_ts": now, "payload": json.loads(payload)}
+            for receipt_id, now, payload in db.execute("SELECT id,received_ts,payload FROM receipts ORDER BY id"):
+                receipt = {"received_ts": now, "payload": json.loads(payload)}
+                if include_ids:
+                    receipt["receipt_id"] = receipt_id
+                yield receipt
 
 
 def create_app(store, clock=time.time):
@@ -198,7 +201,8 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="action", required=True)
     serve = sub.add_parser("serve")
     serve.add_argument("--port", type=int, default=8010)
-    sub.add_parser("export-alerts")
+    export = sub.add_parser("export-alerts")
+    export.add_argument("--with-receipt-id", action="store_true")
     sub.add_parser("list")
     for action in ("acknowledged", "mitigated", "pir"):
         command = sub.add_parser(action)
@@ -212,7 +216,7 @@ def main(argv=None):
         if args.action == "serve":
             web.run_app(create_app(store), host="127.0.0.1", port=args.port)
         elif args.action == "export-alerts":
-            for receipt in store.export():
+            for receipt in store.export(include_ids=args.with_receipt_id):
                 print(json.dumps(receipt))
         elif args.action == "list":
             print(json.dumps(store.list_incidents(time.time()), indent=2))
