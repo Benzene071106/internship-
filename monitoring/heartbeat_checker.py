@@ -12,10 +12,13 @@ def check(capture: Path, *, now: float, timeout_s: float) -> str | None:
         raise ValueError("a positive finite heartbeat timeout is required")
     last = None
     try:
-        with capture.open(encoding="utf-8") as file:
-            for line in file:
-                # A live collector can still be writing the last JSONL record.
-                if not line.strip() or not line.endswith("\n"):
+        with capture.open("rb") as file:
+            for raw_line in file:
+                # A live collector may stop mid-character until it finishes the record.
+                if not raw_line.endswith(b"\n"):
+                    continue
+                line = raw_line.decode("utf-8")
+                if not line.strip():
                     continue
                 row = json.loads(line)
                 alerts = row["payload"]["alerts"]
