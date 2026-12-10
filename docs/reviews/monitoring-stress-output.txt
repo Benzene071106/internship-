@@ -1,0 +1,27 @@
+warning: page window 0.36s below two 5s scrapes
+warning: page window 0.03s below two 5s scrapes
+warning: ticket window 2.16s below two 5s scrapes
+warning: ticket window 0.18s below two 5s scrapes
+warning: info window 2.16s below two 5s scrapes
+Probe isolation: four groups with 100% bad probes produced no burn webhooks.
+Cycle 1: 6 rules firing, 3 highest-tier receipts, 3 lower-tier alerts inhibited.
+Retry verified after lost acknowledgement; 32 concurrent duplicates persisted.
+Watchdog loss detected after 5 rejected deliveries.
+Watchdog recovered on a new firing heartbeat.
+Cycle 1: all delivered firing episodes received a matching resolution.
+Cycle 2: 6 rules firing, 3 highest-tier receipts, 3 lower-tier alerts inhibited.
+Cycle 2: all delivered firing episodes received a matching resolution.
+Cycle 3: 6 rules firing, 3 highest-tier receipts, 3 lower-tier alerts inhibited.
+Cycle 3: all delivered firing episodes received a matching resolution.
+Cycle 4: 6 rules firing, 3 highest-tier receipts, 3 lower-tier alerts inhibited.
+Cycle 4: all delivered firing episodes received a matching resolution.
+PASS: 156 webhook receipts, 24 unique firing/resolved episodes, 1 incidents closed, 215 scrapes.
+
+Offline inspection of the synthetic SQLite database and Watchdog capture:
+receipts 156
+incident states [('resolved', 1)]
+timeline events [('alert_firing', 24), ('alert_resolved', 24), ('opened', 1), ('resolved', 1)]
+alert_firing 12 distinct group-tier pairs, [1, 2, 3] episodes per pair
+alert_resolved 12 distinct group-tier pairs, [1, 2, 3] episodes per pair
+Watchdog capture count 36
+Maximum Watchdog receipt gap (s) 11.352
