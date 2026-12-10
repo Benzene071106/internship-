@@ -73,6 +73,16 @@ def test_heartbeat_detects_stale_watchdog_receipts(tmp_path, contents, now, expe
     assert heartbeat_checker.check(path, now=now, timeout_s=30) == expected
 
 
+def test_heartbeat_ignores_partial_utf8_record(tmp_path):
+    path = tmp_path / "watchdog.jsonl"
+    path.write_bytes(heartbeat(60).encode("utf-8") + b'{"note":"\xe2\x82')
+    assert heartbeat_checker.check(path, now=80, timeout_s=30) is None
+
+    with path.open("ab") as file:
+        file.write(b"\n")
+    assert heartbeat_checker.check(path, now=80, timeout_s=30) == "Watchdog capture could not be read"
+
+
 def test_missing_heartbeat_cli_signals_failure(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["heartbeat_checker", "--capture", str(tmp_path / "missing"), "--minutes", "3"])
     assert heartbeat_checker.main() == 1
