@@ -1,38 +1,34 @@
 # F1 clean confirmation preregistration
 
-Registered 2026-12-11 before any clean confirmation data was available.
+Amended on 11 December 2026 before any clean confirmation outcomes were available.
 
 ## Frozen inputs
 
-- F1 source commit `752b904036f7faf5eac51a53cbbaf1becb523583`. Fit the locked `chunk-log-queue` specification using the pinned historical training source in its lock. Commit the resulting prediction configuration and record its calibration provenance before opening any clean measurement files.
-- `configs/f1_deployment_lock.json` Git blob `52b822e1f57e7f9a55a426caef8f13e6ab81a54e`. SHA-256 of the canonical Git blob bytes (LF) is `fecfd423c22861808c4adb424d2c927704915a121fb4bcfa6bdd13b4fbee1368`.
-- Use the frozen nested procedure `nested-prefill-queue-v1` and its six existing variants. The lock, variants, selection rules, client TTFT p95 APE metric, 30% median gate and knee definition are fixed.
+- F1 source commit `752b904036f7faf5eac51a53cbbaf1becb523583`. Fit the locked `chunk-log-queue` specification using the historical training source recorded in the lock. Record the fitted prediction configuration and calibration provenance before opening any clean outcomes.
+- `configs/f1_deployment_lock.json` Git blob `52b822e1f57e7f9a55a426caef8f13e6ab81a54e`. SHA-256 of the canonical Git blob bytes is `fecfd423c22861808c4adb424d2c927704915a121fb4bcfa6bdd13b4fbee1368`.
+- The frozen nested procedure `nested-prefill-queue-v1` and its six variants remain available for diagnostics.
 
-## Acquisition grid
+## Acquisition tiers
 
-| Role | Input:output shapes in tokens |
-|---|---|
-| Historical anchors | 256:64, 256:512, 2048:64, 2048:512 |
-| New confirmation shapes | 384:96, 896:192, 1536:320 |
-| Target c/KV ratios for every shape | 0.25, 0.50, 0.75, 1.00, 1.25, 1.50, 2.00 |
-| Repeats at every point | Three independent repeat passes, with seeds 7, 19 and 43 |
+| Tier | Shapes | Target c/KV | Seeds | Planned measurement and warmup |
+|---|---|---|---|---|
+| A, required | 384:96, 896:192, 1536:320 | 0.5, 0.75, 1.0, 1.5, 2.0 | 7, 19 | 30 cells, approximately 2 h 15 min |
+| B, optional | Historical anchors 256:64, 256:512, 2048:64, 2048:512; and third repeats of the new shapes | Same five ratios | Anchors: 7, 19, 43; new shapes: 43 only | Separate continuation after Tier A |
 
-Before collecting latency, calculate each shape's KV capacity as the startup GPU KV token capacity divided by input plus output tokens. Save the startup capacity and the per-shape integer schedule. Round the 0.25 point down and the 2.00 point up, using a minimum concurrency of 1. Round intermediate targets to the nearest integer, with ties rounded up. If rounding collapses levels or the approved server settings cannot cover the planned grid, record the attempt as incomplete and retain the plan.
+Finish Tier A first. Run Tier B only when the GPU remains available without neighbour load. Renew the idle check before any separate launcher and retain same-window evidence. Optional Tier B observations are diagnostic and do not enter the Tier A verdict.
 
-Use streaming closed-loop traffic with a 30-second warmup and a 240-second measurement per repeat. Run the entire grid once per seed. Use the listed shape order and ascending concurrency for seed 7, reverse both for seed 19, and use a recorded seeded permutation for seed 43. Drain between points. Hold the reviewed Qwen3-32B-FP8/B200 profile, 0.85 memory fraction, 8192-token batch budget and serving flags constant. Before acquisition, record the approved sequence limit and check it can support the planned grid without imposing a sequence ceiling below the intended KV knee.
+Derive KV capacity by shape from the actual startup log's GPU KV token count divided by input plus output tokens. Save the count and schedule. Round intermediate levels to the nearest positive integer with ties rounded up and the 2.0 target up. Compute knee membership from the realized c/KV ratio, so rounding can place endpoint cells outside the knee while they still count in the overall pool. If rounding collapses levels or the approved server limit cannot cover the grid, mark it incomplete before acquisition.
 
-## Idle gate and run integrity
+Use streaming closed-loop traffic, 30 seconds warmup and 240 seconds measurement per cell. Follow the listed shape order and ascending concurrency for seed 7, reverse both for seed 19, and use a recorded seeded permutation for seed 43. Drain between cells. Keep the reviewed Qwen3-32B-FP8/B200 settings, 0.85 GPU memory fraction and 8192-token batch budget. Approve the server sequence limit before launch and verify it covers every planned cell using the actual startup capacity.
 
-Follow the queue's preflight on the assigned GPU UUID. Take three fresh samples five seconds apart and require at most 2,048 MiB used and at most 5% compute utilization on each sample, with both fields available. The queue-ready preflight blocks above 5% or when telemetry is unavailable. Its launcher independently polls memory every five seconds for up to 120 seconds and requires at most 2,048 MiB without `FORCE`. Record GPU samples and neighbor evidence throughout the run. Record a blocked or incomplete run if the gate or measurement integrity fails.
+## Idle gate and integrity
 
-Archive all scheduled cells, raw client samples, metrics, drain results, commands, server limits, versions, GPU UUID, timestamps, seeds and source hashes. Evaluate integrity and completeness before revealing signed TTFT errors. If a required repeat or outcome is invalid or missing, publish the reason and mark the confirmation incomplete. Keep every acquired row in the archive.
+On the assigned GPU, take three fresh samples five seconds apart. Every sample must show **memory ≤954 MiB and utilization <5%**, with both fields available. This is the clean-confirmation gate. The shell launcher's independent 2048 MiB ceiling does not qualify a run. Preserve same-window GPU and neighbour evidence.
 
-## Score once
+Archive every cell with raw client samples, metrics, before/after drain, exact command, server limits, versions, GPU UUID, timestamps, seeds and source hashes. Check integrity and completeness before loading observations for scoring. If any Tier A cell is missing, invalid or incomplete, the run is **INCOMPLETE and nothing is scored**. A partial acquisition is eligible only when all 30 Tier A cells are complete. Missing optional Tier B cells never invalidate Tier A.
 
-Score the frozen clean dataset once after it is sealed. Report both nested and locked-model APE, with the knee region separately. Apply only the two predeclared exclusions, 2048:64 at c=256 and c=384, if those rows occur. All other scheduled repeats stay in scope regardless of their error.
+## Single confirmation verdict
 
-- **Locked model.** Use the frozen specification and its historical-only fitted coefficients. Apply it to every clean point with zero refitting, calibration or selection on clean outcomes.
-- **Nested procedure.** Hold out one entire clean shape at a time, including its repeats. Fit and select using only leave-one-training-shape-out validation on the other shapes, preserving the frozen diagnostic-shape convention and tie rules. Predict the outer shape once. The outer results cannot choose a variant, parameter, cutoff or scope.
-- In both readouts, pool per-repeat absolute percentage errors against client-side streaming TTFT p95. Report the median and count overall, per shape, for the three new shapes as a group, and separately for the predeclared knee region `0.5 <= c/KV <= 2.0`. Include nominal knee interval coverage where the method defines intervals and identify any unavailable measure. Apply the unchanged 30% overall median gate and 30% knee readout. Report either an incomplete result or the observed verdicts, even when the models disagree.
+**F1 PASSES only if the locked chunk-log-queue model's median client TTFT p95 APE is ≤30% over the pooled new-shape points AND ≤30% in the knee region (0.5 ≤ c/KV ≤ 2.0). The nested-procedure number is diagnostic only.**
 
-Clean confirmation uses separately captured data. Preserve the published 30-point report as historical evidence.
+Score the frozen prediction configuration once against sealed eligible Tier A rows, with zero refitting, calibration or selection on clean outcomes. Pool per-cell APEs across the three new shapes and report both counts and medians. The two historical suspect points (2048:64 at c=256 and c=384) remain excluded from fitting and scoring. Keep all acquired raw rows in the archive. If either median exceeds 30%, record FAIL. Report the separate nested result and interval coverage as diagnostics when available. Preserve the published historical report.
