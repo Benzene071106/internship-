@@ -9,6 +9,7 @@ from twinloop.preflight import (
     CLEAN_DATA_NOTICE,
     DEFAULT_GATE_STATE_PATH,
     GateState,
+    _has_negative,
     evaluate_verdict,
     run_preflight,
 )
@@ -46,6 +47,7 @@ def evaluate_recalibration(
     c_over_kv: float | None = None,
     upper_bound_s: float | None = None,
     slo_target_s: float | None = None,
+    locked_model_ape: float | None = None,
     nested_loso_ape: float | None = None,
 ) -> RecalibrationDecision:
     preflight = run_preflight(
@@ -65,18 +67,20 @@ def evaluate_recalibration(
         c_over_kv=c_over_kv,
         upper_bound_s=upper_bound_s,
         slo_target_s=slo_target_s,
-        gate_state=preflight.gate_state,
+        _gate_state=preflight.gate_state,
     )
     finite_vals = all(
         v is None or math.isfinite(v)
-        for v in (c_over_kv, upper_bound_s, slo_target_s, nested_loso_ape)
+        for v in (c_over_kv, upper_bound_s, slo_target_s, locked_model_ape, nested_loso_ape)
     )
     errors = list(preflight.errors)
     if not finite_vals:
         errors.append("non-finite recalibration metrics")
+    if _has_negative(c_over_kv, upper_bound_s, slo_target_s, locked_model_ape, nested_loso_ape) and "negative metric bound or target" not in errors:
+        errors.append("negative metric bound or target")
     ok = preflight.ok and not errors
-    within_loso = nested_loso_ape is not None and nested_loso_ape <= MAX_LOSO_APE
-    accepted = ok and within_loso
+    within_loso = locked_model_ape is not None and locked_model_ape <= MAX_LOSO_APE
+    accepted = ok and (preflight.gate_state == "PASS") and within_loso
     if audit_store is not None:
         audit_store.record_recalibration(
             expected_mechanism.mechanism_id,
@@ -90,6 +94,7 @@ def evaluate_recalibration(
                 "c_over_kv": c_over_kv,
                 "upper_bound_s": upper_bound_s,
                 "slo_target_s": slo_target_s,
+                "locked_model_ape": locked_model_ape,
                 "nested_loso_ape": nested_loso_ape,
                 "max_loso_ape": MAX_LOSO_APE,
                 "errors": errors,

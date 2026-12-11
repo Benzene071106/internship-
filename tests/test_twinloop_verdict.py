@@ -22,7 +22,7 @@ class VerdictRunnerTests(unittest.TestCase):
             self.assertNotIn("PASS", summary)
             self.assertIn(CLEAN_DATA_NOTICE, summary)
 
-    def test_candidate_ok_summary_and_ood_blocked_from_safe(self):
+    def test_candidate_ok_summary_ood_and_negative_inputs(self):
         runner = TwinVerdictRunner(slo_path=Path("configs/slos.yaml"), expected_mechanism=self.mech)
         ok_res = runner.evaluate(live_config=self.cfg, subject="s2", in_distribution=True, c_over_kv=0.3, upper_bound_s=1.0, slo_target_s=2.5)
         s2 = ok_res.format_summary()
@@ -30,6 +30,14 @@ class VerdictRunnerTests(unittest.TestCase):
         self.assertNotIn("PASS", s2)
         ood_res = runner.evaluate(live_config=self.cfg, subject="s3", in_distribution=False, c_over_kv=0.3, upper_bound_s=1.0, slo_target_s=2.5)
         self.assertEqual(ood_res.verdict, "UNKNOWN")
+        for kwargs in (
+            dict(c_over_kv=-0.1, upper_bound_s=1.0, slo_target_s=2.5),
+            dict(c_over_kv=0.2, upper_bound_s=-1.0, slo_target_s=2.5),
+            dict(c_over_kv=0.2, upper_bound_s=1.0, slo_target_s=-2.5),
+        ):
+            bad = runner.evaluate(live_config=self.cfg, subject="s_neg", in_distribution=True, **kwargs)
+            self.assertFalse(bad.ok)
+            self.assertEqual(bad.verdict, "INVALID")
 
 
 if __name__ == "__main__":

@@ -46,24 +46,30 @@ def load_gate_state(path: Path = DEFAULT_GATE_STATE_PATH) -> tuple[GateState, st
     return state, None
 
 
+def _has_negative(*vals: float | None) -> bool:
+    return any(v is not None and math.isfinite(v) and v < 0 for v in vals)
+
+
 def evaluate_verdict(
     *,
     in_distribution: bool,
     c_over_kv: float | None = None,
     upper_bound_s: float | None = None,
     slo_target_s: float | None = None,
-    gate_state: GateState | None = None,
     gate_state_path: Path = DEFAULT_GATE_STATE_PATH,
+    _gate_state: GateState | None = None,
 ) -> str:
-    if gate_state is not None:
-        if gate_state not in VALID_GATE_STATES:
-            raise ValueError(f"Invalid gate state: {gate_state!r}")
-        effective_gate: GateState = gate_state
+    if _gate_state is not None:
+        if _gate_state not in VALID_GATE_STATES:
+            raise ValueError(f"Invalid gate state: {_gate_state!r}")
+        effective_gate: GateState = _gate_state
     else:
         loaded_gate, gate_err = load_gate_state(gate_state_path)
         if gate_err is not None:
             return "FAIL"
         effective_gate = loaded_gate
+    if _has_negative(c_over_kv, upper_bound_s, slo_target_s):
+        return "INVALID"
     if c_over_kv is not None and math.isfinite(c_over_kv) and c_over_kv > 1.0:
         return "RISKY"
     has_bounds = (
@@ -97,7 +103,7 @@ def run_preflight(
     slo_path: Path,
     expected_mechanism: Mechanism,
     live_config: Mapping[str, Any],
-    in_distribution: bool = True,
+    in_distribution: bool,
     audit_store: AuditStore | None = None,
     subject: str = "preflight",
     gate_state_path: Path = DEFAULT_GATE_STATE_PATH,
@@ -109,6 +115,8 @@ def run_preflight(
     gate_state, gate_err = load_gate_state(gate_state_path)
     if gate_err is not None:
         errors.append(gate_err)
+    if _has_negative(c_over_kv, upper_bound_s, slo_target_s):
+        errors.append("negative metric bound or target")
     window_s = 0.0
     targets: dict[str, dict[str, float]] = {}
     try:
@@ -124,7 +132,7 @@ def run_preflight(
     ok = not errors
     verdict = evaluate_verdict(
         in_distribution=in_distribution, c_over_kv=c_over_kv,
-        upper_bound_s=upper_bound_s, slo_target_s=slo_target_s, gate_state=gate_state,
+        upper_bound_s=upper_bound_s, slo_target_s=slo_target_s, _gate_state=gate_state,
     )
     if audit_store is not None:
         audit_store.record_event(

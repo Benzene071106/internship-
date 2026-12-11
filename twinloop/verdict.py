@@ -9,6 +9,7 @@ from twinloop.preflight import (
     CLEAN_DATA_NOTICE,
     DEFAULT_GATE_STATE_PATH,
     GateState,
+    _has_negative,
     evaluate_verdict,
     run_preflight,
 )
@@ -71,7 +72,7 @@ class TwinVerdictRunner:
             c_over_kv=c_over_kv,
             upper_bound_s=upper_bound_s,
             slo_target_s=slo_target_s,
-            gate_state=preflight.gate_state,
+            _gate_state=preflight.gate_state,
         )
         finite_metrics = all(
             v is None or math.isfinite(v)
@@ -80,6 +81,8 @@ class TwinVerdictRunner:
         errors = list(preflight.errors)
         if not finite_metrics:
             errors.append("non-finite verdict inputs")
+        if _has_negative(c_over_kv, upper_bound_s, slo_target_s) and "negative metric bound or target" not in errors:
+            errors.append("negative metric bound or target")
         ok = preflight.ok and not errors
         if self.audit_store is not None:
             self.audit_store.record_verdict(
