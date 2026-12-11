@@ -5,3 +5,20 @@ crosscheck: failed: vLLM crosscheck outside tolerance; see /home/labuser-AI-31/s
 openloop p256_o64-q50 | /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run-2/openloop/p256_o64-q50/attempt-01-j_fhpvlc
 p256_o64-q50: /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run-2/openloop/p256_o64-q50/attempt-01-j_fhpvlc/vllm.json
 gateway-controls: failed: p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [gateway-controls/p256_o64-controls/attempt-01-kdi9ntul]
+gateway p256_o64-c10-direct_1 | /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run-2/gateway/p256_o64-c10-direct_1/attempt-01-2mmcortg
+gateway p256_o64-c10-gateway_1 | /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run-2/gateway/p256_o64-c10-gateway_1/attempt-01-xtxvbrj7
+gateway p256_o64-c10-direct_2 | /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run-2/gateway/p256_o64-c10-direct_2/attempt-01-mridjobc
+gateway p256_o64-c10-gateway_2 | /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run-2/gateway/p256_o64-c10-gateway_2/attempt-01-48tbuvhb
+Normal acceptance
+
+| req/s | metric | direct_1 | direct_2 | gateway_1 | gateway_2 | noise % | delta % | verdict |
+|---:|---|---:|---:|---:|---:|---:|---:|---|
+| 10 | ttft_p95_ms | 34.904 | 35.368 | 35.345 | 36.242 | 1.322 | 1.870 | PASS |
+| 10 | itl_p95_ms | 15.999 | 15.965 | 16.003 | 16.057 | 0.214 | 0.296 | PASS |
+| 10 | e2e_p95_ms | 1035.330 | 1036.879 | 1034.717 | 1042.709 | 0.150 | 0.252 | PASS |
+| 10 | tokens_per_s | 680.441 | 680.439 | 680.446 | 680.450 | 0.000 | 0.001 | PASS |
+| 10 | gateway_cpu_pct | 0.000 | 0.000 | 2.833 | 2.866 | n/a | n/a | PASS |
+| 10 | ttft_gap_p95_ms | n/a | n/a | 0.923 | 0.958 | n/a | n/a | PASS |
+
+10 req/s: PASS (valid arms: True)
+Overall: INCONCLUSIVE (gateway controls failed)
