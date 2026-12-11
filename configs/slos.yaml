@@ -3,12 +3,16 @@ window_s: 10
 targets:
   ChatGPT-API log:
     ttft_p95_s: 3.0
+    itl_p95_s: 0.05
 
   ChatGPT-Conversation log:
     ttft_p95_s: 3.0
+    itl_p95_s: 0.05
 
   GPT-4-API log:
     ttft_p95_s: 5.0
+    itl_p95_s: 0.1
 
   GPT-4-Conversation log:
     ttft_p95_s: 5.0
+    itl_p95_s: 0.1
