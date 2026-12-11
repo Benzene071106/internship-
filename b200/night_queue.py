@@ -480,7 +480,7 @@ def native_command(step, server, directory, duration, rate):
         "--percentile-metrics", "ttft,tpot,e2el", "--metric-percentiles", "50,95",
     ]
     if step.level:
-        return command + ["--request-rate", "inf", "--max-concurrency", str(step.level)]
+        return command + ["--save-detailed", "--request-rate", "inf", "--max-concurrency", str(step.level)]
     return command + ["--request-rate", str(rate), "--burstiness", "1"]
 
 

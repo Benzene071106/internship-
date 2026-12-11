@@ -220,3 +220,14 @@ def test_gateway_verdict_requires_completed_controls(tmp_path, monkeypatch, stat
     night.Queue(manifest, None, True).summarize_job("gateway", night.steps_for("gateway", True))
     assert calls == [status != "completed"]
     assert manifest.data["jobs"]["gateway"]["verdict"] == ("PASS" if status == "completed" else "INCONCLUSIVE")
+
+
+def test_crosscheck_native_saves_per_request_results(tmp_path):
+    server = {"base": "http://127.0.0.1:8000"}
+    for step in night.steps_for("crosscheck"):
+        command = night.native_command(step, server, tmp_path, 240, 10)
+        assert "--save-result" in command and "--save-detailed" in command
+        assert command[command.index("--result-filename") + 1] == "vllm.json"
+        assert command[command.index("--max-concurrency") + 1] == str(step.level)
+    openloop = night.steps_for("openloop")[0]
+    assert "--save-detailed" not in night.native_command(openloop, server, tmp_path, 240, 10)
