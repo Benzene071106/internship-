@@ -109,7 +109,7 @@ def fit_candidate(points, trial, config):
         weights = 1 / np.array(target)
         penalty = np.diag([0, math.sqrt(ridge), math.sqrt(ridge)])
         component_fit = lsq_linear(np.vstack((design * weights[:, None], penalty)),
-                                   np.r_[np.ones(len(target)), 0, 0],
+                                   np.r_[np.ones(len(target)), np.zeros(penalty.shape[0])],
                                    bounds=(0, np.inf), method="bvls")
         if not component_fit.success:
             raise ValueError("additive TTFT components did not converge")
