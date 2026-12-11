@@ -156,21 +156,25 @@
       "verdict": "INCONCLUSIVE"
     },
     "repeats": {
-      "status": "running",
+      "status": "completed",
       "reason": "",
       "steps": {
         "p256_o64-c64-r1": {
-          "status": "pending",
-          "attempts": []
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "repeats/p256_o64-c64-r1/attempt-01-kd_hxe1v",
+              "status": "completed",
+              "started_at": "2026-12-11T13:25:41+00:00",
+              "finished_at": "2026-12-11T13:26:16+00:00"
+            }
+          ],
+          "result": "repeats/p256_o64-c64-r1/attempt-01-kd_hxe1v"
         }
-      }
+      },
+      "summary": "repeats/report-pbo8rj2a"
     }
   },
-  "updated_at": "2026-12-11T13:25:41+00:00",
-  "current": {
-    "job": "repeats",
-    "key": "p256_o64-c64-r1",
-    "shape": "256:64",
-    "level": 64
-  }
+  "updated_at": "2026-12-11T13:26:16+00:00",
+  "current": {}
 }

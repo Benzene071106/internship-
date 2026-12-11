@@ -1,0 +1,66 @@
+{
+  "git_commit": "b447842af93d66f1a6c64bdf5cb06c19234d43ec",
+  "load_mode": "closed-loop",
+  "rows": [
+    {
+      "shape": [
+        256,
+        64
+      ],
+      "level": 64,
+      "trials": 1,
+      "valid_trials": 1,
+      "beyond_kv_capacity": "False",
+      "metrics": {
+        "ttft_p95_s_client": {
+          "median": 2.3119601979851723,
+          "min": 2.3119601979851723,
+          "max": 2.3119601979851723,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "itl_p95_s_client": {
+          "median": 0.04657914001672041,
+          "min": 0.04657914001672041,
+          "max": 0.04657914001672041,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "e2e_p95_s_client": {
+          "median": 3.384517965838313,
+          "min": 3.384517965838313,
+          "max": 3.384517965838313,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "out_tok_per_s_client": {
+          "median": 1092.08579777738,
+          "min": 1092.08579777738,
+          "max": 1092.08579777738,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "req_per_s": {
+          "median": 17.063840590271564,
+          "min": 17.063840590271564,
+          "max": 17.063840590271564,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "preemptions": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "eligible_trials": 1,
+          "spread_ratio": null,
+          "status": "insufficient trials"
+        }
+      }
+    }
+  ]
+}
