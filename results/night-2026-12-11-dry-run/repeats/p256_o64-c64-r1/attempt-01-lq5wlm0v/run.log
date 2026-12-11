@@ -1,0 +1,10 @@
+closed-loop level 64: warmup 1s + measure 30s ...
+  done: 447 ok, 0 errors, 819 tok/s, client TTFT p95 (s) 3.192, client CPU 2%, GPU 97% 
+
+### Qwen/Qwen3-32B-FP8 (closed-loop)
+
+| concurrency | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 64 | 819 | 12.77 | 3.192 | 0.0636 | 4.75 | 0.04 | 1.0 | 1492.2 | False | 0 | 97 | 2 | ok |
+
+Knee hint: not reached in this range (try higher levels or a bigger model)
