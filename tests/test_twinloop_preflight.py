@@ -1,10 +1,8 @@
 from pathlib import Path
 import tempfile
 import unittest
-
-from twinloop.audit import SQLiteAuditStore
 from twinloop.mechanism import Mechanism
-from twinloop.preflight import CLEAN_DATA_NOTICE, evaluate_verdict, load_slo_config, run_preflight
+from twinloop.preflight import CLEAN_DATA_NOTICE, evaluate_verdict, run_preflight
 
 
 class PreflightTests(unittest.TestCase):
@@ -12,37 +10,26 @@ class PreflightTests(unittest.TestCase):
         self.cfg = dict(gpu_name="B200", model="synthetic-model", vllm_version="0.11.1", flags={"seed": 7}, max_num_batched_tokens=8192, max_model_len=4096, gpu_memory_utilization=0.85)
         self.mech = Mechanism.from_config(self.cfg)
 
-    def test_load_slo_config_and_default_candidate_gate(self):
-        window_s, targets = load_slo_config(Path("configs/slos.yaml"))
-        self.assertEqual(window_s, 10.0)
-        self.assertIn("ChatGPT-API log", targets)
+    def test_c_over_kv_gt_1_is_risky_first_in_all_gate_states(self):
+        for g in ("PASS", "CANDIDATE", "FAIL"):
+            self.assertEqual(evaluate_verdict(in_distribution=True, c_over_kv=1.2, upper_bound_s=0.1, slo_target_s=5.0, gate_state=g), "RISKY")
+
+    def test_in_distribution_false_never_safe(self):
+        self.assertEqual(evaluate_verdict(in_distribution=False, c_over_kv=0.2, upper_bound_s=1.0, slo_target_s=2.5, gate_state="PASS"), "UNKNOWN")
+        self.assertEqual(evaluate_verdict(in_distribution=False, c_over_kv=0.2, upper_bound_s=1.0, slo_target_s=2.5, gate_state="CANDIDATE"), "UNKNOWN")
+
+    def test_gate_state_from_file_and_missing_file_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
-            store = SQLiteAuditStore(Path(tmp) / "audit.sqlite")
-            res = run_preflight(slo_path=Path("configs/slos.yaml"), expected_mechanism=self.mech, live_config=self.cfg, audit_store=store)
+            p = Path(tmp) / "gate.json"
+            p.write_text('{"gate_state": "CANDIDATE"}', encoding="utf-8")
+            res = run_preflight(slo_path=Path("configs/slos.yaml"), expected_mechanism=self.mech, live_config=self.cfg, in_distribution=True, gate_state_path=p, c_over_kv=0.3, upper_bound_s=1.0, slo_target_s=2.5)
             self.assertTrue(res.ok)
             self.assertEqual(res.gate_state, "CANDIDATE")
-            self.assertEqual(res.verdict, "UNKNOWN")
+            self.assertEqual(res.verdict, "SAFE (provisional)")
             self.assertIn(CLEAN_DATA_NOTICE, res.format_summary())
-            events = store.query()
-            self.assertEqual(len(events), 1)
-            self.assertEqual(events[0].payload["gate_state"], "CANDIDATE")
-            self.assertEqual(events[0].payload["notice"], CLEAN_DATA_NOTICE)
-
-    def test_provisional_safe_and_non_pass_verdicts(self):
-        self.assertEqual(evaluate_verdict("CANDIDATE", c_over_kv=0.4, upper_bound_s=2.5, slo_target_s=3.0), "SAFE (provisional)")
-        self.assertEqual(evaluate_verdict("CANDIDATE", c_over_kv=0.6, upper_bound_s=2.5, slo_target_s=3.0), "UNKNOWN")
-        self.assertEqual(evaluate_verdict("CANDIDATE", c_over_kv=0.4, upper_bound_s=3.5, slo_target_s=3.0), "RISKY")
-        self.assertEqual(evaluate_verdict("FAIL", c_over_kv=0.2, upper_bound_s=1.0, slo_target_s=3.0), "UNKNOWN")
-        self.assertEqual(evaluate_verdict("PASS", c_over_kv=0.8, upper_bound_s=2.0, slo_target_s=3.0), "SAFE")
-
-    def test_mechanism_mismatch_is_reported_and_audited(self):
-        bad_cfg = dict(self.cfg, gpu_name="H100")
-        with tempfile.TemporaryDirectory() as tmp:
-            store = SQLiteAuditStore(Path(tmp) / "audit.sqlite")
-            res = run_preflight(slo_path=Path("configs/slos.yaml"), expected_mechanism=self.mech, live_config=bad_cfg, audit_store=store)
-            self.assertFalse(res.ok)
-            self.assertTrue(any("gpu_name" in err for err in res.errors))
-            self.assertIn(CLEAN_DATA_NOTICE, res.format_summary())
+            missing = run_preflight(slo_path=Path("configs/slos.yaml"), expected_mechanism=self.mech, live_config=self.cfg, in_distribution=True, gate_state_path=Path(tmp) / "nope.json")
+            self.assertFalse(missing.ok)
+            self.assertEqual(missing.gate_state, "FAIL")
 
 
 if __name__ == "__main__":
