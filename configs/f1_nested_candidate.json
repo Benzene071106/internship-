@@ -1,0 +1,67 @@
+{
+  "name": "nested-prefill-queue-v1",
+  "historical_source": "13158109e3cef666a2817c5668676605a99ae36c",
+  "rounds": 1,
+  "trial_budget": 12,
+  "batch_token_limit": 8192,
+  "loss": "Median client TTFT p95 APE on inner leave-one-training-shape-out predictions, omitting the historical 256:64 diagnostic shape from selection loss only",
+  "tie_break": "Lowest complexity rank, then config order, at an absolute loss tolerance of 1e-12",
+  "knee_selection": "Among candidates within 1 percentage point of the best inner median APE, prefer those with observed inner knee median APE at most 30%; exact primary-loss ties favor lower complexity",
+  "ridge": 1,
+  "service_levels": 2,
+  "queue_gain_bounds": [
+    0.25,
+    4
+  ],
+  "tail_factor_floor": 1,
+  "variants": [
+    {
+      "name": "chunk-log",
+      "kind": "log",
+      "target": "p95",
+      "profile": "chunk",
+      "queue": false,
+      "complexity": 3
+    },
+    {
+      "name": "chunk-log-queue",
+      "kind": "log",
+      "target": "p95",
+      "profile": "chunk",
+      "queue": true,
+      "complexity": 4
+    },
+    {
+      "name": "prefill-queue-additive",
+      "kind": "components",
+      "target": "p95",
+      "profile": "chunk",
+      "queue": true,
+      "complexity": 5
+    },
+    {
+      "name": "p50-shape-tail",
+      "kind": "log",
+      "target": "p50",
+      "profile": "chunk",
+      "queue": false,
+      "complexity": 6
+    },
+    {
+      "name": "p50-queue-shape-tail",
+      "kind": "log",
+      "target": "p50",
+      "profile": "chunk",
+      "queue": true,
+      "complexity": 7
+    },
+    {
+      "name": "p50-components-shape-tail",
+      "kind": "components",
+      "target": "p50",
+      "profile": "chunk",
+      "queue": true,
+      "complexity": 8
+    }
+  ]
+}
