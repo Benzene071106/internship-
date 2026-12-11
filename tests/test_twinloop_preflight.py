@@ -12,11 +12,19 @@ class PreflightTests(unittest.TestCase):
 
     def test_c_over_kv_gt_1_is_risky_first_in_all_gate_states(self):
         for g in ("PASS", "CANDIDATE", "FAIL"):
-            self.assertEqual(evaluate_verdict(in_distribution=True, c_over_kv=1.2, upper_bound_s=0.1, slo_target_s=5.0, gate_state=g), "RISKY")
+            self.assertEqual(evaluate_verdict(in_distribution=True, c_over_kv=1.2, upper_bound_s=0.1, slo_target_s=5.0, _gate_state=g), "RISKY")
 
     def test_in_distribution_false_never_safe(self):
-        self.assertEqual(evaluate_verdict(in_distribution=False, c_over_kv=0.2, upper_bound_s=1.0, slo_target_s=2.5, gate_state="PASS"), "UNKNOWN")
-        self.assertEqual(evaluate_verdict(in_distribution=False, c_over_kv=0.2, upper_bound_s=1.0, slo_target_s=2.5, gate_state="CANDIDATE"), "UNKNOWN")
+        self.assertEqual(evaluate_verdict(in_distribution=False, c_over_kv=0.2, upper_bound_s=1.0, slo_target_s=2.5, _gate_state="PASS"), "UNKNOWN")
+        self.assertEqual(evaluate_verdict(in_distribution=False, c_over_kv=0.2, upper_bound_s=1.0, slo_target_s=2.5, _gate_state="CANDIDATE"), "UNKNOWN")
+
+    def test_rejects_negative_c_over_kv_upper_bound_and_slo_target(self):
+        self.assertEqual(evaluate_verdict(in_distribution=True, c_over_kv=-0.1, upper_bound_s=1.0, slo_target_s=2.5, _gate_state="PASS"), "INVALID")
+        self.assertEqual(evaluate_verdict(in_distribution=True, c_over_kv=0.2, upper_bound_s=-1.0, slo_target_s=2.5, _gate_state="PASS"), "INVALID")
+        self.assertEqual(evaluate_verdict(in_distribution=True, c_over_kv=0.2, upper_bound_s=1.0, slo_target_s=-2.5, _gate_state="PASS"), "INVALID")
+        neg_preflight = run_preflight(slo_path=Path("configs/slos.yaml"), expected_mechanism=self.mech, live_config=self.cfg, in_distribution=True, c_over_kv=-0.5, upper_bound_s=-0.2, slo_target_s=-1.0)
+        self.assertFalse(neg_preflight.ok)
+        self.assertEqual(neg_preflight.verdict, "INVALID")
 
     def test_gate_state_from_file_and_missing_file_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
