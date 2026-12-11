@@ -1,0 +1,131 @@
+{
+  "schema_version": "2",
+  "git_commit": "b447842af93d66f1a6c64bdf5cb06c19234d43ec",
+  "os": "Linux-6.8.0-134-generic-x86_64-with-glibc2.39",
+  "load_mode": "open-loop",
+  "seed": 7,
+  "prompt_tokens": 256,
+  "output_tokens": 64,
+  "duration_s": 30,
+  "order": [
+    "direct_1",
+    "gateway_1",
+    "direct_2",
+    "gateway_2"
+  ],
+  "limits": {
+    "added_ttft_p95_ms": 5,
+    "itl_p95_change_pct": 2,
+    "e2e_p95_change_pct": 2,
+    "throughput_change_pct": 2,
+    "gateway_cpu_pct": 50,
+    "ttft_gap_p95_ms": 5
+  },
+  "rows": [
+    {
+      "rate": 10,
+      "arms": {
+        "direct_1": {
+          "ttft_p95_ms": 295.50271574407816,
+          "itl_p50_ms": 28.042326319134897,
+          "itl_p95_ms": 39.55296388575955,
+          "e2e_p95_ms": 2601.1914000846446,
+          "tokens_per_s": 667.6164920342318,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "valid": true,
+          "invalid_reason": ""
+        },
+        "gateway_1": {
+          "ttft_p95_ms": 57.73707013577223,
+          "itl_p50_ms": 21.494908953115107,
+          "itl_p95_ms": 22.81195286750084,
+          "e2e_p95_ms": 1478.4146649762988,
+          "tokens_per_s": 671.9066527710805,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "valid": true,
+          "invalid_reason": ""
+        },
+        "direct_2": {
+          "ttft_p95_ms": 56.41868710517883,
+          "itl_p50_ms": 21.38591931748485,
+          "itl_p95_ms": 22.329540649754186,
+          "e2e_p95_ms": 1444.655504077673,
+          "tokens_per_s": 671.9024607232021,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "valid": true,
+          "invalid_reason": ""
+        },
+        "gateway_2": {
+          "ttft_p95_ms": 57.40591790527105,
+          "itl_p50_ms": 21.648861571318573,
+          "itl_p95_ms": 22.889556267136143,
+          "e2e_p95_ms": 1486.2327999435365,
+          "tokens_per_s": 671.9114334723716,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "valid": true,
+          "invalid_reason": ""
+        }
+      },
+      "metrics": {
+        "ttft_p95_ms": {
+          "direct_1": 295.50271574407816,
+          "gateway_1": 57.73707013577223,
+          "direct_2": 56.41868710517883,
+          "gateway_2": 57.40591790527105,
+          "noise_pct": 135.87353693364835,
+          "delta_pct": -67.28161825088998,
+          "verdict": "INCONCLUSIVE",
+          "delta_ms": -118.38920740410686
+        },
+        "itl_p95_ms": {
+          "direct_1": 39.55296388575955,
+          "gateway_1": 22.81195286750084,
+          "direct_2": 22.329540649754186,
+          "gateway_2": 22.889556267136143,
+          "noise_pct": 55.66491972257206,
+          "delta_pct": -26.147932315167775,
+          "verdict": "INCONCLUSIVE"
+        },
+        "e2e_p95_ms": {
+          "direct_1": 2601.1914000846446,
+          "gateway_1": 1478.4146649762988,
+          "direct_2": 1444.655504077673,
+          "gateway_2": 1486.2327999435365,
+          "noise_pct": 57.17151060842869,
+          "delta_pct": -26.723686408651734,
+          "verdict": "INCONCLUSIVE"
+        },
+        "tokens_per_s": {
+          "direct_1": 667.6164920342318,
+          "gateway_1": 671.9066527710805,
+          "direct_2": 671.9024607232021,
+          "gateway_2": 671.9114334723716,
+          "noise_pct": 0.639926546787198,
+          "delta_pct": 0.32094607375046,
+          "verdict": "PASS"
+        }
+      },
+      "valid": true,
+      "verdict": "INCONCLUSIVE"
+    }
+  ],
+  "verdict": "INCONCLUSIVE",
+  "control": "aa",
+  "label": "A/A control"
+}

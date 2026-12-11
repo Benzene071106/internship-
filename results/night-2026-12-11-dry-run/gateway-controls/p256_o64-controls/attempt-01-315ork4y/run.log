@@ -1,0 +1,151 @@
+Rate 10 req/s, direct_1, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 679 tok/s, client TTFT p95 (s) 0.296, client CPU 2%, GPU 96% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 679 | 10.43 | 0.296 | 0.0396 | 2.60 | 0.03 | 0.0 | 1492.2 | False | 0 | 96 | 2 | ok |
+Rate 10 req/s, gateway_1, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 681 tok/s, client TTFT p95 (s) 0.058, client CPU 2%, GPU 95% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 681 | 10.50 | 0.058 | 0.0228 | 1.48 | 0.02 | 0.0 | 1492.2 | False | 0 | 95 | 2 | ok |
+Rate 10 req/s, direct_2, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 682 tok/s, client TTFT p95 (s) 0.056, client CPU 2%, GPU 95% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 682 | 10.50 | 0.056 | 0.0223 | 1.44 | 0.02 | 0.0 | 1492.2 | False | 0 | 95 | 2 | ok |
+Rate 10 req/s, gateway_2, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 683 tok/s, client TTFT p95 (s) 0.057, client CPU 2%, GPU 95% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 683 | 10.50 | 0.057 | 0.0229 | 1.49 | 0.02 | 0.0 | 1492.2 | False | 0 | 95 | 2 | ok |
+A/A control
+
+| req/s | metric | direct_1 | direct_2 | gateway_1 | gateway_2 | noise % | delta % | verdict |
+|---:|---|---:|---:|---:|---:|---:|---:|---|
+| 10 | ttft_p95_ms | 295.503 | 56.419 | 57.737 | 57.406 | 135.874 | -67.282 | INCONCLUSIVE |
+| 10 | itl_p95_ms | 39.553 | 22.330 | 22.812 | 22.890 | 55.665 | -26.148 | INCONCLUSIVE |
+| 10 | e2e_p95_ms | 2601.191 | 1444.656 | 1478.415 | 1486.233 | 57.172 | -26.724 | INCONCLUSIVE |
+| 10 | tokens_per_s | 667.616 | 671.902 | 671.907 | 671.911 | 0.640 | 0.321 | PASS |
+
+10 req/s: INCONCLUSIVE (valid arms: True)
+Overall: INCONCLUSIVE
+Rate 10 req/s, direct_1, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 681 tok/s, client TTFT p95 (s) 0.058, client CPU 2%, GPU 96% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 681 | 10.50 | 0.058 | 0.0225 | 1.47 | 0.02 | 0.0 | 1492.2 | False | 0 | 96 | 2 | ok |
+Rate 10 req/s, gateway_1, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 683 tok/s, client TTFT p95 (s) 0.069, client CPU 2%, GPU 96% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 683 | 10.50 | 0.069 | 0.0227 | 1.49 | 0.02 | 0.0 | 1492.2 | False | 0 | 96 | 2 | ok |
+Rate 10 req/s, direct_2, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 682 tok/s, client TTFT p95 (s) 0.057, client CPU 2%, GPU 95% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 682 | 10.50 | 0.057 | 0.0226 | 1.47 | 0.02 | 0.0 | 1492.2 | False | 0 | 95 | 2 | ok |
+Rate 10 req/s, gateway_2, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 682 tok/s, client TTFT p95 (s) 0.068, client CPU 2%, GPU 94% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 682 | 10.50 | 0.068 | 0.0226 | 1.48 | 0.02 | 0.0 | 1492.2 | False | 0 | 94 | 2 | ok |
+delay10 control
+
+| req/s | metric | direct_1 | direct_2 | gateway_1 | gateway_2 | noise % | delta % | verdict |
+|---:|---|---:|---:|---:|---:|---:|---:|---|
+| 10 | ttft_p95_ms | 57.903 | 57.252 | 69.184 | 67.772 | 1.132 | 18.932 | FAIL |
+| 10 | itl_p95_ms | 22.544 | 22.562 | 22.717 | 22.601 | 0.083 | 0.469 | PASS |
+| 10 | e2e_p95_ms | 1467.452 | 1468.558 | 1487.485 | 1479.976 | 0.075 | 1.071 | PASS |
+| 10 | tokens_per_s | 671.924 | 671.911 | 671.913 | 671.913 | 0.002 | -0.001 | PASS |
+| 10 | gateway_cpu_pct | 0.000 | 0.033 | 2.466 | 2.666 | 200.000 | 15300.164 | PASS |
+| 10 | ttft_gap_p95_ms | n/a | n/a | 0.913 | 0.905 | n/a | n/a | PASS |
+
+10 req/s: FAIL (valid arms: True)
+Overall: FAIL
+Control delay10 exited nonzero; retaining output and continuing.
+Rate 10 req/s, direct_1, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 681 tok/s, client TTFT p95 (s) 0.057, client CPU 2%, GPU 95% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 681 | 10.50 | 0.057 | 0.0226 | 1.48 | 0.02 | 0.0 | 1492.2 | False | 0 | 95 | 2 | ok |
+Rate 10 req/s, gateway_1, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 681 tok/s, client TTFT p95 (s) 0.058, client CPU 3%, GPU 95% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 681 | 10.50 | 0.058 | 0.0229 | 1.49 | 0.02 | 0.0 | 1492.2 | False | 0 | 95 | 3 | ok |
+Rate 10 req/s, direct_2, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 682 tok/s, client TTFT p95 (s) 0.057, client CPU 2%, GPU 95% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 682 | 10.50 | 0.057 | 0.0225 | 1.47 | 0.02 | 0.0 | 1492.2 | False | 0 | 95 | 2 | ok |
+Rate 10 req/s, gateway_2, 1 s warmup + 30 s measurement
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 683 tok/s, client TTFT p95 (s) 0.058, client CPU 2%, GPU 95% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 683 | 10.50 | 0.058 | 0.0226 | 1.47 | 0.02 | 0.0 | 1492.2 | False | 0 | 95 | 2 | ok |
+Normal acceptance
+
+| req/s | metric | direct_1 | direct_2 | gateway_1 | gateway_2 | noise % | delta % | verdict |
+|---:|---|---:|---:|---:|---:|---:|---:|---|
+| 10 | ttft_p95_ms | 57.340 | 57.286 | 58.117 | 58.296 | 0.093 | 1.558 | PASS |
+| 10 | itl_p95_ms | 22.644 | 22.544 | 22.941 | 22.605 | 0.441 | 0.794 | PASS |
+| 10 | e2e_p95_ms | 1475.072 | 1468.101 | 1489.258 | 1472.323 | 0.474 | 0.625 | PASS |
+| 10 | tokens_per_s | 671.894 | 671.908 | 671.902 | 671.917 | 0.002 | 0.001 | PASS |
+| 10 | gateway_cpu_pct | 0.000 | 0.000 | 2.499 | 2.433 | n/a | n/a | PASS |
+| 10 | ttft_gap_p95_ms | n/a | n/a | 1.143 | 0.948 | n/a | n/a | PASS |
+
+10 req/s: PASS (valid arms: True)
+Overall: PASS
+| control | TTFT delta ms | noise % | verdict | expected | OK? |
+|---|---:|---:|---|---|---|
+| aa | -118.389 | 135.874 | INCONCLUSIVE | PASS, abs(delta) < 3 ms | no |
+| delay10 | 10.900 | 1.132 | FAIL | FAIL, 7-13 ms | yes |
+| none | 0.893 | 0.093 | PASS | PASS or INCONCLUSIVE | yes |

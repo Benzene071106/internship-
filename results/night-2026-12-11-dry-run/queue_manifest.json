@@ -82,19 +82,32 @@
       "summary": "openloop/report-2a9_rirb"
     },
     "gateway-controls": {
-      "status": "running",
-      "reason": "",
+      "status": "failed",
+      "reason": "p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [gateway-controls/p256_o64-controls/attempt-01-315ork4y]",
       "steps": {
         "p256_o64-controls": {
-          "status": "pending",
-          "attempts": []
+          "status": "failed",
+          "attempts": [
+            {
+              "directory": "gateway-controls/p256_o64-controls/attempt-01-315ork4y",
+              "status": "failed",
+              "started_at": "2026-12-11T12:30:27+00:00",
+              "reason": "p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [gateway-controls/p256_o64-controls/attempt-01-315ork4y]",
+              "finished_at": "2026-12-11T12:37:14+00:00"
+            }
+          ]
         }
       }
     },
     "gateway": {
-      "status": "pending",
+      "status": "running",
       "reason": "",
-      "steps": {}
+      "steps": {
+        "p256_o64-c10-direct_1": {
+          "status": "pending",
+          "attempts": []
+        }
+      }
     },
     "repeats": {
       "status": "pending",
@@ -102,11 +115,11 @@
       "steps": {}
     }
   },
-  "updated_at": "2026-12-11T12:30:27+00:00",
+  "updated_at": "2026-12-11T12:37:14+00:00",
   "current": {
-    "job": "gateway-controls",
-    "key": "p256_o64-controls",
+    "job": "gateway",
+    "key": "p256_o64-c10-direct_1",
     "shape": "256:64",
-    "level": "0% open loop"
+    "level": 10
   }
 }
