@@ -304,6 +304,10 @@ def make_report(points, excluded, config, lock):
     historical = [(setting.description(), setting) for family in audit.VARIANTS
                   for setting in audit.variants(family)]
     older_count = len(historical) + 3
+    locked_rows = rows[lock["selected"]["name"]]
+    locked_error = percent(audit.median_error(locked_rows))
+    sensitivity = [r for r in nested if r.point.shape != audit.DIAGNOSTIC_SHAPE]
+    sensitivity_error = percent(audit.median_error(sensitivity))
     lines = [
         "# F1 TTFT generalization audit",
         "",
@@ -320,9 +324,13 @@ def make_report(points, excluded, config, lock):
         f"under procedure `{config['name']}`. "
         "The [deployment lock](../configs/f1_deployment_lock.json) records its frozen settings. "
         "The official result evaluates fold-local selection. The deployment model was chosen "
-        "by inner validation on all provisional training shapes and still needs independent evidence.",
+        "by inner validation on all provisional training shapes and still needs independent evidence. "
+        f"The locked family has {locked_error} pooled outer APE in the fixed-family diagnostic.",
         "",
-        f"**Trials:** {older_count + len(rows)} documented variants, including {older_count} earlier "
+        f"The n=22 scoring sensitivity yielded **{sensitivity_error} median APE**. "
+        "Without 256:64, the median error exceeds the 30% reference.",
+        "",
+        f"The trial ledger contains **{older_count + len(rows)} documented variants**, including {older_count} earlier "
         f"and {len(rows)} new in {config['rounds']} round. A nested selector is a procedure and adds no variant.",
         "",
         "Selection uses only inner leave-one-training-shape-out client TTFT p95 median APE. "
