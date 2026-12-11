@@ -1,0 +1,98 @@
+{
+  "schema_version": "1",
+  "started_at": "2026-12-11T12:27:12+00:00",
+  "settings": {
+    "force": "0",
+    "dry_run": true,
+    "batch_tokens": "8192",
+    "port": 8000,
+    "gpu_selector": "0",
+    "model": "Qwen/Qwen3-32B-FP8",
+    "commit": "b447842af93d66f1a6c64bdf5cb06c19234d43ec"
+  },
+  "job_order": [
+    "crosscheck",
+    "openloop",
+    "gateway-controls",
+    "gateway",
+    "repeats"
+  ],
+  "server_attempts": [
+    {
+      "directory": "server/start-01-s431khq_",
+      "started_at": "2026-12-11T12:27:12+00:00",
+      "status": "ready",
+      "pending_drain": false,
+      "wrapper_pid": 80962,
+      "proc_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:252284332",
+      "worker_pid": 80975,
+      "worker_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:252284337"
+    }
+  ],
+  "jobs": {
+    "crosscheck": {
+      "status": "failed",
+      "reason": "vLLM crosscheck outside tolerance; see /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run/crosscheck/report-5x6v3dau/comparison_summary.json",
+      "steps": {
+        "p256_o64-c64-ours": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "crosscheck/p256_o64-c64-ours/attempt-01-_7gzdhfy",
+              "status": "completed",
+              "started_at": "2026-12-11T12:28:24+00:00",
+              "finished_at": "2026-12-11T12:29:02+00:00"
+            }
+          ],
+          "result": "crosscheck/p256_o64-c64-ours/attempt-01-_7gzdhfy"
+        },
+        "p256_o64-c64-vllm": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "crosscheck/p256_o64-c64-vllm/attempt-01-97lo3wdx",
+              "status": "completed",
+              "started_at": "2026-12-11T12:29:02+00:00",
+              "finished_at": "2026-12-11T12:29:47+00:00"
+            }
+          ],
+          "result": "crosscheck/p256_o64-c64-vllm/attempt-01-97lo3wdx"
+        }
+      },
+      "summary": "crosscheck/report-5x6v3dau",
+      "verdict": "FAIL"
+    },
+    "openloop": {
+      "status": "running",
+      "reason": "",
+      "steps": {
+        "p256_o64-q50": {
+          "status": "pending",
+          "attempts": []
+        }
+      }
+    },
+    "gateway-controls": {
+      "status": "pending",
+      "reason": "",
+      "steps": {}
+    },
+    "gateway": {
+      "status": "pending",
+      "reason": "",
+      "steps": {}
+    },
+    "repeats": {
+      "status": "pending",
+      "reason": "",
+      "steps": {}
+    }
+  },
+  "updated_at": "2026-12-11T12:29:47+00:00",
+  "current": {
+    "job": "openloop",
+    "key": "p256_o64-q50",
+    "shape": "256:64",
+    "level": "50% open loop"
+  }
+}

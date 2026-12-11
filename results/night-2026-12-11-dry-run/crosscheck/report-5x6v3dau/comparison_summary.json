@@ -1,0 +1,29 @@
+{
+  "git_commit": "b447842af93d66f1a6c64bdf5cb06c19234d43ec",
+  "load_mode": "closed-loop",
+  "verdict": "FAIL",
+  "rows": [
+    {
+      "concurrency": 64,
+      "verdict": "FAIL",
+      "throughput_req_per_s": {
+        "ours": 12.764656192547749,
+        "vllm_bench_serve": 12.662636408778933,
+        "relative_delta": 0.00805675694029134,
+        "relative_limit": 0.1,
+        "status": "PASS"
+      },
+      "ttft_p95_ms": {
+        "ours": 3208.484555128962,
+        "vllm_bench_serve": 5302.769124135375,
+        "relative_delta": -0.3949416842370805,
+        "relative_limit": 0.15,
+        "status": "FAIL"
+      },
+      "ttft_samples": {
+        "ours": 447.0,
+        "vllm_bench_serve": 383.0
+      }
+    }
+  ]
+}
