@@ -1,0 +1,40 @@
+INFO 12-11 13:15:16 [scheduler.py:216] Chunked prefill is enabled with max_num_batched_tokens=2048.
+Namespace(subparser='bench', bench_type='serve', dispatch_function=<function BenchmarkServingSubcommand.cmd at 0x700b5126f560>, seed=7, num_prompts=512, dataset_name='random', no_stream=False, dataset_path=None, no_oversample=False, skip_chat_template=False, disable_shuffle=False, custom_output_len=256, spec_bench_output_len=256, spec_bench_category=None, sonnet_input_len=550, sonnet_output_len=150, sonnet_prefix_len=200, sharegpt_output_len=None, blazedit_min_distance=0.0, blazedit_max_distance=1.0, random_input_len=256, random_output_len=64, random_range_ratio=0.0, random_prefix_len=0, random_batch_size=1, no_reranker=False, random_mm_base_items_per_request=1, random_mm_num_mm_items_range_ratio=0.0, random_mm_limit_mm_per_prompt={'image': 255, 'video': 1}, random_mm_bucket_config={(256, 256, 1): 0.5, (720, 1280, 1): 0.5, (720, 1280, 16): 0.0}, hf_subset=None, hf_split=None, hf_name=None, hf_output_len=None, prefix_repetition_prefix_len=256, prefix_repetition_suffix_len=256, prefix_repetition_num_prefixes=10, prefix_repetition_output_len=128, label=None, backend='openai', base_url='http://127.0.0.1:8000', host='127.0.0.1', port=8000, endpoint='/v1/completions', header=None, max_concurrency=64, model='Qwen/Qwen3-32B-FP8', tokenizer=None, use_beam_search=False, logprobs=None, request_rate=inf, burstiness=1.0, trust_remote_code=False, disable_tqdm=True, num_warmups=0, profile=False, save_result=True, save_detailed=False, append_result=False, metadata=None, result_dir='/home/labuser-AI-31/sweeps/night-2026-12-11-dry-run-2/crosscheck/p256_o64-c64-vllm/attempt-01-g9ihi2kk', result_filename='vllm.json', ignore_eos=True, percentile_metrics='ttft,tpot,e2el', metric_percentiles='50,95', goodput=None, request_id_prefix='bench-b81a4b70-', top_p=None, top_k=None, min_p=None, temperature=None, frequency_penalty=None, presence_penalty=None, repetition_penalty=None, tokenizer_mode='auto', served_model_name=None, lora_modules=None, ramp_up_strategy=None, ramp_up_start_rps=None, ramp_up_end_rps=None, ready_check_timeout_sec=600, extra_body=None)
+INFO 12-11 13:15:19 [datasets.py:613] Sampling input_len from [256, 256] and output_len from [64, 64]
+Starting initial single prompt test run...
+Waiting for endpoint to become up in 600 seconds
+ |          | 00:00 elapsed, ? remaining |          | 00:00 elapsed, 00:08 remaining |          | 00:00 elapsed, 169:41:20 remaining
+Initial test run completed.
+Starting main benchmark run...
+Traffic request rate: inf
+Burstiness factor: 1.0 (Poisson process)
+Maximum request concurrency: 64
+tip: install termplotlib and gnuplot to plot the metrics
+============ Serving Benchmark Result ============
+Successful requests:                     512       
+Failed requests:                         0         
+Maximum request concurrency:             64        
+Benchmark duration (s):                  31.79     
+Total input tokens:                      131072    
+Total generated tokens:                  32768     
+Request throughput (req/s):              16.11     
+Output token throughput (tok/s):         1030.74   
+Peak output token throughput (tok/s):    3584.00   
+Peak concurrent requests:                128.00    
+Total Token throughput (tok/s):          5153.71   
+---------------Time to First Token----------------
+Mean TTFT (ms):                          1940.74   
+Median TTFT (ms):                        1950.76   
+P50 TTFT (ms):                           1950.76   
+P95 TTFT (ms):                           3534.98   
+-----Time per Output Token (excl. 1st token)------
+Mean TPOT (ms):                          32.22     
+Median TPOT (ms):                        28.43     
+P50 TPOT (ms):                           28.43     
+P95 TPOT (ms):                           72.16     
+----------------End-to-end Latency----------------
+Mean E2EL (ms):                          3970.81   
+Median E2EL (ms):                        4650.23   
+P50 E2EL (ms):                           4650.23   
+P95 E2EL (ms):                           4667.45   
+==================================================
