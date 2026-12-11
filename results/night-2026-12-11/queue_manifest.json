@@ -1,0 +1,83 @@
+{
+  "schema_version": "1",
+  "started_at": "2026-12-11T12:00:41+00:00",
+  "settings": {
+    "force": "0",
+    "dry_run": false,
+    "batch_tokens": "8192",
+    "port": 8000,
+    "gpu_selector": "0",
+    "model": "Qwen/Qwen3-32B-FP8",
+    "commit": "b73da89b362c354652c1fa7307001ecb1067aed6"
+  },
+  "job_order": [
+    "crosscheck",
+    "openloop",
+    "gateway-controls",
+    "gateway",
+    "repeats"
+  ],
+  "server_attempts": [
+    {
+      "directory": "server/start-01-08n95rxn",
+      "started_at": "2026-12-11T12:00:41+00:00",
+      "status": "stopped",
+      "pending_drain": false,
+      "wrapper_pid": 78373,
+      "proc_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:252125279",
+      "reason": "vLLM did not become healthy; see launcher.log"
+    },
+    {
+      "directory": "server/start-02-vy819q9d",
+      "started_at": "2026-12-11T12:02:41+00:00",
+      "status": "stopped",
+      "pending_drain": false,
+      "wrapper_pid": 78638,
+      "proc_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:252137281",
+      "reason": "vLLM did not become healthy; see launcher.log"
+    },
+    {
+      "directory": "server/start-03-okod9if3",
+      "started_at": "2026-12-11T12:04:41+00:00",
+      "status": "stopped",
+      "pending_drain": false,
+      "wrapper_pid": 78932,
+      "proc_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:252149283",
+      "reason": "vLLM did not become healthy; see launcher.log"
+    }
+  ],
+  "jobs": {
+    "crosscheck": {
+      "status": "failed",
+      "reason": "server unstable",
+      "steps": {
+        "p256_o64-c64-ours": {
+          "status": "pending",
+          "attempts": []
+        }
+      }
+    },
+    "openloop": {
+      "status": "failed",
+      "reason": "server unstable",
+      "steps": {}
+    },
+    "gateway-controls": {
+      "status": "failed",
+      "reason": "server unstable",
+      "steps": {}
+    },
+    "gateway": {
+      "status": "failed",
+      "reason": "server unstable",
+      "steps": {}
+    },
+    "repeats": {
+      "status": "failed",
+      "reason": "server unstable",
+      "steps": {}
+    }
+  },
+  "updated_at": "2026-12-11T12:06:41+00:00",
+  "current": {}
+}
