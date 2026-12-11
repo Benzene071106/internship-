@@ -1,0 +1,131 @@
+{
+  "schema_version": "2",
+  "git_commit": "b447842af93d66f1a6c64bdf5cb06c19234d43ec",
+  "os": "Linux-6.8.0-134-generic-x86_64-with-glibc2.39",
+  "load_mode": "open-loop",
+  "seed": 7,
+  "prompt_tokens": 256,
+  "output_tokens": 64,
+  "duration_s": 30,
+  "order": [
+    "direct_1",
+    "gateway_1",
+    "direct_2",
+    "gateway_2"
+  ],
+  "limits": {
+    "added_ttft_p95_ms": 5,
+    "itl_p95_change_pct": 2,
+    "e2e_p95_change_pct": 2,
+    "throughput_change_pct": 2,
+    "gateway_cpu_pct": 50,
+    "ttft_gap_p95_ms": 5
+  },
+  "rows": [
+    {
+      "rate": 10,
+      "arms": {
+        "direct_1": {
+          "ttft_p95_ms": 146.67652593925595,
+          "itl_p50_ms": 17.280030189939435,
+          "itl_p95_ms": 23.472371015934243,
+          "e2e_p95_ms": 1532.9116969369352,
+          "tokens_per_s": 678.297104267401,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "valid": true,
+          "invalid_reason": ""
+        },
+        "gateway_1": {
+          "ttft_p95_ms": 34.65841896831989,
+          "itl_p50_ms": 14.978785526066545,
+          "itl_p95_ms": 16.019394983434015,
+          "e2e_p95_ms": 1036.3648971542716,
+          "tokens_per_s": 680.440992663142,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "valid": true,
+          "invalid_reason": ""
+        },
+        "direct_2": {
+          "ttft_p95_ms": 34.02707166969776,
+          "itl_p50_ms": 14.946164541123878,
+          "itl_p95_ms": 16.027533013137088,
+          "e2e_p95_ms": 1038.6106548830867,
+          "tokens_per_s": 680.4432402407458,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "valid": true,
+          "invalid_reason": ""
+        },
+        "gateway_2": {
+          "ttft_p95_ms": 35.49748472869396,
+          "itl_p50_ms": 14.981849969083827,
+          "itl_p95_ms": 16.016941598897414,
+          "e2e_p95_ms": 1035.8284590765834,
+          "tokens_per_s": 680.4479539184773,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "valid": true,
+          "invalid_reason": ""
+        }
+      },
+      "metrics": {
+        "ttft_p95_ms": {
+          "direct_1": 146.67652593925595,
+          "gateway_1": 34.65841896831989,
+          "direct_2": 34.02707166969776,
+          "gateway_2": 35.49748472869396,
+          "noise_pct": 124.67870674421648,
+          "delta_pct": -61.17625513531132,
+          "verdict": "INCONCLUSIVE",
+          "delta_ms": -55.27384695596993
+        },
+        "itl_p95_ms": {
+          "direct_1": 23.472371015934243,
+          "gateway_1": 16.019394983434015,
+          "direct_2": 16.027533013137088,
+          "gateway_2": 16.016941598897414,
+          "noise_pct": 37.695473879216856,
+          "delta_pct": -18.895153368592563,
+          "verdict": "INCONCLUSIVE"
+        },
+        "e2e_p95_ms": {
+          "direct_1": 1532.9116969369352,
+          "gateway_1": 1036.3648971542716,
+          "direct_2": 1038.6106548830867,
+          "gateway_2": 1035.8284590765834,
+          "noise_pct": 38.444234537102254,
+          "delta_pct": -19.417641664120147,
+          "verdict": "INCONCLUSIVE"
+        },
+        "tokens_per_s": {
+          "direct_1": 678.297104267401,
+          "gateway_1": 680.440992663142,
+          "direct_2": 680.4432402407458,
+          "gateway_2": 680.4479539184773,
+          "noise_pct": 0.31590082417427745,
+          "delta_pct": 0.15813191108637847,
+          "verdict": "PASS"
+        }
+      },
+      "valid": true,
+      "verdict": "INCONCLUSIVE"
+    }
+  ],
+  "verdict": "INCONCLUSIVE",
+  "control": "aa",
+  "label": "A/A control"
+}
