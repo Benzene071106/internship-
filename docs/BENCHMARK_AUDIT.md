@@ -53,3 +53,20 @@ MET means the stated gate is established for the evidence scope named here. PART
 | G16 No neighbour load | MISSING | Three idle samples prove startup conditions only. No qualifying same-window neighbour evidence was published. Use an exclusive slot or document process-level overlap across each measurement; label shared-GPU results with that evidence, and keep the historical 2048:64 c=256/384 points out of F1 training (IN-2/19). |
 
 The next hardware decision is an approved clean slot and a passing five-job dry queue. Track work against the referenced issues. Laptop validation supports the named review commits; it cannot close gates that require real measurements. See the dated operator requests in [DGX_REQUESTS.md](DGX_REQUESTS.md).
+
+## Benchmark audit 3 — 11 December 2026 IST
+
+Scheduled checkpoint 05:00 IST. The automation was delivered at 09:52 IST on the scheduled date, so the evidence was checked then.
+
+Re-fetched GitHub main at `c08787e972af0b352ad946a7b4b2ff88fcf5f789` and results at `fd5bb254d9bade33b0ccc8e88a4039d02205a9e5`. Both match Audit 2. The result tree contains the historical sweep, the 8 December dry-run artifacts, and the [10 December failed dry queue](https://github.com/Benzene071106/internship-/blob/fd5bb254/results/dry-20261210/STATUS.md). That queue completed 0 of 5 jobs after three server starts. The published record contains no later dry run, clean repeats or full benchmark. The latest operator sample in this audit record is from 10 December and cannot establish current GPU readiness.
+
+| Gates reviewed | Disposition |
+|---|---|
+| G1–G10 and G15 | PARTIAL, as in Audit 2. Require the reviewed dry queue to pass and publish raw data and provenance from eligible runs. Four-group ITL SLOs remain open for G7. |
+| G11 | PARTIAL. The synthetic M/D/1 check passed. Historical F1 TTFT LOSO error of 43.16% and the 256:64 throughput fold at 47.63% still exceed the 30% limit. |
+| G12 | PARTIAL. Synthetic scoring exists. The published results lack a qualifying live fault run and matched ground truth. |
+| G13 | MET for the laptop review scope at `3d83fef`. Deployed scrapes, timing, paging and heartbeat-provider evidence remain open. |
+| G14 | PARTIAL. The recorded Windows and Linux results refer to different review heads. The final selected stack still needs verification on both OSs. |
+| G16 | MISSING. The published evidence has no qualifying same-window neighbour-load record. The two suspect historical points remain excluded. |
+
+Gate states did not change. Use the dated [operator requests](DGX_REQUESTS.md) after an explicit queue-ready approval and a fresh idle check. Keep the failed attempt as diagnostic evidence and preserve raw data and run identifiers for the next reviewed attempt.
