@@ -100,26 +100,77 @@
       }
     },
     "gateway": {
-      "status": "running",
+      "status": "completed",
       "reason": "",
       "steps": {
         "p256_o64-c10-direct_1": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-direct_1/attempt-01-d8j7wcxi",
+              "status": "completed",
+              "started_at": "2026-12-11T12:37:14+00:00",
+              "finished_at": "2026-12-11T12:37:49+00:00"
+            }
+          ],
+          "result": "gateway/p256_o64-c10-direct_1/attempt-01-d8j7wcxi"
+        },
+        "p256_o64-c10-gateway_1": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-gateway_1/attempt-01-pvu9zmvi",
+              "status": "completed",
+              "started_at": "2026-12-11T12:37:49+00:00",
+              "finished_at": "2026-12-11T12:38:24+00:00"
+            }
+          ],
+          "result": "gateway/p256_o64-c10-gateway_1/attempt-01-pvu9zmvi"
+        },
+        "p256_o64-c10-direct_2": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-direct_2/attempt-01-1r4itusj",
+              "status": "completed",
+              "started_at": "2026-12-11T12:38:24+00:00",
+              "finished_at": "2026-12-11T12:38:59+00:00"
+            }
+          ],
+          "result": "gateway/p256_o64-c10-direct_2/attempt-01-1r4itusj"
+        },
+        "p256_o64-c10-gateway_2": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-gateway_2/attempt-01-gge5bxkn",
+              "status": "completed",
+              "started_at": "2026-12-11T12:38:59+00:00",
+              "finished_at": "2026-12-11T12:39:34+00:00"
+            }
+          ],
+          "result": "gateway/p256_o64-c10-gateway_2/attempt-01-gge5bxkn"
+        }
+      },
+      "summary": "gateway/report-127h4r_6",
+      "verdict": "INCONCLUSIVE"
+    },
+    "repeats": {
+      "status": "running",
+      "reason": "",
+      "steps": {
+        "p256_o64-c64-r1": {
           "status": "pending",
           "attempts": []
         }
       }
-    },
-    "repeats": {
-      "status": "pending",
-      "reason": "",
-      "steps": {}
     }
   },
-  "updated_at": "2026-12-11T12:37:14+00:00",
+  "updated_at": "2026-12-11T12:39:34+00:00",
   "current": {
-    "job": "gateway",
-    "key": "p256_o64-c10-direct_1",
+    "job": "repeats",
+    "key": "p256_o64-c64-r1",
     "shape": "256:64",
-    "level": 10
+    "level": 64
   }
 }
