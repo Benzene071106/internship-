@@ -1,0 +1,8 @@
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 683 tok/s, client TTFT p95 (s) 0.059, client CPU 2%, GPU 95% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 683 | 10.53 | 0.059 | 0.0217 | 1.41 | 0.02 | 0.0 | 1492.2 | False | 0 | 95 | 2 | ok |
