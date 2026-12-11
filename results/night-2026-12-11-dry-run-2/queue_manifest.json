@@ -63,25 +63,33 @@
       "verdict": "FAIL"
     },
     "openloop": {
-      "status": "running",
+      "status": "completed",
       "reason": "",
       "steps": {
         "p256_o64-q50": {
-          "status": "running",
+          "status": "completed",
           "attempts": [
             {
               "directory": "openloop/p256_o64-q50/attempt-01-j_fhpvlc",
-              "status": "running",
-              "started_at": "2026-12-11T13:15:54+00:00"
+              "status": "completed",
+              "started_at": "2026-12-11T13:15:54+00:00",
+              "finished_at": "2026-12-11T13:16:34+00:00"
             }
-          ]
+          ],
+          "result": "openloop/p256_o64-q50/attempt-01-j_fhpvlc"
         }
-      }
+      },
+      "summary": "openloop/report-dpal2zq4"
     },
     "gateway-controls": {
-      "status": "pending",
+      "status": "running",
       "reason": "",
-      "steps": {}
+      "steps": {
+        "p256_o64-controls": {
+          "status": "pending",
+          "attempts": []
+        }
+      }
     },
     "gateway": {
       "status": "pending",
@@ -94,12 +102,11 @@
       "steps": {}
     }
   },
-  "updated_at": "2026-12-11T13:15:54+00:00",
+  "updated_at": "2026-12-11T13:16:34+00:00",
   "current": {
-    "job": "openloop",
-    "key": "p256_o64-q50",
+    "job": "gateway-controls",
+    "key": "p256_o64-controls",
     "shape": "256:64",
-    "level": "50% open loop",
-    "started_at": "2026-12-11T13:15:54+00:00"
+    "level": "0% open loop"
   }
 }
