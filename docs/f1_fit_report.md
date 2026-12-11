@@ -2,6 +2,10 @@
 
 **Fixed gate: FAIL — 34.60% pooled outer LOSO median TTFT p95 APE against 30%.**
 
+**Headline:** overall median APE **34.60%** · knee median APE **56.91%** · knee interval coverage **57.1%**.
+
+**Knee-aware readout: FAIL.** The readout requires both an official PASS and a measured knee median APE at or below 30%.
+
 Inputs: published results/sweep CSVs at `13158109e3cef666a2817c5668676605a99ae36c`. Client-side streaming TTFT p95 is the measured outcome. The archived inputs are a provisional closed-loop sweep on a shared GPU with eight scheduled levels per shape. This is an analysis of existing data.
 
 ## 1. Diagnose the current models
@@ -37,14 +41,53 @@ Intervals use the 5th/95th percentiles of signed log(actual/predicted) residuals
 
 Each cell reports median APE / interval coverage / mean width. Knee-region points have 0.5 ≤ concurrency/KV ≤ 2, across both regimes. OOD means an unseen shape. The ID estimate holds out all repeats of one level but retains other levels from that shape.
 
+
+### Ranked by overall error
+
 | Variant | Outer LOSO (OOD) | Pre-KV | Beyond KV | Knee region | 256:64 only |
 |---|---|---|---|---|---|
-| isotonic-pchip | 54.60% / 86.7% / 85.4s (n=30) | 46.22% / 96.0% / 61.2s (n=25) | 76.15% / 40.0% / 206.6s (n=5) | 51.21% / 85.7% / 105.2s (n=7) | 265.12% / 87.5% / 68.9s (n=8) |
-| kv-isotonic-pchip | 42.96% / 86.7% / 77.0s (n=30) | 44.63% / 84.0% / 18.7s (n=25) | 33.72% / 100.0% / 368.5s (n=5) | 51.05% / 71.4% / 73.1s (n=7) | 43.62% / 87.5% / 4.3s (n=8) |
-| kv-pchip-queue | 42.21% / 90.0% / 34.1s (n=30) | 44.63% / 88.0% / 9.8s (n=25) | 37.75% / 100.0% / 155.7s (n=5) | 44.63% / 100.0% / 33.7s (n=7) | 43.62% / 75.0% / 4.0s (n=8) |
-| shape-log | 59.58% / 80.0% / 42.7s (n=30) | 51.27% / 88.0% / 18.5s (n=25) | 78.22% / 40.0% / 163.4s (n=5) | 47.26% / 57.1% / 43.1s (n=7) | 54.66% / 87.5% / 5.7s (n=8) |
 | shape-log-queue | 34.60% / 86.7% / 24.2s (n=30) | 30.40% / 88.0% / 9.4s (n=25) | 60.74% / 80.0% / 97.9s (n=5) | 56.91% / 57.1% / 22.9s (n=7) | 22.63% / 87.5% / 6.4s (n=8) |
 | Nested selection | 34.60% / 86.7% / 44.6s (n=30) | 30.40% / 88.0% / 15.3s (n=25) | 66.20% / 80.0% / 191.2s (n=5) | 56.91% / 57.1% / 36.9s (n=7) | 22.63% / 87.5% / 6.4s (n=8) |
+| kv-pchip-queue | 42.21% / 90.0% / 34.1s (n=30) | 44.63% / 88.0% / 9.8s (n=25) | 37.75% / 100.0% / 155.7s (n=5) | 44.63% / 100.0% / 33.7s (n=7) | 43.62% / 75.0% / 4.0s (n=8) |
+| kv-isotonic-pchip | 42.96% / 86.7% / 77.0s (n=30) | 44.63% / 84.0% / 18.7s (n=25) | 33.72% / 100.0% / 368.5s (n=5) | 51.05% / 71.4% / 73.1s (n=7) | 43.62% / 87.5% / 4.3s (n=8) |
+| isotonic-pchip | 54.60% / 86.7% / 85.4s (n=30) | 46.22% / 96.0% / 61.2s (n=25) | 76.15% / 40.0% / 206.6s (n=5) | 51.21% / 85.7% / 105.2s (n=7) | 265.12% / 87.5% / 68.9s (n=8) |
+| shape-log | 59.58% / 80.0% / 42.7s (n=30) | 51.27% / 88.0% / 18.5s (n=25) | 78.22% / 40.0% / 163.4s (n=5) | 47.26% / 57.1% / 43.1s (n=7) | 54.66% / 87.5% / 5.7s (n=8) |
+
+### Ranked by knee-region error
+
+The knee-weighted score is the arithmetic mean of the per-shape median APEs within the knee region. Each represented shape receives equal weight. Shapes with zero knee points do not enter that mean. This score is a diagnostic and is not used for model selection.
+
+Knee sample counts by shape: p2048_o512: 3, p2048_o64: 2, p256_o512: 2, p256_o64: 0. The sample is small.
+
+| Variant | Knee median APE / coverage / width | Knee-weighted APE | Overall median APE |
+|---|---|---:|---:|
+| kv-pchip-queue | 44.63% / 100.0% / 33.7s (n=7) | 73.12% | 42.21% |
+| shape-log | 47.26% / 57.1% / 43.1s (n=7) | 91.90% | 59.58% |
+| kv-isotonic-pchip | 51.05% / 71.4% / 73.1s (n=7) | 76.99% | 42.96% |
+| isotonic-pchip | 51.21% / 85.7% / 105.2s (n=7) | 350.94% | 54.60% |
+| shape-log-queue | 56.91% / 57.1% / 22.9s (n=7) | 59.41% | 34.60% |
+| Nested selection | 56.91% / 57.1% / 36.9s (n=7) | 55.53% | 34.60% |
+
+No variant wins both rankings: best overall is shape-log-queue, Nested selection; best at the knee is kv-pchip-queue (ties at reported precision).
+Nested selection is worse at the knee than kv-pchip-queue (56.91% versus 44.63%).
+
+### Scoring sensitivity without 256:64 (n=22)
+
+This view removes 256:64 from the scored set only. When that shape belonged to a training fold, it stays there, including in interval calibration. The inner objective still omits its validation loss. The predictions, intervals and selected settings are reused as generated. A training ablation would require new fits and is outside this reporting-only change.
+
+| Variant | Outer LOSO sensitivity | Pre-KV | Beyond KV | Knee region | Shift vs full (pp) | 30% reference |
+|---|---|---|---|---|---:|---|
+| isotonic-pchip | 43.37% / 86.4% / 91.4s (n=22) | 40.48% / 100.0% / 57.6s (n=17) | 76.15% / 40.0% / 206.6s (n=5) | 51.21% / 85.7% / 105.2s (n=7) | -11.23 | FAIL |
+| kv-isotonic-pchip | 42.06% / 86.4% / 103.4s (n=22) | 44.63% / 82.4% / 25.5s (n=17) | 33.72% / 100.0% / 368.5s (n=5) | 51.05% / 71.4% / 73.1s (n=7) | -0.90 | FAIL |
+| kv-pchip-queue | 41.31% / 95.5% / 45.1s (n=22) | 44.63% / 94.1% / 12.6s (n=17) | 37.75% / 100.0% / 155.7s (n=5) | 44.63% / 100.0% / 33.7s (n=7) | -0.90 | FAIL |
+| shape-log | 62.83% / 77.3% / 56.1s (n=22) | 51.27% / 88.2% / 24.6s (n=17) | 78.22% / 40.0% / 163.4s (n=5) | 47.26% / 57.1% / 43.1s (n=7) | +3.25 | FAIL |
+| shape-log-queue | 44.08% / 86.4% / 30.6s (n=22) | 35.79% / 88.2% / 10.8s (n=17) | 60.74% / 80.0% / 97.9s (n=5) | 56.91% / 57.1% / 22.9s (n=7) | +9.48 | FAIL |
+| Nested selection | 48.65% / 86.4% / 58.4s (n=22) | 35.79% / 88.2% / 19.4s (n=17) | 66.20% / 80.0% / 191.2s (n=5) | 56.91% / 57.1% / 36.9s (n=7) | +14.05 | FAIL |
+
+256:64 contributes no knee points, so the sensitivity has the same knee results.
+The nested-selection median shifts +14.05 percentage points (34.60% to 48.65%); its 30% reference verdict is FAIL (full-set verdict FAIL). The official gate uses all 30 points.
+
+### In-distribution check and outer fold choices
 
 In-distribution level holdouts (nested selection): **39.35% / 86.7% / 23.0s (n=30)**. ID knee subset: 42.04% / 85.7% / 17.1s (n=7). ID 256:64: 42.76% / 75.0% / 4.8s (n=8).
 

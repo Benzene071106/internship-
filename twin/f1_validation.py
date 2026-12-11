@@ -339,13 +339,165 @@ def diagnose(points):
     return data
 
 
+def is_knee(point):
+    return 0.5 <= point.load <= 2
+
+
+def median_error(rows):
+    return median(r.error for r in rows) if rows else math.nan
+
+
+def coverage(rows):
+    return sum(r.low <= r.point.ttft <= r.high for r in rows) / len(rows) if rows else math.nan
+
+
+def knee_rows(rows):
+    return [r for r in rows if is_knee(r.point)]
+
+
+def regime_rows(rows):
+    return (rows, [r for r in rows if r.point.load <= 1], [r for r in rows if r.point.load > 1],
+            knee_rows(rows))
+
+
 def summarize(rows):
     if not rows:
         return "-"
-    stats = median(r.error for r in rows)
-    coverage = sum(r.low <= r.point.ttft <= r.high for r in rows) / len(rows)
     width = float(np.mean([r.high - r.low for r in rows]))
-    return f"{stats:.2%} / {coverage:.1%} / {width:.1f}s (n={len(rows)})"
+    return f"{median_error(rows):.2%} / {coverage(rows):.1%} / {width:.1f}s (n={len(rows)})"
+
+
+def review_verdict(official, knee_error):
+    """Knee safeguard for reporting. The official pooled gate is separate."""
+    if official == "FAIL":
+        return "FAIL"
+    if official != "PASS" or not math.isfinite(knee_error) or knee_error > TTFT_GATE:
+        return "NOT DECISIVE"
+    return "PASS"
+
+
+def report_header(rows):
+    official = ttft_verdict([r.error for r in rows])
+    typical = median_error(rows)
+    knee = knee_rows(rows)
+    knee_error = median_error(knee)
+    knee_coverage = coverage(knee)
+    fixed = (f"**Fixed gate: {official} — {fmt_error(typical)} pooled outer LOSO median TTFT p95 APE "
+             f"against {TTFT_GATE:.0%}.**")
+    coverage_text = f"{knee_coverage:.1%}" if math.isfinite(knee_coverage) else "-"
+    headline = (f"**Headline:** overall median APE **{fmt_error(typical)}** · knee median APE "
+                f"**{fmt_error(knee_error)}** · knee interval coverage **{coverage_text}**.")
+    review = (f"**Knee-aware readout: {review_verdict(official, knee_error)}.** The readout "
+              f"requires both an official PASS and a measured knee median APE at or below {TTFT_GATE:.0%}.")
+    return (fixed, headline, review), official
+
+
+def sort_key(value):
+    return value if math.isfinite(value) else math.inf
+
+
+def knee_weighted(rows):
+    by_shape = defaultdict(list)
+    for row in knee_rows(rows):
+        by_shape[row.point.shape].append(row)
+    medians = [median_error(part) for part in by_shape.values()]
+    return float(np.mean(medians)) if medians else math.nan
+
+
+def report_rankings(candidates, points):
+    overall = sorted(candidates, key=lambda name: sort_key(median_error(candidates[name])))
+    knee = sorted(candidates, key=lambda name: sort_key(median_error(knee_rows(candidates[name]))))
+    counts = ", ".join(f"{shape}: {sum(p.shape == shape and is_knee(p) for p in points)}"
+                       for shape in groups(points))
+    lines = [
+        "",
+        "### Ranked by overall error",
+        "",
+        "| Variant | Outer LOSO (OOD) | Pre-KV | Beyond KV | Knee region | 256:64 only |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name in overall:
+        rows = candidates[name]
+        diagnostic = [r for r in rows if r.point.shape == DIAGNOSTIC_SHAPE]
+        lines.append(f"| {name} | " + " | ".join(map(summarize, (*regime_rows(rows), diagnostic))) + " |")
+    lines.extend([
+        "",
+        "### Ranked by knee-region error",
+        "",
+        "The knee-weighted score is the arithmetic mean of the per-shape median APEs within "
+        "the knee region. Each represented shape receives equal weight. Shapes with zero knee "
+        "points do not enter that mean. This score is a diagnostic and is not used for model selection.",
+        "",
+        f"Knee sample counts by shape: {counts}. The sample is small.",
+        "",
+        "| Variant | Knee median APE / coverage / width | Knee-weighted APE | Overall median APE |",
+        "|---|---|---:|---:|",
+    ])
+    for name in knee:
+        rows = candidates[name]
+        lines.append(f"| {name} | {summarize(knee_rows(rows))} | {fmt_error(knee_weighted(rows))} | "
+                     f"{fmt_error(median_error(rows))} |")
+
+    def leaders(order, score):
+        best = score(candidates[order[0]])
+        return {name for name in order if math.isfinite(best)
+                and fmt_error(score(candidates[name])) == fmt_error(best)}
+
+    overall_best = leaders(overall, median_error)
+    knee_best = leaders(knee, lambda rows: median_error(knee_rows(rows)))
+    lines.append("")
+    if knee_best and overall_best:
+        first = ", ".join(name for name in overall if name in overall_best)
+        second = ", ".join(name for name in knee if name in knee_best)
+        agreement = "The rankings share a winner" if overall_best & knee_best else "No variant wins both rankings"
+        lines.append(f"{agreement}: best overall is {first}; best at the knee is {second} "
+                     "(ties at reported precision).")
+        selected_knee = median_error(knee_rows(candidates["Nested selection"]))
+        best_knee = median_error(knee_rows(candidates[knee[0]]))
+        if selected_knee > best_knee:
+            lines.append(f"Nested selection is worse at the knee than {knee[0]} "
+                         f"({selected_knee:.2%} versus {best_knee:.2%}).")
+    else:
+        lines.append("The ranking comparison is not decisive because knee observations are unavailable.")
+    return lines
+
+
+def report_sensitivity(candidates, points):
+    selected = candidates["Nested selection"]
+    scored = {name: [r for r in rows if r.point.shape != DIAGNOSTIC_SHAPE] for name, rows in candidates.items()}
+    n = len(scored["Nested selection"])
+    lines = [
+        "",
+        f"### Scoring sensitivity without 256:64 (n={n})",
+        "",
+        "This view removes 256:64 from the scored set only. When that shape belonged to a training "
+        "fold, it stays there, including in interval calibration. The inner objective still omits its "
+        "validation loss. The predictions, intervals and selected settings are reused as generated. "
+        "A training ablation would require new fits and is outside this reporting-only change.",
+        "",
+        "| Variant | Outer LOSO sensitivity | Pre-KV | Beyond KV | Knee region | Shift vs full (pp) | 30% reference |",
+        "|---|---|---|---|---|---:|---|",
+    ]
+    for name, rows in scored.items():
+        delta = 100 * (median_error(rows) - median_error(candidates[name]))
+        delta_text = f"{delta:+.2f}" if math.isfinite(delta) else "-"
+        verdict = ttft_verdict([r.error for r in rows])
+        lines.append(f"| {name} | " + " | ".join(map(summarize, regime_rows(rows)))
+                     + f" | {delta_text} | {verdict} |")
+    sensitivity = scored["Nested selection"]
+    official = ttft_verdict([r.error for r in selected])
+    ref = ttft_verdict([r.error for r in sensitivity])
+    shift = 100 * (median_error(sensitivity) - median_error(selected))
+    lines.append("")
+    if len(knee_rows(sensitivity)) == len(knee_rows(selected)):
+        lines.append("256:64 contributes no knee points, so the sensitivity has the same knee results.")
+    if math.isfinite(shift):
+        lines.append(f"The nested-selection median shifts {shift:+.2f} percentage points "
+                     f"({median_error(selected):.2%} to {median_error(sensitivity):.2%}); its 30% reference "
+                     f"verdict is {ref} (full-set verdict {official}). The official gate uses all {len(points)} points.")
+    else:
+        lines.append(f"The subset is inconclusive. The official gate uses all {len(points)} points.")
+    return lines
 
 
 def mean_error(rows, index):
@@ -366,15 +518,16 @@ def make_report(points, excluded, source, plot_link="f1_suspect_points.svg"):
     selected, choices = evaluate(points, features_only)
     candidates["Nested selection"] = selected
     within, _ = evaluate(points, features_only, by_level=True)
-    status = ttft_verdict([r.error for r in selected])
-    typical = median(r.error for r in selected)
-    knee = lambda p: 0.5 <= p.load <= 2
+    header, status = report_header(selected)
     shape_subset = lambda rows, shape: [r for r in rows if r.point.shape == shape]
     lines = [
         "# F1 TTFT generalization audit",
         "",
-        f"**Fixed gate: {status} — {typical:.2%} pooled outer LOSO median TTFT p95 APE "
-        f"against {TTFT_GATE:.0%}.**",
+        header[0],
+        "",
+        header[1],
+        "",
+        header[2],
         "",
         f"Inputs: {source}. Client-side streaming TTFT p95 is the measured outcome. "
         "The archived inputs are a provisional closed-loop sweep on a shared GPU "
@@ -438,17 +591,15 @@ def make_report(points, excluded, source, plot_link="f1_suspect_points.svg"):
         "0.5 ≤ concurrency/KV ≤ 2, across both regimes. OOD means an unseen shape. The ID estimate "
         "holds out all repeats of one level but retains other levels from that shape.",
         "",
-        "| Variant | Outer LOSO (OOD) | Pre-KV | Beyond KV | Knee region | 256:64 only |",
-        "|---|---|---|---|---|---|",
     ])
-    for name, rows in candidates.items():
-        subsets = (rows, [r for r in rows if r.point.load <= 1], [r for r in rows if r.point.load > 1],
-                   [r for r in rows if knee(r.point)], shape_subset(rows, DIAGNOSTIC_SHAPE))
-        lines.append(f"| {name} | " + " | ".join(summarize(rows) for rows in subsets) + " |")
+    lines.extend(report_rankings(candidates, points))
+    lines.extend(report_sensitivity(candidates, points))
     lines.extend([
         "",
+        "### In-distribution check and outer fold choices",
+        "",
         f"In-distribution level holdouts (nested selection): **{summarize(within)}**. "
-        f"ID knee subset: {summarize([r for r in within if knee(r.point)])}. "
+        f"ID knee subset: {summarize([r for r in within if is_knee(r.point)])}. "
         f"ID 256:64: {summarize(shape_subset(within, DIAGNOSTIC_SHAPE))}.",
         "",
         "| OOD shape | Selected by inner CV | Median APE / coverage / width | Knee region |",
@@ -457,7 +608,7 @@ def make_report(points, excluded, source, plot_link="f1_suspect_points.svg"):
     for shape, choice in choices.items():
         rows = shape_subset(selected, shape)
         lines.append(f"| {shape} | {choice.description()} | {summarize(rows)} | "
-                     f"{summarize([r for r in rows if knee(r.point)])} |")
+                     f"{summarize([r for r in rows if is_knee(r.point)])} |")
     lines.extend([
         "",
         "## 3. Per-level diagnostic and selected predictions",
@@ -474,7 +625,7 @@ def make_report(points, excluded, source, plot_link="f1_suspect_points.svg"):
     for point, old_fit, old_loso, prior_fit, prior_loso in diagnostics:
         res, id_result = ood_by[id(point)], id_by[id(point)]
         regime = "pre" if point.load <= 1 else "beyond"
-        if knee(point):
+        if is_knee(point):
             regime += ", knee"
         diagnostic_errors = " | ".join(map(fmt_error, (old_fit, old_loso, prior_fit, prior_loso)))
         lines.append(f"| {point.shape} | {point.c} | {regime} | {point.load:.3f} | {point.ttft:.3f} | "
@@ -565,8 +716,8 @@ def main(argv=None):
     args.report_out.parent.mkdir(parents=True, exist_ok=True)
     args.report_out.write_text(contents, encoding="utf-8", newline="\n")
     plot_suspects(points, suspect, plot)
-    verdict_line = contents.splitlines()[2].strip("*").replace(chr(0x2014), "-")
-    print(verdict_line)
+    for paragraph in contents.split("\n\n", 4)[1:4]:
+        print(paragraph.replace("**", "").replace(chr(0x2014), "-").replace(chr(0xb7), "|"))
     return 0 if verdict == "PASS" else 1
 
 

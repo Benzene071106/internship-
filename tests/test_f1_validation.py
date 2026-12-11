@@ -83,3 +83,34 @@ def test_monotone_pchip_clips_and_pools_conflicting_duplicate_loads():
     assert scores == sorted(scores)
     assert curve(0) == pytest.approx(7 / 3)
     assert curve(4) == pytest.approx(7)
+
+
+def test_headline_always_keeps_overall_and_knee_metrics_together():
+    p = audit.Point("example", 100, 256, 64, 100, 10, 200)
+    rows = [
+        audit.Result(p, 14, 11, 20),
+        audit.Result(replace(p, c=200), 12, 8, 16),
+        audit.Result(replace(p, c=25), 11, 8, 13),
+    ]
+    (fixed, headline, _), official = audit.report_header(rows)
+    assert official == "PASS" and fixed.startswith("**Fixed gate:")
+    assert "overall median APE **20.00%**" in headline
+    assert "knee median APE **30.00%**" in headline
+    assert "knee interval coverage **50.0%**" in headline
+    assert len(headline.splitlines()) == 1
+
+
+def test_aggregate_pass_cannot_produce_positive_readout_above_knee_limit():
+    p = audit.Point("example", 100, 256, 64, 100, 10, 200)
+    rows = [
+        audit.Result(p, 14, 8, 16),
+        audit.Result(replace(p, c=25), 11, 8, 16),
+        audit.Result(replace(p, c=16), 11, 8, 16),
+    ]
+    (fixed, _, review), official = audit.report_header(rows)
+    assert official == "PASS" and "10.00%" in fixed
+    assert "**Knee-aware readout: NOT DECISIVE.**" in review
+    assert audit.review_verdict("PASS", 0.30) == "PASS"
+    assert audit.review_verdict("PASS", 0.300001) == "NOT DECISIVE"
+    assert audit.review_verdict("PASS", float("nan")) == "NOT DECISIVE"
+    assert audit.review_verdict("FAIL", 0.20) == "FAIL"
