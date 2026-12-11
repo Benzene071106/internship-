@@ -47,6 +47,11 @@ fi
 commit=$(git -C "$HERE" rev-parse HEAD) || fail "Could not identify the Git revision"
 selector=${CUDA_VISIBLE_DEVICES:-0}
 [[ $selector =~ ^([0-9]+|GPU-[[:xdigit:]-]+)$ ]] || fail "Select one GPU in CUDA_VISIBLE_DEVICES by index or GPU UUID"
+limit=2048
+if [[ ${DRY_RUN:-0} == 1 ]]; then
+  limit=4096
+  echo "DRY RUN: relaxed GPU memory limit 4096 MiB (co-tenant allowed, measurements not valid)" >&2
+fi
 gpu_deadline=$((SECONDS + 120))
 while :; do
   gpu=$(nvidia-smi -i "$selector" --query-gpu=index,uuid,memory.used --format=csv,noheader,nounits) || fail "GPU preflight query failed for $selector"
@@ -55,9 +60,9 @@ while :; do
   export GPU_INDEX=${BASH_REMATCH[1]}
   gpu_uuid=${BASH_REMATCH[2]}
   used=${BASH_REMATCH[3]}
-  if (( used <= 2048 )) || [[ ${FORCE:-0} == 1 ]]; then break; fi
+  if (( used <= limit )) || [[ ${FORCE:-0} == 1 ]]; then break; fi
   remaining=$((gpu_deadline - SECONDS))
-  (( remaining > 0 )) || fail "GPU still has $used MiB in use after 120 s. Set FORCE=1 to override."
+  (( remaining > 0 )) || fail "GPU still has $used MiB in use after 120 s (limit: $limit MiB). Set FORCE=1 to override."
   echo "GPU has $used MiB in use; waiting for release ($remaining s remaining)" >&2
   sleep "$((remaining < 5 ? remaining : 5))"
 done
