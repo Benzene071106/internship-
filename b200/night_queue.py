@@ -147,11 +147,15 @@ def write_state_file(path, contents):
     temporary.replace(path)
 
 
+STATUS_REFRESH_INTERVAL = 15
+
+
 class Manifest:
     def __init__(self, out, jobs, settings, notifications=None):
         self.out = out
         self.notifications = notifications
         self.current = {}
+        self.next_status_refresh = monotonic() + STATUS_REFRESH_INTERVAL
         self.path = out / "queue_manifest.json"
         if self.path.exists():
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -210,10 +214,18 @@ class Manifest:
         lines.append("")
         lines.append(f"Server starts: {len(self.data['server_attempts'])}/{START_LIMIT}.")
         write_state_file(self.out / "STATUS.md", "\n".join(lines) + "\n")
+        self.next_status_refresh = monotonic() + STATUS_REFRESH_INTERVAL
 
     def tick(self):
+        now = monotonic()
+        if self.current and now >= self.next_status_refresh:
+            self.next_status_refresh = now + STATUS_REFRESH_INTERVAL
+            try:
+                self.save()
+            except OSError:
+                print("warning: cannot refresh queue status", file=sys.stderr)
         if self.notifications:
-            self.notifications.tick(self.save, self.current)
+            self.notifications.tick(self.current)
 
     def job_finished(self, job, status):
         if self.notifications:

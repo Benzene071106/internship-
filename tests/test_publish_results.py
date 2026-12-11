@@ -69,6 +69,22 @@ def test_only_small_allowed_results_are_added_to_results_worktree(repositories, 
     assert git(remote, "log", "-1", "--format=%s", "results").startswith("results: sweep completed ")
 
 
+def test_running_status_does_not_republish_logs_or_points(repositories, tmp_path):
+    repo, remote = repositories
+    out = tmp_path / "night"
+    out.mkdir()
+    (out / "STATUS.md").write_text("Active step", encoding="utf-8")
+    (out / "queue_manifest.json").write_text('{"current": {}}', encoding="utf-8")
+    (out / "queue.log").write_text("new log", encoding="utf-8")
+    (out / "points_fixture.csv").write_text("new points", encoding="utf-8")
+
+    assert publish(out, repo, job="sweep", status="running", status_only=True)
+    assert git(remote, "ls-tree", "-r", "--name-only", "results").splitlines() == [
+        "results/night/STATUS.md", "results/night/queue_manifest.json",
+    ]
+    assert git(remote, "show", "results:results/night/STATUS.md") == "Active step"
+
+
 def test_push_failure_keeps_commit_and_redacts_git_output(repositories, tmp_path, capsys):
     repo, remote = repositories
     secret = "synthetic-credential-NEVER-PRINT"
@@ -134,19 +150,28 @@ def test_publication_intervals_job_completion_and_disable(tmp_path, monkeypatch)
     monkeypatch.setenv("OPS_PUBLISH", "1")
     current = {"job": "sweep"}
     with Notifications(tmp_path) as notes:
+        now = 59
+        notes.tick(current)
+        assert calls == []
+        now = 60
+        notes.tick(current)
+        assert calls == [("publish", {"job": "sweep", "status": "running", "status_only": True})]
         now = 300
-        notes.tick(lambda: None, current)
+        notes.tick(current)
+        assert ("ping", False) in calls
         now = 899
-        notes.tick(lambda: None, current)
+        notes.tick(current)
         assert ("publish", {"job": "sweep", "status": "running"}) not in calls
         now = 900
-        notes.tick(lambda: calls.append(("refresh", True)), current)
+        notes.tick(current)
         notes.job_finished("sweep", "failed")
-    assert calls[-5:] == [("refresh", True), ("publish", {"job": "sweep", "status": "running"}),
+    assert calls[-4:] == [("publish", {"job": "sweep", "status": "running"}),
                           ("publish", {"job": "sweep", "status": "failed"}), ("ping", True), ("ping", False)]
 
     calls.clear()
     monkeypatch.setenv("OPS_PUBLISH", "0")
     with Notifications(tmp_path) as notes:
+        now += 60
+        notes.tick(current)
         notes.job_finished("sweep", "completed")
     assert calls == [("ping", False)]

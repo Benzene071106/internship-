@@ -103,11 +103,13 @@ def regular_files(root):
                 yield path
 
 
-def candidates(out):
+def candidates(out, *, status_only=False):
     for name in ("STATUS.md", "queue_manifest.json"):
         path = out / name
         if not path.is_symlink() and path.is_file():
             yield path
+    if status_only:
+        return
     for path in regular_files(out):
         if (path.suffix == ".log" or path.name in {"acceptance.json", "controls.json"}
                 or path.name.endswith("_summary.json")
@@ -124,13 +126,13 @@ def safe_directory(root, relative):
     return root
 
 
-def copy_results(out, worktree):
+def copy_results(out, worktree, *, status_only=False):
     target = safe_directory(worktree, Path("results") / out.name)
     totals = {False: 0, True: 0}
     for path in regular_files(target):
         totals[path.suffix == ".log"] += path.stat().st_size
     copied = []
-    for path in candidates(out):
+    for path in candidates(out, status_only=status_only):
         relative = path.relative_to(out)
         is_log = path.suffix == ".log"
         file_limit = LOG_FILE_LIMIT if is_log else FILE_LIMIT
@@ -178,7 +180,7 @@ def commit_subject(out, job=None, status=None):
     return f"results: {job} {status} {utc}"
 
 
-def publish(out, repo=ROOT, *, job=None, status=None):
+def publish(out, repo=ROOT, *, job=None, status=None, status_only=False):
     try:
         out = Path(out).resolve(strict=True)
         if not out.is_dir() or not out.name:
@@ -187,7 +189,7 @@ def publish(out, repo=ROOT, *, job=None, status=None):
         common = common_git_dir(repo)
         with publisher_lock(common / "ops-results-publish.lock"):
             worktree = results_worktree(repo, common)
-            if copy_results(out, worktree):
+            if copy_results(out, worktree, status_only=status_only):
                 git(worktree, "commit", "-m", commit_subject(out, job, status), reason="cannot commit results")
             git(worktree, "push", "origin", "refs/heads/results:refs/heads/results",
                 reason="push rejected or unavailable (check network or configured credentials)")
