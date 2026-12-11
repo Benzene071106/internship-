@@ -63,5 +63,6 @@
       "queue": true,
       "complexity": 8
     }
-  ]
+  ],
+  "residual_floor_fraction": 0.05
 }

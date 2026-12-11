@@ -38,6 +38,10 @@ class Point:
     cap: float
     ttft: float
     tput: float
+    p50: float | None = None
+    prefill: float | None = None
+    running: float | None = None
+    waiting: float | None = None
 
     @property
     def load(self):
@@ -87,6 +91,14 @@ def load_sweep(spec=None):
     return dict(raw)
 
 
+def optional_measurement(row, field):
+    try:
+        value = float(row[field])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value >= 0 else None
+
+
 def screen(raw):
     """Return qualifying points, exclusion ledger, and suspect plot points."""
     valid, excluded, suspect = [], [], []
@@ -113,7 +125,10 @@ def screen(raw):
                     raise ValueError("nonpositive or nonfinite workload, client TTFT or throughput")
                 if str(row.get("beyond_kv_capacity", "")).lower() == "true" and c <= cap:
                     raise ValueError("beyond-KV label and measured capacity disagree")
-                valid.append(Point(shape, c, prompt, output, cap, ttft, tput))
+                valid.append(Point(shape, c, prompt, output, cap, ttft, tput,
+                                   *(optional_measurement(row, field) for field in (
+                                       "ttft_p50_s_client", "prefill_time_mean_s",
+                                       "running_avg", "waiting_avg"))))
             except (TypeError, ValueError, KeyError) as exc:
                 excluded.append((shape, level, str(exc)))
     missing = set(raw) - {p.shape for p in valid}
