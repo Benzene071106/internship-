@@ -1,2 +1,20 @@
 Queue Git commit: c08787e972af0b352ad946a7b4b2ff88fcf5f789
 gateway-controls: failed: p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [gateway-controls/p256_o64-controls/attempt-01-2g9r9541]
+gateway p256_o64-c10-direct_1 | /home/labuser-AI-31/runs/idle-stage1-fit.UeETp3/stage1-smoke/gateway/p256_o64-c10-direct_1/attempt-01-qyiia5pn
+publish failed: push rejected or unavailable (check network or configured credentials): git exited 128
+gateway p256_o64-c10-gateway_1 | /home/labuser-AI-31/runs/idle-stage1-fit.UeETp3/stage1-smoke/gateway/p256_o64-c10-gateway_1/attempt-01-iew692cp
+gateway p256_o64-c10-direct_2 | /home/labuser-AI-31/runs/idle-stage1-fit.UeETp3/stage1-smoke/gateway/p256_o64-c10-direct_2/attempt-01-sgkydupg
+gateway p256_o64-c10-gateway_2 | /home/labuser-AI-31/runs/idle-stage1-fit.UeETp3/stage1-smoke/gateway/p256_o64-c10-gateway_2/attempt-01-65bo0d4v
+Normal acceptance
+
+| req/s | metric | direct_1 | direct_2 | gateway_1 | gateway_2 | noise % | delta % | verdict |
+|---:|---|---:|---:|---:|---:|---:|---:|---|
+| 10 | ttft_p95_ms | 60.137 | 60.599 | 61.644 | 61.662 | 0.767 | 2.128 | PASS |
+| 10 | itl_p95_ms | 22.100 | 21.850 | 22.273 | 22.052 | 1.140 | 0.855 | PASS |
+| 10 | e2e_p95_ms | 1437.263 | 1426.820 | 1436.637 | 1430.566 | 0.729 | 0.109 | PASS |
+| 10 | tokens_per_s | 671.896 | 671.901 | 676.163 | 671.899 | 0.001 | 0.317 | PASS |
+| 10 | gateway_cpu_pct | 0.000 | 0.000 | 2.466 | 2.466 | n/a | n/a | PASS |
+| 10 | ttft_gap_p95_ms | n/a | n/a | 0.972 | 0.868 | n/a | n/a | PASS |
+
+10 req/s: PASS (valid arms: True)
+Overall: INCONCLUSIVE (gateway controls failed)
