@@ -2,3 +2,5 @@ Queue Git commit: b447842af93d66f1a6c64bdf5cb06c19234d43ec
 crosscheck p256_o64-c64-ours | /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run/crosscheck/p256_o64-c64-ours/attempt-01-_7gzdhfy
 crosscheck p256_o64-c64-vllm | /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run/crosscheck/p256_o64-c64-vllm/attempt-01-97lo3wdx
 crosscheck: failed: vLLM crosscheck outside tolerance; see /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run/crosscheck/report-5x6v3dau/comparison_summary.json
+openloop p256_o64-q50 | /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run/openloop/p256_o64-q50/attempt-01-9rdbn8v4
+p256_o64-q50: /home/labuser-AI-31/sweeps/night-2026-12-11-dry-run/openloop/p256_o64-q50/attempt-01-9rdbn8v4/vllm.json
