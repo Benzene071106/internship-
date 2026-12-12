@@ -168,10 +168,17 @@ def backtest_rolling_origin(series_by_group, slo_targets=None, min_windows=MIN_W
     far = round((false_alarms / max(alarms, 1)) * 100.0, 2) if alarms > 0 else 0.0
     return {"data_source": "synthetic", "origins_evaluated": (tot - horizon_windows + 1) - min_windows, "alarms_triggered": alarms, "false_alarms": false_alarms, "mape": mape, "false_alarm_rate": far}
 
+def _rv(row, key, default):
+    if hasattr(row, key):
+        return getattr(row, key)
+    if isinstance(row, Mapping):
+        return row.get(key, default)
+    return default
+
 def burstgpt_rows_to_series(rows: Sequence[Any], window_s: float = WINDOW_SECONDS, groups: Sequence[str] = DEFAULT_GROUPS) -> dict[str, list[WindowSample]]:
     w_s = max(float(window_s), 1e-6)
     seen = []
-    for g in list(groups) + [getattr(r, "group", r.get("group", "")) for r in rows]:
+    for g in list(groups) + [_rv(r, "group", "") for r in rows]:
         if g and g not in seen:
             seen.append(g)
     if not rows:
@@ -179,10 +186,10 @@ def burstgpt_rows_to_series(rows: Sequence[Any], window_s: float = WINDOW_SECOND
     buckets: dict[tuple[str, int], list[tuple[float, float]]] = {}
     max_idx = 0
     for r in rows:
-        ts = float(getattr(r, "timestamp", r.get("timestamp", 0.0)))
-        grp = str(getattr(r, "group", r.get("group", "")))
-        req_tok = float(getattr(r, "request_tokens", r.get("request_tokens", 0.0)))
-        resp_tok = float(getattr(r, "response_tokens", r.get("response_tokens", 0.0)))
+        ts = float(_rv(r, "timestamp", 0.0))
+        grp = str(_rv(r, "group", ""))
+        req_tok = float(_rv(r, "request_tokens", 0.0))
+        resp_tok = float(_rv(r, "response_tokens", 0.0))
         idx = max(0, int(ts // w_s))
         max_idx = max(max_idx, idx)
         buckets.setdefault((grp, idx), []).append((req_tok, resp_tok))
