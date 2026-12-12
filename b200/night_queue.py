@@ -24,7 +24,7 @@ from b200.queue_dependencies import offline_model_env, preflight as dependency_p
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
 from bench.b200_gateway_results import ARMS, RATES, WARMUP_SECONDS, report as gateway_report
-from bench.crosscheck import native_command as matched_native_command, prompt_count
+from bench.crosscheck import make_corpus, native_command as matched_native_command, prompt_count, read_corpus
 from bench.gateway_results import MIN_P95_REQUESTS, summarize
 from bench.guidellm_crosscheck import (VERSION as GUIDELLM_VERSION, THROUGHPUT_LIMIT, TTFT_LIMIT,
                                        build_corpus as guide_corpus, command as guide_command,
@@ -580,7 +580,8 @@ class Queue:
             command = [sys.executable, "-m", "bench.crosscheck",
                        "--base", server["base"], "--model", MODEL,
                        "--shape", *map(str, step.shape), "--concurrency", str(step.level),
-                       "--count", str(count), "--out", str(directory), "--cache-salt", cache_salt]
+                       "--count", str(count), "--out", str(directory), "--cache-salt", cache_salt,
+                       "--corpus", str(self.crosscheck_corpora[step.key])]
         else:
             ours = self.manifest.result_dir("crosscheck", Step(step.shape, step.level, "ours").key)
             command = matched_native_command(server["base"], MODEL, step.shape[1], step.level,
@@ -814,10 +815,15 @@ class Queue:
                 theirs = json.loads((self.manifest.result_dir(job, step.key) / "vllm.json").read_text(encoding="utf-8"))
                 if ours["corpus_sha256"] != theirs.get("corpus_sha256"):
                     comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check corpus hash mismatch"}
+                elif str(ours.get("corpus_count")) != str(theirs.get("corpus_count")):
+                    comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check corpus count mismatch"}
                 elif theirs["completed"] + theirs["failed"] != ours["planned_requests"]:
                     comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check request count mismatch"}
                 else:
                     comparison = crosscheck_metrics(ours, theirs)
+                    if ours.get("invalid_reason"):
+                        comparison.update(reason=ours["invalid_reason"],
+                                          client_request_failures=ours.get("request_failures", {}))
                 rows.append({"concurrency": step.level, **comparison})
             verdicts = {row["verdict"] for row in rows}
             verdict = "FAIL" if "FAIL" in verdicts else "PASS" if verdicts == {"PASS"} else "INCONCLUSIVE"
@@ -884,6 +890,19 @@ class Queue:
                 steps = [step for step in steps if rates[step.tag] is not None]
             if not steps:
                 return "skipped"
+        if job == "crosscheck":
+            self.crosscheck_corpora = {}
+            for step in steps:
+                ours = Step(step.shape, step.level, "ours")
+                if self.manifest.result_dir(job, ours.key) is not None:
+                    continue
+                base = self.manifest.out / "crosscheck"
+                base.mkdir(parents=True, exist_ok=True)
+                corpus = Path(mkdtemp(prefix=f"corpus-{step.level}-", dir=base)) / "corpus.jsonl"
+                count = prompt_count(step.level, self.dry)
+                make_corpus(corpus, MODEL, step.shape, count)
+                read_corpus(corpus, count)
+                self.crosscheck_corpora[ours.key] = corpus
         for step in steps:
             if job == "crosscheck":
                 self.run_step(job, Step(step.shape, step.level, "ours"))
