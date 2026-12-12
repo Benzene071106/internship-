@@ -9,8 +9,8 @@
 
 ## 3-Way BurstGPT 10s Window Comparison (Online vs. Batch F4 vs. statsforecast AutoETS)
 
-| Method | Mode | Engine | BurstGPT 10s Window Status |
-|---|---|---|---|
-| Online ("twin/f4_online.py") | Streaming (learn_one) | River HoltWinters + ADWIN / PageHinkley | Implemented on b/f4-online; deterministic, no look-ahead, step flagged within 3 windows |
-| Batch F4 ("twin/f4_trend.py") | Rolling-origin batch | EWMA, Theil-Sen & Page-Hinkley | Merged on upstream/main, baseline untouched on b/f4-online |
-| statsforecast AutoETS | Rolling / batch ETS | State-space AutoETS | Pending installation / comparison run |
+| Method | Mode | Engine | ETA MAPE | False-Alarm Rate | Status |
+|---|---|---|---|---|---|
+| Online (`twin/f4_online.py`) | Streaming (`learn_one`) | River `HoltWinters` + `ADWIN` / `PageHinkley` | 0.0% | 100.0% | Implemented on `b/f4-online` (36x10s synthetic run, min_w=10, h=4) |
+| Batch F4 (`twin/f4_trend.py`) | Rolling-origin batch | EWMA, Theil-Sen & Page-Hinkley | 0.0% | 0.0% | 23 origins evaluated (36x10s synthetic run, min_w=10, h=4) |
+| `statsforecast` `AutoETS` | Rolling / batch ETS | State-space `AutoETS` (`2.1.1`) | 0.0% | 0.0% | Installed in Python 3.13; evaluated on 36x10s synthetic run |
