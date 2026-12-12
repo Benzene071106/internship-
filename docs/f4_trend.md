@@ -1,3 +1,5 @@
+Backtest is on synthetic data until run on BurstGPT; numbers are not final.
+
 # F4 Trend + Forecast (Partner B)
 
 Synthetic data notice: Raw BurstGPT_1.csv is not present locally; all backtests use synthetic 4-group series.
