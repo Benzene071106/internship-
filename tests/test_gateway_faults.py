@@ -1,14 +1,6 @@
-import asyncio, json, sys, tempfile, types, unittest
+import asyncio, json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
-if "aiohttp" not in sys.modules:
-    m = types.ModuleType("aiohttp")
-    m.ClientError = type("ClientError", (Exception,), {})
-    m.ClientTimeout = lambda **kw: types.SimpleNamespace(**kw)
-    def json_resp(data, status=200, headers=None):
-        return types.SimpleNamespace(status=status, headers=headers or {}, body=json.dumps(data).encode())
-    m.web = types.SimpleNamespace(HTTPBadRequest=type("HTTPBadRequest", (Exception,), {}), HTTPRequestEntityTooLarge=type("HTTPRequestEntityTooLarge", (Exception,), {}), Response=lambda *a, **kw: types.SimpleNamespace(status=kw.get("status", 200), headers=kw.get("headers", {})), StreamResponse=lambda *a, **kw: types.SimpleNamespace(status=kw.get("status", 200), headers=kw.get("headers", {}), prepare=AsyncMock(), write=AsyncMock(), write_eof=AsyncMock()), json_response=json_resp)
-    sys.modules["aiohttp"] = m
 from aiohttp import ClientError, web
 from gateway.app import Config, Gateway
 
@@ -31,7 +23,7 @@ class GatewayFaultTests(unittest.TestCase):
                 try:
                     for b in ("BAD", [1], {"stream": "no"}, {"stream_options": []}):
                         self.assertEqual((await g.proxy(req(b))).status, 400)
-                    self.assertEqual((await g.proxy(req(exc=web.HTTPRequestEntityTooLarge()))).status, 413)
+                    self.assertEqual((await g.proxy(req(exc=web.HTTPRequestEntityTooLarge(max_size=1, actual_size=2)))).status, 413)
                     for exc, code in [(asyncio.TimeoutError(), 504), (ClientError("x"), 502)]:
                         cm = MagicMock(); cm.__aenter__ = AsyncMock(side_effect=exc); cm.__aexit__ = AsyncMock(return_value=False)
                         g.session.post = MagicMock(return_value=cm)
