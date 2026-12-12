@@ -91,7 +91,7 @@ PY
 }
 
 run_gateway_acceptance() {
-  local root gateway level arm endpoint status deadline duration warmup
+  local root gateway level arm endpoint status deadline duration warmup seed
   local -a levels arms drain_args
   root="$(cd "$HERE/.." && pwd)" || fail "Cannot locate the checkout"
   gateway="http://127.0.0.1:8001"
@@ -118,7 +118,7 @@ run_gateway_acceptance() {
     drain_args=(--previous-not-drained)
   fi
   for level in "${levels[@]}"; do
-    arms=(direct_1 gateway_1 direct_2 gateway_2)
+    arms=(warmup direct_1 gateway_1 direct_2 gateway_2)
     if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} && ${GATEWAY_ACCEPTANCE_ALL_ARMS:-0} != 1 ]]; then
       arms=("$GATEWAY_ACCEPTANCE_ARM")
     fi
@@ -126,12 +126,15 @@ run_gateway_acceptance() {
       verify_identity || fail "vLLM or GPU identity check failed before $level/$arm"
       [[ $CONTROL == aa ]] || kill -0 "$gateway_pid" 2>/dev/null || fail "Gateway is no longer running"
       endpoint=$BASE
+      seed=7
+      # Keep the discarded workload from replaying the scored prompt stream.
+      if [[ $arm == warmup ]]; then seed=41; fi
       if [[ $CONTROL != aa && $arm == gateway_* ]]; then endpoint=$gateway; fi
       log "Rate $level req/s, $arm, $warmup s warmup + $duration s measurement"
       [[ ! -e $OUT/$level-$arm.csv && ! -e $OUT/${level}-${arm}_requests.csv ]] ||
         fail "Refusing to overwrite $level/$arm data"
       if python3 -m b200.loadtest --model "$MODEL" --base "$endpoint" --metrics-base "$BASE" \
-        --levels 1 --rate "$level" --seed 7 --prompt-len 256 --max-tokens 64 --duration "$duration" --warmup "$warmup" --stream "${drain_args[@]}" \
+        --levels 1 --rate "$level" --seed "$seed" --prompt-len 256 --max-tokens 64 --duration "$duration" --warmup "$warmup" --stream "${drain_args[@]}" \
         --vllm-pid "$VPID" --vllm-log "$server_log" "${profile_args[@]}" \
         --out "$OUT/$level-$arm.csv" | tee "$OUT/$level-$arm.log"; then
         status=0

@@ -19,7 +19,7 @@ from b200.make_rate_baseline import BASELINE
 from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
-from bench.b200_gateway_results import ARMS, RATES, report as gateway_report
+from bench.b200_gateway_results import ARM_ORDER, RATES, report as gateway_report
 from bench.gateway_results import MIN_P95_REQUESTS, summarize
 
 
@@ -30,7 +30,7 @@ SWEEP_LEVELS = (16, 32, 64, 128, 192, 256, 384, 512)
 JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls")
 CONTROL_DURATION = 120
 CONTROL_WARMUP = 30
-CONTROL_ARMS = 3 * len(ARMS)  # A/A, delay10, normal
+CONTROL_ARMS = 3 * len(ARM_ORDER)  # One discarded warmup per mode: A/A, delay10, normal.
 START_LIMIT = 3  # one initial start and at most two restarts
 
 
@@ -62,7 +62,7 @@ def steps_for(job, dry=False):
         return [Step(SHAPES[0], arm="controls", seconds=CONTROL_ARMS * (CONTROL_DURATION + CONTROL_WARMUP))]
     if job == "gateway":
         return [Step(SHAPES[0], rate, arm, seconds=120)
-                for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
+                for rate in (RATES[:1] if dry else RATES) for arm in ARM_ORDER]
     if job == "crosscheck":
         return [Step(SHAPES[0], level, "vllm") for level in ((64,) if dry else (64, 384))]
     if job == "repeats":
@@ -100,8 +100,8 @@ def duration_text(seconds):
 def print_plan(jobs, dry, batch_tokens):
     descriptions = {
         "sweep": "streaming; KV flag and preemptions",
-        "gateway": "Poisson ABAB at 10/20 req/s; direct-repeat noise gates",
-        "gateway-controls": "A/A, delay10, and normal ABAB controls",
+        "gateway": "Poisson ABAB at 10/20 req/s with a discarded warmup per rate; direct-repeat noise gates",
+        "gateway-controls": "A/A, delay10, and normal ABAB controls with a discarded warmup per mode",
         "crosscheck": "ours vs vLLM bench serve; fixed request count",
         "repeats": "median and min-max across repeats",
         "openloop": "Poisson arrivals from the published sweep baseline",
@@ -529,7 +529,7 @@ class Queue:
             attempt["pending_drain"] = True
             self.manifest.save()
             code = run_child(["bash", "b200/gateway_controls.sh"], env, directory / "run.log",
-                             self.server, server, seconds + 12 * 1250)
+                             self.server, server, seconds + CONTROL_ARMS * 1250)
             attempt["pending_drain"] = not wait_idle(self.server, server)
             if code or attempt["pending_drain"]:
                 raise RuntimeError(f"gateway controls exited {code} or did not drain; see run.log")
@@ -589,6 +589,8 @@ class Queue:
     def run_step(self, job, step):
         entries = self.jobs[job]["steps"]
         entry = entries.setdefault(step.key, {"status": "pending", "attempts": []})
+        if job == "gateway" and step.arm == "warmup":
+            entry.update(arm="warmup", scored=False)
         if entry["status"] == "completed":
             return
         while True:

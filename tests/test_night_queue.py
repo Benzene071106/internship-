@@ -10,21 +10,41 @@ from b200 import night_queue as night
 def test_requested_order_and_dry_run_measure_one_level_for_each_job(capsys):
     jobs = night.read_jobs(night.ROOT / "b200/queues/tonight.txt")
     assert jobs == ("crosscheck", "openloop", "gateway-controls", "gateway", "repeats")
-    assert [len(night.steps_for(job)) for job in jobs] == [2, 12, 1, 8, 36]
-    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 4, 1]
+    assert [len(night.steps_for(job)) for job in jobs] == [2, 12, 1, 10, 36]
+    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 5, 1]
     for job in jobs:
         dry = night.steps_for(job, True)
-        assert all(step.shape == (256, 64) and night.seconds_for(step, True) == (372 if job == "gateway-controls" else 30) for step in dry)
+        assert all(step.shape == (256, 64) and night.seconds_for(step, True) == (465 if job == "gateway-controls" else 30) for step in dry)
     assert [step.arm for step in night.steps_for("gateway")] == [
-        "direct_1", "gateway_1", "direct_2", "gateway_2",
+        "warmup", "direct_1", "gateway_1", "direct_2", "gateway_2",
     ] * 2
     night.print_plan(jobs, False, "8192")
     plan = capsys.readouterr().out
-    assert "| 3 | gateway-controls | 12 arm(s); A/A, delay10, and normal ABAB controls | 0h 30m 00s |" in plan
+    assert "| 3 | gateway-controls | 15 arm(s); A/A, delay10, and normal ABAB controls with a discarded warmup per mode | 0h 37m 30s |" in plan
     night.print_plan(jobs, True, "8192")
     plan = capsys.readouterr().out
     assert "DRY_RUN=1 plan | MAX_BATCHED_TOKENS=8192" in plan
-    assert "Planned total: 0h 09m 47s plus server startup and drains." in plan
+    assert "Planned total: 0h 11m 51s plus server startup and drains." in plan
+
+
+def test_gateway_runs_and_records_a_discarded_warmup_before_each_rate(tmp_path, monkeypatch):
+    manifest = night.Manifest(tmp_path, ("gateway",), {"commit": "fixture"})
+    server = SimpleNamespace(acquire=lambda: {})
+    arms = []
+
+    def attempt(self, job, step, server, directory):
+        arms.append((step.level, step.arm, step.seconds))
+
+    monkeypatch.setattr(night.Queue, "attempt_step", attempt)
+    monkeypatch.setattr(night.Queue, "summarize_job", lambda *_: None)
+    assert night.Queue(manifest, server, False).run_job("gateway") == "completed"
+    order = ("warmup", "direct_1", "gateway_1", "direct_2", "gateway_2")
+    assert arms == [(rate, arm, 120) for rate in (10, 20) for arm in order]
+    saved = json.loads(manifest.path.read_text(encoding="utf-8"))
+    for rate in (10, 20):
+        warmup = saved["jobs"]["gateway"]["steps"][f"p256_o64-c{rate}-warmup"]
+        assert warmup["arm"] == "warmup" and warmup["scored"] is False
+        assert warmup["status"] == "completed"
 
 
 def test_failed_job_continues_and_resume_keeps_completed_artifacts(tmp_path, monkeypatch):
