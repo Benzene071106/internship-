@@ -29,7 +29,7 @@ def loopback(url):
     return url
 
 
-def app(knobs=Knobs()):
+def app(knobs=Knobs(), *, fault_for_prompt=None):
     active = 0
     completed = 0
 
@@ -45,6 +45,8 @@ def app(knobs=Knobs()):
         body = await request.json()
         rng = random.Random(body.get("stress_id", 0))
         fault = body.get("stress_fault", "")
+        if not fault and fault_for_prompt is not None:
+            fault = fault_for_prompt(body.get("prompt"))
         if fault in {"429", "500", "503"} or rng.random() < knobs.error_rate:
             return web.json_response({"error": {"message": "synthetic fault"}},
                                      status=int(fault) if fault.isdecimal() else rng.choice([429, 500, 503]))
@@ -71,7 +73,25 @@ def app(knobs=Knobs()):
             async def send(event):
                 await response.write(b"data: " + json.dumps(event).encode() + eol)
 
-            if fault != "empty-done":
+            fixture_events = {
+                "empty-text": [{"choices": [{"text": ""}]}],
+                "usage-only": [{"choices": [], "usage": {"completion_tokens": 0}}],
+                "nontext-choice": [{"choices": [{"token_ids": [7]}]}],
+                "malformed-event": [[]],
+                "malformed-choice": [{"choices": [7]}],
+                "nonstring-text": [{"choices": [{"text": 7}]}],
+                "malformed-usage": [{"usage": {"completion_tokens": []}}],
+                "stream-error": [{"error": {"message": "synthetic fault"}}],
+                "missing-done": [{"choices": [{"text": "partial"}]}],
+            }
+            if fault in fixture_events:
+                for event in fixture_events[fault]:
+                    await send(event)
+                if fault == "missing-done":
+                    return response
+            elif fault != "empty-done":
+                if fault == "empty-first":
+                    await send({"choices": [{"text": ""}]})
                 for seq in range(count):
                     choice = {"delta": {"content": "x"}} if chat else {"text": "x"}
                     await send({"choices": [{"index": 0, **choice}]})

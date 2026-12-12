@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import perf_counter
 
-from b200.loadtest import read_completion_stream
+from b200.loadtest import CompletionStreamError, read_completion_stream
 
 
 CORPUS_ATTEMPTS = 8
@@ -127,9 +127,10 @@ async def run(base, model, output_tokens, concurrency, prompts, cache_salt):
                 failures[type(exc).__name__] += 1
             except json.JSONDecodeError:
                 failures["malformed_sse_json"] += 1
-            except ValueError as exc:
-                label = str(exc) if str(exc).startswith("completion stream ") else "invalid_sse"
-                failures[label] += 1
+            except CompletionStreamError as exc:
+                failures[exc.reason] += 1
+            except ValueError:
+                failures["invalid_sse"] += 1
             return None
 
         try:
@@ -138,7 +139,10 @@ async def run(base, model, output_tokens, concurrency, prompts, cache_salt):
             result = {"valid": "False", "invalid_reason": str(exc), "completed": 0,
                       "failed": 0, "ttft_samples_client": 0, "ttft_p95_s_client": None,
                       "req_per_s": None, "ttfts_s": [], "duration_s": None}
-        result["request_failures"] = dict(failures)
+        result["request_failures"] = dict(sorted(failures.items()))
+        if failures:
+            detail = ", ".join(f"{reason}={count}" for reason, count in result["request_failures"].items())
+            result["invalid_reason"] += f" ({detail})"
         return result
 
 
