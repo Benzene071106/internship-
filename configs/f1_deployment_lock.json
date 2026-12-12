@@ -1,0 +1,30 @@
+{
+  "eligible_for_independent_scoring": "separate clean sweep only",
+  "fixed_parameters": {
+    "batch_token_limit": 8192,
+    "queue_gain_bounds": [
+      0.25,
+      4
+    ],
+    "residual_floor_fraction": 0.05,
+    "ridge": 1,
+    "service_levels": 2,
+    "tail_factor_floor": 1
+  },
+  "historical_source": "13158109e3cef666a2817c5668676605a99ae36c",
+  "inner_knee_median_ape": 0.22076937,
+  "inner_median_ape": 0.3572877,
+  "procedure": "nested-prefill-queue-v1",
+  "selected": {
+    "complexity": 4,
+    "kind": "log",
+    "name": "chunk-log-queue",
+    "profile": "chunk",
+    "queue": true,
+    "target": "p95"
+  },
+  "selection_knee_rule": "Among candidates within 1 percentage point of the best inner median APE, prefer those with observed inner knee median APE at most 30%; exact primary-loss ties favor lower complexity",
+  "selection_loss": "Median client TTFT p95 APE on inner leave-one-training-shape-out predictions, omitting the historical 256:64 diagnostic shape from selection loss only",
+  "selection_tie_break": "Lowest complexity rank, then config order, at an absolute loss tolerance of 1e-12",
+  "unavailable_trials": {}
+}
