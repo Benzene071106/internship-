@@ -5,13 +5,19 @@ import json
 class Events:
     def __init__(self):
         self.tail = b""
+        self.carry = b""
         self.data = []
 
     def feed(self, chunk):
-        lines = (self.tail + chunk).split(b"\n")
+        buf = self.carry + chunk
+        self.carry = b""
+        if buf.endswith(b"\r") and not buf.endswith(b"\r\r"):
+            self.carry = b"\r"
+            buf = buf[:-1]
+        normalized = buf.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        lines = (self.tail + normalized).split(b"\n")
         self.tail = lines.pop()
         for line in lines:
-            line = line.removesuffix(b"\r")
             if not line and self.data:
                 data = b"\n".join(self.data)
                 self.data.clear()
