@@ -1,6 +1,7 @@
 """F4 rolling trend, change-point detection, and SLO-breach forecasting (synthetic data labelled)."""
 from __future__ import annotations
 from dataclasses import dataclass
+import math
 from typing import Any, Mapping, Sequence
 
 WINDOW_SECONDS: float = 10.0
@@ -84,6 +85,8 @@ def detect_change_points_page_hinkley(times_s: Sequence[float], values: Sequence
 
 def _norm(samples, window_s):
     out = [s if isinstance(s, WindowSample) else WindowSample(float(s.get("t_s", i * window_s)), float(s.get("req_per_s", 0.0)), float(s.get("ttft_p95_s", 0.0)), float(s.get("itl_p95_s", 0.0))) for i, s in enumerate(samples)]
+    # A window with a missing or non-finite value is dropped, never extrapolated (F4-ST-01).
+    out = [r for r in out if all(math.isfinite(v) for v in (r.t_s, r.req_per_s, r.ttft_p95_s, r.itl_p95_s))]
     out.sort(key=lambda r: r.t_s)
     return out
 

@@ -235,7 +235,9 @@ def test_missing_slo_edge_fails_startup(tmp_path, monkeypatch, capsys):
     assert "ttft_p95_s=0.123 must be a ttft bucket edge" in capsys.readouterr().err
 
 
-def test_streaming_skips_token_only_events_after_ttft(tmp_path, monkeypatch):
+def test_streaming_decodes_every_event(tmp_path, monkeypatch):
+    # Every event is decoded so that a malformed event after the first token fails
+    # the request (stress finding GW-ST-03) instead of being logged as a success.
     decoded = []
     decode = gateway_app.decode_event
 
@@ -254,9 +256,9 @@ def test_streaming_skips_token_only_events_after_ttft(tmp_path, monkeypatch):
             assert logs(log_path)[0]["output_tokens"] == N
 
     asyncio.run(run())
-    assert len(decoded) == 3  # Empty text, initial token, and usage.
+    assert len(decoded) == len(stream_bytes(False)) - 1  # every event except [DONE]
     assert decoded[1]["choices"][0]["text"] == "0"
-    assert decoded[2]["usage"]["completion_tokens"] == N
+    assert decoded[-1]["usage"]["completion_tokens"] == N
 
 
 def test_gateway_overhead_smoke(tmp_path):
