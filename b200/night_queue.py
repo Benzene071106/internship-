@@ -23,7 +23,7 @@ from b200.prefix_cache import PREFIX_CACHE_REASON, has_prefix_reuse, log_offset,
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
 from bench.b200_gateway_results import ARMS, RATES, WARMUP_SECONDS, report as gateway_report
-from bench.crosscheck import native_command as matched_native_command, prompt_count
+from bench.crosscheck import make_corpus, native_command as matched_native_command, prompt_count, read_corpus
 from bench.gateway_results import MIN_P95_REQUESTS, summarize
 
 
@@ -472,7 +472,8 @@ def crosscheck_metrics(ours, native):
                 "relative_limit": limit, "status": status}
 
     if not eligible_point(ours) or native.get("failed", 0):
-        return {"verdict": "INCONCLUSIVE", "reason": "invalid workload"}
+        return {"verdict": "INCONCLUSIVE", "reason": ours.get("invalid_reason") or "invalid workload",
+                "client_request_failures": ours.get("request_failures", {})}
     throughput = compare(numeric(ours, "req_per_s"), numeric(native, "request_throughput"), 0.10)
     samples = (numeric(ours, "ttft_samples_client"), numeric(native, "completed"))
     if any(count is None or count < MIN_P95_REQUESTS for count in samples):
@@ -568,7 +569,8 @@ class Queue:
             command = [sys.executable, "-m", "bench.crosscheck",
                        "--base", server["base"], "--model", MODEL,
                        "--shape", *map(str, step.shape), "--concurrency", str(step.level),
-                       "--count", str(count), "--out", str(directory), "--cache-salt", cache_salt]
+                       "--count", str(count), "--out", str(directory), "--cache-salt", cache_salt,
+                       "--corpus", str(self.crosscheck_corpora[step.key])]
         else:
             ours = self.manifest.result_dir("crosscheck", Step(step.shape, step.level, "ours").key)
             command = matched_native_command(server["base"], MODEL, step.shape[1], step.level,
@@ -585,7 +587,8 @@ class Queue:
         filename = "client_summary.json" if step.arm == "ours" else "vllm.json"
         result = json.loads((directory / filename).read_text(encoding="utf-8"))
         if result["completed"] <= 0:
-            raise RuntimeError(f"cross-check {step.arm} completed zero requests")
+            reason = result.get("invalid_reason") or "completed zero requests"
+            raise RuntimeError(f"cross-check {step.arm}: {reason}; see {filename}")
 
     def attempt_step(self, job, step, server, directory):
         seconds = seconds_for(step, self.dry)
@@ -756,6 +759,8 @@ class Queue:
                 theirs = json.loads((self.manifest.result_dir(job, step.key) / "vllm.json").read_text(encoding="utf-8"))
                 if ours["corpus_sha256"] != theirs.get("corpus_sha256"):
                     comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check corpus hash mismatch"}
+                elif str(ours.get("corpus_count")) != str(theirs.get("corpus_count")):
+                    comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check corpus count mismatch"}
                 elif theirs["completed"] + theirs["failed"] != ours["planned_requests"]:
                     comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check request count mismatch"}
                 else:
@@ -811,6 +816,19 @@ class Queue:
                 steps = [step for step in steps if rates[step.tag] is not None]
             if not steps:
                 return "skipped"
+        if job == "crosscheck":
+            self.crosscheck_corpora = {}
+            for step in steps:
+                ours = Step(step.shape, step.level, "ours")
+                if self.manifest.result_dir(job, ours.key) is not None:
+                    continue
+                base = self.manifest.out / "crosscheck"
+                base.mkdir(parents=True, exist_ok=True)
+                corpus = Path(mkdtemp(prefix=f"corpus-{step.level}-", dir=base)) / "corpus.jsonl"
+                count = prompt_count(step.level, self.dry)
+                make_corpus(corpus, MODEL, step.shape, count)
+                read_corpus(corpus, count)
+                self.crosscheck_corpora[ours.key] = corpus
         for step in steps:
             if job == "crosscheck":
                 self.run_step(job, Step(step.shape, step.level, "ours"))
