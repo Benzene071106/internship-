@@ -39,7 +39,7 @@ def command(base, model, output_tokens, concurrency, count, directory, dry, cach
             "--profile", f"kind=concurrent,streams={concurrency}",
             "--data", json.dumps({"kind": "json_file", "path": str(directory / "corpus.json"),
                                   "load_kwargs": {"field": "data"}}),
-            "--data-loader", "kind=pytorch,shuffle=false,num_workers=0",
+            "--data-loader", "kind=pytorch,shuffle=false",
             "--tokenizer", f"kind=huggingface_auto,model={model},load_kwargs.local_files_only=true",
             "--seed", "kind=static,value=7", "--constraint", f"kind=max_requests,count={count}",
             "--output", json.dumps({"kind": "json", "path": str(directory / "guidellm.json")})]

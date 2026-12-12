@@ -47,3 +47,15 @@ still applies. The saved test fixture is synthetic and uses the published
 
 [GuideLLM 0.9.0 CLI](https://vllm-project.github.io/guidellm/0.9.0/getting-started/benchmark/)
 and [dataset mapping](https://vllm-project.github.io/guidellm/0.9.0/guides/datasets/).
+
+## CPU wire regression
+
+Use the isolated GuideLLM environment from the setup section. The test
+generates a tiny tokenizer locally, invokes the production CLI command
+against a loopback mock, and checks the JSON received for each corpus
+prompt. It runs with Hugging Face offline mode.
+
+```bash
+export OPS_TEST_GUIDELLM_BIN="$HOME/venvs/guidellm/bin"
+python -m pytest -q -s tests/test_guidellm_cli.py
+```
