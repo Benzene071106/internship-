@@ -20,6 +20,7 @@ dependencies = [
 [project.optional-dependencies]
 mock = ["fastapi>=0.110", "uvicorn>=0.29"]
 gpu = ["nvidia-ml-py>=12"]
+bench = ["pandas>=2.1", "vllm[bench]==0.11.1"]
 dev = ["pytest>=8", "fastapi>=0.110", "uvicorn>=0.29"]
 stress = ["hypothesis>=6"]
 

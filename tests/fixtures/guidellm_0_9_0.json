@@ -1,0 +1,13 @@
+{
+  "benchmarks": [
+    {
+      "scheduler_metrics": {
+        "requests_made": {"successful": 512, "errored": 0, "incomplete": 0, "total": 512}
+      },
+      "metrics": {
+        "requests_per_second": {"successful": {"mean": 22.0}},
+        "time_to_first_token_ms": {"successful": {"count": 512, "percentiles": {"p95": 105.0}}}
+      }
+    }
+  ]
+}

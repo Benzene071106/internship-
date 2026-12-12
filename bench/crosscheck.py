@@ -8,8 +8,6 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import perf_counter
 
-import aiohttp
-
 from b200.loadtest import read_completion_stream
 
 
@@ -82,6 +80,8 @@ async def measure(prompts, concurrency, send):
 
 
 async def run(base, model, output_tokens, concurrency, prompts, cache_salt):
+    import aiohttp
+
     api_key = os.environ.get("OPS_API_KEY")
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     connector = aiohttp.TCPConnector(limit=concurrency, limit_per_host=concurrency)

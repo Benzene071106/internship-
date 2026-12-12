@@ -20,18 +20,22 @@ from urllib.request import Request, urlopen
 from b200.make_rate_baseline import BASELINE
 from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.prefix_cache import PREFIX_CACHE_REASON, has_prefix_reuse, log_offset, window_peak_pct
+from b200.queue_dependencies import offline_model_env, preflight as dependency_preflight
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
 from bench.b200_gateway_results import ARMS, RATES, WARMUP_SECONDS, report as gateway_report
 from bench.crosscheck import native_command as matched_native_command, prompt_count
 from bench.gateway_results import MIN_P95_REQUESTS, summarize
+from bench.guidellm_crosscheck import (VERSION as GUIDELLM_VERSION, THROUGHPUT_LIMIT, TTFT_LIMIT,
+                                       build_corpus as guide_corpus, command as guide_command,
+                                       comparison as guide_comparison, compare_metric, parse_report as parse_guide)
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = "Qwen/Qwen3-32B-FP8"
 SHAPES = ((256, 64), (256, 512), (2048, 64), (2048, 512))
 SWEEP_LEVELS = (16, 32, 64, 128, 192, 256, 384, 512)
-JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls")
+JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls", "guidellm-check")
 CONTROL_DURATION = 120
 CONTROL_WARMUP = 30
 CONTROL_MODES = 3  # A/A, delay10, normal
@@ -70,6 +74,8 @@ def steps_for(job, dry=False):
         return [Step(SHAPES[0], RATES[0], "warmup", seconds=WARMUP_SECONDS)] + [
             Step(SHAPES[0], rate, arm, seconds=120)
             for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
+    if job == "guidellm-check":
+        return [Step(SHAPES[0], 64, "guidellm")]
     if job == "crosscheck":
         return [Step(SHAPES[0], level, "vllm") for level in ((64,) if dry else (64, 384))]
     if job == "repeats":
@@ -84,9 +90,16 @@ def steps_for(job, dry=False):
 def read_jobs(path):
     entries = (line.partition("#")[0].strip() for line in path.read_text(encoding="utf-8").splitlines())
     jobs = tuple(filter(None, entries))
+    return validate_jobs(jobs, path)
+
+
+def validate_jobs(jobs, source):
     if not jobs or len(set(jobs)) != len(jobs) or any(job not in JOBS for job in jobs):
-        raise ValueError(f"Expected distinct job names from {', '.join(JOBS)} in {path}")
-    return jobs
+        raise ValueError(f"Expected distinct job names from {', '.join(JOBS)} in {source}")
+    if "guidellm-check" in jobs and ("crosscheck" not in jobs or
+                                    jobs.index("crosscheck") > jobs.index("guidellm-check")):
+        raise ValueError("guidellm-check requires crosscheck earlier in the same queue")
+    return tuple(jobs)
 
 
 def seconds_for(step, dry):
@@ -110,6 +123,7 @@ def print_plan(jobs, dry, batch_tokens):
         "gateway": "30 s discarded warmup, then Poisson ABAB at 10/20 req/s",
         "gateway-controls": "A/A, delay10, and normal ABAB controls with 30 s discarded warmup each",
         "crosscheck": "ours vs vLLM bench serve; matched fixed batches and warmup",
+        "guidellm-check": "GuideLLM 0.9.0; matched corpus, 256:64, c=64",
         "repeats": "median and min-max across repeats",
         "openloop": "Poisson arrivals from the published sweep baseline",
     }
@@ -466,20 +480,17 @@ REPEAT_SPREAD_LIMIT = 0.10
 
 def crosscheck_metrics(ours, native):
     def compare(left, right, limit):
-        delta = (left - right) / right if left is not None and right is not None and right > 0 else None
-        status = "missing" if delta is None else "PASS" if abs(delta) <= limit else "FAIL"
-        return {"ours": left, "vllm_bench_serve": right, "relative_delta": delta,
-                "relative_limit": limit, "status": status}
+        return compare_metric(left, right, limit, ("ours", "vllm_bench_serve"))
 
     if not eligible_point(ours) or native.get("failed", 0):
         return {"verdict": "INCONCLUSIVE", "reason": "invalid workload"}
-    throughput = compare(numeric(ours, "req_per_s"), numeric(native, "request_throughput"), 0.10)
+    throughput = compare(numeric(ours, "req_per_s"), numeric(native, "request_throughput"), THROUGHPUT_LIMIT)
     samples = (numeric(ours, "ttft_samples_client"), numeric(native, "completed"))
     if any(count is None or count < MIN_P95_REQUESTS for count in samples):
         ttft = {"status": "low n"}
     else:
         seconds = numeric(ours, "ttft_p95_s_client")
-        ttft = compare(seconds * 1000 if seconds is not None else None, numeric(native, "p95_ttft_ms"), 0.15)
+        ttft = compare(seconds * 1000 if seconds is not None else None, numeric(native, "p95_ttft_ms"), TTFT_LIMIT)
     statuses = {throughput["status"], ttft["status"]}
     verdict = "FAIL" if "FAIL" in statuses else "PASS" if statuses == {"PASS"} else "INCONCLUSIVE"
     return {"verdict": verdict, "throughput_req_per_s": throughput, "ttft_p95_ms": ttft,
@@ -560,6 +571,7 @@ class Queue:
         return rate
 
     def crosscheck_arm(self, step, server, directory, env, seconds):
+        env.update(offline_model_env())
         if not wait_idle(self.server, server):
             raise RuntimeError("not drained")
         count = prompt_count(step.level, self.dry)
@@ -586,6 +598,48 @@ class Queue:
         result = json.loads((directory / filename).read_text(encoding="utf-8"))
         if result["completed"] <= 0:
             raise RuntimeError(f"cross-check {step.arm} completed zero requests")
+        if "guidellm-check" in self.jobs and step.level == 64:
+            output_json(directory / "server_summary.json", {"ready_file": server["ready_file"], "pid": server["pid"]})
+
+    def guidellm_arm(self, step, server, directory, env, seconds):
+        ours = self.manifest.result_dir("crosscheck", Step(step.shape, step.level, "ours").key)
+        native = self.manifest.result_dir("crosscheck", Step(step.shape, step.level, "vllm").key)
+        identity = {"ready_file": server["ready_file"], "pid": server["pid"]}
+        if not all(path and json.loads((path / "server_summary.json").read_text(encoding="utf-8")) == identity
+                   for path in (ours, native)):
+            raise RuntimeError("GuideLLM requires both matched arms from the current vLLM server")
+        expected = prompt_count(step.level, self.dry)
+        corpus_hash = guide_corpus(ours / "corpus.jsonl", directory / "corpus.json", step.shape, expected)
+        ours_data = json.loads((ours / "client_summary.json").read_text(encoding="utf-8"))
+        native_data = json.loads((native / "vllm.json").read_text(encoding="utf-8"))
+        if any(data.get("corpus_sha256") != corpus_hash for data in (ours_data, native_data)):
+            raise RuntimeError("GuideLLM cross-check corpus hash mismatch")
+        if not wait_idle(self.server, server):
+            raise RuntimeError("not drained")
+        env.update(offline_model_env())
+        env.pop("GUIDELLM__SPEC__BACKEND__API_KEY", None)
+        if os.environ.get("OPS_API_KEY"):
+            env["GUIDELLM__SPEC__BACKEND__API_KEY"] = os.environ["OPS_API_KEY"]
+        attempt = server["attempt"]
+        attempt["pending_drain"] = True
+        self.manifest.save()
+        cache_salt = f"guidellm-check-{step.key}:{directory.resolve()}"
+        command = guide_command(server["base"], MODEL, step.shape[1], step.level, expected,
+                                directory, self.dry, cache_salt)
+        cache_start = log_offset(server["log"])
+        code = run_child(command, env, directory / "run.log", self.server, server, seconds + 60)
+        peak = window_peak_pct(server["log"], cache_start, log_offset(server["log"]))
+        attempt["pending_drain"] = not wait_idle(self.server, server)
+        if code or attempt["pending_drain"]:
+            raise RuntimeError(f"GuideLLM exited {code} or did not drain; see run.log")
+        guide = parse_guide(directory / "guidellm.json")
+        reused = has_prefix_reuse(peak)
+        guide.update(cache_salt=cache_salt, prefix_cache_hit_peak_pct=peak, valid=not reused,
+                     invalid_reason=PREFIX_CACHE_REASON if reused else "")
+        result = guide_comparison(ours_data, native_data, guide, expected)
+        output_json(directory / "pair_summary.json", {
+            "concurrency": step.level, "shape": list(step.shape), "planned_requests": expected,
+            "corpus_sha256": corpus_hash, "guidellm_version": GUIDELLM_VERSION, **result})
 
     def attempt_step(self, job, step, server, directory):
         seconds = seconds_for(step, self.dry)
@@ -599,6 +653,9 @@ class Queue:
         attempt = server["attempt"]
         if job == "crosscheck":
             self.crosscheck_arm(step, server, directory, env, seconds)
+            return
+        if job == "guidellm-check":
+            self.guidellm_arm(step, server, directory, env, seconds)
             return
         previous_not_drained = attempt["pending_drain"]
         if job in ("gateway", "gateway-controls"):
@@ -623,6 +680,7 @@ class Queue:
         cache_salt = f"{job}-{step.key}:{directory.resolve()}"
         native = job == "openloop"
         if native:
+            env.update(offline_model_env())
             if not wait_idle(self.server, server):
                 raise RuntimeError("not drained")
             rate = self.rate_for(step)
@@ -768,6 +826,19 @@ class Queue:
             self.jobs[job]["verdict"] = verdict
             if verdict == "FAIL":
                 raise RuntimeError(f"vLLM crosscheck outside tolerance; see {directory / 'comparison_summary.json'}")
+        elif job == "guidellm-check":
+            evidence = self.manifest.result_dir(job, steps[0].key) / "pair_summary.json"
+            row = json.loads(evidence.read_text(encoding="utf-8"))
+            output_json(directory / "comparison_summary.json",
+                        {"git_commit": commit, "load_mode": "closed-loop", "verdict": row["verdict"],
+                         "guidellm_version": GUIDELLM_VERSION,
+                         "caveats": ["GuideLLM uses its own readiness and metric timing; warmup differs."],
+                         "rows": [row]})
+            self.jobs[job]["verdict"] = row["verdict"]
+            if row["failed_pairs"]:
+                guide = row["clients"]["guidellm"]
+                reason = guide["invalid_reason"] or "outside tolerance"
+                raise RuntimeError(f"GuideLLM cross-check {reason}: " + ", ".join(row["failed_pairs"]))
         elif job == "repeats":
             rows = []
             for shape, level in dict.fromkeys((step.shape, step.level) for step in steps):
@@ -798,6 +869,8 @@ class Queue:
                 print(f"{step.key}: {path / 'vllm.json'}", flush=True)
 
     def run_job(self, job):
+        if job == "guidellm-check":
+            self.jobs[job]["guidellm_version"] = GUIDELLM_VERSION
         steps = steps_for(job, self.dry)
         if job == "gateway-controls" and not (ROOT / "b200/gateway_controls.sh").is_file():
             raise RuntimeError("gateway_controls.sh is unavailable; requires Task 2")
@@ -903,7 +976,8 @@ class QueueLog:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jobs", type=Path, default=ROOT / "b200/queues/tonight.txt")
+    parser.add_argument("--jobs", nargs="+", metavar="NAME_OR_FILE",
+                        help="ordered job names, or a single queue file")
     parser.add_argument("--out", type=Path, default=os.environ.get("OUT"))
     parser.add_argument("--plan", action="store_true", help="print the plan without touching vLLM or results")
     parser.add_argument("--allow-unreviewed", action="store_true",
@@ -912,7 +986,12 @@ def main():
     dry = os.environ.get("DRY_RUN") == "1"
     batch = os.environ.get("MAX_BATCHED_TOKENS", "")
     try:
-        jobs = read_jobs(args.jobs)
+        if args.jobs is None:
+            jobs = read_jobs(ROOT / "b200/queues/tonight.txt")
+        elif len(args.jobs) == 1 and args.jobs[0] not in JOBS:
+            jobs = read_jobs(Path(args.jobs[0]))
+        else:
+            jobs = validate_jobs(args.jobs, "--jobs")
         if batch and (not batch.isascii() or not batch.isdecimal() or int(batch) <= 0):
             raise ValueError("MAX_BATCHED_TOKENS must be a positive integer")
         port = int(os.environ.get("PORT", "8000"))
@@ -930,6 +1009,7 @@ def main():
     suffix = "-dry-run" if dry else ""
     out = (args.out or Path.home() / "sweeps" / f"night-{date}{suffix}").expanduser().resolve()
     try:
+        dependency_preflight(jobs, MODEL)
         commit, problems = git_preflight(args.allow_unreviewed)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         parser.error(str(exc))
