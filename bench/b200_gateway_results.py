@@ -57,6 +57,8 @@ def read_arm(out, level, path):
         "ttft_samples": number("ttft_samples_client"), "itl_samples": number("itl_samples_client"),
         "e2e_samples": number("completed"),
         "gateway_cpu_pct": number("gateway_cpu_pct"), "vllm_cpu_pct": number("vllm_cpu_pct"),
+        "cache_salt": point.get("cache_salt"),
+        "prefix_cache_hit_peak_pct": number("prefix_cache_hit_peak_pct"),
         "valid": point["valid"] == "True" and point["drained"] == "True", "invalid_reason": point["invalid_reason"],
     }
 
@@ -164,7 +166,8 @@ def report(out, commit, directories, duration, control="none", *, controls_faile
     for rate, arms in directories.items():
         if "warmup" in arms:
             summary = arms["warmup"] / f"{rate}-warmup_summary.json"
-            result["warmup"] = {"warmup": True, "scored": False, "rate": rate, "duration_s": WARMUP_SECONDS,
+            warmup_salt = json.loads(summary.read_text(encoding="utf-8")).get("cache_salt") if summary.is_file() else None
+            result["warmup"] = {"warmup": True, "cache_salt": warmup_salt, "scored": False, "rate": rate, "duration_s": WARMUP_SECONDS,
                                 "summary": Path(os.path.relpath(summary, out)).as_posix()}
     if controls_failed:
         result.update(raw_verdict=verdict, verdict="INCONCLUSIVE", reason="gateway controls failed")
@@ -182,6 +185,9 @@ def report(out, commit, directories, duration, control="none", *, controls_faile
             cells = [f"{metric[c]:.3f}" if metric[c] is not None else "n/a" for c in columns]
             lines.append("| " + " | ".join([str(row["rate"]), key, *cells, metric.get("reason", metric["verdict"])]) + " |")
         summaries.append(f"{row['rate']} req/s: {row['verdict']} (valid arms: {row['valid']})")
+        for arm, values in row["arms"].items():
+            if not values["valid"]:
+                summaries.append(f"{row['rate']} req/s {arm} INVALID: {values['invalid_reason'] or 'did not drain'}")
     lines.extend(["", *summaries])
     lines.append(f"Overall: {verdict}" + (" (gateway controls failed)" if controls_failed else ""))
     table = "\n".join(lines)

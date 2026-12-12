@@ -19,6 +19,7 @@ from urllib.request import Request, urlopen
 
 from b200.make_rate_baseline import BASELINE
 from b200.loadtest import GAUGE, parse_metrics, scalar
+from b200.prefix_cache import PREFIX_CACHE_REASON, has_prefix_reuse, log_offset, window_peak_pct
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
 from bench.b200_gateway_results import ARMS, RATES, WARMUP_SECONDS, report as gateway_report
@@ -516,12 +517,13 @@ def wait_idle(manager, server):
     return False
 
 
-def native_command(step, server, directory, duration, rate):
+def native_command(step, server, directory, duration, rate, cache_salt):
     prompts = max(step.level or 1, math.ceil(rate * duration))
     command = [
         "vllm", "bench", "serve", "--backend", "openai", "--base-url", server["base"],
         "--model", MODEL, "--dataset-name", "random", "--random-input-len", str(step.shape[0]),
         "--random-output-len", str(step.shape[1]), "--random-range-ratio", "0",
+        "--extra-body", json.dumps({"cache_salt": cache_salt}),
         "--num-prompts", str(prompts), "--seed", "7", "--ignore-eos", "--disable-tqdm", "--save-result",
         "--result-dir", str(directory), "--result-filename", "vllm.json",
         "--percentile-metrics", "ttft,tpot,e2el", "--metric-percentiles", "50,95",
@@ -606,16 +608,17 @@ class Queue:
             if code or attempt["pending_drain"]:
                 raise RuntimeError(f"gateway controls exited {code} or did not drain; see run.log")
             return
+        cache_salt = f"{job}-{step.key}:{directory.resolve()}"
         native = job == "openloop"
         if native:
             if not wait_idle(self.server, server):
                 raise RuntimeError("not drained")
             rate = self.rate_for(step)
-            command = native_command(step, server, directory, seconds, rate)
+            command = native_command(step, server, directory, seconds, rate, cache_salt)
             if os.environ.get("OPS_API_KEY"):
                 env["OPENAI_API_KEY"] = os.environ["OPS_API_KEY"]
             output_json(directory / "workload.json", {"duration_target_s": seconds, "rate": rate,
-                                                        "command": command})
+                                                        "command": command, "cache_salt": cache_salt})
         elif job == "gateway":
             env.update(CONTROL="none", OUT=str(directory), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
                        GATEWAY_ACCEPTANCE_RATE=str(step.level), GATEWAY_ACCEPTANCE_ARM=step.arm,
@@ -628,15 +631,21 @@ class Queue:
                        "--max-tokens", str(step.shape[1]), "--duration", str(seconds),
                        "--warmup", str(warmup), "--seed", str(7 + step.repeat),
                        "--vllm-pid", str(server["pid"]), "--vllm-log", server["log"],
-                       "--stream", "--out", str(directory / "point.csv")]
+                       "--stream", "--cache-salt", cache_salt, "--out", str(directory / "point.csv")]
             if previous_not_drained:
                 command.append("--previous-not-drained")
         # A process interruption can leave requests behind even without a CSV.
         attempt["pending_drain"] = True
         self.manifest.save()
         print(f"{job} {step.key} | {directory}", flush=True)
+        cache_start = log_offset(server["log"]) if native else None
         code = run_child(command, env, directory / "run.log", self.server, server, seconds + warmup + 1250)
         if native:
+            peak = window_peak_pct(server["log"], cache_start, log_offset(server["log"]))
+            reused = has_prefix_reuse(peak)
+            output_json(directory / "prefix_cache_summary.json",
+                        {"git_commit": commit, "cache_salt": cache_salt, "prefix_cache_hit_peak_pct": peak,
+                         "valid": not reused, "invalid_reason": PREFIX_CACHE_REASON if reused else ""})
             if code:
                 raise RuntimeError(f"vLLM benchmark exited {code}; see run.log")
             result = json.loads((directory / "vllm.json").read_text(encoding="utf-8"))
@@ -757,13 +766,20 @@ class Queue:
                 rows.append({"shape": list(shape), "level": level, "trials": len(points),
                              "valid_trials": sum(eligible_point(point) for point in points),
                              "beyond_kv_capacity": points[0]["beyond_kv_capacity"] or None,
+                             "arms": [{"cache_salt": point.get("cache_salt"),
+                                       "prefix_cache_hit_peak_pct": numeric(point, "prefix_cache_hit_peak_pct"),
+                                       "valid": eligible_point(point), "invalid_reason": point.get("invalid_reason")}
+                                      for point in points],
                              "metrics": repeat_metrics(points, keys)})
             output_json(directory / "repeats_summary.json", {"git_commit": commit, "load_mode": "closed-loop", "rows": rows})
         else:
             output_json(directory / "openloop_summary.json", {"git_commit": commit,
                         "baseline_source_commit": self.openloop_baseline["source_commit"],
                         "load_mode": "open-loop",
-                        "steps": [s.key for s in steps]})
+                        "steps": [s.key for s in steps],
+                        "arms": {s.key: json.loads((self.manifest.result_dir(job, s.key) /
+                                                  "prefix_cache_summary.json").read_text(encoding="utf-8"))
+                                 for s in steps}})
             for step in steps:
                 path = self.manifest.result_dir(job, step.key)
                 # Each timed Poisson result remains under its immutable attempt.
