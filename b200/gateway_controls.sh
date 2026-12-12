@@ -17,7 +17,7 @@ warmup=${CONTROL_WARMUP:-$warmup}
 case "${1:-}" in
   --plan)
     for control in "${controls[@]}"; do
-      echo "CONTROL=$control | 10 req/s | $duration s measurement + $warmup s warmup per arm | direct_1 gateway_1 direct_2 gateway_2"
+      echo "CONTROL=$control | 10 req/s | $duration s measurement + $warmup s warmup per arm | warmup (30 s discarded) direct_1 gateway_1 direct_2 gateway_2"
     done
     exit 0 ;;
   "") ;;

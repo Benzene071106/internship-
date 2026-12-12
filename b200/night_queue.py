@@ -2,6 +2,7 @@
 import argparse
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import csv
+import errno
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
@@ -9,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile, mkdtemp
@@ -19,7 +21,8 @@ from b200.make_rate_baseline import BASELINE
 from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
-from bench.b200_gateway_results import ARMS, RATES, report as gateway_report
+from bench.b200_gateway_results import ARMS, RATES, WARMUP_SECONDS, report as gateway_report
+from bench.crosscheck import native_command as matched_native_command, prompt_count
 from bench.gateway_results import MIN_P95_REQUESTS, summarize
 
 
@@ -30,7 +33,8 @@ SWEEP_LEVELS = (16, 32, 64, 128, 192, 256, 384, 512)
 JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls")
 CONTROL_DURATION = 120
 CONTROL_WARMUP = 30
-CONTROL_ARMS = 3 * len(ARMS)  # A/A, delay10, normal
+CONTROL_MODES = 3  # A/A, delay10, normal
+CONTROL_ARMS = CONTROL_MODES * (len(ARMS) + 1)
 START_LIMIT = 3  # one initial start and at most two restarts
 
 
@@ -59,10 +63,12 @@ def steps_for(job, dry=False):
     if job == "sweep":
         return [Step(shape, level) for shape in shapes for level in ((64,) if dry else SWEEP_LEVELS)]
     if job == "gateway-controls":
-        return [Step(SHAPES[0], arm="controls", seconds=CONTROL_ARMS * (CONTROL_DURATION + CONTROL_WARMUP))]
+        return [Step(SHAPES[0], arm="controls", seconds=CONTROL_MODES * (
+            len(ARMS) * (CONTROL_DURATION + CONTROL_WARMUP) + WARMUP_SECONDS + 1))]
     if job == "gateway":
-        return [Step(SHAPES[0], rate, arm, seconds=120)
-                for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
+        return [Step(SHAPES[0], RATES[0], "warmup", seconds=WARMUP_SECONDS)] + [
+            Step(SHAPES[0], rate, arm, seconds=120)
+            for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
     if job == "crosscheck":
         return [Step(SHAPES[0], level, "vllm") for level in ((64,) if dry else (64, 384))]
     if job == "repeats":
@@ -84,12 +90,12 @@ def read_jobs(path):
 
 def seconds_for(step, dry):
     if step.arm == "controls":
-        return CONTROL_ARMS * (30 + 1) if dry else step.seconds
+        return CONTROL_MODES * (len(ARMS) * 31 + WARMUP_SECONDS + 1) if dry else step.seconds
     return 30 if dry else step.seconds
 
 
-def warmup_for(dry):
-    return 1 if dry else 30
+def warmup_for(dry, step=None):
+    return 1 if dry or (step and step.arm == "warmup") else 30
 
 
 def duration_text(seconds):
@@ -100,9 +106,9 @@ def duration_text(seconds):
 def print_plan(jobs, dry, batch_tokens):
     descriptions = {
         "sweep": "streaming; KV flag and preemptions",
-        "gateway": "Poisson ABAB at 10/20 req/s; direct-repeat noise gates",
-        "gateway-controls": "A/A, delay10, and normal ABAB controls",
-        "crosscheck": "ours vs vLLM bench serve; fixed request count",
+        "gateway": "30 s discarded warmup, then Poisson ABAB at 10/20 req/s",
+        "gateway-controls": "A/A, delay10, and normal ABAB controls with 30 s discarded warmup each",
+        "crosscheck": "ours vs vLLM bench serve; matched fixed batches and warmup",
         "repeats": "median and min-max across repeats",
         "openloop": "Poisson arrivals from the published sweep baseline",
     }
@@ -114,7 +120,7 @@ def print_plan(jobs, dry, batch_tokens):
         steps = steps_for(job, dry)
         seconds = sum(seconds_for(step, dry) for step in steps)
         if job in ("sweep", "gateway", "repeats"):
-            seconds += len(steps) * warmup_for(dry)
+            seconds += sum(warmup_for(dry, step) for step in steps)
         total += seconds
         first = steps[0]
         arms = CONTROL_ARMS if job == "gateway-controls" else len(steps)
@@ -171,7 +177,7 @@ class Manifest:
                     continue
                 duration = seconds_for(step, dry)
                 if name in ("sweep", "gateway", "repeats"):
-                    duration += warmup_for(dry)
+                    duration += warmup_for(dry, step)
                 if self.current.get("job") == name and self.current.get("key") == step.key:
                     if started := self.current.get("started_at"):
                         duration -= (now - datetime.fromisoformat(started)).total_seconds()
@@ -236,6 +242,47 @@ def process_start(pid):
         return f"{boot}:{fields[19]}" if fields[0] != "Z" else None
     except (OSError, IndexError):
         return None
+
+
+def stop_previous_gateways(out):
+    owned = []
+    for record in out.glob("gateway*/*/attempt-*/gateway-processes/[0-9]*"):
+        if not record.name.isascii() or not record.name.isdecimal():
+            continue
+        pid = int(record.name)
+        identity = record.read_text(encoding="utf-8").strip()
+        if pid <= 1 or not identity or process_start(pid) != identity:
+            continue
+        try:
+            if os.getpgid(pid) == pid:
+                os.killpg(pid, signal.SIGTERM)
+                owned.append((pid, identity))
+        except ProcessLookupError:
+            continue
+    return owned
+
+
+def wait_gateway_port(manifest, port=8001):
+    owned = stop_previous_gateways(manifest.out)
+    deadline = monotonic() + 30
+    while True:
+        active = [pid for pid, identity in owned if process_start(pid) == identity]
+        try:
+            with socket.socket() as probe:
+                if os.name != "nt":
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                probe.bind(("127.0.0.1", port))
+            if not active:
+                return
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE and getattr(exc, "winerror", None) != 10048:
+                raise
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            owner = ", ".join(map(str, active)) or "unknown process"
+            raise RuntimeError(f"port {port} still in use by {owner}")
+        manifest.tick()
+        sleep(min(1, remaining))
 
 
 class ServerDown(RuntimeError):
@@ -491,27 +538,44 @@ class Queue:
         self.dry = dry
         self.jobs = manifest.data["jobs"]
 
-    def sweep_point(self, step):
-        directory = self.manifest.result_dir("sweep", Step(step.shape, step.level).key)
-        return read_point(directory / "point.csv") if directory else None
-
-    def rate_for(self, job, step):
-        if job == "crosscheck":
-            ours = self.sweep_point(step)
-            if not eligible_point(ours) or not numeric(ours, "req_per_s"):
-                directory = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
-                ours = read_point(directory / "point.csv")
-            rate = numeric(ours, "req_per_s")
-        else:
-            best = self.openloop_baseline["shapes"].get(step.tag, {}).get("req_per_s")
-            rate = best * step.percent / 100 if best else None
+    def rate_for(self, step):
+        best = self.openloop_baseline["shapes"].get(step.tag, {}).get("req_per_s")
+        rate = best * step.percent / 100 if best else None
         if not rate or rate <= 0:
             raise ValueError(f"No usable closed-loop request rate for {step.key}")
         return rate
 
+    def crosscheck_arm(self, step, server, directory, env, seconds):
+        if not wait_idle(self.server, server):
+            raise RuntimeError("not drained")
+        count = prompt_count(step.level, self.dry)
+        cache_salt = str(directory.resolve())
+        if step.arm == "ours":
+            command = [sys.executable, "-m", "bench.crosscheck",
+                       "--base", server["base"], "--model", MODEL,
+                       "--shape", *map(str, step.shape), "--concurrency", str(step.level),
+                       "--count", str(count), "--out", str(directory), "--cache-salt", cache_salt]
+        else:
+            ours = self.manifest.result_dir("crosscheck", Step(step.shape, step.level, "ours").key)
+            command = matched_native_command(server["base"], MODEL, step.shape[1], step.level,
+                                             ours / "corpus.jsonl", count, directory, cache_salt)
+            if os.environ.get("OPS_API_KEY"):
+                env["OPENAI_API_KEY"] = os.environ["OPS_API_KEY"]
+        attempt = server["attempt"]
+        attempt["pending_drain"] = True
+        self.manifest.save()
+        code = run_child(command, env, directory / "run.log", self.server, server, seconds + 1250)
+        attempt["pending_drain"] = not wait_idle(self.server, server)
+        if code or attempt["pending_drain"]:
+            raise RuntimeError(f"cross-check {step.arm} exited {code} or did not drain; see run.log")
+        filename = "client_summary.json" if step.arm == "ours" else "vllm.json"
+        result = json.loads((directory / filename).read_text(encoding="utf-8"))
+        if result["completed"] <= 0:
+            raise RuntimeError(f"cross-check {step.arm} completed zero requests")
+
     def attempt_step(self, job, step, server, directory):
         seconds = seconds_for(step, self.dry)
-        warmup = warmup_for(self.dry)
+        warmup = warmup_for(self.dry, step)
         selector = os.environ.get("CUDA_VISIBLE_DEVICES", "0")
         if not selector.isdecimal():
             selector = server["gpu_index"]
@@ -519,7 +583,15 @@ class Queue:
                    FORCE=force_value(self.manifest))
         commit = self.manifest.data["settings"]["commit"]
         attempt = server["attempt"]
+        if job == "crosscheck":
+            self.crosscheck_arm(step, server, directory, env, seconds)
+            return
         previous_not_drained = attempt["pending_drain"]
+        if job in ("gateway", "gateway-controls"):
+            wait_gateway_port(self.manifest)
+            records = directory / "gateway-processes"
+            records.mkdir()
+            env["GATEWAY_ACCEPTANCE_PID_DIR"] = str(records)
         if job == "gateway-controls":
             env.pop("CONTROL", None)  # Always run all three modes in the queue.
             env.update(OUT=str(directory / "controls"), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
@@ -529,16 +601,16 @@ class Queue:
             attempt["pending_drain"] = True
             self.manifest.save()
             code = run_child(["bash", "b200/gateway_controls.sh"], env, directory / "run.log",
-                             self.server, server, seconds + 12 * 1250)
+                             self.server, server, seconds + CONTROL_ARMS * 1250)
             attempt["pending_drain"] = not wait_idle(self.server, server)
             if code or attempt["pending_drain"]:
                 raise RuntimeError(f"gateway controls exited {code} or did not drain; see run.log")
             return
-        native = step.arm == "vllm" or job == "openloop"
+        native = job == "openloop"
         if native:
             if not wait_idle(self.server, server):
                 raise RuntimeError("not drained")
-            rate = self.rate_for(job, step)
+            rate = self.rate_for(step)
             command = native_command(step, server, directory, seconds, rate)
             if os.environ.get("OPS_API_KEY"):
                 env["OPENAI_API_KEY"] = os.environ["OPS_API_KEY"]
@@ -589,6 +661,8 @@ class Queue:
     def run_step(self, job, step):
         entries = self.jobs[job]["steps"]
         entry = entries.setdefault(step.key, {"status": "pending", "attempts": []})
+        if step.arm == "warmup":
+            entry.update(warmup=True, scored=False)
         if entry["status"] == "completed":
             return
         while True:
@@ -648,7 +722,7 @@ class Queue:
                 directories.setdefault(step.level, {})[step.arm] = self.manifest.result_dir(job, step.key)
             controls_failed = self.jobs.get("gateway-controls", {}).get("status") != "completed"
             verdict = gateway_report(directory, self.manifest.data["settings"]["commit"],
-                                     directories, seconds_for(steps[0], self.dry),
+                                     directories, seconds_for(next(step for step in steps if step.arm in ARMS), self.dry),
                                      controls_failed=controls_failed)
             self.jobs[job]["verdict"] = verdict
             if verdict == "FAIL":
@@ -656,12 +730,16 @@ class Queue:
         elif job == "crosscheck":
             rows = []
             for step in steps:
-                ours = self.sweep_point(step)
-                if not eligible_point(ours) or not numeric(ours, "req_per_s"):
-                    ours_dir = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
-                    ours = read_point(ours_dir / "point.csv")
+                ours_dir = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
+                ours = json.loads((ours_dir / "client_summary.json").read_text(encoding="utf-8"))
                 theirs = json.loads((self.manifest.result_dir(job, step.key) / "vllm.json").read_text(encoding="utf-8"))
-                rows.append({"concurrency": step.level, **crosscheck_metrics(ours, theirs)})
+                if ours["corpus_sha256"] != theirs.get("corpus_sha256"):
+                    comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check corpus hash mismatch"}
+                elif theirs["completed"] + theirs["failed"] != ours["planned_requests"]:
+                    comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check request count mismatch"}
+                else:
+                    comparison = crosscheck_metrics(ours, theirs)
+                rows.append({"concurrency": step.level, **comparison})
             verdicts = {row["verdict"] for row in rows}
             verdict = "FAIL" if "FAIL" in verdicts else "PASS" if verdicts == {"PASS"} else "INCONCLUSIVE"
             output_json(directory / "comparison_summary.json",
@@ -707,9 +785,7 @@ class Queue:
                 return "skipped"
         for step in steps:
             if job == "crosscheck":
-                point = self.sweep_point(step)
-                if not eligible_point(point) or not numeric(point, "req_per_s"):
-                    self.run_step(job, Step(step.shape, step.level, "ours"))
+                self.run_step(job, Step(step.shape, step.level, "ours"))
             self.run_step(job, step)
         self.summarize_job(job, steps)
         return "completed"

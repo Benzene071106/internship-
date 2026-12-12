@@ -1,4 +1,5 @@
 import json
+import socket
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,21 +11,21 @@ from b200 import night_queue as night
 def test_requested_order_and_dry_run_measure_one_level_for_each_job(capsys):
     jobs = night.read_jobs(night.ROOT / "b200/queues/tonight.txt")
     assert jobs == ("crosscheck", "openloop", "gateway-controls", "gateway", "repeats")
-    assert [len(night.steps_for(job)) for job in jobs] == [2, 12, 1, 8, 36]
-    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 4, 1]
+    assert [len(night.steps_for(job)) for job in jobs] == [2, 12, 1, 9, 36]
+    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 5, 1]
     for job in jobs:
         dry = night.steps_for(job, True)
-        assert all(step.shape == (256, 64) and night.seconds_for(step, True) == (372 if job == "gateway-controls" else 30) for step in dry)
-    assert [step.arm for step in night.steps_for("gateway")] == [
-        "direct_1", "gateway_1", "direct_2", "gateway_2",
-    ] * 2
+        assert all(step.shape == (256, 64) and night.seconds_for(step, True) == (465 if job == "gateway-controls" else 30) for step in dry)
+    prelude, *scored = night.steps_for("gateway")
+    assert (prelude.arm, prelude.level, prelude.seconds) == ("warmup", 10, 30)
+    assert [step.arm for step in scored] == ["direct_1", "gateway_1", "direct_2", "gateway_2"] * 2
     night.print_plan(jobs, False, "8192")
     plan = capsys.readouterr().out
-    assert "| 3 | gateway-controls | 12 arm(s); A/A, delay10, and normal ABAB controls | 0h 30m 00s |" in plan
+    assert "| 3 | gateway-controls | 15 arm(s); A/A, delay10, and normal ABAB controls with 30 s discarded warmup each | 0h 31m 33s |" in plan
     night.print_plan(jobs, True, "8192")
     plan = capsys.readouterr().out
     assert "DRY_RUN=1 plan | MAX_BATCHED_TOKENS=8192" in plan
-    assert "Planned total: 0h 09m 47s plus server startup and drains." in plan
+    assert "Planned total: 0h 11m 51s plus server startup and drains." in plan
 
 
 def test_failed_job_continues_and_resume_keeps_completed_artifacts(tmp_path, monkeypatch):
@@ -169,11 +170,61 @@ def test_force_reaches_shared_launcher_and_controls(tmp_path, monkeypatch, force
         return 0
 
     monkeypatch.setattr(night, "run_child", run_child)
+    monkeypatch.setattr(night, "wait_gateway_port", lambda _: None)
     monkeypatch.setattr(night, "wait_idle", lambda *_: True)
     assert manager.acquire() is server
     night.Queue(manifest, manager, False).attempt_step(
         "gateway-controls", night.steps_for("gateway-controls")[0], server, tmp_path)
     assert captured == [(["bash", "b200/full_sweep.sh"], force), (["bash", "b200/gateway_controls.sh"], force)]
+
+
+def test_queue_signals_only_owned_gateway_groups(tmp_path, monkeypatch):
+    records = tmp_path / "gateway" / "shape" / "attempt-01-fixture" / "gateway-processes"
+    records.mkdir(parents=True)
+    (records / "123").write_text("boot:owned", encoding="utf-8")
+    (records / "234").write_text("boot:stale", encoding="utf-8")
+    (records / "345").write_text("boot:not-leader", encoding="utf-8")
+    identities = {123: "boot:owned", 234: "boot:reused", 345: "boot:not-leader"}
+    monkeypatch.setattr(night, "process_start", identities.get)
+    monkeypatch.setattr(night.os, "getpgid", lambda pid: 123 if pid == 123 else 42, raising=False)
+    signaled = []
+    monkeypatch.setattr(night.os, "killpg", lambda pid, sig: signaled.append((pid, sig)), raising=False)
+
+    assert night.stop_previous_gateways(tmp_path) == [(123, "boot:owned")]
+    assert signaled == [(123, night.signal.SIGTERM)]
+
+
+@pytest.mark.parametrize("release_after", [3, None])
+def test_gateway_port_wait_uses_bind_and_never_signals_unknown_listener(
+    tmp_path, monkeypatch, release_after
+):
+    now = 0
+    ticks = []
+    manifest = SimpleNamespace(out=tmp_path, tick=lambda: ticks.append(now))
+    monkeypatch.setattr(night, "monotonic", lambda: now)
+    monkeypatch.setattr(night.os, "killpg", lambda *_: pytest.fail("unowned process signaled"), raising=False)
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+            if now == release_after:
+                listener.close()
+
+        monkeypatch.setattr(night, "sleep", sleep)
+        if release_after is None:
+            with pytest.raises(RuntimeError, match=f"port {port} still in use by unknown process"):
+                night.wait_gateway_port(manifest, port)
+            assert now == 30
+        else:
+            night.wait_gateway_port(manifest, port)
+            assert now == release_after
+
+    assert len(ticks) == now
 
 
 @pytest.mark.parametrize(("rate", "ttft", "n", "verdict"), [

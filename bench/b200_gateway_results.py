@@ -15,6 +15,7 @@ from .gateway_results import LIMITS, MIN_P95_REQUESTS, percentile
 RATES = (10, 20)
 CONTROLS = {"aa": "A/A control", "delay10": "delay10 control", "none": "Normal acceptance"}
 ARMS = ("direct_1", "gateway_1", "direct_2", "gateway_2")
+WARMUP_SECONDS = 30
 
 
 def cpu_snapshot(gateway_pid, vllm_pid):
@@ -160,6 +161,11 @@ def report(out, commit, directories, duration, control="none", *, controls_faile
                   prompt_tokens=256, output_tokens=64, duration_s=duration, order=ARMS,
                   limits=LIMITS, rows=rows, verdict=verdict)
     result.update(control=control, label=CONTROLS[control])
+    for rate, arms in directories.items():
+        if "warmup" in arms:
+            summary = arms["warmup"] / f"{rate}-warmup_summary.json"
+            result["warmup"] = {"warmup": True, "scored": False, "rate": rate, "duration_s": WARMUP_SECONDS,
+                                "summary": Path(os.path.relpath(summary, out)).as_posix()}
     if controls_failed:
         result.update(raw_verdict=verdict, verdict="INCONCLUSIVE", reason="gateway controls failed")
         verdict = result["verdict"]
@@ -194,6 +200,7 @@ def main():
     parser.add_argument("--control", choices=CONTROLS, default="none")
     args = parser.parse_args()
     directories = {rate: dict.fromkeys(ARMS, args.out) for rate in args.rates}
+    directories[args.rates[0]]["warmup"] = args.out
     raise SystemExit(report(args.out, args.commit, directories, args.duration, args.control) == "FAIL")
 
 

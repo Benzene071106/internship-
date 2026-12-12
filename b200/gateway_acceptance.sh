@@ -69,6 +69,8 @@ import yaml
 
 root, upstream, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 with socket.socket() as sock:
+    if sys.platform != "win32":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("127.0.0.1", 8001))
 config = yaml.safe_load((root / "configs/gateway.yaml").read_text(encoding="utf-8"))
 config.update(upstream_url=upstream, port=8001, log_path=str(out / "gateway_requests.jsonl"),
@@ -80,7 +82,16 @@ PY
   (set -o noclobber; : > "$OUT/gateway.log") || fail "Cannot reserve gateway log"
   unset OPS_GATEWAY_TEST_DELAY_MS
   if [[ $CONTROL == delay10 ]]; then export OPS_GATEWAY_TEST_DELAY_MS=10; fi
-  setsid python3 -m gateway --config "$OUT/gateway.json" >> "$OUT/gateway.log" 2>&1 &
+  setsid bash -c '
+    if [[ -n ${GATEWAY_ACCEPTANCE_PID_DIR:-} ]]; then
+      pid=$BASHPID
+      read -r stat < "/proc/$pid/stat" || exit 1
+      read -ra fields <<< "${stat##*) }"
+      read -r boot < /proc/sys/kernel/random/boot_id || exit 1
+      printf "%s:%s\n" "$boot" "${fields[19]}" > "$GATEWAY_ACCEPTANCE_PID_DIR/$pid" || exit 1
+    fi
+    exec "$@"
+  ' gateway python3 -m gateway --config "$OUT/gateway.json" >> "$OUT/gateway.log" 2>&1 &
   gateway_pid=$!
   deadline=$((SECONDS + 30))
   until curl -sf -m 2 "$gateway/health" >/dev/null; do
@@ -91,7 +102,7 @@ PY
 }
 
 run_gateway_acceptance() {
-  local root gateway level arm endpoint status deadline duration warmup
+  local root gateway level arm endpoint status deadline duration warmup arm_duration arm_warmup seed
   local -a levels arms drain_args
   root="$(cd "$HERE/.." && pwd)" || fail "Cannot locate the checkout"
   gateway="http://127.0.0.1:8001"
@@ -121,17 +132,27 @@ run_gateway_acceptance() {
     arms=(direct_1 gateway_1 direct_2 gateway_2)
     if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} && ${GATEWAY_ACCEPTANCE_ALL_ARMS:-0} != 1 ]]; then
       arms=("$GATEWAY_ACCEPTANCE_ARM")
+    elif [[ $level == "${levels[0]}" ]]; then
+      arms=(warmup "${arms[@]}")
     fi
     for arm in "${arms[@]}"; do
       verify_identity || fail "vLLM or GPU identity check failed before $level/$arm"
       [[ $CONTROL == aa ]] || kill -0 "$gateway_pid" 2>/dev/null || fail "Gateway is no longer running"
       endpoint=$BASE
       if [[ $CONTROL != aa && $arm == gateway_* ]]; then endpoint=$gateway; fi
-      log "Rate $level req/s, $arm, $warmup s warmup + $duration s measurement"
+      arm_duration=$duration
+      arm_warmup=$warmup
+      seed=7
+      if [[ $arm == warmup ]]; then
+        arm_duration=30
+        arm_warmup=1
+        seed=41
+      fi
+      log "Rate $level req/s, $arm, $arm_warmup s warmup + $arm_duration s workload"
       [[ ! -e $OUT/$level-$arm.csv && ! -e $OUT/${level}-${arm}_requests.csv ]] ||
         fail "Refusing to overwrite $level/$arm data"
       if python3 -m b200.loadtest --model "$MODEL" --base "$endpoint" --metrics-base "$BASE" \
-        --levels 1 --rate "$level" --seed 7 --prompt-len 256 --max-tokens 64 --duration "$duration" --warmup "$warmup" --stream "${drain_args[@]}" \
+        --levels 1 --rate "$level" --seed "$seed" --prompt-len 256 --max-tokens 64 --duration "$arm_duration" --warmup "$arm_warmup" --stream "${drain_args[@]}" \
         --vllm-pid "$VPID" --vllm-log "$server_log" "${profile_args[@]}" \
         --out "$OUT/$level-$arm.csv" | tee "$OUT/$level-$arm.log"; then
         status=0
