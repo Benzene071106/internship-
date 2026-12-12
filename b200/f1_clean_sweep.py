@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 from b200.loadtest import parse_kv_cache_tokens, request_csv
+from b200.prefix_cache import PREFIX_CACHE_LIMIT_PCT, PREFIX_CACHE_REASON, has_prefix_reuse
 from b200.night_queue import (
     MIN_P95_REQUESTS, MODEL, ROOT, SharedServer, eligible_point, git_preflight,
     numeric, process_start, read_point, run_child, sleep, stamp, monotonic,
@@ -170,11 +171,15 @@ class CleanServer(SharedServer):
         return ready
 
 
+def cell_cache_salt(cell, point_path):
+    return f"f1-{cell.key}:{point_path.parent.resolve()}"
+
+
 def command_for(cell, server, path):
     prompt, output = cell.shape
     return [sys.executable, "-m", "b200.loadtest", "--base", server["base"], "--model", MODEL,
             "--prompt-len", str(prompt), "--max-tokens", str(output), "--levels", str(cell.concurrency),
-            "--seed", str(cell.seed), "--duration", str(MEASUREMENT), "--warmup", str(WARMUP),
+            "--seed", str(cell.seed), "--cache-salt", cell_cache_salt(cell, path), "--duration", str(MEASUREMENT), "--warmup", str(WARMUP),
             "--vllm-pid", str(server["pid"]), "--vllm-log", server["log"], "--out", str(path), "--stream"]
 
 
@@ -184,9 +189,12 @@ def collect_cell(manifest, manager, server, cell):
     points = path / "point.csv"
     command = command_for(cell, server, points)
     raw = Path(request_csv(str(points)))
+    salt = cell_cache_salt(cell, points)
     manifest.current = cell.key
     manifest.record(cell, status="running", started_at=stamp(), command=command,
-                    point=str(points.relative_to(manifest.out)), requests=str(raw.relative_to(manifest.out)))
+                    cache_salt=salt, point=str(points.relative_to(manifest.out)),
+                    summary=str(points.with_name("point_summary.json").relative_to(manifest.out)),
+                    requests=str(raw.relative_to(manifest.out)))
     try:
         before = wait_idle(manager, server)
         manifest.record(cell, drained_before=before)
@@ -197,20 +205,28 @@ def collect_cell(manifest, manager, server, cell):
         manifest.record(cell, exit_code=code)
         after = wait_idle(manager, server)
         manifest.record(cell, drained_after=after)
-        if code or not after:
+        if code not in (0, 2):
             raise RuntimeError("loadtest failed or post-cell drain timed out")
         row = read_point(points)
+        peak = numeric(row, "prefix_cache_hit_peak_pct")
+        manifest.record(cell, prefix_cache_hit_peak_pct=peak)
+        if has_prefix_reuse(peak):
+            manifest.record(cell, status="invalid", reason=PREFIX_CACHE_REASON, finished_at=stamp())
+            raise ValueError(PREFIX_CACHE_REASON)
+        if not after:
+            raise RuntimeError("post-cell drain timed out")
         expected = {"concurrency": str(cell.concurrency), "seed": str(cell.seed),
-                    "prompt_len": str(cell.shape[0]), "max_tokens": str(cell.shape[1])}
+                    "prompt_len": str(cell.shape[0]), "max_tokens": str(cell.shape[1]), "cache_salt": salt}
         if any(row.get(k) != v for k, v in expected.items()):
             raise ValueError("cell identity does not match the sealed grid")
-        if (not eligible_point(row) or row.get("drained") != "True" or not raw.is_file()
+        if (code or not eligible_point(row) or row.get("drained") != "True" or not raw.is_file()
                 or (numeric(row, "ttft_samples_client") or 0) < MIN_P95_REQUESTS
                 or (numeric(row, "ttft_p95_s_client") or 0) <= 0):
             raise ValueError("invalid cell, missing raw requests, or insufficient streaming TTFT samples")
         manifest.record(cell, status="complete", finished_at=stamp())
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
-        manifest.record(cell, status="incomplete", reason=str(exc) or "interrupted", finished_at=stamp())
+        if manifest.data["cells"][cell.key]["status"] != "invalid":
+            manifest.record(cell, status="incomplete", reason=str(exc) or "interrupted", finished_at=stamp())
         raise
     finally:
         manifest.current = None
@@ -288,6 +304,8 @@ def main(argv=None):
             parser.error(str(exc))
         print(json.dumps({"tier": args.tier, "required_max_seqs": max(c.concurrency for c in cells),
                           "planned_seconds": len(cells) * (WARMUP + MEASUREMENT),
+                          "cache_salt": "one namespace per cell and run directory",
+                          "prefix_cache_hit_limit_pct": PREFIX_CACHE_LIMIT_PCT,
                           "cells": [asdict(c) for c in cells]}, indent=2))
         return
     if (args.kv_cache_tokens is not None or args.out is None or not args.allocation

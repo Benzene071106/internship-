@@ -47,5 +47,5 @@ No hardware benchmark was measured.
 | Q-ST-01 | Queue state writes that fail with `OSError` (full or unwritable disk) mark the running job failed and make the queue exit nonzero instead of crashing. | `test_status_write_error_returns_a_controlled_failure` |
 | F4-ST-01 | F4 drops windows with missing or non-finite values instead of propagating NaN. | `test_f4_nan_input_has_no_nonfinite_payload` |
 
-GW-ST-02 (CR-only SSE line endings, HIGH) is not fixed; vLLM does not emit it. Its test stays a strict xfail.
+GW-ST-02 (CR-only SSE line endings, HIGH) is fixed in gateway/sse.py; test_cr_only_sse_can_be_aggregated is enabled with SSE delimiter unit tests.
 The stress regression file was renamed to `test_gateway_stress_faults.py` so it no longer collides with `tests/test_gateway_faults.py`.

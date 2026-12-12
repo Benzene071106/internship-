@@ -1,14 +1,19 @@
 """Use the same ordered request corpus for both closed-loop cross-check clients."""
 import argparse
 import asyncio
+from collections import Counter
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import perf_counter
 
-from b200.loadtest import read_completion_stream
+from b200.loadtest import CompletionStreamError, read_completion_stream
+
+
+CORPUS_ATTEMPTS = 8
 
 
 def prompt_count(concurrency, dry):
@@ -22,18 +27,35 @@ def make_corpus(path, model, shape, count):
 
     tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=True)
     input_tokens, output_tokens = shape
-    samples = RandomDataset(random_seed=7).sample(
-        tokenizer, count + max(16, count // 10), input_len=input_tokens, output_len=output_tokens)
-    prompts = [row.prompt for row in samples if len(tokenizer(row.prompt).input_ids) == input_tokens][:count]
-    if len(prompts) != count:
-        raise RuntimeError("Could not generate the declared number of exact-length cross-check prompts")
+    prompts = []
+    for attempt in range(CORPUS_ATTEMPTS):
+        remaining = count - len(prompts)
+        samples = RandomDataset(random_seed=7 + attempt).sample(
+            tokenizer, remaining + max(16, remaining // 10),
+            input_len=input_tokens, output_len=output_tokens)
+        prompts.extend(row.prompt for row in samples if len(tokenizer(row.prompt).input_ids) == input_tokens)
+        if len(prompts) >= count:
+            prompts = prompts[:count]
+            break
+    else:
+        raise RuntimeError(f"Cross-check corpus generation exhausted {CORPUS_ATTEMPTS} batches: "
+                           f"{len(prompts)}/{count} prompts of exactly {input_tokens} tokens")
     with NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False) as file:
         file.writelines(json.dumps({"prompt": prompt}) + "\n" for prompt in prompts)
     Path(file.name).replace(path)
     return prompts
 
 
+def read_corpus(path, count):
+    raw = path.read_bytes()
+    prompts = [json.loads(line)["prompt"] for line in raw.splitlines()]
+    if len(prompts) != count or not prompts or any(not isinstance(prompt, str) for prompt in prompts):
+        raise ValueError(f"Cross-check corpus {path} has {len(prompts)} prompts; expected {count} text prompts")
+    return prompts, {"corpus_count": len(prompts), "corpus_sha256": hashlib.sha256(raw).hexdigest()}
+
+
 def native_command(base, model, output_tokens, concurrency, corpus, count, directory, cache_salt):
+    _, provenance = read_corpus(corpus, count)
     return [
         "vllm", "bench", "serve", "--backend", "openai", "--base-url", base, "--model", model,
         "--dataset-name", "custom", "--dataset-path", str(corpus), "--skip-chat-template",
@@ -42,7 +64,7 @@ def native_command(base, model, output_tokens, concurrency, corpus, count, direc
         "--max-concurrency", str(concurrency), "--num-warmups", str(concurrency),
         "--ignore-eos", "--temperature", "0", "--disable-tqdm", "--save-result", "--save-detailed",
         "--extra-body", json.dumps({"min_tokens": output_tokens, "cache_salt": cache_salt}),
-        "--metadata", "corpus_sha256=" + hashlib.sha256(corpus.read_bytes()).hexdigest(),
+        "--metadata", *(f"{field}={value}" for field, value in provenance.items()),
         "--result-dir", str(directory), "--result-filename", "vllm.json",
         "--percentile-metrics", "ttft,tpot,e2el", "--metric-percentiles", "50,95",
     ]
@@ -73,10 +95,11 @@ async def measure(prompts, concurrency, send):
         lower = int(rank)
         upper = min(lower + 1, len(observed) - 1)
         p95 = observed[lower] + (rank - lower) * (observed[upper] - observed[lower])
+    failed = len(samples) - len(observed)
     return {"req_per_s": len(observed) / duration, "ttft_p95_s_client": p95,
             "ttft_samples_client": len(observed), "completed": len(observed),
-            "failed": len(samples) - len(observed), "ttfts_s": samples,
-            "duration_s": duration, "valid": str(len(observed) == len(prompts))}
+            "failed": failed, "ttfts_s": samples, "duration_s": duration, "valid": str(not failed),
+            "invalid_reason": f"{failed}/{len(samples)} scored requests had no usable TTFT" if failed else ""}
 
 
 async def run(base, model, output_tokens, concurrency, prompts, cache_salt):
@@ -84,6 +107,7 @@ async def run(base, model, output_tokens, concurrency, prompts, cache_salt):
 
     api_key = os.environ.get("OPS_API_KEY")
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    failures = Counter()
     connector = aiohttp.TCPConnector(limit=concurrency, limit_per_host=concurrency)
     async with aiohttp.ClientSession(connector=connector, headers=headers, trust_env=True) as session:
         async def send(prompt):
@@ -93,13 +117,33 @@ async def run(base, model, output_tokens, concurrency, prompts, cache_salt):
             start = perf_counter()
             try:
                 async with session.post(base.rstrip("/") + "/v1/completions", json=body) as response:
-                    if response.status == 200:
-                        return (await read_completion_stream(response.content, start))[1]
-            except (aiohttp.ClientError, TimeoutError, ValueError):
-                return None
+                    if response.status != 200:
+                        failures[f"http_{response.status}"] += 1
+                        return None
+                    return (await read_completion_stream(response.content, start))[1]
+            except TimeoutError:
+                failures["timeout"] += 1
+            except aiohttp.ClientError as exc:
+                failures[type(exc).__name__] += 1
+            except json.JSONDecodeError:
+                failures["malformed_sse_json"] += 1
+            except CompletionStreamError as exc:
+                failures[exc.reason] += 1
+            except ValueError:
+                failures["invalid_sse"] += 1
             return None
 
-        return await measure(prompts, concurrency, send)
+        try:
+            result = await measure(prompts, concurrency, send)
+        except RuntimeError as exc:
+            result = {"valid": "False", "invalid_reason": str(exc), "completed": 0,
+                      "failed": 0, "ttft_samples_client": 0, "ttft_p95_s_client": None,
+                      "req_per_s": None, "ttfts_s": [], "duration_s": None}
+        result["request_failures"] = dict(sorted(failures.items()))
+        if failures:
+            detail = ", ".join(f"{reason}={count}" for reason, count in result["request_failures"].items())
+            result["invalid_reason"] += f" ({detail})"
+        return result
 
 
 def main():
@@ -110,13 +154,17 @@ def main():
     parser.add_argument("--concurrency", type=int, required=True)
     parser.add_argument("--count", type=int, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--corpus", type=Path, help="use an already prepared workload")
     parser.add_argument("--cache-salt", required=True)
     args = parser.parse_args()
     corpus = args.out / "corpus.jsonl"
-    prompts = make_corpus(corpus, args.model, args.shape, args.count)
+    if args.corpus is None:
+        make_corpus(corpus, args.model, args.shape, args.count)
+    else:
+        shutil.copyfile(args.corpus, corpus)
+    prompts, provenance = read_corpus(corpus, args.count)
     result = asyncio.run(run(args.base, args.model, args.shape[1], args.concurrency, prompts, args.cache_salt))
-    result.update(corpus_sha256=hashlib.sha256(corpus.read_bytes()).hexdigest(),
-                  planned_requests=args.count, warmup_requests=args.concurrency)
+    result.update(provenance, planned_requests=args.count, warmup_requests=args.concurrency)
     (args.out / "client_summary.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n",
                                                    encoding="utf-8")
 
