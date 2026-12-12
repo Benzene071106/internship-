@@ -136,11 +136,17 @@ def build_signals(events, requests, telemetry, slos, *, gate=None, blame=None, t
                 series[group].append({"t_s": right, "req_per_s": counts[group] / (right - left),
                                       "ttft_p95_s": p95(data["ttft"]), "itl_p95_s": p95(data["itl"])})
 
+        prediction = None
+        if series:
+            prediction = trend({g: tuple(rows) for g, rows in series.items()}, ttft_targets,
+                               window_s=WINDOW_S)["trend"]
+            if "per_group" in prediction:
+                prediction = {**prediction, "per_group": {
+                    group: prediction["per_group"].get(group) if group in series else None for group in targets}}
         result.append({"ts": begin + right, "source": "replay", "alerts": alerts if known else None,
                        "gate": gate(carried, right - left) if gate and carried else None,
                        "blame": blame(current, right - left) if blame and current else None,
-                       "trend": trend({g: tuple(rows) for g, rows in series.items()}, ttft_targets,
-                                      window_s=WINDOW_S)["trend"] if series else None,
+                       "trend": prediction,
                        "group_kv": dict.fromkeys(targets)})
     return result
 

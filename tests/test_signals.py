@@ -66,3 +66,4 @@ def test_cli_signals_feed_replay_stream(tmp_path):
     rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
     assert len(rows) == 6 and rows[-1]["alerts"][0]["level"] == "page"
     assert rows[-1]["source"] == "replay"
+    assert rows[-1]["trend"]["per_group"]["GPT-4-API log"] is None
