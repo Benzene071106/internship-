@@ -51,6 +51,40 @@ def test_full_sweep_exports_a_numeric_cuda_device(selector, expected, stays_busy
     assert completed.stdout.strip() == expected
     assert completed.stdout.strip().isdigit()
 
+@pytest.mark.parametrize(("dry_run", "limit"), [(None, 2048), ("0", 2048), ("1", 4096)])
+@pytest.mark.parametrize("over_limit", [False, True])
+def test_full_sweep_applies_dry_run_memory_limit(dry_run, limit, over_limit):
+    script = Path(__file__).resolve().parents[1] / "b200" / "full_sweep.sh"
+    # Exercise the real preflight with a fake GPU and a fast-forwarded timeout.
+    # Stop at mkdir on success, before a workload or server can start.
+    harness = """
+    nvidia-smi() { printf "0, GPU-efbe73dd-1234, %s\\n" "$MOCK_USED"; }
+    sleep() { SECONDS=$((SECONDS + 121)); }
+    mkdir() { echo "preflight passed"; exit 0; }
+    source "$0"
+    """
+    used = limit + int(over_limit)
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="0", MOCK_USED=str(used))
+    env.pop("FORCE", None)
+    env.pop("DRY_RUN", None)
+    if dry_run is not None:
+        env["DRY_RUN"] = dry_run
+
+    completed = subprocess.run([str(require_bash()), "-c", harness, script.as_posix()],
+                               env=env, capture_output=True, text=True, timeout=15)
+
+    warning = "DRY RUN: relaxed GPU memory limit 4096 MiB (co-tenant allowed, measurements not valid)"
+    assert completed.stderr.splitlines().count(warning) == int(dry_run == "1")
+    if over_limit:
+        assert completed.returncode == 1
+        assert not completed.stdout
+        assert f"GPU still has {used} MiB in use after 120 s (limit: {limit} MiB)." in completed.stderr
+    else:
+        assert completed.returncode == 0
+        assert completed.stdout.strip() == "preflight passed"
+        assert "waiting for release" not in completed.stderr
+
+
 @pytest.mark.parametrize(("control", "expected"), [(None, ("aa", "delay10", "none")),
                                                   ("delay10", ("delay10",)),
                                                   ("none", ("none",)), ("bad", ())])
