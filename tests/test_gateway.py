@@ -320,3 +320,28 @@ def test_forward_cache_salt_unchanged(tmp_path):
         assert [body["cache_salt"] for body in bodies] == ["arm:abcdef-1"] * 2
 
     asyncio.run(run())
+
+
+
+def test_sse_events_chunked_crlf():
+    from gateway.sse import Events
+    ev = Events()
+    chunks = [b'data: {"a": 1}\r', b'\n\r', b'\ndata: {"b": 2}\r\n\r\n']
+    out = [item for c in chunks for item in ev.feed(c)]
+    assert out == [b'{"a": 1}', b'{"b": 2}']
+
+
+def test_sse_events_bare_cr_segments():
+    from gateway.sse import Events
+    ev = Events()
+    chunks = [b'data: first\r\rdata: sec', b'ond\r\r']
+    out = [item for c in chunks for item in ev.feed(c)]
+    assert out == [b'first', b'second']
+
+
+def test_sse_events_mixed_line_endings():
+    from gateway.sse import Events
+    ev = Events()
+    payload = b'data: one\r\ndata: two\r\n\rdata: three\r\r'
+    out = list(ev.feed(payload))
+    assert out == [b'one\ntwo', b'three']

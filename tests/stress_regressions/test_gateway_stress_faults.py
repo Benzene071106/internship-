@@ -31,7 +31,6 @@ def test_done_without_completion_is_not_success(tmp_path):
     assert record["status"] == "error"
 
 
-@pytest.mark.xfail(strict=True, reason="GW-ST-02")
 def test_cr_only_sse_can_be_aggregated(tmp_path):
     status, data, _ = exchange(tmp_path, "cr-only", streaming=False)
     assert status == 200
