@@ -21,6 +21,36 @@ Tutor's p95 time-to-first-token drops from ~14 s to ~0.6 s, and CSE's run finish
                                     └──────────────┘  └──────────────┘
 ```
 
+## Reviewer demo
+
+Use a **full clone** with the integration changes applied. The F1 recipe reads the saved sweep with `git show` at commit `13158109`, so the commit must be available locally. Clones made with `--depth` or source ZIPs may lack it. Until the prerequisite reviews merge, a checkout containing the F1 clean-confirmation, F2, replay-stream, and signals drafts is needed.
+
+Windows PowerShell:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]" aiohttp prometheus_client
+.\.venv\Scripts\python.exe scripts/demo.py
+```
+
+Linux:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]" aiohttp prometheus_client
+.venv/bin/python scripts/demo.py
+```
+
+The demo writes one overview to `out/demo/summary.md` and retains each run's logs, F2 decisions and audit, synthetic F3 and F4 outputs, historical sweep heatmap, and replay JSONL below `out/demo/`. Steps use local files and a CPU-only fixture. Any step failure makes the command exit nonzero.
+
+- [F1 protocol](docs/f1_clean_confirmation_protocol.md)
+- [F2 preflight](docs/f2_preflight.md)
+- [F3 blame](docs/f3_blame.md)
+- [F4 forecasting](docs/f4_trend.md)
+- [Spatial analysis](docs/spatial.md)
+- [Replay operator stream](docs/replay_stream.md)
+- [Known limits](docs/known_limits.md)
+
 ## Quick start (no GPU needed)
 
 ```bash
