@@ -22,6 +22,7 @@ from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
 from bench.b200_gateway_results import ARMS, RATES, WARMUP_SECONDS, report as gateway_report
+from bench.crosscheck import native_command as matched_native_command, prompt_count
 from bench.gateway_results import MIN_P95_REQUESTS, summarize
 
 
@@ -107,7 +108,7 @@ def print_plan(jobs, dry, batch_tokens):
         "sweep": "streaming; KV flag and preemptions",
         "gateway": "30 s discarded warmup, then Poisson ABAB at 10/20 req/s",
         "gateway-controls": "A/A, delay10, and normal ABAB controls with 30 s discarded warmup each",
-        "crosscheck": "ours vs vLLM bench serve; fixed request count",
+        "crosscheck": "ours vs vLLM bench serve; matched fixed batches and warmup",
         "repeats": "median and min-max across repeats",
         "openloop": "Poisson arrivals from the published sweep baseline",
     }
@@ -537,23 +538,40 @@ class Queue:
         self.dry = dry
         self.jobs = manifest.data["jobs"]
 
-    def sweep_point(self, step):
-        directory = self.manifest.result_dir("sweep", Step(step.shape, step.level).key)
-        return read_point(directory / "point.csv") if directory else None
-
-    def rate_for(self, job, step):
-        if job == "crosscheck":
-            ours = self.sweep_point(step)
-            if not eligible_point(ours) or not numeric(ours, "req_per_s"):
-                directory = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
-                ours = read_point(directory / "point.csv")
-            rate = numeric(ours, "req_per_s")
-        else:
-            best = self.openloop_baseline["shapes"].get(step.tag, {}).get("req_per_s")
-            rate = best * step.percent / 100 if best else None
+    def rate_for(self, step):
+        best = self.openloop_baseline["shapes"].get(step.tag, {}).get("req_per_s")
+        rate = best * step.percent / 100 if best else None
         if not rate or rate <= 0:
             raise ValueError(f"No usable closed-loop request rate for {step.key}")
         return rate
+
+    def crosscheck_arm(self, step, server, directory, env, seconds):
+        if not wait_idle(self.server, server):
+            raise RuntimeError("not drained")
+        count = prompt_count(step.level, self.dry)
+        cache_salt = str(directory.resolve())
+        if step.arm == "ours":
+            command = [sys.executable, "-m", "bench.crosscheck",
+                       "--base", server["base"], "--model", MODEL,
+                       "--shape", *map(str, step.shape), "--concurrency", str(step.level),
+                       "--count", str(count), "--out", str(directory), "--cache-salt", cache_salt]
+        else:
+            ours = self.manifest.result_dir("crosscheck", Step(step.shape, step.level, "ours").key)
+            command = matched_native_command(server["base"], MODEL, step.shape[1], step.level,
+                                             ours / "corpus.jsonl", count, directory, cache_salt)
+            if os.environ.get("OPS_API_KEY"):
+                env["OPENAI_API_KEY"] = os.environ["OPS_API_KEY"]
+        attempt = server["attempt"]
+        attempt["pending_drain"] = True
+        self.manifest.save()
+        code = run_child(command, env, directory / "run.log", self.server, server, seconds + 1250)
+        attempt["pending_drain"] = not wait_idle(self.server, server)
+        if code or attempt["pending_drain"]:
+            raise RuntimeError(f"cross-check {step.arm} exited {code} or did not drain; see run.log")
+        filename = "client_summary.json" if step.arm == "ours" else "vllm.json"
+        result = json.loads((directory / filename).read_text(encoding="utf-8"))
+        if result["completed"] <= 0:
+            raise RuntimeError(f"cross-check {step.arm} completed zero requests")
 
     def attempt_step(self, job, step, server, directory):
         seconds = seconds_for(step, self.dry)
@@ -565,6 +583,9 @@ class Queue:
                    FORCE=force_value(self.manifest))
         commit = self.manifest.data["settings"]["commit"]
         attempt = server["attempt"]
+        if job == "crosscheck":
+            self.crosscheck_arm(step, server, directory, env, seconds)
+            return
         previous_not_drained = attempt["pending_drain"]
         if job in ("gateway", "gateway-controls"):
             wait_gateway_port(self.manifest)
@@ -585,11 +606,11 @@ class Queue:
             if code or attempt["pending_drain"]:
                 raise RuntimeError(f"gateway controls exited {code} or did not drain; see run.log")
             return
-        native = step.arm == "vllm" or job == "openloop"
+        native = job == "openloop"
         if native:
             if not wait_idle(self.server, server):
                 raise RuntimeError("not drained")
-            rate = self.rate_for(job, step)
+            rate = self.rate_for(step)
             command = native_command(step, server, directory, seconds, rate)
             if os.environ.get("OPS_API_KEY"):
                 env["OPENAI_API_KEY"] = os.environ["OPS_API_KEY"]
@@ -709,12 +730,16 @@ class Queue:
         elif job == "crosscheck":
             rows = []
             for step in steps:
-                ours = self.sweep_point(step)
-                if not eligible_point(ours) or not numeric(ours, "req_per_s"):
-                    ours_dir = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
-                    ours = read_point(ours_dir / "point.csv")
+                ours_dir = self.manifest.result_dir(job, Step(step.shape, step.level, "ours").key)
+                ours = json.loads((ours_dir / "client_summary.json").read_text(encoding="utf-8"))
                 theirs = json.loads((self.manifest.result_dir(job, step.key) / "vllm.json").read_text(encoding="utf-8"))
-                rows.append({"concurrency": step.level, **crosscheck_metrics(ours, theirs)})
+                if ours["corpus_sha256"] != theirs.get("corpus_sha256"):
+                    comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check corpus hash mismatch"}
+                elif theirs["completed"] + theirs["failed"] != ours["planned_requests"]:
+                    comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check request count mismatch"}
+                else:
+                    comparison = crosscheck_metrics(ours, theirs)
+                rows.append({"concurrency": step.level, **comparison})
             verdicts = {row["verdict"] for row in rows}
             verdict = "FAIL" if "FAIL" in verdicts else "PASS" if verdicts == {"PASS"} else "INCONCLUSIVE"
             output_json(directory / "comparison_summary.json",
@@ -760,9 +785,7 @@ class Queue:
                 return "skipped"
         for step in steps:
             if job == "crosscheck":
-                point = self.sweep_point(step)
-                if not eligible_point(point) or not numeric(point, "req_per_s"):
-                    self.run_step(job, Step(step.shape, step.level, "ours"))
+                self.run_step(job, Step(step.shape, step.level, "ours"))
             self.run_step(job, step)
         self.summarize_job(job, steps)
         return "completed"
