@@ -11,8 +11,11 @@ class F4OnlineTrendTests(unittest.TestCase):
             t_step.learn_one(w)
             if idx == 3: snap4 = build_online_trend_payload({"ChatGPT-API log": t_step}, {"ChatGPT-API log": 3.0}, min_windows=3)
         self.assertIsNotNone(snap4)
-        self.assertEqual(snap4["trend"]["per_group"]["ChatGPT-API log"]["ttft_slope_ms_per_min"], t_step.group_summary()["ttft_slope_ms_per_min"])
-        self.assertNotEqual(t_step.group_summary()["ttft_slope_ms_per_min"], t_full.group_summary()["ttft_slope_ms_per_min"])
+        s4 = snap4["trend"]["per_group"]["ChatGPT-API log"]["ttft_slope_ms_per_min"]
+        s5 = t_step.group_summary()["ttft_slope_ms_per_min"]
+        s6 = t_full.group_summary()["ttft_slope_ms_per_min"]
+        self.assertNotEqual(s4, s5)
+        self.assertNotEqual(s5, s6)
     def test_ramp_eta_within_15_percent_after_20_windows(self):
         series = {g: [OnlineWindowSample(t_s=i * 10.0, req_per_s=3.0, ttft_p95_s=1.1) for i in range(20)] for g in DEFAULT_GROUPS}
         series["ChatGPT-API log"] = [OnlineWindowSample(t_s=i * 10.0, req_per_s=5.0 + 0.1 * i, ttft_p95_s=round(1.0 + 0.05 * i, 4)) for i in range(20)]
