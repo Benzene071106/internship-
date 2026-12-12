@@ -69,6 +69,8 @@ import yaml
 
 root, upstream, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 with socket.socket() as sock:
+    if sys.platform != "win32":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("127.0.0.1", 8001))
 config = yaml.safe_load((root / "configs/gateway.yaml").read_text(encoding="utf-8"))
 config.update(upstream_url=upstream, port=8001, log_path=str(out / "gateway_requests.jsonl"),
@@ -80,7 +82,16 @@ PY
   (set -o noclobber; : > "$OUT/gateway.log") || fail "Cannot reserve gateway log"
   unset OPS_GATEWAY_TEST_DELAY_MS
   if [[ $CONTROL == delay10 ]]; then export OPS_GATEWAY_TEST_DELAY_MS=10; fi
-  setsid python3 -m gateway --config "$OUT/gateway.json" >> "$OUT/gateway.log" 2>&1 &
+  setsid bash -c '
+    if [[ -n ${GATEWAY_ACCEPTANCE_PID_DIR:-} ]]; then
+      pid=$BASHPID
+      read -r stat < "/proc/$pid/stat" || exit 1
+      read -ra fields <<< "${stat##*) }"
+      read -r boot < /proc/sys/kernel/random/boot_id || exit 1
+      printf "%s:%s\n" "$boot" "${fields[19]}" > "$GATEWAY_ACCEPTANCE_PID_DIR/$pid" || exit 1
+    fi
+    exec "$@"
+  ' gateway python3 -m gateway --config "$OUT/gateway.json" >> "$OUT/gateway.log" 2>&1 &
   gateway_pid=$!
   deadline=$((SECONDS + 30))
   until curl -sf -m 2 "$gateway/health" >/dev/null; do

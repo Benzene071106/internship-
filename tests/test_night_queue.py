@@ -1,4 +1,5 @@
 import json
+import socket
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -169,11 +170,61 @@ def test_force_reaches_shared_launcher_and_controls(tmp_path, monkeypatch, force
         return 0
 
     monkeypatch.setattr(night, "run_child", run_child)
+    monkeypatch.setattr(night, "wait_gateway_port", lambda _: None)
     monkeypatch.setattr(night, "wait_idle", lambda *_: True)
     assert manager.acquire() is server
     night.Queue(manifest, manager, False).attempt_step(
         "gateway-controls", night.steps_for("gateway-controls")[0], server, tmp_path)
     assert captured == [(["bash", "b200/full_sweep.sh"], force), (["bash", "b200/gateway_controls.sh"], force)]
+
+
+def test_queue_signals_only_owned_gateway_groups(tmp_path, monkeypatch):
+    records = tmp_path / "gateway" / "shape" / "attempt-01-fixture" / "gateway-processes"
+    records.mkdir(parents=True)
+    (records / "123").write_text("boot:owned", encoding="utf-8")
+    (records / "234").write_text("boot:stale", encoding="utf-8")
+    (records / "345").write_text("boot:not-leader", encoding="utf-8")
+    identities = {123: "boot:owned", 234: "boot:reused", 345: "boot:not-leader"}
+    monkeypatch.setattr(night, "process_start", identities.get)
+    monkeypatch.setattr(night.os, "getpgid", lambda pid: 123 if pid == 123 else 42, raising=False)
+    signaled = []
+    monkeypatch.setattr(night.os, "killpg", lambda pid, sig: signaled.append((pid, sig)), raising=False)
+
+    assert night.stop_previous_gateways(tmp_path) == [(123, "boot:owned")]
+    assert signaled == [(123, night.signal.SIGTERM)]
+
+
+@pytest.mark.parametrize("release_after", [3, None])
+def test_gateway_port_wait_uses_bind_and_never_signals_unknown_listener(
+    tmp_path, monkeypatch, release_after
+):
+    now = 0
+    ticks = []
+    manifest = SimpleNamespace(out=tmp_path, tick=lambda: ticks.append(now))
+    monkeypatch.setattr(night, "monotonic", lambda: now)
+    monkeypatch.setattr(night.os, "killpg", lambda *_: pytest.fail("unowned process signaled"), raising=False)
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+            if now == release_after:
+                listener.close()
+
+        monkeypatch.setattr(night, "sleep", sleep)
+        if release_after is None:
+            with pytest.raises(RuntimeError, match=f"port {port} still in use by unknown process"):
+                night.wait_gateway_port(manifest, port)
+            assert now == 30
+        else:
+            night.wait_gateway_port(manifest, port)
+            assert now == release_after
+
+    assert len(ticks) == now
 
 
 @pytest.mark.parametrize(("rate", "ttft", "n", "verdict"), [

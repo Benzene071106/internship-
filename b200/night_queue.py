@@ -2,6 +2,7 @@
 import argparse
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import csv
+import errno
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
@@ -9,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile, mkdtemp
@@ -236,6 +238,47 @@ def process_start(pid):
         return f"{boot}:{fields[19]}" if fields[0] != "Z" else None
     except (OSError, IndexError):
         return None
+
+
+def stop_previous_gateways(out):
+    owned = []
+    for record in out.glob("gateway*/*/attempt-*/gateway-processes/[0-9]*"):
+        if not record.name.isascii() or not record.name.isdecimal():
+            continue
+        pid = int(record.name)
+        identity = record.read_text(encoding="utf-8").strip()
+        if pid <= 1 or not identity or process_start(pid) != identity:
+            continue
+        try:
+            if os.getpgid(pid) == pid:
+                os.killpg(pid, signal.SIGTERM)
+                owned.append((pid, identity))
+        except ProcessLookupError:
+            continue
+    return owned
+
+
+def wait_gateway_port(manifest, port=8001):
+    owned = stop_previous_gateways(manifest.out)
+    deadline = monotonic() + 30
+    while True:
+        active = [pid for pid, identity in owned if process_start(pid) == identity]
+        try:
+            with socket.socket() as probe:
+                if os.name != "nt":
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                probe.bind(("127.0.0.1", port))
+            if not active:
+                return
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE and getattr(exc, "winerror", None) != 10048:
+                raise
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            owner = ", ".join(map(str, active)) or "unknown process"
+            raise RuntimeError(f"port {port} still in use by {owner}")
+        manifest.tick()
+        sleep(min(1, remaining))
 
 
 class ServerDown(RuntimeError):
@@ -520,6 +563,11 @@ class Queue:
         commit = self.manifest.data["settings"]["commit"]
         attempt = server["attempt"]
         previous_not_drained = attempt["pending_drain"]
+        if job in ("gateway", "gateway-controls"):
+            wait_gateway_port(self.manifest)
+            records = directory / "gateway-processes"
+            records.mkdir()
+            env["GATEWAY_ACCEPTANCE_PID_DIR"] = str(records)
         if job == "gateway-controls":
             env.pop("CONTROL", None)  # Always run all three modes in the queue.
             env.update(OUT=str(directory / "controls"), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
