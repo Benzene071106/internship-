@@ -58,8 +58,8 @@ The tests call `app/core.js` through Node.js (skipped automatically if `node` is
 
 ## Limitations / unfinished
 
-- `live/metrics.jsonl` and saved F3/F4 result files are **not on upstream main yet** (the writer lives on unmerged codex branches). Until then the app shows "not available yet" or the sample fixture.
-- The F2 CLI is not called. A browser cannot run it directly; this needs a small local wrapper once P2 is merged. Until then the form only reads a verdict already present in the loaded file.
+- `live/metrics.jsonl` is written by `python -m live.replay_stream` (now on main), but that needs a captured replay run (`runs/fit-replay`) that is not in the repo, and no saved F3/F4 result files are committed. Until a real stream exists the app shows "not available yet" or the sample fixture.
+- The F2 CLI (`python -m twinloop preflight`, now on main) is not called: a browser cannot run it directly, so a small local wrapper would be needed. Until then the form only reads a verdict already present in the loaded file.
 - Real F2 verdict strings can include `SAFE`, `SAFE (provisional)`, `INVALID`, `FAIL`; all are displayed as given and coloured by prefix.
-- Real F3 output (`shares_s`) is signed seconds of TTFT excess, not 0-1 fractions. The bars accept any number (negative shown in amber); a converter is not part of this app.
+- The stream's `blame` carries modeled fractions of SLO excess (null when unattributable). The bars accept any number, with negative values shown in amber.
 - Only the latest record is shown; there are no history charts.
