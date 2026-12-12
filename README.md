@@ -29,7 +29,7 @@ Windows PowerShell:
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]" aiohttp
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]" aiohttp prometheus_client
 .\.venv\Scripts\python.exe scripts/demo.py
 ```
 
@@ -37,7 +37,7 @@ Linux:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]" aiohttp
+.venv/bin/python -m pip install -e ".[dev]" aiohttp prometheus_client
 .venv/bin/python scripts/demo.py
 ```
 
