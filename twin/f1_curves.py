@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Any
 
 
+SUSPECT_POINTS = frozenset({("p2048_o64", 256), ("p2048_o64", 384)})
+
+
 def _to_float(val: Any) -> float:
     if val is None:
         return math.nan
@@ -26,9 +29,14 @@ def _to_bool(val: Any) -> bool:
     return str(val).strip().lower() in {"1", "true", "t", "yes", "y"}
 
 
-def _clean_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+def _clean_rows(rows: list[dict[str, str]], shape_name: str) -> list[dict[str, str]]:
     cleaned: list[dict[str, str]] = []
     for r in rows:
+        prompt, output = (_to_float(r.get(key)) for key in ("prompt_len", "max_tokens"))
+        actual_shape = f"p{prompt:g}_o{output:g}"
+        c = _to_float(r.get("concurrency"))
+        if (shape_name, c) in SUSPECT_POINTS or (actual_shape, c) in SUSPECT_POINTS:
+            continue
         reason = str(r.get("invalid_reason") or "").strip().lower()
         if reason and reason != "nan":
             continue
@@ -108,7 +116,7 @@ def _pred_1d(model: dict[str, Any], xs: list[float]) -> list[float]:
 
 
 def fit_shape_rows(rows: list[dict[str, str]], shape_name: str) -> dict[str, Any]:
-    clean = _clean_rows(rows)
+    clean = _clean_rows(rows, shape_name)
     kv_vals = [_to_float(r.get("kv_capacity_seqs")) for r in clean]
     kv_vals = [v for v in kv_vals if math.isfinite(v)]
     if not kv_vals:
@@ -176,7 +184,7 @@ def evaluate_shapes(shape_rows: dict[str, list[dict[str, str]]]) -> dict[str, An
     loso: dict[str, Any] = {}
 
     for held_out, rows in sorted(shape_rows.items()):
-        clean = _clean_rows(rows)
+        clean = _clean_rows(rows, held_out)
         y_t = [_to_float(r.get("out_tok_per_s_server")) for r in clean]
         y_f = [_to_float(r.get("ttft_p95_s_client")) for r in clean]
 

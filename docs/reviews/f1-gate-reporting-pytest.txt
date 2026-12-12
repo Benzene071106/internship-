@@ -1,0 +1,17 @@
+Windows
+Command: python -m pytest tests/test_f1_curves.py tests/test_f1_validation.py -q -ra --tb=short
+........                                                                 [100%]
+8 passed in 1.03s
+Fixed gate: FAIL - 34.60% pooled outer LOSO median TTFT p95 APE against 30%.
+Headline: overall median APE 34.60% | knee median APE 56.91% | knee interval coverage 57.1%.
+Knee-aware readout: FAIL. The readout requires both an official PASS and a measured knee median APE at or below 30%.
+All 30 per-level rows and six original overall table rows are unchanged.
+
+Local WSL Linux
+Command: python3 -m pytest tests/test_f1_curves.py tests/test_f1_validation.py -q -ra --tb=short
+........                                                                 [100%]
+8 passed in 5.70s
+Fixed gate: FAIL - 34.60% pooled outer LOSO median TTFT p95 APE against 30%.
+Headline: overall median APE 34.60% | knee median APE 56.91% | knee interval coverage 57.1%.
+Knee-aware readout: FAIL. The readout requires both an official PASS and a measured knee median APE at or below 30%.
+Windows and Linux reports are byte-identical. SHA-256 a2857a51526ab44eade6373487de036838723ef3f0aabde8a2b4854c9a9146be

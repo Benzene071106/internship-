@@ -28,6 +28,30 @@ def test_requested_order_and_dry_run_measure_one_level_for_each_job(capsys):
     assert "Planned total: 0h 11m 51s plus server startup and drains." in plan
 
 
+def test_status_refreshes_during_active_step_without_publication(tmp_path, monkeypatch):
+    now = 0
+    start = night.datetime(2026, 12, 11, 12, tzinfo=night.timezone.utc)
+    monkeypatch.setattr(night, "monotonic", lambda: now)
+    monkeypatch.setattr(night, "stamp", lambda: (start + night.timedelta(seconds=now)).isoformat())
+    manifest = night.Manifest(tmp_path, ("gateway-controls",), {"dry_run": True})
+    step, = night.steps_for("gateway-controls", True)
+    manifest.current = {"job": "gateway-controls", "key": step.key, "started_at": night.stamp()}
+    manifest.save()
+    status = tmp_path / "STATUS.md"
+    initial = status.read_text(encoding="utf-8")
+    now = 14
+    manifest.tick()
+    assert status.read_text(encoding="utf-8") == initial
+
+    now = 15
+    manifest.tick()
+    refreshed = status.read_text(encoding="utf-8")
+    assert "12:00:15 UTC | 2026-12-11 17:30:15 IST" in refreshed
+    assert "Current job: gateway-controls" in refreshed
+    assert "ETA: 0h 07m 30s" in refreshed
+    assert json.loads(manifest.path.read_text(encoding="utf-8"))["current"] == manifest.current
+
+
 def test_failed_job_continues_and_resume_keeps_completed_artifacts(tmp_path, monkeypatch):
     jobs = ("repeats", "gateway", "openloop")
     settings = {"dry_run": True}
@@ -94,10 +118,11 @@ def test_server_attempt_budget_marks_remaining_jobs_unstable(tmp_path):
 
 def test_poisson_uses_eligible_closed_loop_rate_and_no_concurrency_cap(tmp_path):
     step = night.Step((2048, 512), percent=80)
-    command = night.native_command(step, {"base": "http://127.0.0.1:8000"}, Path("."), 30, 32)
+    command = night.native_command(step, {"base": "http://127.0.0.1:8000"}, Path("."), 30, 32, "arm-salt")
     assert command[:3] == ["vllm", "bench", "serve"]
     assert command[-4:] == ["--request-rate", "32", "--burstiness", "1"]
     assert "--max-concurrency" not in command
+    assert json.loads(command[command.index("--extra-body") + 1]) == {"cache_salt": "arm-salt"}
     assert command[command.index("--num-prompts") + 1] == "960"
 
 @pytest.mark.parametrize(("fetch_ok", "fresh_head", "dirty", "problem"), [

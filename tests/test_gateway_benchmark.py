@@ -150,12 +150,13 @@ def test_abab_report_keeps_noisy_data_and_pairs_each_gateway_arm(tmp_path):
     warmup = tmp_path / "warmup"
     warmup.mkdir()
     (warmup / "10-warmup.csv").write_text("discarded payload", encoding="utf-8")
+    (warmup / "10-warmup_summary.json").write_text('{"cache_salt": "warmup-only"}', encoding="utf-8")
     warmed_dir = tmp_path / "with-warmup"
     warmed_dir.mkdir()
     assert report(warmed_dir, "fixture", {10: {"warmup": warmup, **directories}}, 30) == "INCONCLUSIVE"
     warmed = json.loads((warmed_dir / "acceptance.json").read_text(encoding="utf-8"))
     assert warmed["warmup"] == {"warmup": True, "scored": False, "rate": 10, "duration_s": 30,
-                                "summary": "../warmup/10-warmup_summary.json"}
+                                "summary": "../warmup/10-warmup_summary.json", "cache_salt": "warmup-only"}
     assert warmed["rows"] == result["rows"] and warmed["limits"] == result["limits"]
 
     first = directories["direct_1"] / "10-direct_1.csv"

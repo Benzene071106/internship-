@@ -1,0 +1,313 @@
+"""Collect the separately approved F1 confirmation grid; no model scoring."""
+import argparse
+import csv
+from dataclasses import asdict, dataclass
+from fractions import Fraction
+import json
+import math
+import os
+from pathlib import Path
+import random
+import signal
+import subprocess
+import sys
+
+from b200.loadtest import parse_kv_cache_tokens, request_csv
+from b200.night_queue import (
+    MIN_P95_REQUESTS, MODEL, ROOT, SharedServer, eligible_point, git_preflight,
+    numeric, process_start, read_point, run_child, sleep, stamp, monotonic,
+    wait_idle, write_state_file,
+)
+
+
+NEW = ((384, 96), (896, 192), (1536, 320))
+ANCHORS = ((256, 64), (256, 512), (2048, 64), (2048, 512))
+RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
+WARMUP = 30
+MEASUREMENT = 240
+BATCH_TOKENS = "8192"
+
+
+@dataclass(frozen=True)
+class Cell:
+    shape: tuple[int, int]
+    seed: int
+    ratio: float
+    concurrency: int
+    capacity: float
+
+    @property
+    def key(self):
+        prompt, output = self.shape
+        return f"p{prompt}_o{output}-c{self.concurrency}-seed{self.seed}"
+
+
+def schedule(tokens, tier):
+    if type(tokens) is not int or tokens <= 0:
+        raise ValueError("startup KV token count must be a positive integer")
+    if tier not in ("A", "B"):
+        raise ValueError("unknown tier")
+    cells = []
+    for seed in ((7, 19) if tier == "A" else (7, 19, 43)):
+        shapes = NEW if tier == "A" else (*ANCHORS, *NEW) if seed == 43 else ANCHORS
+        pass_cells = []
+        for shape in shapes:
+            capacity = Fraction(tokens, sum(shape))
+            levels = []
+            for ratio in RATIOS:
+                target = ratio * capacity
+                c = math.ceil(target) if ratio == 2 else math.floor(target + Fraction(1, 2))
+                levels.append(max(1, c))
+            if len(set(levels)) != len(RATIOS):
+                raise ValueError(f"KV rounding collapses levels for {shape}")
+            pass_cells.extend(Cell(shape, seed, float(r), c, float(capacity))
+                              for r, c in zip(RATIOS, levels))
+        if seed == 19:
+            pass_cells.reverse()
+        elif seed == 43:
+            random.Random(seed).shuffle(pass_cells)
+        cells.extend(pass_cells)
+    return cells
+
+
+def gpu_query(index, query):
+    result = subprocess.run(["nvidia-smi", "-i", str(index), query, "--format=csv,noheader,nounits"],
+                            capture_output=True, text=True, timeout=8, check=True)
+    return result.stdout.strip()
+
+
+def gpu_plane(index):
+    value = gpu_query(index, "--query-gpu=index,uuid,memory.used,utilization.gpu")
+    rows = list(csv.reader(value.splitlines(), skipinitialspace=True))
+    if len(rows) != 1:
+        raise ValueError("expected one assigned GPU")
+    got, gpu_uuid, memory, utilization = rows[0]
+    if int(got) != index or not gpu_uuid.startswith("GPU-"):
+        raise ValueError("assigned GPU identity mismatch")
+    memory, utilization = int(memory), int(utilization)
+    if memory < 0 or not 0 <= utilization <= 100:
+        raise ValueError("unavailable GPU memory or utilization")
+    return gpu_uuid, memory, utilization
+
+
+class GridManifest:
+    def __init__(self, out, settings):
+        self.out = out
+        self.data = {"schema_version": 1, "status": "INCOMPLETE", "settings": settings,
+                     "started_at": stamp(), "server_attempts": [], "cells": {}}
+        self.sample_at = 0
+        self.current = None
+        self.save()
+
+    def save(self):
+        self.data["updated_at"] = stamp()
+        write_state_file(self.out / "f1_grid_manifest.json",
+                         json.dumps(self.data, indent=2, allow_nan=False) + "\n")
+
+    def plan(self, tokens, cells, max_seqs):
+        self.data["kv_cache_tokens"] = tokens
+        self.data["cells"] = {c.key: {**asdict(c), "status": "pending"} for c in cells}
+        self.data["required_max_seqs"] = max(c.concurrency for c in cells)
+        self.save()
+        if self.data["required_max_seqs"] > max_seqs:
+            raise ValueError(f"grid needs max_num_seqs={self.data['required_max_seqs']}; approved {max_seqs}")
+
+    def sample(self):
+        index = self.data["settings"]["gpu_index"]
+        gpu_uuid, memory, utilization = gpu_plane(index)
+        if gpu_uuid != self.data["settings"]["gpu_uuid"]:
+            raise ValueError("assigned GPU identity changed")
+        apps = gpu_query(index, "--query-compute-apps=gpu_uuid,pid,used_gpu_memory")
+        probe = {"ts": stamp(), "cell": self.current, "gpu_uuid": gpu_uuid,
+                 "memory_mib": memory, "util_pct": utilization, "compute_apps": apps.splitlines()}
+        with (self.out / "gpu_samples.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(probe) + "\n")
+        self.sample_at = monotonic() + 5
+        return probe
+
+    def tick(self):
+        if monotonic() >= self.sample_at:
+            self.sample()
+
+    def record(self, cell, **fields):
+        self.data["cells"][cell.key].update(fields)
+        self.save()
+
+
+def require_idle(manifest):
+    for number in range(3):
+        row = manifest.sample()
+        if row["memory_mib"] > 954 or row["util_pct"] >= 5:
+            raise ValueError("clean idle gate failed; requires <=954 MiB and <5% utilization")
+        if number != 2:
+            sleep(5)
+
+
+class CleanServer(SharedServer):
+    def start(self):
+        directory = self.manifest.out / "server"
+        directory.mkdir()
+        settings = self.manifest.data["settings"]
+        env = dict(os.environ, QUEUE_SERVER_ONLY="1", GATEWAY_ACCEPTANCE="0", OUT=str(directory),
+                   PORT=str(self.port), PIP_USER="0", MODEL=MODEL, MAX_SEQS=str(settings["max_num_seqs"]),
+                   MAX_LEN="4096", GPU_UTIL="0.85", MAX_BATCHED_TOKENS=BATCH_TOKENS,
+                   CUDA_VISIBLE_DEVICES=str(settings["gpu_index"]), SHAPES="256:64", LEVELS="64",
+                   VLLM_ATTENTION_BACKEND="FLASH_ATTN", VLLM_USE_FLASHINFER_SAMPLER="0")
+        env.pop("FORCE", None)
+        env.pop("DRY_RUN", None)
+        attempt = {"directory": "server", "status": "starting", "started_at": stamp()}
+        command = ["bash", "b200/full_sweep.sh"]
+        attempt["command"] = command
+        with (directory / "launcher.log").open("xb") as log:
+            self.process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                            start_new_session=True)
+        attempt.update(wrapper_pid=self.process.pid, proc_start=process_start(self.process.pid))
+        self.attempts.append(attempt)
+        self.manifest.save()
+        ready = self.wait_ready(attempt)
+        if not ready:
+            raise RuntimeError("reviewed F1 server did not become ready")
+        return ready
+
+
+def command_for(cell, server, path):
+    prompt, output = cell.shape
+    return [sys.executable, "-m", "b200.loadtest", "--base", server["base"], "--model", MODEL,
+            "--prompt-len", str(prompt), "--max-tokens", str(output), "--levels", str(cell.concurrency),
+            "--seed", str(cell.seed), "--duration", str(MEASUREMENT), "--warmup", str(WARMUP),
+            "--vllm-pid", str(server["pid"]), "--vllm-log", server["log"], "--out", str(path), "--stream"]
+
+
+def collect_cell(manifest, manager, server, cell):
+    path = manifest.out / "cells" / cell.key
+    path.mkdir(parents=True)
+    points = path / "point.csv"
+    command = command_for(cell, server, points)
+    raw = Path(request_csv(str(points)))
+    manifest.current = cell.key
+    manifest.record(cell, status="running", started_at=stamp(), command=command,
+                    point=str(points.relative_to(manifest.out)), requests=str(raw.relative_to(manifest.out)))
+    try:
+        before = wait_idle(manager, server)
+        manifest.record(cell, drained_before=before)
+        if not before:
+            raise RuntimeError("pre-cell drain timed out")
+        code = run_child(command, dict(os.environ, CUDA_VISIBLE_DEVICES=server["gpu_index"], PIP_USER="0"),
+                         path / "run.log", manager, server, WARMUP + MEASUREMENT + 1250)
+        manifest.record(cell, exit_code=code)
+        after = wait_idle(manager, server)
+        manifest.record(cell, drained_after=after)
+        if code or not after:
+            raise RuntimeError("loadtest failed or post-cell drain timed out")
+        row = read_point(points)
+        expected = {"concurrency": str(cell.concurrency), "seed": str(cell.seed),
+                    "prompt_len": str(cell.shape[0]), "max_tokens": str(cell.shape[1])}
+        if any(row.get(k) != v for k, v in expected.items()):
+            raise ValueError("cell identity does not match the sealed grid")
+        if (not eligible_point(row) or row.get("drained") != "True" or not raw.is_file()
+                or (numeric(row, "ttft_samples_client") or 0) < MIN_P95_REQUESTS
+                or (numeric(row, "ttft_p95_s_client") or 0) <= 0):
+            raise ValueError("invalid cell, missing raw requests, or insufficient streaming TTFT samples")
+        manifest.record(cell, status="complete", finished_at=stamp())
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
+        manifest.record(cell, status="incomplete", reason=str(exc) or "interrupted", finished_at=stamp())
+        raise
+    finally:
+        manifest.current = None
+
+
+def verify_tier_a(path, max_seqs, gpu_uuid, commit):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    settings = data["settings"]
+    cells = schedule(data["kv_cache_tokens"], "A")
+    expected = {cell.key for cell in cells}
+    if (data["status"] != "COMPLETE" or settings["tier"] != "A"
+            or settings["max_num_seqs"] != max_seqs or settings["gpu_uuid"] != gpu_uuid
+            or settings["commit"] != commit or set(data["cells"]) != expected
+            or any(row["status"] != "complete" for row in data["cells"].values())):
+        raise ValueError("Tier B needs a complete Tier A manifest from the same reviewed server setting")
+    return data["kv_cache_tokens"]
+
+
+def collect(args):
+    if sys.platform != "linux":
+        raise ValueError("execution requires the authorized Linux serving host; use --plan on the laptop")
+    if os.environ.get("FORCE") == "1" or os.environ.get("DRY_RUN") == "1":
+        raise ValueError("clean acquisition requires ordinary launch settings")
+    commit, _ = git_preflight(False)
+    gpu_uuid, _, _ = gpu_plane(args.gpu_index)
+    previous_tokens = None
+    if args.tier == "B":
+        previous_tokens = verify_tier_a(args.tier_a_manifest, args.max_seqs, gpu_uuid, commit)
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    settings = {"tier": args.tier, "commit": commit, "gpu_uuid": gpu_uuid, "gpu_index": args.gpu_index,
+                "allocation": args.allocation, "max_num_seqs": args.max_seqs, "batch_tokens": BATCH_TOKENS,
+                "model": MODEL, "warmup_s": WARMUP, "measurement_s": MEASUREMENT, "port": args.port}
+    manifest = GridManifest(out, settings)
+    manager = CleanServer(manifest, args.port, BATCH_TOKENS)
+    try:
+        require_idle(manifest)
+        server = manager.start()
+        tokens = parse_kv_cache_tokens(server["log"])
+        if previous_tokens is not None and tokens != previous_tokens:
+            raise ValueError("Tier B startup KV capacity differs from Tier A")
+        cells = schedule(tokens, args.tier)
+        manifest.plan(tokens, cells, args.max_seqs)
+        for cell in cells:
+            collect_cell(manifest, manager, server, cell)
+        manifest.sample()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
+        manifest.data["reason"] = str(exc) or "interrupted"
+        manifest.save()
+        raise
+    finally:
+        if manager.attempts:
+            manager.stop(manager.attempts[-1])
+    manifest.data["status"] = "COMPLETE"
+    manifest.data["integrity_review"] = "pending: reconcile same-window GPU process and allocation evidence"
+    manifest.save()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tier", choices=("A", "B"), default="A")
+    parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--kv-cache-tokens", type=int)
+    parser.add_argument("--max-seqs", type=int)
+    parser.add_argument("--gpu-index", type=int)
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--allocation", help="approved clean-slot evidence identifier")
+    parser.add_argument("--tier-a-manifest", type=Path)
+    args = parser.parse_args(argv)
+    if args.plan:
+        try:
+            cells = schedule(args.kv_cache_tokens, args.tier)
+        except ValueError as exc:
+            parser.error(str(exc))
+        print(json.dumps({"tier": args.tier, "required_max_seqs": max(c.concurrency for c in cells),
+                          "planned_seconds": len(cells) * (WARMUP + MEASUREMENT),
+                          "cells": [asdict(c) for c in cells]}, indent=2))
+        return
+    if (args.kv_cache_tokens is not None or args.out is None or not args.allocation
+            or args.gpu_index is None or args.gpu_index < 0 or not args.max_seqs or args.max_seqs < 1
+            or not 0 < args.port < 65536 or args.port == 8001
+            or (args.tier == "B" and args.tier_a_manifest is None)):
+        parser.error("provide --out, --allocation, --gpu-index, --max-seqs and a valid port; "
+                     "Tier B also requires --tier-a-manifest; --kv-cache-tokens is plan-only")
+    try:
+        signal.signal(signal.SIGTERM, _interrupt)
+        collect(args)
+    except KeyboardInterrupt:
+        raise SystemExit(130)
+    except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
+        parser.error(str(exc))
+
+
+def _interrupt(*_):
+    raise KeyboardInterrupt
+
+
+if __name__ == "__main__":
+    main()

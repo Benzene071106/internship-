@@ -101,8 +101,12 @@ PY
   done
 }
 
+arm_cache_salt() {
+  printf '%s-%s-%s-%s:%s' "${GATEWAY_ACCEPTANCE_JOB:-gateway}" "$CONTROL" "$1" "$2" "$OUT"
+}
+
 run_gateway_acceptance() {
-  local root gateway level arm endpoint status deadline duration warmup arm_duration arm_warmup seed
+  local root gateway level arm endpoint status deadline duration warmup arm_duration arm_warmup seed cache_salt
   local -a levels arms drain_args
   root="$(cd "$HERE/.." && pwd)" || fail "Cannot locate the checkout"
   gateway="http://127.0.0.1:8001"
@@ -151,8 +155,9 @@ run_gateway_acceptance() {
       log "Rate $level req/s, $arm, $arm_warmup s warmup + $arm_duration s workload"
       [[ ! -e $OUT/$level-$arm.csv && ! -e $OUT/${level}-${arm}_requests.csv ]] ||
         fail "Refusing to overwrite $level/$arm data"
+      cache_salt=$(arm_cache_salt "$level" "$arm")
       if python3 -m b200.loadtest --model "$MODEL" --base "$endpoint" --metrics-base "$BASE" \
-        --levels 1 --rate "$level" --seed "$seed" --prompt-len 256 --max-tokens 64 --duration "$arm_duration" --warmup "$arm_warmup" --stream "${drain_args[@]}" \
+        --levels 1 --rate "$level" --seed "$seed" --cache-salt "$cache_salt" --prompt-len 256 --max-tokens 64 --duration "$arm_duration" --warmup "$arm_warmup" --stream "${drain_args[@]}" \
         --vllm-pid "$VPID" --vllm-log "$server_log" "${profile_args[@]}" \
         --out "$OUT/$level-$arm.csv" | tee "$OUT/$level-$arm.log"; then
         status=0

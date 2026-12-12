@@ -135,18 +135,22 @@ def test_publication_intervals_job_completion_and_disable(tmp_path, monkeypatch)
     current = {"job": "sweep"}
     with Notifications(tmp_path) as notes:
         now = 300
-        notes.tick(lambda: None, current)
+        notes.tick(current)
         now = 899
-        notes.tick(lambda: None, current)
-        assert ("publish", {"job": "sweep", "status": "running"}) not in calls
+        notes.tick(current)
+        assert not any(kind == "publish" for kind, _ in calls)
+
         now = 900
-        notes.tick(lambda: calls.append(("refresh", True)), current)
+        notes.tick(current)
+        assert calls[-1] == ("publish", {"job": "sweep", "status": "running"})
         notes.job_finished("sweep", "failed")
-    assert calls[-5:] == [("refresh", True), ("publish", {"job": "sweep", "status": "running"}),
+    assert calls[-4:] == [("publish", {"job": "sweep", "status": "running"}),
                           ("publish", {"job": "sweep", "status": "failed"}), ("ping", True), ("ping", False)]
 
     calls.clear()
     monkeypatch.setenv("OPS_PUBLISH", "0")
     with Notifications(tmp_path) as notes:
+        now += 900
+        notes.tick(current)
         notes.job_finished("sweep", "completed")
-    assert calls == [("ping", False)]
+    assert calls == [("ping", False), ("ping", False)]

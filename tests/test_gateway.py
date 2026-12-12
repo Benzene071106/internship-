@@ -44,10 +44,12 @@ def stream_bytes(chat):
     ]
 
 
-def mock_app(delay=True, release_first=None, timings=None):
+def mock_app(delay=True, release_first=None, timings=None, received=None):
     async def complete(request):
         start = perf_counter()
         body = await request.json()
+        if received is not None:
+            received.append(body)
         assert body["stream"] is True
         assert body["stream_options"]["include_usage"] is True
         if body.get("model") == "error":
@@ -99,8 +101,8 @@ async def serve(app):
 
 
 @asynccontextmanager
-async def setup(tmp_path, *, timeout=2, delay=True, release_first=None, timings=None):
-    async with serve(mock_app(delay=delay, release_first=release_first, timings=timings)) as upstream:
+async def setup(tmp_path, *, timeout=2, delay=True, release_first=None, timings=None, received=None):
+    async with serve(mock_app(delay=delay, release_first=release_first, timings=timings, received=received)) as upstream:
         config = replace(load_config(CONFIG), upstream_url=upstream,
                          timeout_s=timeout, log_path=tmp_path / "requests.jsonl")
         async with serve(create_app(config)) as gateway:
@@ -305,3 +307,16 @@ def test_gateway_test_delay(monkeypatch, caplog, tmp_path, delay):
     assert calls == ([0.01, 0.01] if delay == "10" else [])
     warnings = [r for r in caplog.records if r.getMessage() == "TEST DELAY ACTIVE"]
     assert [r.levelname for r in warnings] == (["WARNING"] if delay == "10" else [])
+
+def test_forward_cache_salt_unchanged(tmp_path):
+    async def run():
+        bodies = []
+        async with setup(tmp_path, delay=False, received=bodies) as (_, gateway, _), aiohttp.ClientSession() as client:
+            for streaming in (True, False):
+                payload = {"model": "mock", "prompt": "test", "stream": streaming, "cache_salt": "arm:abcdef-1"}
+                async with client.post(gateway + "/v1/completions", json=payload) as response:
+                    assert response.status == 200
+                    await response.read()
+        assert [body["cache_salt"] for body in bodies] == ["arm:abcdef-1"] * 2
+
+    asyncio.run(run())

@@ -1,9 +1,6 @@
-Backtest is on synthetic data until run on BurstGPT; numbers are not final.
-
 # F4 Trend + Forecast (Partner B)
 
-Synthetic data notice: Raw BurstGPT_1.csv is not present locally; all backtests use synthetic 4-group series.
-
-- Window: 10.0s, minimum history N = 6 windows (60.0s).
-- Ramp synthetic backtest: MAPE = 36.46%, false-alarm rate = 0.0%
-- Pure-noise synthetic backtest: MAPE = 0.0%, false-alarm rate = 0.0%
+- Rolling window: `10.0s`, minimum history `N = 6` windows (`60.0s`).
+- BurstGPT trace loader (`twinpipe.burstgpt.load`) enforces `configs/burstgpt_split.yaml` (`fit: [0, 4060800)`, `heldout: [4060800, null)`), excluding `response_tokens == 0` and `total_tokens > 4096`.
+- `twin.f4_trend.burstgpt_rows_to_series` and `backtest_burstgpt_rows` support 10.0s rolling-origin backtests on `BurstGPT_1.csv` (kept in gitignored `data/BurstGPT_1.csv` when present) as well as `tests/fixtures/burstgpt_sample.csv`.
+- Synthetic ramp baseline: MAPE = 36.46%, false-alarm rate = 0.0%; synthetic pure-noise baseline: MAPE = 0.0%, false-alarm rate = 0.0%.

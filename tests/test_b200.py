@@ -383,7 +383,7 @@ def test_worker_does_not_post_when_the_window_ends_during_preparation(monkeypatc
     def post(*args, **kwargs):
         pytest.fail("worker posted a request after the window ended")
 
-    args = SimpleNamespace(max_tokens=2, stream=True)
+    args = loadtest.parse_args(["--model", "test", "--max-tokens", "2", "--stream", "--cache-salt", "test-salt"])
     asyncio.run(loadtest.worker(SimpleNamespace(post=post), "base", "m", [[1]], args, 1.0, [],
                                 Random(1), 1, 2))
 
@@ -393,6 +393,7 @@ def test_stream_worker_requests_usage_and_writes_per_level_samples(monkeypatch, 
     async def post(url, json):
         assert json["stream"] is True
         assert json["stream_options"] == {"include_usage": True}
+        assert json["cache_salt"] == "test-salt"
         yield SimpleNamespace(status=200, headers={"X-Trace-Id": "test-trace"}, content=sse_lines(
             b'data: {"choices":[{"text":"first"}]}',
             b'data: {"choices":[{"text":"last"}]}',
@@ -403,7 +404,7 @@ def test_stream_worker_requests_usage_and_writes_per_level_samples(monkeypatch, 
     clock = iter([9, 10, 10.3, 10.4, 10.5, 11])
     monkeypatch.setattr(loadtest, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
     samples = []
-    args = SimpleNamespace(max_tokens=2, stream=True)
+    args = loadtest.parse_args(["--model", "test", "--max-tokens", "2", "--stream", "--cache-salt", "test-salt"])
     asyncio.run(loadtest.worker(SimpleNamespace(post=post), "base", "m", [[1]], args, 11, samples,
                                 Random(1), 1, 2))
     out = tmp_path / "points.csv"
