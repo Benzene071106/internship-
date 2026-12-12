@@ -52,7 +52,13 @@ fi
 gateway_pid=""
 cleanup_gateway_acceptance() {
   if [[ -n $gateway_pid ]]; then
+    local waited
     kill -TERM -- "-$gateway_pid" 2>/dev/null || true
+    for ((waited = 0; waited < 15; waited++)); do
+      kill -0 "$gateway_pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill -KILL -- "-$gateway_pid" 2>/dev/null || true
     wait "$gateway_pid" 2>/dev/null || true
     gateway_pid=""
   fi
@@ -62,14 +68,15 @@ start_acceptance_gateway() {
   python3 - "$root" "$BASE" "$OUT" <<'PY' || fail "Cannot reserve gateway configuration or port 8001"
 import json
 from pathlib import Path
-import socket
 import sys
 
 import yaml
 
 root, upstream, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
-with socket.socket() as sock:
-    sock.bind(("127.0.0.1", 8001))
+sys.path.insert(0, str(root))
+from b200.port_check import wait_port_free
+
+wait_port_free("127.0.0.1", 8001, timeout=30)
 config = yaml.safe_load((root / "configs/gateway.yaml").read_text(encoding="utf-8"))
 config.update(upstream_url=upstream, port=8001, log_path=str(out / "gateway_requests.jsonl"),
               slos_path=str(root / "configs/slos.yaml"))
