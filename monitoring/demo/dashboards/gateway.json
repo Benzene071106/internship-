@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 41,
+  "title": "Ops Pre-flight | Gateway",
+  "uid": "ops-preflight-gateway",
+  "description": "Laptop demo using synthetic traffic",
+  "tags": [
+    "ops-pre-flight",
+    "synthetic"
+  ],
+  "timezone": "browser",
+  "refresh": "5s",
+  "time": {
+    "from": "now-2m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Time to first token p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ops-demo-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ops-demo-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (group, le) (rate(gateway_ttft_seconds_bucket{probe=\"0\"}[$__rate_interval])))",
+          "legendFormat": "{{group}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Inter-token latency p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ops-demo-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ops-demo-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (group, le) (rate(gateway_itl_seconds_bucket{probe=\"0\"}[$__rate_interval])))",
+          "legendFormat": "{{group}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "In-flight requests",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ops-demo-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ops-demo-prometheus"
+          },
+          "expr": "sum by (group) (gateway_inflight)",
+          "legendFormat": "{{group}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Firing TTFT burn-rate alerts",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ops-demo-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ops-demo-prometheus"
+          },
+          "expr": "sum by (group, severity) (ALERTS{alertname=\"GatewayTTFTBurn\",alertstate=\"firing\"})",
+          "legendFormat": "{{group}} / {{severity}}"
+        }
+      ]
+    }
+  ]
+}
