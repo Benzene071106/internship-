@@ -472,8 +472,7 @@ def crosscheck_metrics(ours, native):
                 "relative_limit": limit, "status": status}
 
     if not eligible_point(ours) or native.get("failed", 0):
-        return {"verdict": "INCONCLUSIVE", "reason": ours.get("invalid_reason") or "invalid workload",
-                "client_request_failures": ours.get("request_failures", {})}
+        return {"verdict": "INCONCLUSIVE", "reason": "invalid workload"}
     throughput = compare(numeric(ours, "req_per_s"), numeric(native, "request_throughput"), 0.10)
     samples = (numeric(ours, "ttft_samples_client"), numeric(native, "completed"))
     if any(count is None or count < MIN_P95_REQUESTS for count in samples):
@@ -587,8 +586,7 @@ class Queue:
         filename = "client_summary.json" if step.arm == "ours" else "vllm.json"
         result = json.loads((directory / filename).read_text(encoding="utf-8"))
         if result["completed"] <= 0:
-            reason = result.get("invalid_reason") or "completed zero requests"
-            raise RuntimeError(f"cross-check {step.arm}: {reason}; see {filename}")
+            raise RuntimeError(f"cross-check {step.arm} completed zero requests")
 
     def attempt_step(self, job, step, server, directory):
         seconds = seconds_for(step, self.dry)
@@ -765,6 +763,9 @@ class Queue:
                     comparison = {"verdict": "INCONCLUSIVE", "reason": "cross-check request count mismatch"}
                 else:
                     comparison = crosscheck_metrics(ours, theirs)
+                    if ours.get("invalid_reason"):
+                        comparison.update(reason=ours["invalid_reason"],
+                                          client_request_failures=ours.get("request_failures", {}))
                 rows.append({"concurrency": step.level, **comparison})
             verdicts = {row["verdict"] for row in rows}
             verdict = "FAIL" if "FAIL" in verdicts else "PASS" if verdicts == {"PASS"} else "INCONCLUSIVE"
