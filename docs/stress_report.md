@@ -8,10 +8,10 @@ For each reproduction below run
 
 | ID | Component | Severity | Reproduction node | Expected | Actual | Suspected location |
 |---|---|---|---|---|---|---|
-| GW-ST-01 | Gateway | CRITICAL | test_gateway_faults.py::test_done_without_completion_is_not_success | Empty completion is an error | DONE with no generated text is logged as success | gateway/app.py:179 |
-| GW-ST-03 | Gateway | CRITICAL | test_gateway_faults.py::test_malformed_event_after_first_token_is_not_success | Malformed streaming output is logged as an error | Malformed event is forwarded and request logged as success | gateway/app.py:183 |
+| GW-ST-01 | Gateway | CRITICAL | test_gateway_stress_faults.py::test_done_without_completion_is_not_success | Empty completion is an error | DONE with no generated text is logged as success | gateway/app.py:179 |
+| GW-ST-03 | Gateway | CRITICAL | test_gateway_stress_faults.py::test_malformed_event_after_first_token_is_not_success | Malformed streaming output is logged as an error | Malformed event is forwarded and request logged as success | gateway/app.py:183 |
 | Q-ST-01 | Queue | CRITICAL | test_queue_filesystem.py::test_status_write_error_returns_a_controlled_failure | Controlled failure on STATUS write error | ENOSPC escapes the job handler; the EACCES scenario also escapes | b200/night_queue.py:800 |
-| GW-ST-02 | Gateway | HIGH | test_gateway_faults.py::test_cr_only_sse_can_be_aggregated | Valid CR-only SSE aggregates successfully | The proxy returns 502 | gateway/sse.py:11 |
+| GW-ST-02 | Gateway | HIGH | test_gateway_stress_faults.py::test_cr_only_sse_can_be_aggregated | Valid CR-only SSE aggregates successfully | The proxy returns 502 | gateway/sse.py:11 |
 | F4-ST-01 | F4 | HIGH | test_twin_edges.py::test_f4_nan_input_has_no_nonfinite_payload | Payload serializes as strict JSON | NaN propagates into the slope and breaks serialization | twin/f4_trend.py:85 |
 
 The Windows-backed WSL mount also showed a transient missing STATUS.md under
