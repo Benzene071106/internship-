@@ -62,18 +62,13 @@ class Notifications:
         if self.publisher:
             self.publisher.shutdown()
 
-    def tick(self, refresh, current):
+    def tick(self, current):
         now = monotonic()
         if self.heartbeat and now >= self.next_heartbeat:
             self.next_heartbeat = now + HEARTBEAT_INTERVAL
             submit(self.heartbeat, send_heartbeat, self.url)
         if self.publisher and now >= self.next_publish and current.get("job"):
             self.next_publish = now + PUBLISH_INTERVAL
-            try:
-                refresh()
-            except OSError:
-                print("publish failed: cannot refresh queue status", file=sys.stderr)
-                return
             submit(self.publisher, publish, self.out, job=current["job"], status="running")
 
     def job_finished(self, job, status):
