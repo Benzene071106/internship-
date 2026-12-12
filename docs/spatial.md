@@ -1,0 +1,5 @@
+# Shape-by-load map
+
+From the source checkout, run `python -m analysis.spatial`. The command reads the saved sweep from the local `origin/results` ref and writes `out/spatial/spatial.json` and `out/spatial/heatmap.png`. It displays the historical shared-GPU data. The two suspect 2048:64 cells at concurrency 256 and 384 are marked EX and excluded from the plotted metric and hotspot analysis. The red boundary is the recorded KV capacity and the open diamond marks the upper end of the measured knee interval. The JSON lists TTFT breaches against each configured group SLO. It does not assign tenants to the closed-loop sweep shapes.
+
+To add the group breakdown from a replay, pass `--replay-log` (gateway JSONL), `--window-start` (Unix seconds), `--window-s` and `--replay-source replay`. For fixture logs use `--replay-source synthetic`. Request load includes failures. Latency uses successful requests with TTFT values. Probe traffic and starts at the end boundary are excluded. The group section stays null when no replay window was supplied.
