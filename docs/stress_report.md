@@ -37,3 +37,15 @@ the same RSS allowance. The quick profile exercises smaller cohorts.
 The full 10-minute ramp, 2,000 concurrent streams, 50 restarts, 30-minute
 steady load and 24-hour replay compressed to eight minutes were not run.
 No hardware benchmark was measured.
+
+## Fixed in claude/stress-critical-fixes
+
+| ID | Fix | Regression test |
+|---|---|---|
+| GW-ST-01 | `[DONE]` without any completion choice now fails with 502 and logs `status: error`. A normal empty completion (a choice with `finish_reason`) still succeeds. | `test_done_without_completion_is_not_success` |
+| GW-ST-03 | The gateway decodes every streamed event, not only those before the first token, so a malformed event fails the request. This costs one JSON parse per token; gateway overhead must be re-measured on the next GPU run. | `test_malformed_event_after_first_token_is_not_success` |
+| Q-ST-01 | Queue state writes that fail with `OSError` (full or unwritable disk) mark the running job failed and make the queue exit nonzero instead of crashing. | `test_status_write_error_returns_a_controlled_failure` |
+| F4-ST-01 | F4 drops windows with missing or non-finite values instead of propagating NaN. | `test_f4_nan_input_has_no_nonfinite_payload` |
+
+GW-ST-02 (CR-only SSE line endings, HIGH) is not fixed; vLLM does not emit it. Its test stays a strict xfail.
+The stress regression file was renamed to `test_gateway_stress_faults.py` so it no longer collides with `tests/test_gateway_faults.py`.

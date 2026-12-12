@@ -26,7 +26,6 @@ def exchange(tmp_path, fault, streaming=True):
     return status, data, record
 
 
-@pytest.mark.xfail(strict=True, reason="GW-ST-01")
 def test_done_without_completion_is_not_success(tmp_path):
     _, _, record = exchange(tmp_path, "empty-done")
     assert record["status"] == "error"
@@ -39,7 +38,6 @@ def test_cr_only_sse_can_be_aggregated(tmp_path):
     assert len(json.loads(data)["choices"][0]["text"]) == 8
 
 
-@pytest.mark.xfail(strict=True, reason="GW-ST-03")
 def test_malformed_event_after_first_token_is_not_success(tmp_path):
     _, _, record = exchange(tmp_path, "malformed")
     assert record["status"] == "error"

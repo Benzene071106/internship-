@@ -163,6 +163,7 @@ class Gateway:
                     return web.Response(body=await upstream.read(), status=upstream.status,
                                         headers=error_headers)
                 done = False
+                saw_choice = False
                 async for chunk in upstream.content.iter_any():
                     received = perf_counter()
                     if streaming:
@@ -180,11 +181,13 @@ class Gateway:
                             done = True
                             record["e2e_s"] = received - start
                             break
-                        if streaming and record["ttft_s"] is not None and b'"usage"' not in data and b'"error"' not in data:
-                            continue
+                        # Decode every event: a malformed event must fail the request even after
+                        # the first token (stress finding GW-ST-03).
                         event = decode_event(data)
                         if "error" in event:
                             return error(502, "Upstream sent an SSE error")
+                        if event.get("choices"):
+                            saw_choice = True
                         if record["ttft_s"] is None and any(has_text(choice) for choice in event.get("choices", [])):
                             record["ttft_s"] = received - start
                         usage = event.get("usage") or {}
@@ -198,6 +201,9 @@ class Gateway:
                         break
                 if not done:
                     return error(502, "Upstream stream ended before [DONE]")
+                if not saw_choice:
+                    # [DONE] without a single completion choice is not a success (GW-ST-01).
+                    return error(502, "Upstream stream had no completion choices")
 
                 if completion is not None:
                     response = web.json_response(completion.response(), headers=headers, status=upstream.status)

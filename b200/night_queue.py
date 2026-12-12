@@ -791,20 +791,31 @@ class Queue:
         return "completed"
 
     def run(self):
+        save_failed = False
+
+        def safe_save():
+            # A full or unwritable disk must end in a controlled, nonzero exit (Q-ST-01).
+            nonlocal save_failed
+            try:
+                self.manifest.save()
+            except OSError as exc:
+                save_failed = True
+                print(f"warning: cannot write queue state: {exc}", file=sys.stderr, flush=True)
+
         for index, (job, entry) in enumerate(self.jobs.items()):
             if entry["status"] == "completed":
                 print(f"{job}: already complete", flush=True)
                 continue
             self.manifest.current = {"job": job}
             entry.update(status="running", reason="")
-            self.manifest.save()
             try:
+                self.manifest.save()
                 status = self.run_job(job)
             except ServerUnstable:
                 affected = [name for name in tuple(self.jobs)[index:] if self.jobs[name]["status"] != "completed"]
                 for name in affected:
                     self.jobs[name].update(status="failed", reason="server unstable")
-                self.manifest.save()
+                safe_save()
                 for name in affected:
                     self.manifest.job_finished(name, "failed")
                 break
@@ -813,11 +824,11 @@ class Queue:
                 print(f"{job}: failed: {exc}", file=sys.stderr, flush=True)
             else:
                 entry["status"] = status
-            self.manifest.save()
+            safe_save()
             self.manifest.job_finished(job, entry["status"])
         self.manifest.current = {}
-        self.manifest.save()
-        return int(any(entry["status"] == "failed" for entry in self.jobs.values()))
+        safe_save()
+        return int(save_failed or any(entry["status"] == "failed" for entry in self.jobs.values()))
 
 
 def force_value(manifest):
