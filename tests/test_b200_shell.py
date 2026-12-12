@@ -70,6 +70,7 @@ def test_controls_plan(tmp_path, control, expected):
         assert result.returncode == 0
         assert [line.split()[0] for line in result.stdout.splitlines()] == [f"CONTROL={c}" for c in expected]
         assert result.stdout.count("30 s measurement + 1 s warmup") == len(expected)
+        assert result.stdout.count("warmup (30 s discarded) direct_1 gateway_1 direct_2 gateway_2") == len(expected)
     else:
         assert result.returncode == 2
         assert "Invalid CONTROL" in result.stderr
@@ -88,3 +89,65 @@ def test_controls_plan_duration(tmp_path, override, duration, warmup):
                             capture_output=True, text=True, timeout=15, check=True)
     assert f"{duration} s measurement + {warmup} s warmup per arm" in result.stdout
     assert not out.exists()
+
+
+@pytest.mark.parametrize("control", [None, "aa", "delay10", "none"])
+def test_acceptance_shell_runs_one_matching_warmup_before_abab(tmp_path, control):
+    script = Path(__file__).resolve().parents[1] / "b200" / "gateway_acceptance.sh"
+    # Exercise the actual arm loop without launching a server or making requests.
+    harness = r"""
+    set -euo pipefail
+    HERE="$(dirname "$1")"
+    BASE=http://fixture:8000
+    VPID=1
+    MODEL=fixture
+    server_log=fixture.log
+    commit=fixture
+    fail() { echo "$*" >&2; exit 1; }
+    log() { :; }
+    verify_identity() { :; }
+    kill() { :; }
+    source "$1"
+    start_acceptance_gateway() { gateway_pid=1; }
+    python3() {
+      if [[ $1 == -c || $2 == bench.b200_gateway_results ]]; then return 0; fi
+      [[ $1 == -m && $2 == b200.loadtest ]] || exit 99
+      shift 2
+      while (( $# > 0 )); do
+        case $1 in
+          --out) arm=$(basename "$2" .csv);;
+          --base) endpoint=$2;;
+          --rate) rate=$2;;
+          --prompt-len) prompt=$2;;
+          --max-tokens) output=$2;;
+          --duration) duration=$2;;
+          --warmup) prelude=$2;;
+          --seed) seed=$2;;
+        esac
+        shift
+      done
+      printf '%s %s %s %s %s %s %s %s\n' "$arm" "$endpoint" "$rate" "$prompt" "$output" \
+        "$duration" "$prelude" "$seed" >> "$OUT/calls"
+    }
+    run_gateway_acceptance
+    """
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GATEWAY_ACCEPTANCE_")}
+    env.update(OUT=tmp_path.as_posix(), CONTROL=control or "none", DRY_RUN="0")
+    if control is not None:
+        env.update(GATEWAY_ACCEPTANCE_RATE="10", GATEWAY_ACCEPTANCE_DURATION="60",
+                   GATEWAY_ACCEPTANCE_WARMUP="15")
+    result = subprocess.run([str(require_bash()), "-c", harness, "fixture", script.as_posix()],
+                            env=env, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    rates = (10, 20) if control is None else (10,)
+    duration, prelude = (120, 30) if control is None else (60, 15)
+    order = ("warmup", "direct_1", "gateway_1", "direct_2", "gateway_2")
+    expected = []
+    for rate in rates:
+        for arm in (order if rate == rates[0] else order[1:]):
+            endpoint = ("http://127.0.0.1:8001" if control != "aa" and arm.startswith("gateway_")
+                        else "http://fixture:8000")
+            seed = 41 if arm == "warmup" else 7
+            timing = "30 1" if arm == "warmup" else f"{duration} {prelude}"
+            expected.append(f"{rate}-{arm} {endpoint} {rate} 256 64 {timing} {seed}")
+    assert (tmp_path / "calls").read_text(encoding="utf-8").splitlines() == expected

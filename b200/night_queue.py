@@ -21,7 +21,7 @@ from b200.make_rate_baseline import BASELINE
 from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.queue_notifications import Notifications
 from b200.sweep_manifest import verify_server
-from bench.b200_gateway_results import ARMS, RATES, report as gateway_report
+from bench.b200_gateway_results import ARMS, RATES, WARMUP_SECONDS, report as gateway_report
 from bench.gateway_results import MIN_P95_REQUESTS, summarize
 
 
@@ -32,7 +32,8 @@ SWEEP_LEVELS = (16, 32, 64, 128, 192, 256, 384, 512)
 JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls")
 CONTROL_DURATION = 120
 CONTROL_WARMUP = 30
-CONTROL_ARMS = 3 * len(ARMS)  # A/A, delay10, normal
+CONTROL_MODES = 3  # A/A, delay10, normal
+CONTROL_ARMS = CONTROL_MODES * (len(ARMS) + 1)
 START_LIMIT = 3  # one initial start and at most two restarts
 
 
@@ -61,10 +62,12 @@ def steps_for(job, dry=False):
     if job == "sweep":
         return [Step(shape, level) for shape in shapes for level in ((64,) if dry else SWEEP_LEVELS)]
     if job == "gateway-controls":
-        return [Step(SHAPES[0], arm="controls", seconds=CONTROL_ARMS * (CONTROL_DURATION + CONTROL_WARMUP))]
+        return [Step(SHAPES[0], arm="controls", seconds=CONTROL_MODES * (
+            len(ARMS) * (CONTROL_DURATION + CONTROL_WARMUP) + WARMUP_SECONDS + 1))]
     if job == "gateway":
-        return [Step(SHAPES[0], rate, arm, seconds=120)
-                for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
+        return [Step(SHAPES[0], RATES[0], "warmup", seconds=WARMUP_SECONDS)] + [
+            Step(SHAPES[0], rate, arm, seconds=120)
+            for rate in (RATES[:1] if dry else RATES) for arm in ARMS]
     if job == "crosscheck":
         return [Step(SHAPES[0], level, "vllm") for level in ((64,) if dry else (64, 384))]
     if job == "repeats":
@@ -86,12 +89,12 @@ def read_jobs(path):
 
 def seconds_for(step, dry):
     if step.arm == "controls":
-        return CONTROL_ARMS * (30 + 1) if dry else step.seconds
+        return CONTROL_MODES * (len(ARMS) * 31 + WARMUP_SECONDS + 1) if dry else step.seconds
     return 30 if dry else step.seconds
 
 
-def warmup_for(dry):
-    return 1 if dry else 30
+def warmup_for(dry, step=None):
+    return 1 if dry or (step and step.arm == "warmup") else 30
 
 
 def duration_text(seconds):
@@ -102,8 +105,8 @@ def duration_text(seconds):
 def print_plan(jobs, dry, batch_tokens):
     descriptions = {
         "sweep": "streaming; KV flag and preemptions",
-        "gateway": "Poisson ABAB at 10/20 req/s; direct-repeat noise gates",
-        "gateway-controls": "A/A, delay10, and normal ABAB controls",
+        "gateway": "30 s discarded warmup, then Poisson ABAB at 10/20 req/s",
+        "gateway-controls": "A/A, delay10, and normal ABAB controls with 30 s discarded warmup each",
         "crosscheck": "ours vs vLLM bench serve; fixed request count",
         "repeats": "median and min-max across repeats",
         "openloop": "Poisson arrivals from the published sweep baseline",
@@ -116,7 +119,7 @@ def print_plan(jobs, dry, batch_tokens):
         steps = steps_for(job, dry)
         seconds = sum(seconds_for(step, dry) for step in steps)
         if job in ("sweep", "gateway", "repeats"):
-            seconds += len(steps) * warmup_for(dry)
+            seconds += sum(warmup_for(dry, step) for step in steps)
         total += seconds
         first = steps[0]
         arms = CONTROL_ARMS if job == "gateway-controls" else len(steps)
@@ -173,7 +176,7 @@ class Manifest:
                     continue
                 duration = seconds_for(step, dry)
                 if name in ("sweep", "gateway", "repeats"):
-                    duration += warmup_for(dry)
+                    duration += warmup_for(dry, step)
                 if self.current.get("job") == name and self.current.get("key") == step.key:
                     if started := self.current.get("started_at"):
                         duration -= (now - datetime.fromisoformat(started)).total_seconds()
@@ -554,7 +557,7 @@ class Queue:
 
     def attempt_step(self, job, step, server, directory):
         seconds = seconds_for(step, self.dry)
-        warmup = warmup_for(self.dry)
+        warmup = warmup_for(self.dry, step)
         selector = os.environ.get("CUDA_VISIBLE_DEVICES", "0")
         if not selector.isdecimal():
             selector = server["gpu_index"]
@@ -577,7 +580,7 @@ class Queue:
             attempt["pending_drain"] = True
             self.manifest.save()
             code = run_child(["bash", "b200/gateway_controls.sh"], env, directory / "run.log",
-                             self.server, server, seconds + 12 * 1250)
+                             self.server, server, seconds + CONTROL_ARMS * 1250)
             attempt["pending_drain"] = not wait_idle(self.server, server)
             if code or attempt["pending_drain"]:
                 raise RuntimeError(f"gateway controls exited {code} or did not drain; see run.log")
@@ -637,6 +640,8 @@ class Queue:
     def run_step(self, job, step):
         entries = self.jobs[job]["steps"]
         entry = entries.setdefault(step.key, {"status": "pending", "attempts": []})
+        if step.arm == "warmup":
+            entry.update(warmup=True, scored=False)
         if entry["status"] == "completed":
             return
         while True:
@@ -696,7 +701,7 @@ class Queue:
                 directories.setdefault(step.level, {})[step.arm] = self.manifest.result_dir(job, step.key)
             controls_failed = self.jobs.get("gateway-controls", {}).get("status") != "completed"
             verdict = gateway_report(directory, self.manifest.data["settings"]["commit"],
-                                     directories, seconds_for(steps[0], self.dry),
+                                     directories, seconds_for(next(step for step in steps if step.arm in ARMS), self.dry),
                                      controls_failed=controls_failed)
             self.jobs[job]["verdict"] = verdict
             if verdict == "FAIL":

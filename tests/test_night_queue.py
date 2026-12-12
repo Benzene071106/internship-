@@ -11,21 +11,21 @@ from b200 import night_queue as night
 def test_requested_order_and_dry_run_measure_one_level_for_each_job(capsys):
     jobs = night.read_jobs(night.ROOT / "b200/queues/tonight.txt")
     assert jobs == ("crosscheck", "openloop", "gateway-controls", "gateway", "repeats")
-    assert [len(night.steps_for(job)) for job in jobs] == [2, 12, 1, 8, 36]
-    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 4, 1]
+    assert [len(night.steps_for(job)) for job in jobs] == [2, 12, 1, 9, 36]
+    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 5, 1]
     for job in jobs:
         dry = night.steps_for(job, True)
-        assert all(step.shape == (256, 64) and night.seconds_for(step, True) == (372 if job == "gateway-controls" else 30) for step in dry)
-    assert [step.arm for step in night.steps_for("gateway")] == [
-        "direct_1", "gateway_1", "direct_2", "gateway_2",
-    ] * 2
+        assert all(step.shape == (256, 64) and night.seconds_for(step, True) == (465 if job == "gateway-controls" else 30) for step in dry)
+    prelude, *scored = night.steps_for("gateway")
+    assert (prelude.arm, prelude.level, prelude.seconds) == ("warmup", 10, 30)
+    assert [step.arm for step in scored] == ["direct_1", "gateway_1", "direct_2", "gateway_2"] * 2
     night.print_plan(jobs, False, "8192")
     plan = capsys.readouterr().out
-    assert "| 3 | gateway-controls | 12 arm(s); A/A, delay10, and normal ABAB controls | 0h 30m 00s |" in plan
+    assert "| 3 | gateway-controls | 15 arm(s); A/A, delay10, and normal ABAB controls with 30 s discarded warmup each | 0h 31m 33s |" in plan
     night.print_plan(jobs, True, "8192")
     plan = capsys.readouterr().out
     assert "DRY_RUN=1 plan | MAX_BATCHED_TOKENS=8192" in plan
-    assert "Planned total: 0h 09m 47s plus server startup and drains." in plan
+    assert "Planned total: 0h 11m 51s plus server startup and drains." in plan
 
 
 def test_failed_job_continues_and_resume_keeps_completed_artifacts(tmp_path, monkeypatch):

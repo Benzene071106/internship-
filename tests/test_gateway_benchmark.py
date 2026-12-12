@@ -147,6 +147,17 @@ def test_abab_report_keeps_noisy_data_and_pairs_each_gateway_arm(tmp_path):
     assert metrics["ttft_p95_ms"]["noise_pct"] == 40
     assert metrics["ttft_gap_p95_ms"]["verdict"] == "PASS"
     assert "Overall: INCONCLUSIVE" in (tmp_path / "acceptance.md").read_text()
+    warmup = tmp_path / "warmup"
+    warmup.mkdir()
+    (warmup / "10-warmup.csv").write_text("discarded payload", encoding="utf-8")
+    warmed_dir = tmp_path / "with-warmup"
+    warmed_dir.mkdir()
+    assert report(warmed_dir, "fixture", {10: {"warmup": warmup, **directories}}, 30) == "INCONCLUSIVE"
+    warmed = json.loads((warmed_dir / "acceptance.json").read_text(encoding="utf-8"))
+    assert warmed["warmup"] == {"warmup": True, "scored": False, "rate": 10, "duration_s": 30,
+                                "summary": "../warmup/10-warmup_summary.json"}
+    assert warmed["rows"] == result["rows"] and warmed["limits"] == result["limits"]
+
     first = directories["direct_1"] / "10-direct_1.csv"
     first.write_text(first.read_text(encoding="utf-8").replace("\n0.2,", "\n0.3,"), encoding="utf-8")
     result_dir = tmp_path / "failed-controls"
