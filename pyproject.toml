@@ -22,7 +22,11 @@ mock = ["fastapi>=0.110", "uvicorn>=0.29"]
 gpu = ["nvidia-ml-py>=12"]
 bench = ["pandas>=2.1", "vllm[bench]==0.11.1"]
 dev = ["pytest>=8", "fastapi>=0.110", "uvicorn>=0.29"]
+<<<<<<< HEAD
 stress = ["hypothesis>=6"]
+=======
+online = ["river>=0.21"]
+>>>>>>> a835ed1 (feat(f4): add River online trend, drift detectors, tests, and comparison table)
 
 [project.scripts]
 twinpipe = "twinpipe.cli:main"
