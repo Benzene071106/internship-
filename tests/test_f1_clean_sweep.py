@@ -32,8 +32,8 @@ def test_optional_grid_and_rejected_rounding():
         job.schedule(10, "A")
 
 
-@pytest.mark.parametrize("valid", [True, False])
-def test_per_cell_manifest_persists_paths_settings_and_failure(tmp_path, monkeypatch, valid):
+@pytest.mark.parametrize(("valid", "peak", "exit_code"), [(True, 5.0, 0), (False, 0.0, 2), (False, 5.1, 2)])
+def test_per_cell_manifest_persists_paths_settings_and_failure(tmp_path, monkeypatch, valid, peak, exit_code):
     manifest = job.GridManifest(tmp_path, {"tier": "A"})
     cells = job.schedule(477_504, "A")
     cell = cells[0]
@@ -46,7 +46,8 @@ def test_per_cell_manifest_persists_paths_settings_and_failure(tmp_path, monkeyp
 
     def fake_child(command, env, log, *_):
         path = Path(command[command.index("--out") + 1])
-        fields = dict(seed=7, prompt_len=384, max_tokens=96, concurrency=497, valid=valid,
+        salt = command[command.index("--cache-salt") + 1]
+        fields = dict(prefix_cache_hit_peak_pct=peak, cache_salt=salt, seed=7, prompt_len=384, max_tokens=96, concurrency=497, valid=valid,
                       invalid_reason="" if valid else "synthetic issue", drained=True,
                       ttft_p95_s_client=2.0, ttft_samples_client=200)
         with path.open("w", newline="", encoding="utf-8") as f:
@@ -55,18 +56,23 @@ def test_per_cell_manifest_persists_paths_settings_and_failure(tmp_path, monkeyp
             writer.writerow(fields)
         Path(job.request_csv(str(path))).write_text("sample\n", encoding="utf-8")
         log.write_text("fixture\n", encoding="utf-8")
-        return 0
+        return exit_code
 
     monkeypatch.setattr(job, "wait_idle", drained)
     monkeypatch.setattr(job, "run_child", fake_child)
     if valid:
         job.collect_cell(manifest, SimpleNamespace(), ready, cell)
     else:
-        with pytest.raises(ValueError, match="invalid cell"):
+        with pytest.raises(ValueError, match="prefix cache reuse" if peak > 5 else "invalid cell"):
             job.collect_cell(manifest, SimpleNamespace(), ready, cell)
     data = json.loads((tmp_path / "f1_grid_manifest.json").read_text())
     note = data["cells"][cell.key]
-    assert note["status"] == ("complete" if valid else "incomplete")
+    assert note["status"] == ("invalid" if peak > 5 else "complete" if valid else "incomplete")
+    assert note["prefix_cache_hit_peak_pct"] == peak
+    assert note["cache_salt"] == note["command"][note["command"].index("--cache-salt") + 1]
+    assert note["summary"].endswith("point_summary.json")
+    if peak > 5:
+        assert note["reason"] == "prefix cache reuse"
     assert note["drained_before"] and note["drained_after"] and len(waits) == 2
     assert "--stream" in note["command"] and note["command"][note["command"].index("--seed")+1] == "7"
     assert (tmp_path / note["requests"]).is_file()
@@ -110,3 +116,17 @@ def test_clean_server_passes_its_own_sequence_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(manager, "wait_ready", lambda attempt: {"ready": True})
     assert manager.start() == {"ready": True}
     assert manifest.data["server_attempts"][0]["wrapper_pid"] == 123
+
+
+@pytest.mark.parametrize("tier", ("A", "B"))
+def test_each_planned_cell_commands_a_distinct_run_scoped_salt(tmp_path, tier):
+    server = {"base": "http://127.0.0.1:8000", "pid": 123, "log": "fixture.log"}
+    cells = job.schedule(477_504, tier)
+    salts = set()
+    for run in ("a", "b"):
+        for cell in cells:
+            argv = job.command_for(cell, server, tmp_path / run / cell.key / "point.csv")
+            salt = argv[argv.index("--cache-salt") + 1]
+            assert cell.key in salt
+            salts.add(salt)
+    assert len(salts) == 2 * len(cells)
