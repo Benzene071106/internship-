@@ -374,30 +374,64 @@ def request_csv(out):
     return os.path.splitext(out)[0] + "_requests.csv"
 
 
+class CompletionStreamError(ValueError):
+    def __init__(self, reason, message):
+        super().__init__(message)
+        self.reason = reason
+
+
 async def read_completion_stream(content, start):
     first = last = tokens = None
     chunks = 0
+    saw_choice = saw_empty_text = saw_usage = False
     async for line in content:
         if not line.startswith(b"data:"):
             continue
         data = line[5:].strip()
         if data == b"[DONE]":
             if first is None:
-                raise ValueError("completion stream contained no generated text")
+                reason = ("stream_empty_text" if saw_empty_text else "stream_nontext_choice" if saw_choice
+                          else "stream_usage_without_text" if saw_usage else "stream_done_before_text")
+                raise CompletionStreamError(reason, "completion stream contained no generated text")
             itl = (last - first) / (tokens - 1) if tokens and tokens > 1 and chunks > 1 else None
             return tokens, first - start, itl, chunks
         event = json.loads(data)
+        if not isinstance(event, dict):
+            raise CompletionStreamError("malformed_sse_event", "completion stream event must be an object")
         if "error" in event:
-            raise ValueError("completion stream returned an error")
+            raise CompletionStreamError("stream_upstream_error", "completion stream returned an error")
         usage = event.get("usage")
-        if usage and usage.get("completion_tokens") is not None:
-            tokens = int(usage["completion_tokens"])
-        if any(choice.get("text") for choice in event.get("choices") or []):
+        if usage is not None:
+            if not isinstance(usage, dict):
+                raise CompletionStreamError("malformed_sse_event", "completion stream usage must be an object")
+            saw_usage = True
+            count = usage.get("completion_tokens")
+            if count is not None:
+                try:
+                    tokens = int(count)
+                except (ValueError, TypeError, OverflowError) as exc:
+                    raise CompletionStreamError("malformed_sse_event", "invalid completion token count") from exc
+        choices = event.get("choices")
+        if choices is None:
+            continue
+        if not isinstance(choices, list):
+            raise CompletionStreamError("malformed_sse_event", "completion stream choices must be an array")
+        generated = False
+        for choice in choices:
+            if not isinstance(choice, dict):
+                raise CompletionStreamError("malformed_sse_event", "completion choice must be an object")
+            saw_choice = True
+            value = choice.get("text")
+            if value is not None and not isinstance(value, str):
+                raise CompletionStreamError("malformed_sse_event", "completion choice text must be a string")
+            saw_empty_text |= value == ""
+            generated |= bool(value)
+        if generated:
             last = time.perf_counter()
             if first is None:
                 first = last
             chunks += 1
-    raise ValueError("completion stream ended before [DONE]")
+    raise CompletionStreamError("stream_missing_done", "completion stream ended before [DONE]")
 
 
 def poisson_schedule(rate, duration, seed):
