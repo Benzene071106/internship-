@@ -33,6 +33,11 @@ Its readiness, warm-up and metric window differ from the matched clients.
 Dry run targets 30 seconds and fails comparisons involving incomplete
 request counts. A restarted server invalidates the same-server dependency.
 
+GuideLLM sends its own per-attempt prefix-cache salt. The report records
+the salt and the peak complete hit-rate sample logged while GuideLLM runs.
+An observed rate above 5% marks the GuideLLM arm invalid for prefix cache
+reuse and fails both pairs that use that arm.
+
 The queue manifest and comparison report record the pinned version.
 The comparison JSON retains the three clients and all pairs, with signed
 deltas relative to the right-hand client. All pairs must pass 15% for

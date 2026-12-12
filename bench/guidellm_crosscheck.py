@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 
+from b200.prefix_cache import PREFIX_CACHE_REASON
 from bench.gateway_results import MIN_P95_REQUESTS
 
 
@@ -29,11 +30,11 @@ def build_corpus(source, destination, shape, count):
     return sha256(raw).hexdigest()
 
 
-def command(base, model, output_tokens, concurrency, count, directory, dry):
+def command(base, model, output_tokens, concurrency, count, directory, dry, cache_salt):
     backend = {"kind": "openai_http", "target": base, "model": model,
                "request_format": "/v1/completions", "extras": {"body": {
                    "temperature": 0.0, "min_tokens": output_tokens, "max_tokens": output_tokens,
-                   "ignore_eos": True, "cache_salt": str(directory.resolve())}}}
+                   "ignore_eos": True, "cache_salt": cache_salt}}}
     argv = [str(venv_bin() / "guidellm"), "run", "--backend", json.dumps(backend),
             "--profile", f"kind=concurrent,streams={concurrency}",
             "--data", json.dumps({"kind": "json_file", "path": str(directory / "corpus.json"),
@@ -102,6 +103,8 @@ def comparison(ours, native, guide, count):
         ttft = compare_metric(a["ttft_p95_ms"], b["ttft_p95_ms"], TTFT_LIMIT, names)
         rps = compare_metric(a["throughput_req_per_s"], b["throughput_req_per_s"], THROUGHPUT_LIMIT, names)
         reasons = []
+        if any(row.get("invalid_reason") == PREFIX_CACHE_REASON for row in (a, b)):
+            reasons.append(PREFIX_CACHE_REASON)
         if any(row["completed"] != count or row["failed"] for row in (a, b)):
             reasons.append("request count mismatch or errors")
         if min(a["ttft_samples"], b["ttft_samples"]) < MIN_P95_REQUESTS:

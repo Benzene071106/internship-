@@ -623,12 +623,19 @@ class Queue:
         attempt = server["attempt"]
         attempt["pending_drain"] = True
         self.manifest.save()
-        command = guide_command(server["base"], MODEL, step.shape[1], step.level, expected, directory, self.dry)
+        cache_salt = f"guidellm-check-{step.key}:{directory.resolve()}"
+        command = guide_command(server["base"], MODEL, step.shape[1], step.level, expected,
+                                directory, self.dry, cache_salt)
+        cache_start = log_offset(server["log"])
         code = run_child(command, env, directory / "run.log", self.server, server, seconds + 60)
+        peak = window_peak_pct(server["log"], cache_start, log_offset(server["log"]))
         attempt["pending_drain"] = not wait_idle(self.server, server)
         if code or attempt["pending_drain"]:
             raise RuntimeError(f"GuideLLM exited {code} or did not drain; see run.log")
         guide = parse_guide(directory / "guidellm.json")
+        reused = has_prefix_reuse(peak)
+        guide.update(cache_salt=cache_salt, prefix_cache_hit_peak_pct=peak, valid=not reused,
+                     invalid_reason=PREFIX_CACHE_REASON if reused else "")
         result = guide_comparison(ours_data, native_data, guide, expected)
         output_json(directory / "pair_summary.json", {
             "concurrency": step.level, "shape": list(step.shape), "planned_requests": expected,
@@ -829,7 +836,9 @@ class Queue:
                          "rows": [row]})
             self.jobs[job]["verdict"] = row["verdict"]
             if row["failed_pairs"]:
-                raise RuntimeError("GuideLLM cross-check outside tolerance: " + ", ".join(row["failed_pairs"]))
+                guide = row["clients"]["guidellm"]
+                reason = guide["invalid_reason"] or "outside tolerance"
+                raise RuntimeError(f"GuideLLM cross-check {reason}: " + ", ".join(row["failed_pairs"]))
         elif job == "repeats":
             rows = []
             for shape, level in dict.fromkeys((step.shape, step.level) for step in steps):

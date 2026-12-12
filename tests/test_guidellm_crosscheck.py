@@ -36,9 +36,10 @@ def test_exact_corpus_and_dry_run_command(tmp_path):
     assert len(guide.build_corpus(corpus, destination, (256, 64), 1)) == 64
     row, = json.loads(destination.read_text(encoding="utf-8"))["data"]
     assert row == {"prompt": "line one\nline two", "prompt_tokens_count": 256, "output_tokens_count": 64}
-    argv = guide.command("http://127.0.0.1:8000", "test", 64, 64, 512, tmp_path, True)
+    argv = guide.command("http://127.0.0.1:8000", "test", 64, 64, 512, tmp_path, True, "guide-only-salt")
     backend = json.loads(argv[argv.index("--backend") + 1])
     assert backend["target"] == "http://127.0.0.1:8000"
+    assert backend["extras"]["body"]["cache_salt"] == "guide-only-salt"
     assert backend["extras"]["body"]["min_tokens"] == backend["extras"]["body"]["max_tokens"] == 64
     assert {"kind=concurrent,streams=64", "kind=max_requests,count=512", "kind=max_duration,seconds=30"} <= set(argv)
 
@@ -82,7 +83,8 @@ def test_guide_requires_earlier_crosscheck():
         night_queue.validate_jobs(["guidellm-check", "crosscheck"], "--jobs")
 
 
-def test_guide_arm_reuses_matched_server_and_writes_three_pairs(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("hit_rate", "valid"), [(5.0, True), (5.1, False)])
+def test_guide_arm_reuses_matched_server_and_writes_three_pairs(tmp_path, monkeypatch, hit_rate, valid):
     from hashlib import sha256
     import shutil
     from types import SimpleNamespace
@@ -102,7 +104,10 @@ def test_guide_arm_reuses_matched_server_and_writes_three_pairs(tmp_path, monkey
     identity = {"ready_file": "/run/current", "pid": 1234}
     for path in (ours, native):
         (path / "server_summary.json").write_text(json.dumps(identity), encoding="utf-8")
-    server = {**identity, "base": "http://127.0.0.1:8000", "attempt": {"pending_drain": False}}
+    server_log = tmp_path / "vllm.log"
+    server_log.write_text("previous arm GPU Prefix cache hit rate: 93.8%\n", encoding="utf-8")
+    server = {**identity, "base": "http://127.0.0.1:8000", "log": str(server_log),
+              "attempt": {"pending_drain": False}}
     manifest = SimpleNamespace(data={"jobs": {}}, result_dir=lambda job, key: ours if key.endswith("ours") else native,
                                save=lambda: None)
     queue = night_queue.Queue(manifest, None, True)
@@ -114,6 +119,10 @@ def test_guide_arm_reuses_matched_server_and_writes_three_pairs(tmp_path, monkey
         assert "kind=max_duration,seconds=30" in argv
         assert env["HF_HUB_OFFLINE"] == "1"
         assert timeout == 90
+        backend = json.loads(argv[argv.index("--backend") + 1])
+        assert backend["extras"]["body"]["cache_salt"] == f"guidellm-check-{step.key}:{output.resolve()}"
+        with server_log.open("a", encoding="utf-8") as log_file:
+            print(f"GPU Prefix cache hit rate: {hit_rate}%", file=log_file)
         fixture = Path(__file__).parent / "fixtures/guidellm_0_9_0.json"
         shutil.copyfile(fixture, log.parent / "guidellm.json")
         return 0
@@ -124,7 +133,13 @@ def test_guide_arm_reuses_matched_server_and_writes_three_pairs(tmp_path, monkey
         queue.guidellm_arm(step, {**server, "pid": 999}, output, {}, 30)
     queue.guidellm_arm(step, server, output, {}, 30)
     result = json.loads((output / "pair_summary.json").read_text(encoding="utf-8"))
-    assert result["verdict"] == "PASS"
+    assert result["verdict"] == ("PASS" if valid else "FAIL")
+    arm = result["clients"]["guidellm"]
+    assert arm["valid"] is valid
+    assert arm["prefix_cache_hit_peak_pct"] == hit_rate
+    assert arm["cache_salt"] == f"guidellm-check-{step.key}:{output.resolve()}"
+    assert arm["invalid_reason"] == ("" if valid else "prefix cache reuse")
+    assert result["failed_pairs"] == ([] if valid else ["ours_vs_guidellm", "vllm_bench_serve_vs_guidellm"])
     assert result["guidellm_version"] == "0.9.0"
     assert len(result["pairs"]) == 3 and result["corpus_sha256"] == digest
     assert not server["attempt"]["pending_drain"]
