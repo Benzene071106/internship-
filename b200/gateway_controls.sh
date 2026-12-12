@@ -29,7 +29,7 @@ mkdir "$out"
 for control in "${controls[@]}"; do
   # Shared-server acceptance expects its isolated output directory to exist.
   if [[ -n ${GATEWAY_ACCEPTANCE_SERVER:-} ]]; then mkdir "$out/$control"; fi
-  if CONTROL=$control OUT="$out/$control" GATEWAY_ACCEPTANCE_RATE=10 \
+  if GATEWAY_ACCEPTANCE_JOB=gateway-controls CONTROL=$control OUT="$out/$control" GATEWAY_ACCEPTANCE_RATE=10 \
       GATEWAY_ACCEPTANCE_DURATION="$duration" GATEWAY_ACCEPTANCE_WARMUP="$warmup" \
       GATEWAY_ACCEPTANCE_ALL_ARMS=1 bash "$here/gateway_acceptance.sh"; then
     continue

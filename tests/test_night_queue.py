@@ -118,10 +118,11 @@ def test_server_attempt_budget_marks_remaining_jobs_unstable(tmp_path):
 
 def test_poisson_uses_eligible_closed_loop_rate_and_no_concurrency_cap(tmp_path):
     step = night.Step((2048, 512), percent=80)
-    command = night.native_command(step, {"base": "http://127.0.0.1:8000"}, Path("."), 30, 32)
+    command = night.native_command(step, {"base": "http://127.0.0.1:8000"}, Path("."), 30, 32, "arm-salt")
     assert command[:3] == ["vllm", "bench", "serve"]
     assert command[-4:] == ["--request-rate", "32", "--burstiness", "1"]
     assert "--max-concurrency" not in command
+    assert json.loads(command[command.index("--extra-body") + 1]) == {"cache_salt": "arm-salt"}
     assert command[command.index("--num-prompts") + 1] == "960"
 
 @pytest.mark.parametrize(("fetch_ok", "fresh_head", "dirty", "problem"), [

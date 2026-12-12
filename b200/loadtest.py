@@ -21,10 +21,16 @@ import os
 import random
 import re
 import sys
+from uuid import uuid4
 import time
 from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
+
+if __package__:
+    from .prefix_cache import PREFIX_CACHE_REASON, has_prefix_reuse, log_offset, window_peak_pct
+else:
+    from prefix_cache import PREFIX_CACHE_REASON, has_prefix_reuse, log_offset, window_peak_pct
 
 try:
     import psutil
@@ -411,6 +417,7 @@ async def worker(session, url, model, pool, args, stop_at, results, rnd, lo, hi,
             "model": model, "prompt": prompt,
             "max_tokens": args.max_tokens, "min_tokens": args.max_tokens,
             "ignore_eos": True, "temperature": 0.0, "stream": args.stream,
+            "cache_salt": args.cache_salt,
         }
         if args.stream:
             body["stream_options"] = {"include_usage": True}
@@ -497,12 +504,15 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     m0 = idle_before if idle_before is not None else await fetch_metrics(session, metrics_base) or {}
     cpu_start = read_cpu() if read_cpu else None
 
+    cache_log = getattr(args, "vllm_log", None)
+    cache_start = log_offset(cache_log)
     t_meas = time.perf_counter()
     t_end = t_meas + args.duration
     tasks = start_workers(t_end, args.duration, args.seed)
     await asyncio.sleep(max(0.0, t_end - time.perf_counter()))
     m1 = await fetch_metrics(session, metrics_base) or {}
     t_end_real = time.perf_counter()
+    cache_end = log_offset(cache_log)
     cpu_end = read_cpu() if read_cpu else None
     idle_after = await drain_level(session, metrics_base, tasks)
     drained = idle_after is not None
@@ -584,6 +594,10 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
         for process in ("gateway", "vllm"):
             counter = f"{process}_cpu_s"
             point[f"{process}_cpu_pct"] = 100 * (cpu_end[counter] - cpu_start[counter]) / elapsed
+    peak = window_peak_pct(cache_log, cache_start, cache_end)
+    if has_prefix_reuse(peak):
+        reason = "; ".join(filter(None, (reason, PREFIX_CACHE_REASON)))
+    point["prefix_cache_hit_peak_pct"] = peak
     point["valid"] = not reason
     point["invalid_reason"] = reason
     point["status"] = "complete"
@@ -672,6 +686,7 @@ def parse_args(argv=None):
     ap.add_argument("--duration", type=float, default=60)
     ap.add_argument("--rate", type=float, help="open-loop Poisson arrivals per second")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--cache-salt", default=uuid4().hex, help="vLLM prefix-cache namespace for this process")
     ap.add_argument("--token-lo", type=int, default=1000, help="lowest token id used in prompts")
     ap.add_argument("--token-hi", type=int, default=30000, help="highest token id used in prompts")
     ap.add_argument("--vllm-pid", type=int, default=0)
@@ -695,6 +710,8 @@ def parse_args(argv=None):
         ap.error("--token-lo must be nonnegative and below --token-hi")
     if args.profile_gateway_pid is not None and min(args.profile_gateway_pid, args.vllm_pid) <= 0:
         ap.error("process profiling requires positive gateway and vLLM PIDs")
+    if not args.cache_salt.strip():
+        ap.error("--cache-salt must not be empty")
     if min(args.prompt_len, args.max_tokens) <= 0:
         ap.error("--prompt-len and --max-tokens must be positive")
     return args
@@ -735,7 +752,8 @@ async def main(args):
             if not previous_drained:
                 print(f"  drain timed out after {DRAIN_TIMEOUT_S}s at level {lv}", flush=True)
             p.update({"model": args.model, "prompt_len": args.prompt_len, "max_tokens": args.max_tokens,
-                      "load_mode": load_mode, "arrival_rate_req_per_s": rate, "seed": args.seed})
+                      "load_mode": load_mode, "arrival_rate_req_per_s": rate, "seed": args.seed,
+                      "cache_salt": args.cache_salt})
             points.append(p)
             ttft = client_p95(p, "ttft_p95_s_client", 3) if p.get("stream") else "unavailable without streaming"
             print(f"  done: {p['completed']} ok, {p['errors']} errors, "
@@ -755,7 +773,7 @@ async def main(args):
     k = print_table(points, args.model, load_mode)
     with open(os.path.splitext(args.out)[0] + "_summary.json", "w", encoding="utf-8") as f:
         json.dump({"model": args.model, "load_mode": load_mode, "arrival_rate_req_per_s": rate,
-                   "seed": args.seed, "knee_between": k, "points": points}, f, indent=2, default=str)
+                   "seed": args.seed, "cache_salt": args.cache_salt, "knee_between": k, "points": points}, f, indent=2, default=str)
     return 0 if all(p["valid"] for p in points) else 2
 
 

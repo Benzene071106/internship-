@@ -185,3 +185,25 @@ def test_acceptance_shell_runs_one_matching_warmup_before_abab(tmp_path, control
             timing = "30 1" if arm == "warmup" else f"{duration} {prelude}"
             expected.append(f"{rate}-{arm} {endpoint} {rate} 256 64 {timing} {seed}")
     assert (tmp_path / "calls").read_text(encoding="utf-8").splitlines() == expected
+
+
+def test_gateway_salts_isolate_control_rate_arm_warmup_and_run_directory():
+    script = Path(__file__).resolve().parents[1] / "b200" / "gateway_acceptance.sh"
+    harness = """
+    source "$1"
+    for OUT in /first /retry; do
+      for CONTROL in aa delay10 none; do
+        for rate in 10 20; do
+          for arm in warmup direct_1 gateway_1 direct_2 gateway_2; do
+            arm_cache_salt "$rate" "$arm"
+            echo
+          done
+        done
+      done
+    done
+    """
+    result = subprocess.run([str(require_bash()), "-c", harness, "test", script.as_posix()],
+                            check=True, capture_output=True, text=True, timeout=15)
+    salts = result.stdout.splitlines()
+    assert len(salts) == len(set(salts)) == 60
+    assert "gateway-aa-10-warmup:/first" in salts
