@@ -167,3 +167,40 @@ def backtest_rolling_origin(series_by_group, slo_targets=None, min_windows=MIN_W
     mape = round((sum(apes) / len(apes)) * 100.0, 2) if apes else 0.0
     far = round((false_alarms / max(alarms, 1)) * 100.0, 2) if alarms > 0 else 0.0
     return {"data_source": "synthetic", "origins_evaluated": (tot - horizon_windows + 1) - min_windows, "alarms_triggered": alarms, "false_alarms": false_alarms, "mape": mape, "false_alarm_rate": far}
+
+def burstgpt_rows_to_series(rows: Sequence[Any], window_s: float = WINDOW_SECONDS, groups: Sequence[str] = DEFAULT_GROUPS) -> dict[str, list[WindowSample]]:
+    w_s = max(float(window_s), 1e-6)
+    seen = []
+    for g in list(groups) + [getattr(r, "group", r.get("group", "")) for r in rows]:
+        if g and g not in seen:
+            seen.append(g)
+    if not rows:
+        return {g: [] for g in seen}
+    buckets: dict[tuple[str, int], list[tuple[float, float]]] = {}
+    max_idx = 0
+    for r in rows:
+        ts = float(getattr(r, "timestamp", r.get("timestamp", 0.0)))
+        grp = str(getattr(r, "group", r.get("group", "")))
+        req_tok = float(getattr(r, "request_tokens", r.get("request_tokens", 0.0)))
+        resp_tok = float(getattr(r, "response_tokens", r.get("response_tokens", 0.0)))
+        idx = max(0, int(ts // w_s))
+        max_idx = max(max_idx, idx)
+        buckets.setdefault((grp, idx), []).append((req_tok, resp_tok))
+    out: dict[str, list[WindowSample]] = {g: [] for g in seen}
+    for g in seen:
+        for idx in range(max_idx + 1):
+            items = buckets.get((g, idx), [])
+            t_s = round(idx * w_s, 3)
+            req_per_s = round(len(items) / w_s, 4)
+            mean_req = (sum(x[0] for x in items) / len(items)) if items else 0.0
+            mean_resp = (sum(x[1] for x in items) / len(items)) if items else 0.0
+            ttft_est = round(0.15 + 0.0004 * mean_req + 0.03 * req_per_s, 4)
+            itl_est = round(0.015 + 0.00001 * mean_resp + 0.001 * req_per_s, 5)
+            out[g].append(WindowSample(t_s=t_s, req_per_s=req_per_s, ttft_p95_s=ttft_est, itl_p95_s=itl_est))
+    return out
+
+def backtest_burstgpt_rows(rows: Sequence[Any], slo_targets: Mapping[str, float] | None = None, min_windows: int = MIN_WINDOWS, horizon_windows: int = 4, window_s: float = WINDOW_SECONDS) -> dict[str, Any]:
+    series = burstgpt_rows_to_series(rows, window_s=window_s)
+    res = backtest_rolling_origin(series, slo_targets=slo_targets, min_windows=min_windows, horizon_windows=horizon_windows, window_s=window_s)
+    res["data_source"] = "burstgpt_rows"
+    return res
