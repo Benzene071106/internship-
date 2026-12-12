@@ -32,7 +32,7 @@ def test_report_uses_only_run_evidence_quotes_caveats_and_draws_charts(tmp_path)
     report = build(root, tmp_path / "result")
     text = report.read_text(encoding="utf-8")
     assert "strict idle gate not met; fixes pending" in text and "unrelated" not in text
-    assert r"?OSError [Errno 98] \| port busy?" in text
+    assert r'"OSError [Errno 98] \| port busy"' in text
     assert "| 3208 | 5303 | 15 | FAIL |" in text and "| 12.7 | 12.6 | 10 | PASS |" in text
     assert "| 256:64 | 64 | Client TTFT p95 (s) | 2 | 1 | 3 | 2 |" in text
     assert "| 256:64 | 12.5 | 200 |" in text

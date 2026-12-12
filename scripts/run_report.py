@@ -54,7 +54,7 @@ def status_rows(path):
         cells = [cell.strip().replace(r"\|", "|") for cell in re.split(r"(?<!\\)\|", line[1:-1])]
         if len(cells) == 4 and cells[2].isdecimal():
             job, state, steps, reason = cells
-            yield job, state, steps, f"?{reason}?" if reason else ""
+            yield job, state, steps, f'"{reason}"' if reason else ""
 
 
 def archive_path(root, relative):
