@@ -34,3 +34,18 @@ Both arms now use one ordered JSONL text corpus generated from the cached model 
 The two independent clients still compare TTFT p95 and request throughput with the existing 15% and 10% limits. The aligned client uses the native percentile interpolation and a complete-cohort timing window. Ordinary Stage 0 and open-loop workload generation are unchanged. CPU-only fixtures verify the matched contract; direct DGX comparison remains pending.
 
 [Native custom dataset](https://github.com/vllm-project/vllm/blob/v0.11.1/vllm/benchmarks/datasets.py#L1798-L1890) ? [Native measurement, warm-up and counters](https://github.com/vllm-project/vllm/blob/v0.11.1/vllm/benchmarks/serve.py#L498-L755)
+
+## December 12 dry-run evidence
+
+The measurements below come from the December 12 operator handoff. Paths
+identify the run artifacts on the DGX. The December 12 artifacts were
+unavailable on the published results branch during this update.
+
+| Finding | Observation | Evidence |
+|---|---|---|
+| A/A with reused prompts | At 10 req/s, 256:64, TTFT p95 was 137.7 ms for direct_1 and about 52 ms for later arms. The same seeded prompts were reused. | `~/sweeps/night-2026-12-12-dry-run-4/gateway-controls/*/attempt-*/controls/aa/acceptance.json` and the same run's `server/start-*/vllm_*.log` |
+| A/A after cache isolation | With per-arm salts from [#39](https://github.com/Benzene071106/internship-/pull/39), all four A/A arms measured 118–154 ms. About 150 ms is the observed uncached TTFT p95 for this workload. | `~/sweeps/night-2026-12-12-dry-run-5/gateway-controls/*/attempt-*/controls/aa/acceptance.json` |
+| Port 8001 reuse | The TIME_WAIT fix landed in [#23](https://github.com/Benzene071106/internship-/pull/23). The gateway job completed 5/5 steps in dry run 4. | `~/sweeps/night-2026-12-12-dry-run-4/STATUS.md` and `queue_manifest.json` in that folder |
+| Early F1 estimate | The 25.9% median TTFT APE may include cached prompts. Frequency and impact were unmeasured. Clean confirmation is pending. | [Prefix-cache audit](prefix_cache_audit.md) and the [pinned sweep](https://github.com/Benzene071106/internship-/tree/13158109/results/sweep) |
+| Dry-run duration | The scored gateway arms used 30-second windows. Their verdicts serve as diagnostics only. The matched cross-check uses a fixed request count, so its arm duration varies. | The `acceptance.json` reports and `queue_manifest.json` in the dry-run folders above |
+| Matched cross-check incomplete | Our client produced 491 usable TTFT samples from 512 scheduled requests. The run summary recorded an invalid workload and omitted a request failure breakdown. | `~/sweeps/night-2026-12-12-dry-run-5/crosscheck/`, our attempt's `client_summary.json` and the generated `comparison_summary.json` |
