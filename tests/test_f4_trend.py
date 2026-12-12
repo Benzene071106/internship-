@@ -33,20 +33,24 @@ class F4TrendTests(unittest.TestCase):
         import csv
         from hashlib import sha256
         from pathlib import Path
+        import tempfile
         import yaml
         from twin.f4_trend import backtest_burstgpt_rows
         from twinpipe.burstgpt import load
         root = Path(__file__).resolve().parents[1]
         cfg = yaml.safe_load((root / "configs/burstgpt_split.yaml").read_text(encoding="utf-8"))
-        fp = root / "tests/fixtures/burstgpt_sample.csv"
-        with fp.open(encoding="utf-8", newline="") as f:
-            rc = sum(1 for _ in csv.DictReader(f))
-        tcfg = dict(cfg, sha256=sha256(fp.read_bytes()).hexdigest(), rows=rc, fit=[0, 120], heldout=[120, None])
-        part = load(fp, tcfg, part="fit")
-        self.assertGreater(len(part.rows), 0)
-        bt = backtest_burstgpt_rows(part.rows, slo_targets={"ChatGPT-API log": 0.55}, min_windows=6, horizon_windows=4, window_s=10.0)
-        self.assertEqual(bt["data_source"], "burstgpt_rows")
-        self.assertEqual(bt["origins_evaluated"], 3)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fp = Path(tmpdir) / "sample_trace.csv"
+            lines = ["Timestamp,Model,Request tokens,Response tokens,Total tokens,Log Type"] + [f"{w*10},ChatGPT,{240+w*15},80,{320+w*15},API log" for w in range(12)]
+            fp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            with fp.open(encoding="utf-8", newline="") as f:
+                rc = sum(1 for _ in csv.DictReader(f))
+            tcfg = dict(cfg, sha256=sha256(fp.read_bytes()).hexdigest(), rows=rc, fit=[0, 120], heldout=[120, None])
+            part = load(fp, tcfg, part="fit")
+            self.assertGreater(len(part.rows), 0)
+            bt = backtest_burstgpt_rows(part.rows, slo_targets={"ChatGPT-API log": 0.55}, min_windows=6, horizon_windows=4, window_s=10.0)
+            self.assertEqual(bt["data_source"], "burstgpt_rows")
+            self.assertEqual(bt["origins_evaluated"], 3)
 
 if __name__ == "__main__":
     unittest.main()
