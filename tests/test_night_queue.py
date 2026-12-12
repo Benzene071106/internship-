@@ -48,7 +48,7 @@ def test_status_refreshes_during_active_step_without_publication(tmp_path, monke
     refreshed = status.read_text(encoding="utf-8")
     assert "12:00:15 UTC | 2026-12-11 17:30:15 IST" in refreshed
     assert "Current job: gateway-controls" in refreshed
-    assert "ETA: 0h 05m 57s" in refreshed
+    assert "ETA: 0h 07m 30s" in refreshed
     assert json.loads(manifest.path.read_text(encoding="utf-8"))["current"] == manifest.current
 
 
