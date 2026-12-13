@@ -577,3 +577,4 @@ INFO Engine 000: Avg prompt throughput: 1.0 tokens/s, Running: 2 reqs, Waiting: 
 INFO Engine 000: Avg prompt throughput: 1.0 tokens/s, Running: 2 reqs, Waiting: 0 reqs, GPU KV cache usage: 1.0%, Prefix cache hit rate: 0.0%
 INFO Engine 000: Avg prompt throughput: 1.0 tokens/s, Running: 0 reqs, Waiting: 0 reqs, GPU KV cache usage: 1.0%, Prefix cache hit rate: 0.0%
 INFO Engine 000: Avg prompt throughput: 1.0 tokens/s, Running: 0 reqs, Waiting: 0 reqs, GPU KV cache usage: 1.0%, Prefix cache hit rate: 0.0%
+INFO Engine 000: Avg prompt throughput: 1.0 tokens/s, Running: 64 reqs, Waiting: 0 reqs, GPU KV cache usage: 1.0%, Prefix cache hit rate: 0.0%

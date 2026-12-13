@@ -17,3 +17,4 @@ Normal acceptance
 
 10 req/s: PASS (valid arms: True)
 Overall: PASS
+repeats p256_o64-c64-r1 | /tmp/rq/repeats/p256_o64-c64-r1/attempt-01-01dv05sw
