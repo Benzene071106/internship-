@@ -14,6 +14,7 @@ from those files.
 | Only empty text choices, with or without a usage trailer | As above. Empty choices supply no timestamp. | `stream_empty_text` |
 | Choices with omitted/null text, token IDs, or chat deltas | As above. The matched route is `/v1/completions` and measures non-empty string `choices[].text`. The gateway's separate `has_text` also recognizes chat and reasoning fields and is unused by this direct client. | `stream_nontext_choice` |
 | EOF before DONE, even after generated text | The parser discarded any partial TTFT and raised; send converted it to None. | `stream_missing_done` or the transport exception type |
+| Valid CR-only or multi-line SSE | The direct client split at LF and decoded each data line separately, which could discard a valid completion. | The matched client now uses the shared SSE framer. Both modes retain client TTFT in loopback tests. |
 | SSE error object, malformed JSON or invalid framing | Send caught ValueError or a connection error and returned None. | `stream_upstream_error`, `malformed_sse_json`, `invalid_sse`, or the transport exception type |
 | Structurally invalid JSON event, choice, text or usage | Some shapes raised uncaught exceptions. Truthy non-string text could count as a token. | `malformed_sse_event` |
 | Non-200 HTTP, timeout, transport failure | Send returned None and the arm emitted no per-request log line. | `http_<status>`, `timeout`, or the transport exception type |

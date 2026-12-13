@@ -11,6 +11,7 @@ from tempfile import NamedTemporaryFile
 from time import perf_counter
 
 from b200.loadtest import CompletionStreamError, read_completion_stream
+from gateway.sse import Events
 
 
 CORPUS_ATTEMPTS = 8
@@ -102,6 +103,13 @@ async def measure(prompts, concurrency, send):
             "invalid_reason": f"{failed}/{len(samples)} scored requests had no usable TTFT" if failed else ""}
 
 
+async def framed_completion_lines(content):
+    events = Events()
+    async for chunk in content.iter_any():
+        for data in events.feed(chunk):
+            yield b"data: " + data
+
+
 async def run(base, model, output_tokens, concurrency, prompts, cache_salt):
     import aiohttp
 
@@ -120,7 +128,7 @@ async def run(base, model, output_tokens, concurrency, prompts, cache_salt):
                     if response.status != 200:
                         failures[f"http_{response.status}"] += 1
                         return None
-                    return (await read_completion_stream(response.content, start))[1]
+                    return (await read_completion_stream(framed_completion_lines(response.content), start))[1]
             except TimeoutError:
                 failures["timeout"] += 1
             except aiohttp.ClientError as exc:

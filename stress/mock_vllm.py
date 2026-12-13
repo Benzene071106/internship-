@@ -84,7 +84,9 @@ def app(knobs=Knobs(), *, fault_for_prompt=None):
                 "stream-error": [{"error": {"message": "synthetic fault"}}],
                 "missing-done": [{"choices": [{"text": "partial"}]}],
             }
-            if fault in fixture_events:
+            if fault == "multiline-sse":
+                await response.write(b'data: {"choices":\ndata: [{"text":"x"}]}\n\n')
+            elif fault in fixture_events:
                 for event in fixture_events[fault]:
                     await send(event)
                 if fault == "missing-done":
