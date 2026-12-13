@@ -1,0 +1,190 @@
+import asyncio
+import json
+
+import aiohttp
+from aiohttp import web
+import pytest
+
+from incidents import notify
+
+
+def payload(*alerts):
+    return {"alerts": list(alerts)}
+
+
+def alert(status="firing", name="SLOBurnFast", group="ChatGPT-API log", severity="ticket", fp="a1", summary=""):
+    return {"status": status, "fingerprint": fp,
+            "labels": {"alertname": name, "group": group, "severity": severity},
+            "annotations": {"summary": summary} if summary else {}}
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_000_000.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_open_dedupe_escalate_remind_resolve():
+    clock = Clock()
+    book = notify.IncidentBook(reminder_s=600, clock=clock)
+    assert [e for e, _ in book.ingest(payload(alert()))] == ["opened"]
+    clock.t += 60
+    assert book.ingest(payload(alert())) == []                      # same alert again: no message
+    assert [e for e, _ in book.ingest(payload(alert(severity="page")))] == ["escalated"]
+    clock.t += 601
+    assert [e for e, _ in book.ingest(payload(alert(severity="page")))] == ["still open"]
+    events = book.ingest(payload(alert(status="resolved")))
+    assert [e for e, _ in events] == ["resolved"]
+    assert events[0][1].resolved_at == clock.t
+    assert [e for e, _ in book.ingest(payload(alert()))] == ["opened"]  # a new incident after resolve
+
+
+def test_incident_resolves_only_when_all_its_alerts_resolve():
+    book = notify.IncidentBook(clock=Clock())
+    book.ingest(payload(alert(fp="a1"), alert(fp="a2")))
+    assert book.ingest(payload(alert(status="resolved", fp="a1"))) == []
+    assert [e for e, _ in book.ingest(payload(alert(status="resolved", fp="a2")))] == ["resolved"]
+
+
+def test_groups_are_separate_incidents_and_watchdog_is_ignored():
+    book = notify.IncidentBook(clock=Clock())
+    events = book.ingest(payload(alert(group="A"), alert(group="B", fp="b"), alert(name="Watchdog", fp="w")))
+    assert sorted(i.group for _, i in events) == ["A", "B"]
+
+
+def test_render_contains_the_facts():
+    clock = Clock()
+    book = notify.IncidentBook(clock=clock)
+    _, incident = book.ingest(payload(alert(summary="TTFT burn 14x")))[0]
+    clock.t += 300
+    _, incident = book.ingest(payload(alert(status="resolved")))[0]
+    subject, text = notify.render("resolved", incident, "http://127.0.0.1:3000")
+    assert subject == "[RESOLVED] SLOBurnFast - ChatGPT-API log"
+    assert "after 5.0 min" in text and "TTFT burn 14x" in text and "Dashboard: http://127.0.0.1:3000" in text
+
+
+class Recorder:
+    def __init__(self, fail_times=0):
+        self.sent, self.fail_times = [], fail_times
+
+    async def send(self, subject, text, incident):
+        if self.fail_times:
+            self.fail_times -= 1
+            raise RuntimeError("boom")
+        self.sent.append((subject, text))
+
+
+def test_retries_then_succeeds_and_failure_never_raises():
+    ok, bad = Recorder(fail_times=1), Recorder(fail_times=99)
+    notifier = notify.Notifier([ok, bad], notify.IncidentBook(clock=Clock()), retries=2, backoff_s=0)
+    asyncio.run(notifier.handle(payload(alert())))
+    assert len(ok.sent) == 1 and bad.sent == [] and notifier.failures == 1
+
+
+def test_rate_limit_counts_suppressed_and_mentions_them():
+    clock, rec = Clock(), Recorder()
+    notifier = notify.Notifier([rec], notify.IncidentBook(clock=clock), max_per_minute=2, clock=clock)
+    asyncio.run(notifier.handle(payload(*[alert(group=f"g{i}", fp=f"f{i}") for i in range(5)])))
+    assert len(rec.sent) == 2 and notifier.suppressed == 3
+    clock.t += 61
+    asyncio.run(notifier.handle(payload(alert(group="late", fp="z"))))
+    assert "3 more notifications were rate-limited" in rec.sent[-1][1]
+
+
+def test_email_channel_builds_message_and_logs_in_from_env(monkeypatch):
+    calls = {}
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout):
+            calls["server"] = (host, port, timeout)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def starttls(self):
+            calls["tls"] = True
+
+        def login(self, user, password):
+            calls["login"] = (user, password)
+
+        def send_message(self, message):
+            calls["message"] = message
+
+    monkeypatch.setenv("T_SMTP_USER", "bot@example.com")
+    monkeypatch.setenv("T_SMTP_PASS", "secret")
+    channel = notify.EmailChannel("smtp.example.com", 587, "bot@example.com", ["oncall@example.com"],
+                                  "T_SMTP_USER", "T_SMTP_PASS", smtp_factory=FakeSMTP)
+    incident = notify.IncidentBook(clock=Clock()).ingest(payload(alert()))[0][1]
+    asyncio.run(channel.send("[INCIDENT OPEN] x", "body", incident))
+    assert calls["server"] == ("smtp.example.com", 587, 10.0) and calls["tls"]
+    assert calls["login"] == ("bot@example.com", "secret")
+    assert calls["message"]["To"] == "oncall@example.com" and calls["message"].get_content().strip() == "body"
+
+
+def test_webhook_styles():
+    incident = notify.IncidentBook(clock=Clock()).ingest(payload(alert()))[0][1]
+    assert notify.WebhookChannel("X", "slack").body("s", "t", incident) == {"text": "t"}
+    assert notify.WebhookChannel("X", "discord").body("s", "t", incident) == {"content": "t"}
+    assert notify.WebhookChannel("X", "generic").body("s", "t", incident)["incident"]["group"] == "ChatGPT-API log"
+
+
+def test_config_refuses_inline_secrets(tmp_path):
+    path = tmp_path / "n.yaml"
+    path.write_text("channels:\n  - type: webhook\n    url: https://hooks.example/abc\n")
+    with pytest.raises(ValueError, match="environment variables"):
+        notify.load_config(path)
+
+
+def test_example_config_loads_and_builds():
+    config = notify.load_config("configs/notify.example.yaml")
+    assert [type(c).__name__ for c in notify.build_channels(config)] == ["FileChannel"]
+
+
+def test_end_to_end_alertmanager_webhook_to_slack_style_receiver(tmp_path, monkeypatch):
+    received = []
+
+    async def hook(request):
+        received.append(await request.json())
+        return web.json_response({"ok": True})
+
+    async def run():
+        sink = web.Application()
+        sink.router.add_post("/hook", hook)
+        sink_runner = web.AppRunner(sink)
+        await sink_runner.setup()
+        site = web.TCPSite(sink_runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        monkeypatch.setenv("T_HOOK", f"http://127.0.0.1:{port}/hook")
+        notifier = notify.Notifier([notify.WebhookChannel("T_HOOK"), notify.FileChannel(tmp_path / "n.jsonl")],
+                                   notify.IncidentBook())
+        runner = web.AppRunner(notify.create_app(notifier))
+        await runner.setup()
+        app_site = web.TCPSite(runner, "127.0.0.1", 0)
+        await app_site.start()
+        app_port = app_site._server.sockets[0].getsockname()[1]
+        async with aiohttp.ClientSession() as session:
+            async with session.post(f"http://127.0.0.1:{app_port}/alerts", json=payload(alert(severity="page"))) as r:
+                assert r.status == 200
+            for _ in range(50):
+                if received:
+                    break
+                await asyncio.sleep(0.05)
+            async with session.get(f"http://127.0.0.1:{app_port}/incidents") as r:
+                state = await r.json()
+            async with session.post(f"http://127.0.0.1:{app_port}/alerts", data=b"not json") as r:
+                bad = r.status
+        await runner.cleanup()
+        await sink_runner.cleanup()
+        return state, bad
+
+    state, bad = asyncio.run(run())
+    assert received and received[0]["text"].startswith("[INCIDENT OPEN] SLOBurnFast (page)")
+    assert state["open"][0]["group"] == "ChatGPT-API log" and bad == 400
+    line = json.loads((tmp_path / "n.jsonl").read_text().splitlines()[0])
+    assert line["incident"]["severity"] == "page"

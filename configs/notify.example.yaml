@@ -1,0 +1,18 @@
+# Copy to configs/notify.yaml (gitignored) and edit. Secrets go in environment
+# variables; the config only names them. The loader refuses password/url/token keys.
+reminder_minutes: 60        # repeat for an incident still open after this long
+max_per_minute: 10          # extra messages are counted and mentioned in the next one
+dashboard_url: http://127.0.0.1:3000   # Grafana demo (monitoring/demo)
+channels:
+  - type: file              # always-on local record
+    path: out/notifications.jsonl
+  # - type: webhook         # Slack / Discord / Microsoft Teams incoming webhook
+  #   style: slack          # slack | discord | generic
+  #   url_env: OPS_NOTIFY_WEBHOOK_URL
+  # - type: email           # any SMTP server, e.g. smtp.gmail.com with an app password
+  #   host: smtp.gmail.com
+  #   port: 587
+  #   from: ops-preflight@example.com
+  #   to: [oncall@example.com]
+  #   user_env: OPS_SMTP_USER
+  #   password_env: OPS_SMTP_PASSWORD

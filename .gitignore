@@ -13,3 +13,6 @@ data/
 **/data/**/*.csv
 BurstGPT_*.csv
 local_sweep/
+
+# local notifier config (may name secret env vars)
+configs/notify.yaml
