@@ -66,9 +66,7 @@ def trend_for(series, targets, window_s, trend=build_trend_payload):
     return prediction
 
 
-def window_models(gate, blame, carried, arrivals, width, *, aggregate_traffic=False):
-    if aggregate_traffic and not carried:
-        return {"last_verdict": "UNKNOWN", "reason": "live metrics lack the request shapes F2 needs"}, None
+def window_models(gate, blame, carried, arrivals, width):
     return (gate(carried, width) if gate and carried else None,
             blame(arrivals, width) if blame and arrivals else None)
 
@@ -173,6 +171,40 @@ def build_signals(events, requests, telemetry, slos, *, gate=None, blame=None, t
     return result
 
 
+MAX_MODELED_LIVE_REQUESTS = 1024
+
+
+def live_models(groups, concurrency, width, gate, blame):
+    """Score exact shape counts; F3 models uniform arrivals inside the observed window."""
+    if any(row["shape_mix"] is None and row["req_s"] != 0 for row in groups.values()):
+        return None, None
+    by_shape = [(group, shape) for group, row in groups.items() for shape in row["shape_mix"] or ()]
+    if not by_shape:
+        return None, None
+    if gate is None or not concurrency:
+        verdict = {"last_verdict": "UNKNOWN", "reason": ("live F2 model configuration is unavailable"
+                   if gate is None else "no positive live concurrency sample")}
+    else:
+        cohort = [(None, None, {"group": group, "prompt_tokens": shape["prompt_tokens"],
+                                "requested_output_tokens": shape["max_tokens"]}) for group, shape in by_shape]
+        verdict = gate(cohort, width, concurrency=concurrency)
+    total = sum(shape["completed"] for _, shape in by_shape)
+    if blame is None or total > MAX_MODELED_LIVE_REQUESTS:
+        return verdict, None
+    # Each shape's count and group are observed. Individual arrival times
+    # are unavailable in /metrics and are spread evenly as a model input.
+    arrivals = [
+        ((index + 0.5) * width / shape["completed"],
+         {"trace_id": f"live-{series_index}-{index}", "group": group, "prompt_tokens": shape["prompt_tokens"],
+          "requested_output_tokens": shape["max_tokens"]})
+        for series_index, (group, shape) in enumerate(by_shape) for index in range(shape["completed"])
+    ]
+    try:
+        return verdict, blame(arrivals, width)
+    except (TypeError, ValueError, KeyError, RuntimeError, ArithmeticError):
+        return verdict, None
+
+
 def model_callbacks(args, slos):
     gate = blame = None
     if args.f2_serving:
@@ -191,11 +223,12 @@ def model_callbacks(args, slos):
                 cached[key] = load_predictor(lock)
             return cached[key]
 
-        def gate(rows, width):
+        def gate(rows, width, *, concurrency=None):
             shapes = {(row.get("prompt_tokens"), row.get("requested_output_tokens")) for _, _, row in rows}
             if len(shapes) != 1 or None in next(iter(shapes)):
                 return {"last_verdict": "UNKNOWN", "reason": "F2 requires one observed request shape"}
-            concurrency = peak_load([(at, finish) for at, finish, _ in rows], width)
+            if concurrency is None:
+                concurrency = peak_load([(at, finish) for at, finish, _ in rows], width)
             results = [evaluate({"shape": list(next(iter(shapes))), "concurrency": concurrency,
                                  "group": group, "serving": review["observed"]},
                                 mechanism=mechanism, slo_path=args.slos, gate_path=args.gate,

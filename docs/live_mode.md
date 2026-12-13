@@ -34,9 +34,9 @@ windows per group and clear a group's history when its inputs are missing.
 Both use only data observed so far. The default alert rules have windows
 longer than the two-minute sample below.
 
-Aggregate scrape metrics have no per-request shape mix or arrival cohort.
-When the gateway reports traffic, F2 emits UNKNOWN with that reason.
-F3 stays null because the same metrics cannot support causal attribution.
+The original two-minute capture predates joint shape metrics, so it has
+no shape mixes or F3 attribution. The updated gateway and model inputs
+are documented under [live shape metrics](live_shape_metrics.md).
 
 [Two-minute laptop capture](live_mode_sample.jsonl) from the real gateway
 serving the synthetic Grafana demo workloads against the stress mock.

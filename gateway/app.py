@@ -53,6 +53,10 @@ def load_config(path):
                   timeout, Path(data["log_path"]), buckets)
 
 
+TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
+SHAPE_SERIES_LIMIT = 64
+
+
 class Gateway:
     def __init__(self, config):
         self.config = config
@@ -69,6 +73,17 @@ class Gateway:
                                 ("group", "probe", "status"), registry=self.registry)
         self.tokens = Counter("gateway_tokens_total", "Reported tokens",
                               ("group", "direction"), registry=self.registry)
+        self.prompt_size = Histogram("gateway_request_prompt_tokens", "Observed prompt tokens",
+                                     ("group", "probe"), buckets=TOKEN_BUCKETS, registry=self.registry)
+        self.output_size = Histogram("gateway_request_output_tokens", "Observed completion tokens",
+                                     ("group", "probe"), buckets=TOKEN_BUCKETS, registry=self.registry)
+        self.completed = Counter("gateway_completed_requests_total", "Successful completed requests",
+                                 ("group", "probe"), registry=self.registry)
+        self.shapes = Counter("gateway_request_shapes_total", "Completed requests by exact observed prompt and requested cap",
+                              ("group", "probe", "shape"), registry=self.registry)
+        self.known_shapes = set()
+        self.inflight_by_probe = Gauge("gateway_inflight_by_probe", "In-flight requests by group and probe",
+                                       ("group", "probe"), registry=self.registry)
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
                               registry=self.registry)
 
@@ -98,7 +113,22 @@ class Gateway:
         return web.Response(body=generate_latest(self.registry),
                             headers={"Content-Type": CONTENT_TYPE_LATEST})
 
-    def record(self, record):
+    def record_shape(self, group, probe, prompt, output, maximum):
+        self.completed.labels(group, probe).inc()
+        if prompt is not None:
+            self.prompt_size.labels(group, probe).observe(prompt)
+        if output is not None:
+            self.output_size.labels(group, probe).observe(output)
+        if not (prompt and type(maximum) is int and maximum > 0):
+            return
+        pair = (prompt, maximum)
+        label = "other"
+        if pair in self.known_shapes or len(self.known_shapes) < SHAPE_SERIES_LIMIT:
+            self.known_shapes.add(pair)
+            label = f"{prompt}:{maximum}"
+        self.shapes.labels(group, probe, label).inc()
+
+    def record(self, record, requested_max=None):
         group, probe = record["group"], record["probe"]
         status = record["status"]
         self.requests.labels(group, probe, status).inc()
@@ -106,6 +136,7 @@ class Gateway:
             if record[key] is not None:
                 self.tokens.labels(group, direction).inc(record[key])
         if status == "ok":
+            self.record_shape(group, probe, record["prompt_tokens"], record["output_tokens"], requested_max)
             for metric, key in (("ttft", "ttft_s"), ("itl", "itl_mean_s"), ("e2e", "e2e_s")):
                 if record[key] is not None:
                     self.latency[metric].labels(group, probe).observe(record[key])
@@ -123,6 +154,9 @@ class Gateway:
                       e2e_s=None, status="error", http_code=None)
         inflight = self.inflight.labels(group)
         inflight.inc()
+        group_inflight = self.inflight_by_probe.labels(group, probe)
+        group_inflight.inc()
+        requested_max = None
         downstream = None
 
         def error(status, message):
@@ -147,6 +181,7 @@ class Gateway:
                 return error(413, "Request body too large")
 
             record["model"] = body.get("model") if isinstance(body.get("model"), str) else None
+            requested_max = body.get("max_completion_tokens", body.get("max_tokens"))
             streaming = body.get("stream", False)
             body.update(stream=True, stream_options=dict(options or {}, include_usage=True))
             completion = None if streaming else Completion(request.path.endswith("/chat/completions"))
@@ -223,7 +258,8 @@ class Gateway:
             if record["ttft_s"] is not None and record["output_tokens"] is not None:
                 record["itl_mean_s"] = (record["e2e_s"] - record["ttft_s"]) / max(record["output_tokens"] - 1, 1)
             inflight.dec()
-            self.record(record)
+            group_inflight.dec()
+            self.record(record, requested_max)
 
 
 def create_app(config):

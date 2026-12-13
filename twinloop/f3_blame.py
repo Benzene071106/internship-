@@ -74,7 +74,10 @@ def explain_replay(mechanism, meta, requests, slos):
         if not selected:
             return 0.0
         cohort = meta.model_copy(update={"n_requests": len(selected), "duration_s": meta.duration_s / scale})
-        result = simulate(mechanism, cohort, selected, policy, coalition_slos, runs=1, seed=7)
+        # A coalition cannot have more concurrent requests than its entire cohort.
+        # Keep the simulator's existing upper bound for larger replays.
+        result = simulate(mechanism, cohort, selected, policy, coalition_slos, runs=1, seed=7,
+                          max_c=min(1024, len(selected)))
         if any(group.ttft_p95_s is None or not isfinite(group.ttft_p95_s) for group in result.groups):
             raise ValueError("The simulator has no finite TTFT for a nonempty group")
         return max(0.0, *(group.ttft_p95_s - targets[group.group] for group in result.groups))

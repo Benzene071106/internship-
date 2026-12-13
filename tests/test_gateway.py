@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 import json
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, process_time
 from uuid import UUID
 
 import aiohttp
@@ -101,11 +101,11 @@ async def serve(app):
 
 
 @asynccontextmanager
-async def setup(tmp_path, *, timeout=2, delay=True, release_first=None, timings=None, received=None):
+async def setup(tmp_path, *, timeout=2, delay=True, release_first=None, timings=None, received=None, gateway_builder=create_app):
     async with serve(mock_app(delay=delay, release_first=release_first, timings=timings, received=received)) as upstream:
         config = replace(load_config(CONFIG), upstream_url=upstream,
                          timeout_s=timeout, log_path=tmp_path / "requests.jsonl")
-        async with serve(create_app(config)) as gateway:
+        async with serve(gateway_builder(config)) as gateway:
             yield upstream, gateway, config.log_path
 
 
@@ -261,24 +261,61 @@ def test_streaming_decodes_every_event(tmp_path, monkeypatch):
     assert decoded[-1]["usage"]["completion_tokens"] == N
 
 
+async def gateway_overhead_smoke(tmp_path, gateway_builder=create_app):
+    body = {"model": "test-model", "max_tokens": N, "stream": True,
+            "stream_options": {"include_usage": True}}
+    count = 200
+
+    async def wave(client, base):
+        async def request():
+            async with client.post(base + "/v1/completions", json=body) as response:
+                assert response.status == 200
+                assert (await response.read()).endswith(b"data: [DONE]\r\n\r\n")
+
+        wall, cpu = perf_counter(), process_time()
+        await asyncio.gather(*(request() for _ in range(count)))
+        return (perf_counter() - wall) * 1000 / count, (process_time() - cpu) * 1000 / count
+
+    async with setup(tmp_path, delay=False, timeout=10, gateway_builder=gateway_builder) as (upstream, gateway, _):
+        async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=count)) as client:
+            direct_wall, direct_cpu = await wave(client, upstream)
+        async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=count)) as client:
+            gateway_wall, gateway_cpu = await wave(client, gateway)
+    return {"direct_wall_ms": direct_wall, "gateway_wall_ms": gateway_wall,
+            "direct_cpu_ms": direct_cpu, "gateway_cpu_ms": gateway_cpu}
+
+
 def test_gateway_overhead_smoke(tmp_path):
+    asyncio.run(gateway_overhead_smoke(tmp_path))
+
+
+def test_shape_metrics_use_upstream_usage_and_exact_requested_cap(tmp_path):
     async def run():
-        body = {"model": "test-model", "stream": True, "stream_options": {"include_usage": True}}
-
-        async def wave(client, base):
-            async def request():
-                async with client.post(base + "/v1/completions", json=body) as response:
+        async with setup(tmp_path, delay=False) as (_, base, path), aiohttp.ClientSession() as client:
+            for group, probe, maximum in (("Tenant A", "0", 12), ("Tenant A", "1", 32), ("Tenant B", "0", None)):
+                payload = {"model": "test-model", "stream": True}
+                if maximum is not None:
+                    payload["max_tokens"] = maximum
+                async with client.post(base + "/v1/completions", json=payload,
+                                       headers={"X-Group": group, "X-Probe": probe}) as response:
                     assert response.status == 200
-                    assert (await response.read()).endswith(b"data: [DONE]\r\n\r\n")
+                    await response.read()
+            async with client.get(base + "/metrics") as response:
+                metrics = [sample for family in text_string_to_metric_families(await response.text())
+                           for sample in family.samples]
+            return metrics, logs(path)
 
-            await asyncio.gather(*(request() for _ in range(200)))
-
-        async with setup(tmp_path, delay=False, timeout=10) as (upstream, gateway, _):
-            async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0)) as client:
-                await wave(client, upstream)
-                await wave(client, gateway)
-
-    asyncio.run(run())
+    samples, rows = asyncio.run(run())
+    def read(name, labels):
+        return [s.value for s in samples if s.name == name and s.labels == labels]
+    group = {"group": "Tenant A", "probe": "0"}
+    assert read("gateway_request_prompt_tokens_sum", group) == [7]
+    assert read("gateway_request_output_tokens_sum", group) == [N]
+    assert read("gateway_completed_requests_total", group) == [1]
+    assert read("gateway_request_shapes_total", {**group, "shape": "7:12"}) == [1]
+    assert read("gateway_request_shapes_total", {**group, "probe": "1", "shape": "7:32"}) == [1]
+    assert not any(s.labels.get("group") == "Tenant B" for s in samples if s.name == "gateway_request_shapes_total")
+    assert all("requested_max_tokens" not in row for row in rows)
 
 
 @pytest.mark.parametrize("delay", [None, "0", "10"])
