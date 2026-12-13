@@ -42,6 +42,37 @@ def rules_for(slos, compression):
             yield (rule["alert"], labels["group"], labels["severity"], metric, int(long), int(short), float(limit))
 
 
+def evaluate_burn_alerts(rules, rates_for):
+    alerts, known = [], False
+    for name, group, level, metric, long, short, limit in rules:
+        rates = rates_for(group, metric, long, short)
+        if rates is None or any(rate is None for rate in rates):
+            continue
+        known = True
+        if all(rate > limit for rate in rates):
+            alerts.append({"name": name, "group": group, "level": level})
+    return alerts if known else None
+
+
+def trend_for(series, targets, window_s, trend=build_trend_payload):
+    active = {group: tuple(rows) for group, rows in series.items() if rows}
+    if not active:
+        return None
+    ttft_targets = {group: target["ttft_p95_s"] for group, target in targets.items()}
+    prediction = trend(active, ttft_targets, window_s=window_s)["trend"]
+    if "per_group" in prediction:
+        prediction = {**prediction, "per_group": {
+            group: prediction["per_group"].get(group) if group in active else None for group in targets}}
+    return prediction
+
+
+def window_models(gate, blame, carried, arrivals, width, *, aggregate_traffic=False):
+    if aggregate_traffic and not carried:
+        return {"last_verdict": "UNKNOWN", "reason": "live metrics lack the request shapes F2 needs"}, None
+    return (gate(carried, width) if gate and carried else None,
+            blame(arrivals, width) if blame and arrivals else None)
+
+
 def p95(values):
     return quantiles(values, n=20, method="inclusive")[-1] if len(values) > 1 else values[0]
 
@@ -94,7 +125,6 @@ def build_signals(events, requests, telemetry, slos, *, gate=None, blame=None, t
     observed.sort(key=lambda item: item[0])
     latency_history, series = defaultdict(list), defaultdict(list)
     result, cursor, next_arrival, inflight = [], 0, 0, []
-    ttft_targets = {group: target["ttft_p95_s"] for group, target in targets.items()}
     for i in range(ceil(span / WINDOW_S)):
         left, right = i * WINDOW_S, min((i + 1) * WINDOW_S, span)
         completions = defaultdict(lambda: defaultdict(list))
@@ -105,18 +135,16 @@ def build_signals(events, requests, telemetry, slos, *, gate=None, blame=None, t
                 if (value := number(row.get(field))) is not None:
                     completions[row["group"]][metric].append(value)
                     latency_history[row["group"], metric].append((at, value))
-        alerts, known = [], False
-        for name, group, level, metric, long, short, limit in rules:
+        def rates_for(group, metric, long, short):
             # A short recording cannot say whether a longer burn window fired.
             if right < long:
-                continue
+                return None
             history = latency_history[group, metric]
             edge = targets[group][f"{metric}_p95_s"]
-            windows = [history[bisect_right(history, (right - seconds, float("inf"))):] for seconds in (long, short)]
-            if all(windows):
-                known = True
-                if all(sum(value > edge for _, value in part) / len(part) > limit for part in windows):
-                    alerts.append({"name": name, "group": group, "level": level})
+            windows = [history[bisect_right(history, (right - seconds, float("inf"))):]
+                       for seconds in (long, short)]
+            return [sum(value > edge for _, value in rows) / len(rows) if rows else None
+                    for rows in windows]
 
         inflight = [entry for entry in inflight if entry[1] is None or entry[1] > left]
         current = []
@@ -136,17 +164,11 @@ def build_signals(events, requests, telemetry, slos, *, gate=None, blame=None, t
                 series[group].append({"t_s": right, "req_per_s": counts[group] / (right - left),
                                       "ttft_p95_s": p95(data["ttft"]), "itl_p95_s": p95(data["itl"])})
 
-        prediction = None
-        if series:
-            prediction = trend({g: tuple(rows) for g, rows in series.items()}, ttft_targets,
-                               window_s=WINDOW_S)["trend"]
-            if "per_group" in prediction:
-                prediction = {**prediction, "per_group": {
-                    group: prediction["per_group"].get(group) if group in series else None for group in targets}}
-        result.append({"ts": begin + right, "source": "replay", "alerts": alerts if known else None,
-                       "gate": gate(carried, right - left) if gate and carried else None,
-                       "blame": blame(current, right - left) if blame and current else None,
-                       "trend": prediction,
+        verdict, attribution = window_models(gate, blame, carried, current, right - left)
+        result.append({"ts": begin + right, "source": "replay",
+                       "alerts": evaluate_burn_alerts(rules, rates_for),
+                       "gate": verdict, "blame": attribution,
+                       "trend": trend_for(series, targets, WINDOW_S, trend),
                        "group_kv": dict.fromkeys(targets)})
     return result
 
