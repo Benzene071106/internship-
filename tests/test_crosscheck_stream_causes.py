@@ -33,9 +33,10 @@ def test_missing_ttft_has_exclusion_reason(fault, reason):
     assert f"{reason}=1" in result["invalid_reason"]
 
 
-def test_empty_opening_event_does_not_hide_later_generated_text():
+@pytest.mark.parametrize("mode", ["empty-first", "cr-only", "multiline-sse"])
+def test_valid_framing_and_empty_opening_event_preserve_ttft(mode):
     async def check():
-        async with serve(app(fault_for_prompt=lambda _: "empty-first")) as base:
+        async with serve(app(fault_for_prompt=lambda _: mode)) as base:
             return await crosscheck.run(base, "mock", 2, 2, ["warmup", "scored"], "fixture")
 
     result = asyncio.run(check())
