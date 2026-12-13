@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operator app</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Operator app</h1>
+  <div class="replay-label" id="global-replay-label">REPLAY — not live GPU traffic</div>
+  <nav>
+    <a id="tab-live" href="#live">1 &middot; Live</a>
+    <a id="tab-preflight" href="#preflight">2 &middot; Pre-flight</a>
+    <a id="tab-blame" href="#blame">3 &middot; Blame + forecast</a>
+  </nav>
+  <div id="status" class="status">Loading&hellip;</div>
+</header>
+<main id="screen"></main>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
