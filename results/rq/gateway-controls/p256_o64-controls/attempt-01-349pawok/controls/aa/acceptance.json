@@ -1,0 +1,190 @@
+{
+  "schema_version": "2",
+  "git_commit": "23e6b22d105835e009737d971751131ef0412655",
+  "os": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+  "load_mode": "open-loop",
+  "seed": 7,
+  "prompt_tokens": 256,
+  "output_tokens": 64,
+  "duration_s": 30,
+  "order": [
+    "direct_1",
+    "gateway_1",
+    "direct_2",
+    "gateway_2"
+  ],
+  "limits": {
+    "added_ttft_p95_ms": 5,
+    "itl_p95_change_pct": 2,
+    "e2e_p95_change_pct": 2,
+    "throughput_change_pct": 2,
+    "gateway_cpu_pct": 50,
+    "ttft_gap_p95_ms": 5
+  },
+  "rows": [
+    {
+      "rate": 10,
+      "arms": {
+        "direct_1": {
+          "ttft_p95_ms": 52.593097000027456,
+          "itl_p50_ms": 2.3235185714287443,
+          "itl_p95_ms": 2.4936351904763057,
+          "e2e_p95_ms": 211.84562299998788,
+          "tokens_per_s": 691.1626236071443,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "gpu_samples": [
+            {
+              "timestamp": "0",
+              "util_pct": 0,
+              "memory_mib": 600
+            }
+          ],
+          "cache_salt": "gateway-controls-aa-10-direct_1:/tmp/rq/gateway-controls/p256_o64-controls/attempt-01-349pawok/controls/aa",
+          "prefix_cache_hit_peak_pct": 0.0,
+          "valid": true,
+          "invalid_reason": "",
+          "external_load_suspected": false
+        },
+        "gateway_1": {
+          "ttft_p95_ms": 52.78896299998337,
+          "itl_p50_ms": 2.3267541428573337,
+          "itl_p95_ms": 2.4740657460314193,
+          "e2e_p95_ms": 210.24685099999374,
+          "tokens_per_s": 691.1782613838727,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "gpu_samples": [
+            {
+              "timestamp": "0",
+              "util_pct": 0,
+              "memory_mib": 600
+            }
+          ],
+          "cache_salt": "gateway-controls-aa-10-gateway_1:/tmp/rq/gateway-controls/p256_o64-controls/attempt-01-349pawok/controls/aa",
+          "prefix_cache_hit_peak_pct": 0.0,
+          "valid": true,
+          "invalid_reason": "",
+          "external_load_suspected": false
+        },
+        "direct_2": {
+          "ttft_p95_ms": 52.70673600000464,
+          "itl_p50_ms": 2.317551333333771,
+          "itl_p95_ms": 2.478841301586683,
+          "e2e_p95_ms": 210.59315799999467,
+          "tokens_per_s": 691.1463730544242,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "gpu_samples": [
+            {
+              "timestamp": "0",
+              "util_pct": 0,
+              "memory_mib": 600
+            }
+          ],
+          "cache_salt": "gateway-controls-aa-10-direct_2:/tmp/rq/gateway-controls/p256_o64-controls/attempt-01-349pawok/controls/aa",
+          "prefix_cache_hit_peak_pct": 0.0,
+          "valid": true,
+          "invalid_reason": "",
+          "external_load_suspected": false
+        },
+        "gateway_2": {
+          "ttft_p95_ms": 52.748512000050596,
+          "itl_p50_ms": 2.316828031746174,
+          "itl_p95_ms": 2.490538063491999,
+          "e2e_p95_ms": 211.0984650000205,
+          "tokens_per_s": 691.1690594253918,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": null,
+          "vllm_cpu_pct": null,
+          "gpu_samples": [
+            {
+              "timestamp": "0",
+              "util_pct": 0,
+              "memory_mib": 600
+            }
+          ],
+          "cache_salt": "gateway-controls-aa-10-gateway_2:/tmp/rq/gateway-controls/p256_o64-controls/attempt-01-349pawok/controls/aa",
+          "prefix_cache_hit_peak_pct": 0.0,
+          "valid": true,
+          "invalid_reason": "",
+          "external_load_suspected": false
+        }
+      },
+      "metrics": {
+        "ttft_p95_ms": {
+          "direct_1": 52.593097000027456,
+          "gateway_1": 52.78896299998337,
+          "direct_2": 52.70673600000464,
+          "gateway_2": 52.748512000050596,
+          "noise_pct": 0.21583889877042634,
+          "delta_pct": 0.22568126960068144,
+          "verdict": "PASS",
+          "delta_ms": 0.11882100000093487
+        },
+        "itl_p95_ms": {
+          "direct_1": 2.4936351904763057,
+          "gateway_1": 2.4740657460314193,
+          "direct_2": 2.478841301586683,
+          "gateway_2": 2.490538063491999,
+          "noise_pct": 0.5950310238062139,
+          "delta_pct": -0.158325183681329,
+          "verdict": "PASS"
+        },
+        "e2e_p95_ms": {
+          "direct_1": 211.84562299998788,
+          "gateway_1": 210.24685099999374,
+          "direct_2": 210.59315799999467,
+          "gateway_2": 211.0984650000205,
+          "noise_pct": 0.5929687596524239,
+          "delta_pct": -0.25884579000533664,
+          "verdict": "PASS"
+        },
+        "tokens_per_s": {
+          "direct_1": 691.1626236071443,
+          "gateway_1": 691.1782613838727,
+          "direct_2": 691.1463730544242,
+          "gateway_2": 691.1690594253918,
+          "noise_pct": 0.0023512185422092154,
+          "delta_pct": 0.002772473288438935,
+          "verdict": "PASS"
+        }
+      },
+      "valid": true,
+      "verdict": "PASS"
+    }
+  ],
+  "verdict": "PASS",
+  "control": "aa",
+  "label": "A/A control",
+  "warmup": {
+    "gpu_samples": [
+      {
+        "timestamp": "0",
+        "util_pct": 0,
+        "memory_mib": 600
+      }
+    ],
+    "warmup": true,
+    "cache_salt": "gateway-controls-aa-10-warmup:/tmp/rq/gateway-controls/p256_o64-controls/attempt-01-349pawok/controls/aa",
+    "scored": false,
+    "rate": 10,
+    "duration_s": 30,
+    "summary": "10-warmup_summary.json"
+  },
+  "external_load_thresholds": {
+    "util_percentage_points": 20,
+    "memory_mib": 1024
+  }
+}

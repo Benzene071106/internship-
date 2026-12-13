@@ -1,0 +1,3 @@
+DRY RUN: relaxed GPU memory limit 4096 MiB (co-tenant allowed, measurements not valid)
+[19:50:49] vLLM pid 798; waiting for /health
+[19:50:55] vLLM ready

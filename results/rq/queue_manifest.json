@@ -1,0 +1,88 @@
+{
+  "schema_version": "1",
+  "started_at": "2026-12-13T14:20:49+00:00",
+  "settings": {
+    "force": "0",
+    "dry_run": true,
+    "batch_tokens": "",
+    "port": 8000,
+    "gpu_selector": "0",
+    "model": "Qwen/Qwen3-32B-FP8",
+    "commit": "23e6b22d105835e009737d971751131ef0412655"
+  },
+  "job_order": [
+    "gateway-controls",
+    "gateway",
+    "controls-post",
+    "repeats"
+  ],
+  "server_attempts": [
+    {
+      "directory": "server/start-01-l3o8fhrz",
+      "started_at": "2026-12-13T14:20:49+00:00",
+      "status": "ready",
+      "pending_drain": true,
+      "wrapper_pid": 781,
+      "proc_start": "6d58377a-7768-4142-8eaa-b90ecf359d16:13949",
+      "worker_pid": 798,
+      "worker_start": "6d58377a-7768-4142-8eaa-b90ecf359d16:13952"
+    }
+  ],
+  "jobs": {
+    "gateway-controls": {
+      "status": "completed",
+      "reason": "",
+      "steps": {
+        "p256_o64-controls": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway-controls/p256_o64-controls/attempt-01-349pawok",
+              "status": "completed",
+              "started_at": "2026-12-13T14:20:55+00:00",
+              "finished_at": "2026-12-13T14:29:07+00:00"
+            }
+          ],
+          "result": "gateway-controls/p256_o64-controls/attempt-01-349pawok"
+        }
+      },
+      "summary": "gateway-controls/report-_hny1g6m"
+    },
+    "gateway": {
+      "status": "running",
+      "reason": "",
+      "steps": {
+        "p256_o64-c10-warmup": {
+          "status": "running",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-warmup/attempt-01-nkw4gohk",
+              "status": "running",
+              "started_at": "2026-12-13T14:29:07+00:00"
+            }
+          ],
+          "warmup": true,
+          "scored": false
+        }
+      }
+    },
+    "controls-post": {
+      "status": "pending",
+      "reason": "",
+      "steps": {}
+    },
+    "repeats": {
+      "status": "pending",
+      "reason": "",
+      "steps": {}
+    }
+  },
+  "updated_at": "2026-12-13T14:29:07+00:00",
+  "current": {
+    "job": "gateway",
+    "key": "p256_o64-c10-warmup",
+    "shape": "256:64",
+    "level": 10,
+    "started_at": "2026-12-13T14:29:07+00:00"
+  }
+}
