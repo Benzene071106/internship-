@@ -25,7 +25,7 @@ metrics may have no data.
 
 The upstream dashboard is vendored byte-for-byte from
 [vLLM v0.11.1](https://github.com/vllm-project/vllm/blob/v0.11.1/examples/online_serving/prometheus_grafana/grafana.json)
-(Git blob `1c89d459383094f52b8848d9aa82ba04ff500d37`, Apache-2.0).
+(Git blob `1c89d459383094f52b8848d9aa82ba04ff500d37`, [Apache-2.0](LICENSE-vLLM)).
 Grafana provisions it beside the project dashboard and uses the same
 Prometheus datasource for both.
 
