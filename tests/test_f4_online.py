@@ -1,4 +1,9 @@
 import unittest
+
+import pytest
+
+pytest.importorskip("river")  # installed by the `online` extra; CI installs it
+
 from twin.f4_online import DEFAULT_GROUPS, MIN_WINDOWS, OnlineTrend, OnlineWindowSample, build_online_trend_payload, run_online_stream
 class F4OnlineTrendTests(unittest.TestCase):
     def test_no_lookahead_when_fed_one_window_at_a_time(self):
