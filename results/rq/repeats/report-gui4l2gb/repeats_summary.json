@@ -1,0 +1,74 @@
+{
+  "git_commit": "23e6b22d105835e009737d971751131ef0412655",
+  "load_mode": "closed-loop",
+  "rows": [
+    {
+      "shape": [
+        256,
+        64
+      ],
+      "level": 64,
+      "trials": 1,
+      "valid_trials": 1,
+      "beyond_kv_capacity": null,
+      "arms": [
+        {
+          "cache_salt": "repeats-p256_o64-c64-r1:/tmp/rq/repeats/p256_o64-c64-r1/attempt-01-01dv05sw",
+          "prefix_cache_hit_peak_pct": 0.6,
+          "valid": true,
+          "invalid_reason": ""
+        }
+      ],
+      "metrics": {
+        "ttft_p95_s_client": {
+          "median": 0.05458568199992442,
+          "min": 0.05458568199992442,
+          "max": 0.05458568199992442,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "itl_p95_s_client": {
+          "median": 0.0031453247460311623,
+          "min": 0.0031453247460311623,
+          "max": 0.0031453247460311623,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "e2e_p95_s_client": {
+          "median": 0.2549575539999296,
+          "min": 0.2549575539999296,
+          "max": 0.2549575539999296,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "out_tok_per_s_client": {
+          "median": 17611.808931850162,
+          "min": 17611.808931850162,
+          "max": 17611.808931850162,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "req_per_s": {
+          "median": 275.1845145601588,
+          "min": 275.1845145601588,
+          "max": 275.1845145601588,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "preemptions": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "eligible_trials": 1,
+          "spread_ratio": null,
+          "status": "insufficient trials"
+        }
+      }
+    }
+  ]
+}
