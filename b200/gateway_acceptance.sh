@@ -50,7 +50,25 @@ fi
 
 # Sourced by full_sweep.sh after GPU preflight, lock acquisition and server identity checks.
 gateway_pid=""
+arm_gpu_pid=""
+start_arm_gpu_samples() {
+  local level=$1 arm=$2
+  local -a gpu_query=(nvidia-smi)
+  if command -v stdbuf >/dev/null; then gpu_query=(stdbuf -oL nvidia-smi); fi
+  (set -o noclobber; exec "${gpu_query[@]}" -i "$GPU_INDEX" \
+    --query-gpu=timestamp,utilization.gpu,memory.used --format=csv,noheader,nounits --loop=2 \
+    > "$OUT/$level-${arm}_gpu.csv" 2> "$OUT/$level-${arm}_gpu.log") &
+  arm_gpu_pid=$!
+}
+stop_arm_gpu_samples() {
+  if [[ -n $arm_gpu_pid ]]; then
+    kill "$arm_gpu_pid" 2>/dev/null || true
+    wait "$arm_gpu_pid" 2>/dev/null || true
+    arm_gpu_pid=""
+  fi
+}
 cleanup_gateway_acceptance() {
+  stop_arm_gpu_samples
   if [[ -n $gateway_pid ]]; then
     kill -TERM -- "-$gateway_pid" 2>/dev/null || true
     wait "$gateway_pid" 2>/dev/null || true
@@ -156,6 +174,7 @@ run_gateway_acceptance() {
       [[ ! -e $OUT/$level-$arm.csv && ! -e $OUT/${level}-${arm}_requests.csv ]] ||
         fail "Refusing to overwrite $level/$arm data"
       cache_salt=$(arm_cache_salt "$level" "$arm")
+      start_arm_gpu_samples "$level" "$arm"
       if python3 -m b200.loadtest --model "$MODEL" --base "$endpoint" --metrics-base "$BASE" \
         --levels 1 --rate "$level" --seed "$seed" --cache-salt "$cache_salt" --prompt-len 256 --max-tokens 64 --duration "$arm_duration" --warmup "$arm_warmup" --stream "${drain_args[@]}" \
         --vllm-pid "$VPID" --vllm-log "$server_log" "${profile_args[@]}" \
@@ -164,8 +183,11 @@ run_gateway_acceptance() {
       else
         local -a pipeline_status=("${PIPESTATUS[@]}")
         status=${pipeline_status[0]}
-        [[ ${pipeline_status[1]} == 0 ]] || fail "Cannot write log for $level/$arm"
+        [[ ${pipeline_status[1]} == 0 ]] || { stop_arm_gpu_samples; fail "Cannot write log for $level/$arm"; }
       fi
+      stop_arm_gpu_samples
+      python3 -c 'import sys; from pathlib import Path; from bench.b200_gateway_results import save_gpu_summary; save_gpu_summary(Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3])' \
+        "$OUT" "$level" "$arm" || log "GPU sampling summary unavailable for $level/$arm"
       [[ $status == 0 || $status == 2 ]] || fail "Load test exited $status at $level/$arm"
       drain_args=()
       if ! python3 -c 'import csv,sys; sys.exit(next(csv.DictReader(open(sys.argv[1])))["drained"] != "True")' "$OUT/$level-$arm.csv"; then

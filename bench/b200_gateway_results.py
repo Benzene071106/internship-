@@ -16,6 +16,44 @@ RATES = (10, 20)
 CONTROLS = {"aa": "A/A control", "delay10": "delay10 control", "none": "Normal acceptance"}
 ARMS = ("direct_1", "gateway_1", "direct_2", "gateway_2")
 WARMUP_SECONDS = 30
+EXTERNAL_UTIL_DELTA_PP = 20
+EXTERNAL_MEMORY_DELTA_MIB = 1024
+
+
+def gpu_samples(directory, rate, arm):
+    path = directory / f"{rate}-{arm}_gpu.csv"
+    if not path.is_file():
+        return []
+    samples = []
+    with path.open(encoding="utf-8", newline="") as file:
+        for row in csv.reader(file, skipinitialspace=True):
+            try:
+                at, util, memory = row
+                util, memory = int(util), int(memory)
+            except ValueError:
+                continue
+            if 0 <= util <= 100 and memory >= 0:
+                samples.append({"timestamp": at, "util_pct": util, "memory_mib": memory})
+    return samples
+
+
+def save_gpu_summary(directory, rate, arm):
+    samples = gpu_samples(directory, rate, arm)
+    with (directory / f"{rate}-{arm}_gpu_summary.json").open("x", encoding="utf-8") as file:
+        json.dump({"interval_s": 2, "samples": samples}, file, indent=2)
+
+
+def external_load_flag(samples, warmup):
+    if not samples or not warmup:
+        return None
+    limits = {"util_pct": EXTERNAL_UTIL_DELTA_PP, "memory_mib": EXTERNAL_MEMORY_DELTA_MIB}
+    return any(abs(median(row[field] for row in samples) - median(row[field] for row in warmup)) > limit
+               for field, limit in limits.items())
+
+
+def bracket_verdict(verdict, brackets):
+    failed = [name for name in ("pre", "post") if not brackets.get(name)]
+    return ("INCONCLUSIVE", "controls bracket failed: " + "|".join(failed)) if failed else (verdict, "")
 
 
 def cpu_snapshot(gateway_pid, vllm_pid):
@@ -57,6 +95,7 @@ def read_arm(out, level, path):
         "ttft_samples": number("ttft_samples_client"), "itl_samples": number("itl_samples_client"),
         "e2e_samples": number("completed"),
         "gateway_cpu_pct": number("gateway_cpu_pct"), "vllm_cpu_pct": number("vllm_cpu_pct"),
+        "gpu_samples": gpu_samples(out, level, path),
         "cache_salt": point.get("cache_salt"),
         "prefix_cache_hit_peak_pct": number("prefix_cache_hit_peak_pct"),
         "valid": point["valid"] == "True" and point["drained"] == "True", "invalid_reason": point["invalid_reason"],
@@ -156,19 +195,32 @@ def rate_result(rate, directories, control):
     return dict(rate=rate, arms=arms, metrics=metrics, valid=valid, verdict=verdict)
 
 
-def report(out, commit, directories, duration, control="none", *, controls_failed=False):
+def report(out, commit, directories, duration, control="none", *, controls_failed=False, brackets=None):
     rows = [rate_result(rate, arms, control) for rate, arms in directories.items()]
     verdict = overall(row["verdict"] for row in rows)
     result = dict(schema_version="2", git_commit=commit, os=platform.platform(), load_mode="open-loop", seed=7,
                   prompt_tokens=256, output_tokens=64, duration_s=duration, order=ARMS,
                   limits=LIMITS, rows=rows, verdict=verdict)
     result.update(control=control, label=CONTROLS[control])
+    warmup_gpu = []
     for rate, arms in directories.items():
         if "warmup" in arms:
             summary = arms["warmup"] / f"{rate}-warmup_summary.json"
             warmup_salt = json.loads(summary.read_text(encoding="utf-8")).get("cache_salt") if summary.is_file() else None
-            result["warmup"] = {"warmup": True, "cache_salt": warmup_salt, "scored": False, "rate": rate, "duration_s": WARMUP_SECONDS,
+            warmup_gpu = gpu_samples(arms["warmup"], rate, "warmup")
+            result["warmup"] = {"gpu_samples": warmup_gpu, "warmup": True, "cache_salt": warmup_salt, "scored": False, "rate": rate, "duration_s": WARMUP_SECONDS,
                                 "summary": Path(os.path.relpath(summary, out)).as_posix()}
+    for row in rows:
+        for arm in row["arms"].values():
+            arm["external_load_suspected"] = external_load_flag(arm["gpu_samples"], warmup_gpu)
+    result["external_load_thresholds"] = {"util_percentage_points": EXTERNAL_UTIL_DELTA_PP,
+                                           "memory_mib": EXTERNAL_MEMORY_DELTA_MIB}
+    if brackets is not None:
+        result["control_brackets"] = brackets
+        selected, reason = bracket_verdict(verdict, brackets)
+        if reason:
+            result.update(raw_verdict=verdict, verdict=selected, reason=reason)
+            verdict = selected
     if controls_failed:
         result.update(raw_verdict=verdict, verdict="INCONCLUSIVE", reason="gateway controls failed")
         verdict = result["verdict"]
@@ -188,8 +240,10 @@ def report(out, commit, directories, duration, control="none", *, controls_faile
         for arm, values in row["arms"].items():
             if not values["valid"]:
                 summaries.append(f"{row['rate']} req/s {arm} INVALID: {values['invalid_reason'] or 'did not drain'}")
+            if values["external_load_suspected"]:
+                summaries.append(f"{row['rate']} req/s {arm}: external load suspected")
     lines.extend(["", *summaries])
-    lines.append(f"Overall: {verdict}" + (" (gateway controls failed)" if controls_failed else ""))
+    lines.append(f"Overall: {verdict}" + (f" ({result['reason']})" if "reason" in result else ""))
     table = "\n".join(lines)
     with (out / "acceptance.md").open("x", encoding="utf-8") as file:
         print(table, file=file)

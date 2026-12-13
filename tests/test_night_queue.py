@@ -10,12 +10,12 @@ from b200 import night_queue as night
 
 def test_requested_order_and_dry_run_measure_one_level_for_each_job(capsys):
     jobs = night.read_jobs(night.ROOT / "b200/queues/tonight.txt")
-    assert jobs == ("crosscheck", "openloop", "gateway-controls", "gateway", "repeats")
-    assert [len(night.steps_for(job)) for job in jobs] == [2, 12, 1, 9, 36]
-    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 5, 1]
+    assert jobs == ("crosscheck", "openloop", "gateway-controls", "gateway", "controls-post", "repeats")
+    assert [len(night.steps_for(job)) for job in jobs] == [2, 12, 1, 9, 1, 36]
+    assert [len(night.steps_for(job, True)) for job in jobs] == [1, 1, 1, 5, 1, 1]
     for job in jobs:
         dry = night.steps_for(job, True)
-        assert all(step.shape == (256, 64) and night.seconds_for(step, True) == (465 if job == "gateway-controls" else 30) for step in dry)
+        assert all(step.shape == (256, 64) and night.seconds_for(step, True) == (465 if job in night.CONTROL_JOBS else 30) for step in dry)
     prelude, *scored = night.steps_for("gateway")
     assert (prelude.arm, prelude.level, prelude.seconds) == ("warmup", 10, 30)
     assert [step.arm for step in scored] == ["direct_1", "gateway_1", "direct_2", "gateway_2"] * 2
@@ -25,7 +25,7 @@ def test_requested_order_and_dry_run_measure_one_level_for_each_job(capsys):
     night.print_plan(jobs, True, "8192")
     plan = capsys.readouterr().out
     assert "DRY_RUN=1 plan | MAX_BATCHED_TOKENS=8192" in plan
-    assert "Planned total: 0h 11m 51s plus server startup and drains." in plan
+    assert "Planned total: 0h 19m 36s plus server startup and drains." in plan
 
 
 def test_status_refreshes_during_active_step_without_publication(tmp_path, monkeypatch):
@@ -280,19 +280,60 @@ def test_repeats_excludes_invalid_trials_and_flags_instability():
     assert metrics["ttft_p95_s_client"]["median"] is None
 
 
-@pytest.mark.parametrize("status", [None, "pending", "skipped", "failed", "completed"])
-def test_gateway_verdict_requires_completed_controls(tmp_path, monkeypatch, status):
-    jobs = ("gateway",) if status is None else ("gateway-controls", "gateway")
-    manifest = night.Manifest(tmp_path, jobs, {"commit": "fixture"})
-    if status is not None:
-        manifest.data["jobs"]["gateway-controls"]["status"] = status
+@pytest.mark.parametrize(("pre", "post", "expected"), [
+    ("completed", "completed", {"pre": True, "post": True}),
+    ("failed", "completed", {"pre": False, "post": True}),
+    ("completed", "failed", {"pre": True, "post": False}),
+    ("skipped", "pending", {"pre": False, "post": False}),
+])
+def test_gateway_verdict_requires_completed_controls(tmp_path, monkeypatch, pre, post, expected):
+    manifest = night.Manifest(tmp_path, ("gateway-controls", "gateway", "controls-post"), {"commit": "fixture"})
+    manifest.data["jobs"]["gateway-controls"]["status"] = pre
+    manifest.data["jobs"]["controls-post"]["status"] = post
     calls = []
 
-    def report(*args, controls_failed):
-        calls.append(controls_failed)
-        return "INCONCLUSIVE" if controls_failed else "PASS"
+    def report(*args, brackets):
+        calls.append(brackets)
+        return "PASS" if all(brackets.values()) else "INCONCLUSIVE"
 
     monkeypatch.setattr(night, "gateway_report", report)
     night.Queue(manifest, None, True).summarize_job("gateway", night.steps_for("gateway", True))
-    assert calls == [status != "completed"]
-    assert manifest.data["jobs"]["gateway"]["verdict"] == ("PASS" if status == "completed" else "INCONCLUSIVE")
+    assert calls == [expected]
+
+
+def test_post_bracket_finishes_before_gateway_verdict(tmp_path, monkeypatch):
+    jobs = ("gateway-controls", "gateway", "controls-post")
+    manifest = night.Manifest(tmp_path, jobs, {"commit": "fixture"})
+    queue = night.Queue(manifest, None, True)
+    calls = []
+    monkeypatch.setattr(queue, "run_step", lambda job, step: calls.append(job))
+
+    def summarize(job, _):
+        if job == "gateway":
+            assert queue.jobs["controls-post"]["status"] == "completed"
+            calls.append("gateway final verdict")
+
+    monkeypatch.setattr(queue, "summarize_job", summarize)
+    assert queue.run() == 0
+    assert calls == ["gateway-controls", *(["gateway"] * 5), "controls-post", "gateway final verdict"]
+
+
+@pytest.mark.parametrize("job", night.CONTROL_JOBS)
+def test_control_cannot_retry_after_server_loss_or_queue_resume(tmp_path, monkeypatch, job):
+    manifest = night.Manifest(tmp_path, (job,), {})
+    acquisitions = []
+    manager = SimpleNamespace(acquire=lambda: acquisitions.append(True))
+    queue = night.Queue(manifest, manager, True)
+
+    def crash(*args):
+        raise night.ServerDown("fixture server lost")
+
+    monkeypatch.setattr(queue, "attempt_step", crash)
+    step, = night.steps_for(job, True)
+    with pytest.raises(RuntimeError, match="fixture server lost"):
+        queue.run_step(job, step)
+    resumed = night.Queue(night.Manifest(tmp_path, (job,), {}), manager, True)
+    with pytest.raises(RuntimeError, match="already attempted"):
+        resumed.run_step(job, step)
+    assert len(acquisitions) == 1
+    assert len(resumed.jobs[job]["steps"][step.key]["attempts"]) == 1
