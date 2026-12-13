@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from bench.b200_gateway_results import paired_ttft
 from bench.gateway_results import criteria, result_row, save_results
 
@@ -155,7 +157,7 @@ def test_abab_report_keeps_noisy_data_and_pairs_each_gateway_arm(tmp_path):
     warmed_dir.mkdir()
     assert report(warmed_dir, "fixture", {10: {"warmup": warmup, **directories}}, 30) == "INCONCLUSIVE"
     warmed = json.loads((warmed_dir / "acceptance.json").read_text(encoding="utf-8"))
-    assert warmed["warmup"] == {"warmup": True, "scored": False, "rate": 10, "duration_s": 30,
+    assert warmed["warmup"] == {"gpu_samples": [], "warmup": True, "scored": False, "rate": 10, "duration_s": 30,
                                 "summary": "../warmup/10-warmup_summary.json", "cache_salt": "warmup-only"}
     assert warmed["rows"] == result["rows"] and warmed["limits"] == result["limits"]
 
@@ -209,3 +211,33 @@ def test_controls_summary_duration_matches_run(tmp_path, monkeypatch):
     data["duration_s"] = 120
     path.write_text(json.dumps(data), encoding="utf-8")
     assert summary(tmp_path, controls=("aa",))
+
+@pytest.mark.parametrize(("pre", "post", "expected"), [
+    (True, True, ("PASS", "")),
+    (False, True, ("INCONCLUSIVE", "controls bracket failed: pre")),
+    (True, False, ("INCONCLUSIVE", "controls bracket failed: post")),
+    (False, False, ("INCONCLUSIVE", "controls bracket failed: pre|post")),
+])
+def test_bracket_verdict_matrix(pre, post, expected):
+    from bench.b200_gateway_results import bracket_verdict
+
+    assert bracket_verdict("PASS", {"pre": pre, "post": post}) == expected
+    if pre and post:
+        assert bracket_verdict("FAIL", {"pre": pre, "post": post}) == ("FAIL", "")
+
+
+def test_external_load_flag_is_diagnostic_only(tmp_path, monkeypatch):
+    from bench import b200_gateway_results as result
+
+    warmup = tmp_path / "10-warmup_gpu.csv"
+    arm = tmp_path / "10-direct_1_gpu.csv"
+    warmup.write_text("fixture, 30, 1024\n", encoding="utf-8")
+    arm.write_text("fixture, 51, 1024\n", encoding="utf-8")
+    samples = result.gpu_samples(tmp_path, 10, "direct_1")
+    arms = {"direct_1": {"valid": True, "gpu_samples": samples}}
+    monkeypatch.setattr(result, "rate_result", lambda *_: dict(rate=10, verdict="PASS", valid=True, metrics={}, arms=arms))
+    brackets = {"pre": True, "post": True}
+    assert result.report(tmp_path, "fixture", {10: {"warmup": tmp_path}}, 120, brackets=brackets) == "PASS"
+    reported = json.loads((tmp_path / "acceptance.json").read_text(encoding="utf-8"))
+    assert reported["rows"][0]["arms"]["direct_1"]["external_load_suspected"] is True
+    assert "external load suspected" in (tmp_path / "acceptance.md").read_text(encoding="utf-8")

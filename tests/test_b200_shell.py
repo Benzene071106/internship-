@@ -134,6 +134,7 @@ def test_acceptance_shell_runs_one_matching_warmup_before_abab(tmp_path, control
     HERE="$(dirname "$1")"
     BASE=http://fixture:8000
     VPID=1
+    GPU_INDEX=0
     MODEL=fixture
     server_log=fixture.log
     commit=fixture
@@ -143,6 +144,7 @@ def test_acceptance_shell_runs_one_matching_warmup_before_abab(tmp_path, control
     kill() { :; }
     source "$1"
     start_acceptance_gateway() { gateway_pid=1; }
+    start_arm_gpu_samples() { printf '%s %s\n' "$1" "$2" >> "$OUT/gpu-calls"; }
     python3() {
       if [[ $1 == -c || $2 == bench.b200_gateway_results ]]; then return 0; fi
       [[ $1 == -m && $2 == b200.loadtest ]] || exit 99
@@ -173,6 +175,7 @@ def test_acceptance_shell_runs_one_matching_warmup_before_abab(tmp_path, control
     result = subprocess.run([str(require_bash()), "-c", harness, "fixture", script.as_posix()],
                             env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
+    assert len((tmp_path / "gpu-calls").read_text().splitlines()) == (9 if control is None else 5)
     rates = (10, 20) if control is None else (10,)
     duration, prelude = (120, 30) if control is None else (60, 15)
     order = ("warmup", "direct_1", "gateway_1", "direct_2", "gateway_2")

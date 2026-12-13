@@ -35,7 +35,9 @@ ROOT = Path(__file__).resolve().parents[1]
 MODEL = "Qwen/Qwen3-32B-FP8"
 SHAPES = ((256, 64), (256, 512), (2048, 64), (2048, 512))
 SWEEP_LEVELS = (16, 32, 64, 128, 192, 256, 384, 512)
-JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", "gateway-controls", "guidellm-check")
+CONTROL_BRACKETS = {"pre": "gateway-controls", "post": "controls-post"}
+CONTROL_JOBS = tuple(CONTROL_BRACKETS.values())
+JOBS = ("sweep", "gateway", "crosscheck", "repeats", "openloop", *CONTROL_JOBS, "guidellm-check")
 CONTROL_DURATION = 120
 CONTROL_WARMUP = 30
 CONTROL_MODES = 3  # A/A, delay10, normal
@@ -67,7 +69,7 @@ def steps_for(job, dry=False):
     shapes = SHAPES[:1] if dry else SHAPES
     if job == "sweep":
         return [Step(shape, level) for shape in shapes for level in ((64,) if dry else SWEEP_LEVELS)]
-    if job == "gateway-controls":
+    if job in CONTROL_JOBS:
         return [Step(SHAPES[0], arm="controls", seconds=CONTROL_MODES * (
             len(ARMS) * (CONTROL_DURATION + CONTROL_WARMUP) + WARMUP_SECONDS + 1))]
     if job == "gateway":
@@ -99,6 +101,11 @@ def validate_jobs(jobs, source):
     if "guidellm-check" in jobs and ("crosscheck" not in jobs or
                                     jobs.index("crosscheck") > jobs.index("guidellm-check")):
         raise ValueError("guidellm-check requires crosscheck earlier in the same queue")
+    if "gateway" in jobs:
+        position = jobs.index("gateway")
+        if (("gateway-controls" in jobs and jobs.index("gateway-controls") > position)
+                or ("controls-post" in jobs and jobs.index("controls-post") < position)):
+            raise ValueError("gateway controls must bracket the gateway job in pre, gateway, post order")
     return tuple(jobs)
 
 
@@ -122,6 +129,7 @@ def print_plan(jobs, dry, batch_tokens):
         "sweep": "streaming; KV flag and preemptions",
         "gateway": "30 s discarded warmup, then Poisson ABAB at 10/20 req/s",
         "gateway-controls": "A/A, delay10, and normal ABAB controls with 30 s discarded warmup each",
+        "controls-post": "post bracket: A/A, delay10, and normal ABAB controls with 30 s discarded warmup each",
         "crosscheck": "ours vs vLLM bench serve; matched fixed batches and warmup",
         "guidellm-check": "GuideLLM 0.9.0; matched corpus, 256:64, c=64",
         "repeats": "median and min-max across repeats",
@@ -138,9 +146,9 @@ def print_plan(jobs, dry, batch_tokens):
             seconds += sum(warmup_for(dry, step) for step in steps)
         total += seconds
         first = steps[0]
-        arms = CONTROL_ARMS if job == "gateway-controls" else len(steps)
+        arms = CONTROL_ARMS if job in CONTROL_JOBS else len(steps)
         count = f"{arms} arm(s)"
-        if dry and job != "gateway-controls":
+        if dry and job not in CONTROL_JOBS:
             where = f"{first.shape[0]}:{first.shape[1]}"
             where += (f", {first.level} req/s" if job == "gateway" else
                       f", c={first.level}" if first.level else f", {first.percent}% rate")
@@ -659,15 +667,15 @@ class Queue:
             self.guidellm_arm(step, server, directory, env, seconds)
             return
         previous_not_drained = attempt["pending_drain"]
-        if job in ("gateway", "gateway-controls"):
+        if job in ("gateway", *CONTROL_JOBS):
             wait_gateway_port(self.manifest)
             records = directory / "gateway-processes"
             records.mkdir()
             env["GATEWAY_ACCEPTANCE_PID_DIR"] = str(records)
-        if job == "gateway-controls":
+        if job in CONTROL_JOBS:
             env.pop("CONTROL", None)  # Always run all three modes in the queue.
             env.update(OUT=str(directory / "controls"), GATEWAY_ACCEPTANCE_SERVER=server["ready_file"],
-                       DRY_RUN=str(int(self.dry)), GIT_COMMIT=commit,
+                       DRY_RUN=str(int(self.dry)), GIT_COMMIT=commit, GATEWAY_ACCEPTANCE_JOB=job,
                        CONTROL_DURATION=str(30 if self.dry else CONTROL_DURATION),
                        CONTROL_WARMUP=str(1 if self.dry else CONTROL_WARMUP))
             attempt["pending_drain"] = True
@@ -745,6 +753,8 @@ class Queue:
             entry.update(warmup=True, scored=False)
         if entry["status"] == "completed":
             return
+        if job in CONTROL_JOBS and entry["attempts"]:
+            raise RuntimeError("control bracket already attempted; see recorded attempt")
         while True:
             self.manifest.current = {"job": job, "key": step.key,
                                      "shape": f"{step.shape[0]}:{step.shape[1]}",
@@ -766,6 +776,8 @@ class Queue:
                 attempt.update(status="failed", reason=str(exc), finished_at=stamp())
                 entry["status"] = "failed"
                 self.manifest.save()
+                if job in CONTROL_JOBS:
+                    raise RuntimeError(f"{step.key}: {exc} [{path}]") from exc
                 continue
             except Exception as exc:
                 reason = f"{step.key}: {exc} [{path}]"
@@ -785,7 +797,7 @@ class Queue:
         self.jobs[job]["summary"] = str(directory.relative_to(self.manifest.out))
         self.manifest.save()
         commit = self.manifest.data["settings"]["commit"]
-        if job == "gateway-controls":
+        if job in CONTROL_JOBS:
             output_json(directory / "controls_summary.json", {
                 "git_commit": commit, "result": self.jobs[job]["steps"][steps[0].key]["result"]})
         elif job == "sweep":
@@ -800,10 +812,11 @@ class Queue:
             directories = {}
             for step in steps:
                 directories.setdefault(step.level, {})[step.arm] = self.manifest.result_dir(job, step.key)
-            controls_failed = self.jobs.get("gateway-controls", {}).get("status") != "completed"
+            brackets = {name: self.jobs.get(control, {}).get("status") == "completed"
+                        for name, control in CONTROL_BRACKETS.items()}
             verdict = gateway_report(directory, self.manifest.data["settings"]["commit"],
                                      directories, seconds_for(next(step for step in steps if step.arm in ARMS), self.dry),
-                                     controls_failed=controls_failed)
+                                     brackets=brackets)
             self.jobs[job]["verdict"] = verdict
             if verdict == "FAIL":
                 raise RuntimeError(f"gateway acceptance failed; see {directory / 'acceptance.json'}")
@@ -878,7 +891,7 @@ class Queue:
         if job == "guidellm-check":
             self.jobs[job]["guidellm_version"] = GUIDELLM_VERSION
         steps = steps_for(job, self.dry)
-        if job == "gateway-controls" and not (ROOT / "b200/gateway_controls.sh").is_file():
+        if job in CONTROL_JOBS and not (ROOT / "b200/gateway_controls.sh").is_file():
             raise RuntimeError("gateway_controls.sh is unavailable; requires Task 2")
         if job == "openloop":
             self.openloop_baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
@@ -907,7 +920,10 @@ class Queue:
             if job == "crosscheck":
                 self.run_step(job, Step(step.shape, step.level, "ours"))
             self.run_step(job, step)
-        self.summarize_job(job, steps)
+        if job == "gateway" and "controls-post" in self.jobs:
+            self.jobs[job]["bracket_pending"] = True
+        else:
+            self.summarize_job(job, steps)
         return "completed"
 
     def run(self):
@@ -922,9 +938,25 @@ class Queue:
                 save_failed = True
                 print(f"warning: cannot write queue state: {exc}", file=sys.stderr, flush=True)
 
+        def finalize_gateway(*, ending=False):
+            gateway = self.jobs.get("gateway", {})
+            post = self.jobs.get("controls-post", {})
+            if not gateway.get("bracket_pending") or gateway["status"] != "completed":
+                return
+            if not ending and post.get("status") not in ("completed", "failed", "skipped"):
+                return
+            try:
+                self.summarize_job("gateway", steps_for("gateway", self.dry))
+            except (OSError, KeyError, RuntimeError, ValueError) as exc:
+                gateway.update(status="failed", reason=str(exc))
+            gateway.pop("bracket_pending")
+            safe_save()
+            self.manifest.job_finished("gateway", gateway["status"])
+
         for index, (job, entry) in enumerate(self.jobs.items()):
             if entry["status"] == "completed":
                 print(f"{job}: already complete", flush=True)
+                finalize_gateway()
                 continue
             self.manifest.current = {"job": job}
             entry.update(status="running", reason="")
@@ -945,7 +977,10 @@ class Queue:
             else:
                 entry["status"] = status
             safe_save()
-            self.manifest.job_finished(job, entry["status"])
+            if not entry.get("bracket_pending"):
+                self.manifest.job_finished(job, entry["status"])
+            finalize_gateway()
+        finalize_gateway(ending=True)
         self.manifest.current = {}
         safe_save()
         return int(save_failed or any(entry["status"] == "failed" for entry in self.jobs.values()))
