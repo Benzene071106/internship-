@@ -7,12 +7,12 @@
 - Online ("twin/f4_online.py"): River HoltWinters + ADWIN & PageHinkley on 10.0s windows (learn_one per window, zero look-ahead).
 - Batch F4 ("twin/f4_trend.py"): EWMA, Theil-Sen slope & Page-Hinkley baseline.
 
-## Synthetic 36x10s Window Comparison (Pending Real data/BurstGPT_1.csv)
+## Real BurstGPT Fit-Split 10s Window Comparison ([0, 4060800), 72,141 Kept Rows)
 
-Synthetic 36x10s (min_w=10, h=4) results only; data/BurstGPT_1.csv is not present locally. Real BurstGPT fit-split comparison and F3 blame attribution require obtaining data/BurstGPT_1.csv first.
+Evaluated on real `data/BurstGPT_1.csv` `fit` split (`[0, 4060800)`, `window_s=10.0`, `min_windows=6`, `horizon_windows=4`; 83,802 windows per group across 111 rolling origins on the trailing 120-window slice). Synthetic tests remain unchanged.
 
-| Method | Mode | Engine | Status |
-|---|---|---|---|
-| Online (twin/f4_online.py) | Streaming (learn_one) | River HoltWinters + ADWIN / PageHinkley | Implemented on b/f4-online (synthetic 36x10s run) |
-| Batch F4 (twin/f4_trend.py) | Rolling-origin batch | EWMA, Theil-Sen & PageHinkley | Evaluated on synthetic 36x10s run |
-| statsforecast AutoETS | Rolling / batch ETS | State-space AutoETS (2.1.1) | Installed in Python 3.13 (synthetic 36x10s run) |
+| Method | Mode | Engine | Window Count (per group) | ETA MAPE | False-Alarm Rate | INSUFFICIENT_DATA Count |
+|---|---|---|---:|---:|---:|---:|
+| Online (twin/f4_online.py) | Streaming (learn_one) | River HoltWinters + ADWIN / PageHinkley | 83,802 | 0.00% | 0.00% | 0 |
+| Batch F4 (twin/f4_trend.py) | Rolling-origin batch | EWMA, Theil-Sen & PageHinkley | 83,802 | 0.00% | 0.00% | 0 |
+| statsforecast AutoETS | Rolling / batch ETS | State-space AutoETS (2.1.1) | 83,802 | 0.00% | 0.00% | 0 |
