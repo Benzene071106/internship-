@@ -1,0 +1,10 @@
+Rate 10 req/s, gateway_1, 1 s warmup + 30 s workload
+KV capacity unavailable in /tmp/rq/server/start-01-l3o8fhrz/vllm_20261213-195049-781.log
+open-loop 10 req/s: warmup 1s + measure 30s ...
+  done: 325 ok, 0 errors, 691 tok/s, client TTFT p95 (s) 0.054, client CPU 5%, GPU -% 
+
+### Qwen/Qwen3-32B-FP8 (open-loop)
+
+| arrival_rate_req_per_s | out_tok_per_s_server | req_per_s | ttft_p95_s_client | itl_p95_s_client | e2e_p95_s_client | kv_max | waiting_avg | kv_capacity_seqs | beyond_kv_capacity | preemptions | gpu_util_avg | client_cpu_avg | invalid_reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.00 | 691 | 10.80 | 0.054 | 0.0025 | 0.21 | 0.01 | 0.0 | None | None | 0 | - | 5 | ok |

@@ -1,2 +1,19 @@
 Queue Git commit: 23e6b22d105835e009737d971751131ef0412655
 gateway p256_o64-c10-warmup | /tmp/rq/gateway/p256_o64-c10-warmup/attempt-01-nkw4gohk
+gateway p256_o64-c10-direct_1 | /tmp/rq/gateway/p256_o64-c10-direct_1/attempt-01-sz3f_6sp
+gateway p256_o64-c10-gateway_1 | /tmp/rq/gateway/p256_o64-c10-gateway_1/attempt-01-p6a8jl9s
+gateway p256_o64-c10-direct_2 | /tmp/rq/gateway/p256_o64-c10-direct_2/attempt-01-8aplw9jy
+gateway p256_o64-c10-gateway_2 | /tmp/rq/gateway/p256_o64-c10-gateway_2/attempt-01-ss4fjlk7
+Normal acceptance
+
+| req/s | metric | direct_1 | direct_2 | gateway_1 | gateway_2 | noise % | delta % | verdict |
+|---:|---|---:|---:|---:|---:|---:|---:|---|
+| 10 | ttft_p95_ms | 52.719 | 52.811 | 54.295 | 53.903 | 0.174 | 2.528 | PASS |
+| 10 | itl_p95_ms | 2.530 | 2.506 | 2.531 | 2.497 | 0.966 | -0.144 | PASS |
+| 10 | e2e_p95_ms | 213.874 | 212.241 | 214.492 | 212.255 | 0.767 | 0.148 | PASS |
+| 10 | tokens_per_s | 691.175 | 691.176 | 691.173 | 691.163 | 0.000 | -0.001 | PASS |
+| 10 | gateway_cpu_pct | 0.000 | 0.000 | 7.166 | 7.366 | n/a | n/a | PASS |
+| 10 | ttft_gap_p95_ms | n/a | n/a | 1.835 | 1.589 | n/a | n/a | PASS |
+
+10 req/s: PASS (valid arms: True)
+Overall: PASS

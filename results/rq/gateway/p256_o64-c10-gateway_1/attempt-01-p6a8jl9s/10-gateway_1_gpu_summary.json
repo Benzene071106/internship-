@@ -1,0 +1,10 @@
+{
+  "interval_s": 2,
+  "samples": [
+    {
+      "timestamp": "0",
+      "util_pct": 0,
+      "memory_mib": 600
+    }
+  ]
+}
