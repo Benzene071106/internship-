@@ -18,11 +18,16 @@ SLOS = {"targets": {GROUP: {"ttft_p95_s": 3.0, "itl_p95_s": 0.05}}, "window_s": 
 CONFIG = Path(__file__).resolve().parents[1] / "configs/gateway.yaml"
 
 
-def gateway_sample(count, *, itl=True, process=10, created=10, good=0):
+def gateway_sample(count, *, itl=True, process=10, created=10, good=0, shaped=None):
     metric = f'process_start_time_seconds {process}\n'
     metric += f'gateway_requests_total{{group="{GROUP}",probe="0",status="ok"}} {count}\n'
     metric += f'gateway_requests_total{{group="{GROUP}",probe="1",status="ok"}} {count * 100}\n'
     metric += f'gateway_requests_created{{group="{GROUP}",probe="0",status="ok"}} {created}\n'
+    if shaped is not None:
+        metric += f'gateway_completed_requests_total{{group="{GROUP}",probe="0"}} {count}\n'
+        metric += f'gateway_request_shapes_total{{group="{GROUP}",probe="0",shape="256:64"}} {shaped}\n'
+        metric += f'gateway_inflight_by_probe{{group="{GROUP}",probe="0"}} 5\n'
+        metric += f'gateway_inflight_by_probe{{group="{GROUP}",probe="1"}} 1000\n'
     for label, edge in (("ttft", 3.0), ("itl", 0.05)):
         if label == "itl" and not itl:
             continue
@@ -48,12 +53,14 @@ def test_live_frame_delta_schema_and_unattributed_kv():
     assert frame["source"] == "live" and frame["speedup"] == 1
     assert frame["window_s"] == 10 and not frame["stale"]
     group = frame["groups"][GROUP]
-    assert group == pytest.approx({"req_s": 1, "ttft_p95_ms": 5850, "itl_p95_ms": 97.5, "kv_frac": 0.4})
-    assert frame["gate"]["last_verdict"] == "UNKNOWN" and frame["blame"] is None
+    assert {key: group[key] for key in ("req_s", "ttft_p95_ms", "itl_p95_ms", "kv_frac")} == pytest.approx(
+        {"req_s": 1, "ttft_p95_ms": 5850, "itl_p95_ms": 97.5, "kv_frac": 0.4})
+    assert group["shape_mix"] is None and group["completed"] is None
+    assert frame["gate"] is None and frame["blame"] is None
     shared = live.LiveFrames(SLOS, 10).frame(previous, replace(current, vllm=server_sample(group=False)))
     assert shared["groups"][GROUP]["kv_frac"] is None
     assert set(frame) == {"t", "source", "speedup", "window_s", "stale", "groups",
-                          "alerts", "gate", "blame", "trend"}
+                          "alerts", "gate", "blame", "blame_basis", "trend"}
 
 
 def test_counter_reset_and_new_process_do_not_produce_rates():
@@ -170,3 +177,73 @@ def test_failed_http_scrape_does_not_stop_the_writer():
     assert missing["groups"][GROUP]["req_s"] is None
     assert baseline["groups"][GROUP]["req_s"] is None
     assert recovered["groups"][GROUP]["req_s"] > 0
+
+def test_live_model_callbacks_get_observed_joint_shapes_concurrency_and_group_load():
+    gate_calls, blame_calls = [], []
+
+    def gate(rows, width, *, concurrency):
+        gate_calls.append((rows, width, concurrency))
+        return {"last_verdict": "RISKY", "reason": "fixture"}
+
+    def blame(rows, width):
+        blame_calls.append((rows, width))
+        return {GROUP: 1.0}
+
+    model = live.LiveFrames(SLOS, 10, gate=gate, blame=blame)
+    before = sample(0, 10, shaped=10)
+    after = sample(10, 20, shaped=20)
+    frame = model.frame(before, after)
+    group = frame["groups"][GROUP]
+    assert group["completed"] == 10 and group["concurrency"] == 5
+    assert group["shape_mix"] == [{"prompt_tokens": 256, "max_tokens": 64, "completed": 10}]
+    assert frame["gate"]["last_verdict"] == "RISKY" and frame["blame"] == {GROUP: 1}
+    observations, width, concurrency = gate_calls[0]
+    assert width == 10 and concurrency == 5
+    assert observations[0][2] == {"group": GROUP, "prompt_tokens": 256, "requested_output_tokens": 64}
+    arrivals, width = blame_calls[0]
+    assert len(arrivals) == 10 and all(row["group"] == GROUP and 0 <= at < width for at, row in arrivals)
+    incomplete = model.frame(after, sample(20, 30, shaped=29))
+    assert incomplete["groups"][GROUP]["shape_mix"] is None
+    assert incomplete["gate"] is None and incomplete["blame"] is None
+    assert len(gate_calls) == len(blame_calls) == 1
+
+
+def test_new_shape_series_reconcile_against_known_completion_baseline():
+    def parse(completed, shape_lines):
+        header = f'gateway_completed_requests_total{{group="{GROUP}",probe="0"}} {completed}\n'
+        return live.parse_metrics(header + shape_lines, 100, 10)
+
+    first = parse(10, f'gateway_request_shapes_total{{group="{GROUP}",probe="0",shape="256:64"}} 10\n')
+    second = parse(15, f'gateway_request_shapes_total{{group="{GROUP}",probe="0",shape="256:64"}} 11\n'
+                       f'gateway_request_shapes_total{{group="{GROUP}",probe="0",shape="256:128"}} 4\n')
+    count, observed = live.completed_shapes(first, second, GROUP)
+    assert count == 5 and [row["completed"] for row in observed] == [1, 4]
+
+def test_late_blame_is_never_carried_to_another_frame():
+    from threading import Event
+
+    started = Event()
+    release = Event()
+
+    def blame(_rows, _width):
+        started.set()
+        release.wait(timeout=2)
+        return {GROUP: 1.0}
+
+    async def run():
+        stage = live.WindowBlame(blame, 0.05)
+        group = {"req_s": 1, "shape_mix": [{"prompt_tokens": 256, "max_tokens": 64, "completed": 1}]}
+        frame = {"groups": {GROUP: group}, "window_s": 10, "blame": None, "blame_basis": None}
+        first, second = frame.copy(), frame.copy()
+        try:
+            await stage.apply(first)
+            assert await asyncio.to_thread(started.wait, 2)
+            await stage.apply(second)
+        finally:
+            release.set()
+            await stage.pending
+        third = {**frame, "groups": {GROUP: {"req_s": 1, "shape_mix": None}}}
+        await stage.apply(third)
+        assert all(row["blame"] is None for row in (first, second, third))
+
+    asyncio.run(run())

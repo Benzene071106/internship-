@@ -52,6 +52,7 @@ def test_replay_adapter_routes_groups_and_perturbs_arrival_rate(monkeypatch):
     times = []
 
     def predict(mechanism, meta, selected, policy, slos, **kwargs):
+        assert kwargs["max_c"] == len(selected)
         times.extend(row.ts for row in selected if row.tenant == "GPT-4-API log")
         return SimpleNamespace(groups=[SimpleNamespace(group=f"{row.tenant}/",
                                                        ttft_p95_s=slos.targets[f"{row.tenant}/"] + 2)
