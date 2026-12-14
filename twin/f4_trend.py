@@ -283,6 +283,50 @@ def _find_breach_onset(hist: Sequence[WindowSample], fut: Sequence[WindowSample]
     return None
 
 
+def _predict_linear_3w(hist, tgt: float, horizon_windows: int, window_s: float):
+    pts = [(float(w.t_s), float(w.ttft_p95_s)) for w in hist[-3:] if math.isfinite(float(w.t_s)) and math.isfinite(float(w.ttft_p95_s))]
+    if len(pts) < 2:
+        return None
+    t0 = pts[-1][0]
+    xs = [t - t0 for t, _ in pts]
+    ys = [y for _, y in pts]
+    n = float(len(xs))
+    mx = sum(xs) / n
+    my = sum(ys) / n
+    denom = sum((x - mx) ** 2 for x in xs)
+    if denom <= 0.0:
+        return None
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / denom
+    intercept = my - slope * mx
+    for k in range(1, max(1, int(horizon_windows)) + 1):
+        dt = float(k) * float(window_s)
+        y_hat = intercept + slope * dt
+        if math.isfinite(y_hat) and y_hat >= tgt:
+            return dt
+    return None
+
+
+def _predict_seasonal_naive(g_rows, hist, tgt: float, horizon_windows: int, window_s: float, day_s: float = 86400.0):
+    if not hist or not g_rows:
+        return None
+    anchor_t = float(hist[-1].t_s) - float(day_s)
+    if anchor_t < 0.0:
+        return None
+    w_s = max(float(window_s), 1e-6)
+    by_t = {float(r.t_s): float(r.ttft_p95_s) for r in g_rows if math.isfinite(float(r.t_s)) and math.isfinite(float(r.ttft_p95_s))}
+    for k in range(1, max(1, int(horizon_windows)) + 1):
+        dt = float(k) * w_s
+        target_t = round(anchor_t + dt, 3)
+        val = by_t.get(target_t)
+        if val is None:
+            closest = min(by_t.items(), key=lambda kv: abs(kv[0] - target_t), default=None)
+            if closest is not None and abs(closest[0] - target_t) <= 0.5 * w_s:
+                val = closest[1]
+        if val is not None and val >= tgt:
+            return dt
+    return None
+
+
 def _evaluate_series_onsets(
     series_by_group: Mapping[str, Sequence[WindowSample]],
     *,
@@ -345,6 +389,10 @@ def _evaluate_series_onsets(
                     except (ImportError, ValueError, RuntimeError, ArithmeticError) as exc:
                         log.warning("AutoETS forecast unavailable/failed for %s at origin %d: %s", grp, orig, exc)
                         pred = None
+                elif m == "linear_3w":
+                    pred = _predict_linear_3w(hist, tgt, horizon_windows, window_s)
+                elif m == "seasonal_naive":
+                    pred = _predict_seasonal_naive(g_rows, hist, tgt, horizon_windows, window_s)
                 else:
                     # Persistence on eligible non-breaching origins does not predict a new onset
                     pred = None
@@ -398,7 +446,7 @@ def evaluate_fit_split_per_group(
     step: int = 10,
     rolling_window: int = 60,
     groups: Sequence[str] = DEFAULT_GROUPS,
-    methods: Sequence[str] = ("online", "batch", "autoets", "persistence"),
+    methods: Sequence[str] = ("online", "batch", "autoets", "linear_3w", "seasonal_naive"),
 ) -> dict[str, dict[str, dict[str, Any]]]:
     targets = dict(DEFAULT_SLO_TTFT_P95_S)
     if slo_targets:
@@ -429,7 +477,7 @@ def evaluate_measured_series_per_group(
     step: int = 10,
     rolling_window: int = 60,
     groups: Sequence[str] | None = None,
-    methods: Sequence[str] = ("online", "batch", "autoets", "persistence"),
+    methods: Sequence[str] = ("online", "batch", "autoets", "linear_3w", "seasonal_naive"),
 ) -> dict[str, dict[str, dict[str, Any]]]:
     targets = dict(DEFAULT_SLO_TTFT_P95_S)
     if slo_targets:
