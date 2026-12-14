@@ -97,3 +97,31 @@ def test_forecast_parameters_and_paths_at_origin_ignore_future_test_values():
     assert np.array_equal(first.load_paths[row], second.load_paths[row])
     assert all(np.array_equal(first.paths[k][row], second.paths[k][row]) for k in first.paths)
 
+
+def test_onset_rule_excludes_ongoing_breaches_and_preserves_future_eta():
+    import numpy as np
+    from twin.f4_v2 import onset_events, segment_mask
+
+    values = np.array([0, 2, 2, 0, 0, 2, 0, 0])
+    origins = np.arange(5)
+    _, eligible, eta = onset_events(values, origins, 1, horizon=3)
+    assert eligible.tolist() == [True, False, False, True, True]
+    assert eta.tolist() == [1, 1, 3, 2, 1]
+    assert segment_mask(origins, slice(2, 7), horizon=3).tolist() == [False, False, True, True, False]
+
+
+def test_probability_calibration_uses_only_supplied_validation_rows():
+    import numpy as np
+    from twin.f4_v2 import Calibration, choose_threshold
+
+    predicted = np.ones((3, 2))
+    actual = np.array([[1, 1], [1, 3], [900, 800]])
+    fit = Calibration.fit(predicted, actual, np.array([True, True, False]))
+    probability, eta, band = fit.forecast(predicted, 2)
+    assert probability.tolist() == [0.5, 0.5, 0.5]
+    assert eta.tolist() == [2, 2, 2]
+    assert band.max() < 3
+    scores, events = np.array([0.8, 0.9, 0.3, 0.1]), np.array([1, 0, 0, 0])
+    assert choose_threshold(scores, events, 0) == 1
+    assert choose_threshold(scores, events, 1 / 3) == 0.3
+

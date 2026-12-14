@@ -207,3 +207,59 @@ def forecast(windows, split, curve, predict_ets=autoets_forecast, horizon=HORIZO
         "AutoETS": predict_ets(values[split.train], len(values) - start)[relative_indices],
     })
 
+
+FALSE_POSITIVE_TARGET = 0.05
+
+
+def segment_mask(origins, bounds, horizon=HORIZON_WINDOWS):
+    return (origins >= bounds.start) & (origins + horizon < bounds.stop)
+
+
+def onset_events(values, origins, target, horizon=HORIZON_WINDOWS):
+    """Extend the existing onset rule to vectorized per-origin outcomes."""
+    future = values[origins[:, None] + np.arange(1, horizon + 1)]
+    crossed = future >= target
+    eligible = values[origins] < target
+    return future, eligible, np.where(crossed.any(axis=1), crossed.argmax(axis=1) + 1, 0)
+
+
+@dataclass(frozen=True)
+class Calibration:
+    peak_residuals: np.ndarray
+    median_by_lead: np.ndarray
+
+    @classmethod
+    def fit(cls, paths, actual, calibration_mask):
+        if not calibration_mask.any():
+            raise ValueError("no eligible calibration origins")
+        predictions, future = paths[calibration_mask], actual[calibration_mask]
+        residuals = np.log1p(future) - np.log1p(predictions)
+        peak_residuals = np.log1p(future.max(axis=1)) - np.log1p(predictions.max(axis=1))
+        return cls(np.sort(peak_residuals), np.median(residuals, axis=0))
+
+    def forecast(self, paths, target):
+        peak = np.log1p(paths.max(axis=1))
+        below = np.searchsorted(self.peak_residuals, np.log1p(target) - peak)
+        probability = 1 - below / len(self.peak_residuals)
+        band = np.maximum(np.expm1(peak[:, None] + np.quantile(self.peak_residuals, [0.05, 0.95])), 0)
+        median_paths = np.expm1(np.log1p(paths) + self.median_by_lead)
+        crossing = median_paths >= target
+        # Risk may exceed threshold while the median path never crosses it.
+        eta = np.where(crossing.any(axis=1), crossing.argmax(axis=1), median_paths.argmax(axis=1)) + 1
+        return probability, eta, band
+
+
+def choose_threshold(probability, event, false_positive_target=FALSE_POSITIVE_TARGET):
+    """Choose maximum validation recall under a false-positive-rate budget."""
+    positive = event > 0
+    negatives = (~positive).sum()
+    if not negatives:
+        raise ValueError("threshold validation needs at least one non-event origin")
+    candidates = []
+    for threshold in np.unique(np.r_[0, probability, 1]):
+        alarm = probability > threshold
+        false_positive_rate = np.count_nonzero(alarm & ~positive) / negatives
+        if false_positive_rate <= false_positive_target:
+            candidates.append((np.count_nonzero(alarm & positive), -false_positive_rate, threshold))
+    return float(max(candidates)[2])
+
