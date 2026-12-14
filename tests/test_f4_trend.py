@@ -60,8 +60,29 @@ class F4TrendTests(unittest.TestCase):
     def test_evaluate_fit_split_per_group_ramp_fixture(self):
         from twin.f4_trend import evaluate_fit_split_per_group
         rows = [{"timestamp": i * 10.0, "group": "ChatGPT-API log", "request_tokens": 200 + i * 250, "response_tokens": 100} for i in range(12)]
-        res = evaluate_fit_split_per_group(rows, slo_targets={"ChatGPT-API log": 0.45}, min_windows=6, horizon_windows=2, window_s=10.0, max_fit_end_s=200.0, step=1, rolling_window=6, groups=("ChatGPT-API log",), methods=("online", "persistence"))
+        res = evaluate_fit_split_per_group(rows, slo_targets={"ChatGPT-API log": 0.9}, min_windows=6, horizon_windows=2, window_s=10.0, max_fit_end_s=200.0, step=1, rolling_window=6, groups=("ChatGPT-API log",), methods=("online", "persistence"))
         self.assertGreater(res["online"]["ChatGPT-API log"]["alarms_fired"], 0)
+
+    def test_onset_only_scoring_does_not_reward_repeating_the_current_state(self):
+        from unittest import mock
+        from twin.f4_trend import evaluate_fit_split_per_group
+
+        grp = "ChatGPT-API log"
+        values = [0.2] * 20 + [1.0] * 10 + [0.2] * 10
+        series = {grp: [WindowSample(i * 10.0, 4.0, v, 0.02) for i, v in enumerate(values)]}
+        kwargs = dict(slo_targets={grp: 0.5}, min_windows=6, horizon_windows=4, window_s=10.0,
+                      max_fit_end_s=1e9, step=1, rolling_window=6, groups=(grp,), methods=("persistence",))
+        rows = [{"timestamp": 0.0, "group": grp}]
+        with mock.patch("twin.f4_trend.burstgpt_rows_to_series", return_value=series):
+            legacy = evaluate_fit_split_per_group(rows, onset_only=False, **kwargs)["persistence"][grp]
+            onset = evaluate_fit_split_per_group(rows, **kwargs)["persistence"][grp]
+        # Old scoring: the baseline looks good just by repeating a breach that is already under way.
+        self.assertGreater(legacy["true_alarms"], 0)
+        # Onset-only: origins already in breach are skipped, so the baseline cannot warn before a new breach.
+        self.assertTrue(onset["onset_only"])
+        self.assertGreater(onset["skipped_in_breach"], 0)
+        self.assertEqual(onset["true_alarms"], 0)
+        self.assertGreater(onset["missed_breaches"], 0)
 
     def test_measured_ttft_adapter_and_persistence_baseline(self):
         from twin.f4_trend import evaluate_measured_ttft_persistence, gateway_telemetry_to_series

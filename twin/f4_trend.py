@@ -217,7 +217,8 @@ def backtest_burstgpt_rows(rows: Sequence[Any], slo_targets: Mapping[str, float]
 
 import logging
 
-def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, float] | None = None, min_windows: int = MIN_WINDOWS, horizon_windows: int = 4, window_s: float = WINDOW_SECONDS, max_fit_end_s: float = 4060800.0, step: int = 10, rolling_window: int = 60, groups: Sequence[str] = ("ChatGPT-API log", "ChatGPT-Conversation log", "GPT-4-Conversation log"), methods: Sequence[str] = ("online", "batch", "autoets", "persistence")) -> dict[str, dict[str, dict[str, Any]]]:
+def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, float] | None = None, min_windows: int = MIN_WINDOWS, horizon_windows: int = 4, window_s: float = WINDOW_SECONDS, max_fit_end_s: float = 4060800.0, step: int = 10, rolling_window: int = 60, groups: Sequence[str] = ("ChatGPT-API log", "ChatGPT-Conversation log", "GPT-4-Conversation log"), methods: Sequence[str] = ("online", "batch", "autoets", "persistence"), onset_only: bool = True, min_eta_windows: int = 2) -> dict[str, dict[str, dict[str, Any]]]:
+    """Per-group backtest. With onset_only (default) an origin whose latest window already breaches the target is skipped, so persistence cannot score by repeating the current state; ETA error uses only breaches at least min_eta_windows ahead."""
     targets = dict(DEFAULT_SLO_TTFT_P95_S)
     if slo_targets:
         targets.update(slo_targets)
@@ -234,10 +235,15 @@ def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, 
         origins = list(range(min_windows, tot - horizon_windows + 1, max(1, int(step))))
         for m in method_list:
             alarms_fired = true_alarms = false_alarms = missed_breaches = true_alarms_scored = 0
+            skipped_in_breach = scored_origins = 0
             apes: list[float] = []; leads: list[float] = []
             for orig in origins:
                 start_idx = max(0, orig - int(rolling_window)) if rolling_window and rolling_window > 0 else 0
                 hist = g_rows[start_idx:orig]; fut = g_rows[orig:orig + horizon_windows]
+                if onset_only and hist and hist[-1].ttft_p95_s >= tgt:
+                    skipped_in_breach += 1
+                    continue
+                scored_origins += 1
                 act_dt = next((max(0.0, r.t_s - hist[-1].t_s) for r in fut if r.ttft_p95_s >= tgt), None)
                 act_breach = act_dt is not None
                 if m == "online":
@@ -265,7 +271,7 @@ def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, 
                     alarms_fired += 1
                     if act_breach:
                         true_alarms += 1; true_alarms_scored += 1; leads.append(float(act_dt))
-                        if act_dt > 0.0:
+                        if act_dt >= float(min_eta_windows) * float(window_s):
                             apes.append(abs(float(pred) - float(act_dt)) / float(act_dt))
                     else:
                         false_alarms += 1
@@ -276,7 +282,7 @@ def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, 
             fdr = round((false_alarms / alarms_fired) * 100.0, 2) if alarms_fired > 0 else None
             mape = round((sum(apes) / len(apes)) * 100.0, 2) if apes else None
             mean_lead = round(sum(leads) / len(leads), 2) if leads else None
-            out[m][grp] = {"target_ttft_p95_s": round(tgt, 6), "windows_total": tot, "breach_windows": breach_windows, "origins_evaluated": len(origins), "true_alarms_scored": true_alarms_scored, "alarms_fired": alarms_fired, "true_alarms": true_alarms, "false_alarms": false_alarms, "missed_breaches": missed_breaches, "precision_pct": precision, "recall_pct": recall, "false_discovery_pct": fdr, "eta_mape_pct": mape, "mean_lead_time_s": mean_lead}
+            out[m][grp] = {"target_ttft_p95_s": round(tgt, 6), "windows_total": tot, "breach_windows": breach_windows, "origins_evaluated": len(origins), "true_alarms_scored": true_alarms_scored, "alarms_fired": alarms_fired, "true_alarms": true_alarms, "false_alarms": false_alarms, "missed_breaches": missed_breaches, "precision_pct": precision, "recall_pct": recall, "false_discovery_pct": fdr, "eta_mape_pct": mape, "eta_events": len(apes), "mean_lead_time_s": mean_lead, "scored_origins": scored_origins, "skipped_in_breach": skipped_in_breach, "onset_only": bool(onset_only)}
     return out
 def _extract_ttft_p95_s(record: Any) -> float:
     raw_s = _rv(record, "ttft_p95_s", None)
