@@ -37,3 +37,24 @@ def test_fit_loader_checks_nonempty_later_data_inside_fit_only(tmp_path):
     assert start == 0 and max(row.timestamp for row in rows) == val_end
     assert split.test.stop - split.test.start == 1
     assert list(counts.values()) == [1, 1, 1, 1]
+
+def test_load_aggregation_keeps_token_proxy_separate_from_formula_labels():
+    from types import SimpleNamespace
+    from twin.f4_v2 import build_windows
+
+    rows = [SimpleNamespace(timestamp=0, group="g", request_tokens=100, response_tokens=20),
+            SimpleNamespace(timestamp=8, group="g", request_tokens=200, response_tokens=40)]
+    window = build_windows(rows, 0, 2)["g"]
+    assert window.load[0].tolist() == pytest.approx([2 / 60, 12])
+    assert window.formula_ttft_p99.tolist() == pytest.approx([0.231, 0])
+
+
+def test_f1_tail_mapping_uses_both_load_inputs_and_does_not_claim_observed_p99():
+    import numpy as np
+    from twin.f4_v2 import TailCurve
+
+    curve = TailCurve((200, 50), np.array([1, 2, 3]), np.array([0.2, 0.4, 0.8]), 1)
+    load = np.array([[0, 0], [1, 0], [0, 750]])
+    assert curve.concurrency(load).tolist() == [0, 2, 3]
+    assert curve.predict(load).tolist() == [0, 0.4, 0.8]
+
