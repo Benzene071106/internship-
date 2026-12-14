@@ -1,0 +1,645 @@
+{
+  "schema_version": "2",
+  "git_commit": "6a6847d18e415de1a88fb8d64d9e295667aac271",
+  "os": "Linux-6.8.0-134-generic-x86_64-with-glibc2.39",
+  "load_mode": "open-loop",
+  "seed": 7,
+  "prompt_tokens": 256,
+  "output_tokens": 64,
+  "duration_s": 30,
+  "order": [
+    "direct_1",
+    "gateway_1",
+    "direct_2",
+    "gateway_2"
+  ],
+  "limits": {
+    "added_ttft_p95_ms": 5,
+    "itl_p95_change_pct": 2,
+    "e2e_p95_change_pct": 2,
+    "throughput_change_pct": 2,
+    "gateway_cpu_pct": 50,
+    "ttft_gap_p95_ms": 5
+  },
+  "rows": [
+    {
+      "rate": 10,
+      "arms": {
+        "direct_1": {
+          "ttft_p95_ms": 1587.630808353424,
+          "itl_p50_ms": 90.47501540875861,
+          "itl_p95_ms": 169.11844420616353,
+          "e2e_p95_ms": 11016.024657990783,
+          "tokens_per_s": 612.1752058067292,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": 0.0,
+          "vllm_cpu_pct": 104.63128362137516,
+          "gpu_samples": [
+            {
+              "timestamp": "2026/12/14 05:44:35.563",
+              "util_pct": 99,
+              "memory_mib": 175790
+            },
+            {
+              "timestamp": "2026/12/14 05:44:37.565",
+              "util_pct": 100,
+              "memory_mib": 175790
+            },
+            {
+              "timestamp": "2026/12/14 05:44:39.565",
+              "util_pct": 96,
+              "memory_mib": 175790
+            },
+            {
+              "timestamp": "2026/12/14 05:44:41.566",
+              "util_pct": 99,
+              "memory_mib": 175790
+            },
+            {
+              "timestamp": "2026/12/14 05:44:43.567",
+              "util_pct": 99,
+              "memory_mib": 175142
+            },
+            {
+              "timestamp": "2026/12/14 05:44:45.567",
+              "util_pct": 99,
+              "memory_mib": 175142
+            },
+            {
+              "timestamp": "2026/12/14 05:44:47.567",
+              "util_pct": 100,
+              "memory_mib": 175142
+            },
+            {
+              "timestamp": "2026/12/14 05:44:49.568",
+              "util_pct": 99,
+              "memory_mib": 175142
+            },
+            {
+              "timestamp": "2026/12/14 05:44:51.568",
+              "util_pct": 97,
+              "memory_mib": 175800
+            },
+            {
+              "timestamp": "2026/12/14 05:44:53.569",
+              "util_pct": 100,
+              "memory_mib": 175800
+            },
+            {
+              "timestamp": "2026/12/14 05:44:55.569",
+              "util_pct": 100,
+              "memory_mib": 175800
+            },
+            {
+              "timestamp": "2026/12/14 05:44:57.569",
+              "util_pct": 100,
+              "memory_mib": 176488
+            },
+            {
+              "timestamp": "2026/12/14 05:44:59.570",
+              "util_pct": 99,
+              "memory_mib": 176488
+            },
+            {
+              "timestamp": "2026/12/14 05:45:01.570",
+              "util_pct": 98,
+              "memory_mib": 176488
+            },
+            {
+              "timestamp": "2026/12/14 05:45:03.570",
+              "util_pct": 97,
+              "memory_mib": 176490
+            },
+            {
+              "timestamp": "2026/12/14 05:45:05.570",
+              "util_pct": 100,
+              "memory_mib": 176490
+            },
+            {
+              "timestamp": "2026/12/14 05:45:07.571",
+              "util_pct": 100,
+              "memory_mib": 176490
+            },
+            {
+              "timestamp": "2026/12/14 05:45:09.571",
+              "util_pct": 100,
+              "memory_mib": 175142
+            }
+          ],
+          "cache_salt": "gateway-none-10-direct_1:/home/labuser-AI-31/sweeps/night-6a6847d-dry-run/gateway/p256_o64-c10-direct_1/attempt-01-dq7y5bb8",
+          "prefix_cache_hit_peak_pct": 0.0,
+          "valid": true,
+          "invalid_reason": "",
+          "external_load_suspected": false
+        },
+        "gateway_1": {
+          "ttft_p95_ms": 1238.9311762526631,
+          "itl_p50_ms": 125.64315174573234,
+          "itl_p95_ms": 219.59081834684764,
+          "e2e_p95_ms": 14816.352218855172,
+          "tokens_per_s": 659.1138172836153,
+          "ttft_samples": 324.0,
+          "itl_samples": 324.0,
+          "e2e_samples": 324.0,
+          "gateway_cpu_pct": 2.165989909741767,
+          "vllm_cpu_pct": 104.73394286643637,
+          "gpu_samples": [
+            {
+              "timestamp": "2026/12/14 05:45:13.600",
+              "util_pct": 0,
+              "memory_mib": 175800
+            },
+            {
+              "timestamp": "2026/12/14 05:45:15.602",
+              "util_pct": 100,
+              "memory_mib": 175800
+            },
+            {
+              "timestamp": "2026/12/14 05:45:17.602",
+              "util_pct": 98,
+              "memory_mib": 175800
+            },
+            {
+              "timestamp": "2026/12/14 05:45:19.603",
+              "util_pct": 99,
+              "memory_mib": 175072
+            },
+            {
+              "timestamp": "2026/12/14 05:45:21.603",
+              "util_pct": 100,
+              "memory_mib": 175072
+            },
+            {
+              "timestamp": "2026/12/14 05:45:23.604",
+              "util_pct": 100,
+              "memory_mib": 175072
+            },
+            {
+              "timestamp": "2026/12/14 05:45:25.604",
+              "util_pct": 99,
+              "memory_mib": 175072
+            },
+            {
+              "timestamp": "2026/12/14 05:45:27.604",
+              "util_pct": 100,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:45:29.604",
+              "util_pct": 100,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:45:31.604",
+              "util_pct": 100,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:45:33.605",
+              "util_pct": 100,
+              "memory_mib": 177242
+            },
+            {
+              "timestamp": "2026/12/14 05:45:35.605",
+              "util_pct": 100,
+              "memory_mib": 177242
+            },
+            {
+              "timestamp": "2026/12/14 05:45:37.605",
+              "util_pct": 99,
+              "memory_mib": 177244
+            },
+            {
+              "timestamp": "2026/12/14 05:45:39.605",
+              "util_pct": 98,
+              "memory_mib": 177244
+            },
+            {
+              "timestamp": "2026/12/14 05:45:41.606",
+              "util_pct": 100,
+              "memory_mib": 177244
+            },
+            {
+              "timestamp": "2026/12/14 05:45:43.606",
+              "util_pct": 96,
+              "memory_mib": 177244
+            },
+            {
+              "timestamp": "2026/12/14 05:45:45.606",
+              "util_pct": 100,
+              "memory_mib": 173112
+            },
+            {
+              "timestamp": "2026/12/14 05:45:47.607",
+              "util_pct": 98,
+              "memory_mib": 175122
+            }
+          ],
+          "cache_salt": "gateway-none-10-gateway_1:/home/labuser-AI-31/sweeps/night-6a6847d-dry-run/gateway/p256_o64-c10-gateway_1/attempt-01-wsygtp0d",
+          "prefix_cache_hit_peak_pct": 0.0,
+          "valid": true,
+          "invalid_reason": "",
+          "ttft_gap_p95_ms": 1.2822682037949562,
+          "paired_requests": 324,
+          "selected_requests": 324,
+          "external_load_suspected": false
+        },
+        "direct_2": {
+          "ttft_p95_ms": 921.3333232328296,
+          "itl_p50_ms": 46.76356547260805,
+          "itl_p95_ms": 85.92542345886903,
+          "e2e_p95_ms": 5489.104046951979,
+          "tokens_per_s": 620.7074629261418,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": 0.0,
+          "vllm_cpu_pct": 104.9352605329767,
+          "gpu_samples": [
+            {
+              "timestamp": "2026/12/14 05:45:50.636",
+              "util_pct": 0,
+              "memory_mib": 175782
+            },
+            {
+              "timestamp": "2026/12/14 05:45:52.637",
+              "util_pct": 95,
+              "memory_mib": 175782
+            },
+            {
+              "timestamp": "2026/12/14 05:45:54.637",
+              "util_pct": 96,
+              "memory_mib": 175782
+            },
+            {
+              "timestamp": "2026/12/14 05:45:56.637",
+              "util_pct": 100,
+              "memory_mib": 175072
+            },
+            {
+              "timestamp": "2026/12/14 05:45:58.638",
+              "util_pct": 98,
+              "memory_mib": 175072
+            },
+            {
+              "timestamp": "2026/12/14 05:46:00.638",
+              "util_pct": 100,
+              "memory_mib": 175072
+            },
+            {
+              "timestamp": "2026/12/14 05:46:02.638",
+              "util_pct": 98,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:46:04.638",
+              "util_pct": 99,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:46:06.639",
+              "util_pct": 99,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:46:08.639",
+              "util_pct": 98,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:46:10.639",
+              "util_pct": 100,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:46:12.640",
+              "util_pct": 99,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:46:14.640",
+              "util_pct": 94,
+              "memory_mib": 175730
+            },
+            {
+              "timestamp": "2026/12/14 05:46:16.640",
+              "util_pct": 98,
+              "memory_mib": 175004
+            },
+            {
+              "timestamp": "2026/12/14 05:46:18.640",
+              "util_pct": 100,
+              "memory_mib": 175620
+            },
+            {
+              "timestamp": "2026/12/14 05:46:20.641",
+              "util_pct": 99,
+              "memory_mib": 175620
+            },
+            {
+              "timestamp": "2026/12/14 05:46:22.641",
+              "util_pct": 100,
+              "memory_mib": 175620
+            },
+            {
+              "timestamp": "2026/12/14 05:46:24.641",
+              "util_pct": 100,
+              "memory_mib": 175620
+            }
+          ],
+          "cache_salt": "gateway-none-10-direct_2:/home/labuser-AI-31/sweeps/night-6a6847d-dry-run/gateway/p256_o64-c10-direct_2/attempt-01-vc2qllup",
+          "prefix_cache_hit_peak_pct": 0.0,
+          "valid": true,
+          "invalid_reason": "",
+          "external_load_suspected": false
+        },
+        "gateway_2": {
+          "ttft_p95_ms": 2310.90891873464,
+          "itl_p50_ms": 61.833261933532505,
+          "itl_p95_ms": 166.80122257047702,
+          "e2e_p95_ms": 10615.625230129808,
+          "tokens_per_s": 618.5810284280035,
+          "ttft_samples": 325.0,
+          "itl_samples": 325.0,
+          "e2e_samples": 325.0,
+          "gateway_cpu_pct": 1.9994030735042156,
+          "vllm_cpu_pct": 104.50213397515333,
+          "gpu_samples": [
+            {
+              "timestamp": "2026/12/14 05:46:28.704",
+              "util_pct": 0,
+              "memory_mib": 176342
+            },
+            {
+              "timestamp": "2026/12/14 05:46:30.706",
+              "util_pct": 100,
+              "memory_mib": 176342
+            },
+            {
+              "timestamp": "2026/12/14 05:46:32.706",
+              "util_pct": 100,
+              "memory_mib": 176342
+            },
+            {
+              "timestamp": "2026/12/14 05:46:34.706",
+              "util_pct": 99,
+              "memory_mib": 175486
+            },
+            {
+              "timestamp": "2026/12/14 05:46:36.707",
+              "util_pct": 100,
+              "memory_mib": 175486
+            },
+            {
+              "timestamp": "2026/12/14 05:46:38.707",
+              "util_pct": 100,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:40.708",
+              "util_pct": 98,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:42.708",
+              "util_pct": 99,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:44.708",
+              "util_pct": 100,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:46.708",
+              "util_pct": 99,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:48.709",
+              "util_pct": 99,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:50.709",
+              "util_pct": 99,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:52.709",
+              "util_pct": 100,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:54.710",
+              "util_pct": 100,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:56.710",
+              "util_pct": 91,
+              "memory_mib": 176144
+            },
+            {
+              "timestamp": "2026/12/14 05:46:58.710",
+              "util_pct": 100,
+              "memory_mib": 175120
+            },
+            {
+              "timestamp": "2026/12/14 05:47:00.710",
+              "util_pct": 100,
+              "memory_mib": 175120
+            },
+            {
+              "timestamp": "2026/12/14 05:47:02.711",
+              "util_pct": 100,
+              "memory_mib": 175122
+            }
+          ],
+          "cache_salt": "gateway-none-10-gateway_2:/home/labuser-AI-31/sweeps/night-6a6847d-dry-run/gateway/p256_o64-c10-gateway_2/attempt-01-qg3x5z6r",
+          "prefix_cache_hit_peak_pct": 0.0,
+          "valid": true,
+          "invalid_reason": "",
+          "ttft_gap_p95_ms": 1.1548418551683426,
+          "paired_requests": 325,
+          "selected_requests": 325,
+          "external_load_suspected": false
+        }
+      },
+      "metrics": {
+        "ttft_p95_ms": {
+          "direct_1": 1587.630808353424,
+          "gateway_1": 1238.9311762526631,
+          "direct_2": 921.3333232328296,
+          "gateway_2": 2310.90891873464,
+          "noise_pct": 53.11335277633788,
+          "delta_pct": 41.486283135621065,
+          "verdict": "INCONCLUSIVE",
+          "delta_ms": 520.4379817005247
+        },
+        "itl_p95_ms": {
+          "direct_1": 169.11844420616353,
+          "gateway_1": 219.59081834684764,
+          "direct_2": 85.92542345886903,
+          "gateway_2": 166.80122257047702,
+          "noise_pct": 65.23820510482368,
+          "delta_pct": 51.50022796266605,
+          "verdict": "INCONCLUSIVE"
+        },
+        "e2e_p95_ms": {
+          "direct_1": 11016.024657990783,
+          "gateway_1": 14816.352218855172,
+          "direct_2": 5489.104046951979,
+          "gateway_2": 10615.625230129808,
+          "noise_pct": 66.97216010661785,
+          "delta_pct": 54.085302233171376,
+          "verdict": "INCONCLUSIVE"
+        },
+        "tokens_per_s": {
+          "direct_1": 612.1752058067292,
+          "gateway_1": 659.1138172836153,
+          "direct_2": 620.7074629261418,
+          "gateway_2": 618.5810284280035,
+          "noise_pct": 1.3841150233998982,
+          "delta_pct": 3.6347479054762424,
+          "verdict": "FAIL"
+        },
+        "gateway_cpu_pct": {
+          "direct_1": 0.0,
+          "gateway_1": 2.165989909741767,
+          "direct_2": 0.0,
+          "gateway_2": 1.9994030735042156,
+          "noise_pct": null,
+          "delta_pct": null,
+          "verdict": "PASS"
+        },
+        "ttft_gap_p95_ms": {
+          "direct_1": null,
+          "gateway_1": 1.2822682037949562,
+          "direct_2": null,
+          "gateway_2": 1.1548418551683426,
+          "noise_pct": null,
+          "delta_pct": null,
+          "verdict": "PASS"
+        }
+      },
+      "valid": true,
+      "verdict": "FAIL"
+    }
+  ],
+  "verdict": "INCONCLUSIVE",
+  "control": "none",
+  "label": "Normal acceptance",
+  "warmup": {
+    "gpu_samples": [
+      {
+        "timestamp": "2026/12/14 05:43:58.524",
+        "util_pct": 0,
+        "memory_mib": 176068
+      },
+      {
+        "timestamp": "2026/12/14 05:44:00.525",
+        "util_pct": 100,
+        "memory_mib": 176068
+      },
+      {
+        "timestamp": "2026/12/14 05:44:02.525",
+        "util_pct": 98,
+        "memory_mib": 175106
+      },
+      {
+        "timestamp": "2026/12/14 05:44:04.526",
+        "util_pct": 98,
+        "memory_mib": 175106
+      },
+      {
+        "timestamp": "2026/12/14 05:44:06.526",
+        "util_pct": 99,
+        "memory_mib": 175106
+      },
+      {
+        "timestamp": "2026/12/14 05:44:08.526",
+        "util_pct": 97,
+        "memory_mib": 175106
+      },
+      {
+        "timestamp": "2026/12/14 05:44:10.527",
+        "util_pct": 100,
+        "memory_mib": 175764
+      },
+      {
+        "timestamp": "2026/12/14 05:44:12.527",
+        "util_pct": 98,
+        "memory_mib": 177378
+      },
+      {
+        "timestamp": "2026/12/14 05:44:14.527",
+        "util_pct": 99,
+        "memory_mib": 177378
+      },
+      {
+        "timestamp": "2026/12/14 05:44:16.527",
+        "util_pct": 99,
+        "memory_mib": 177378
+      },
+      {
+        "timestamp": "2026/12/14 05:44:18.528",
+        "util_pct": 100,
+        "memory_mib": 177378
+      },
+      {
+        "timestamp": "2026/12/14 05:44:20.528",
+        "util_pct": 94,
+        "memory_mib": 177378
+      },
+      {
+        "timestamp": "2026/12/14 05:44:22.528",
+        "util_pct": 100,
+        "memory_mib": 177378
+      },
+      {
+        "timestamp": "2026/12/14 05:44:24.528",
+        "util_pct": 99,
+        "memory_mib": 175786
+      },
+      {
+        "timestamp": "2026/12/14 05:44:26.539",
+        "util_pct": 98,
+        "memory_mib": 175786
+      },
+      {
+        "timestamp": "2026/12/14 05:44:28.539",
+        "util_pct": 100,
+        "memory_mib": 175786
+      },
+      {
+        "timestamp": "2026/12/14 05:44:30.539",
+        "util_pct": 100,
+        "memory_mib": 175786
+      },
+      {
+        "timestamp": "2026/12/14 05:44:32.540",
+        "util_pct": 100,
+        "memory_mib": 175786
+      }
+    ],
+    "warmup": true,
+    "cache_salt": "gateway-none-10-warmup:/home/labuser-AI-31/sweeps/night-6a6847d-dry-run/gateway/p256_o64-c10-warmup/attempt-01-n32wbzti",
+    "scored": false,
+    "rate": 10,
+    "duration_s": 30,
+    "summary": "../p256_o64-c10-warmup/attempt-01-n32wbzti/10-warmup_summary.json"
+  },
+  "external_load_thresholds": {
+    "util_percentage_points": 20,
+    "memory_mib": 1024
+  },
+  "control_brackets": {
+    "pre": false,
+    "post": false
+  },
+  "raw_verdict": "FAIL",
+  "reason": "controls bracket failed: pre|post"
+}

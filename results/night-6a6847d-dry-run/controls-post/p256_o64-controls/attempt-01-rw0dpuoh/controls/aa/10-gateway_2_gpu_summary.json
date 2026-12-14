@@ -1,0 +1,95 @@
+{
+  "interval_s": 2,
+  "samples": [
+    {
+      "timestamp": "2026/12/14 05:49:25.570",
+      "util_pct": 0,
+      "memory_mib": 177244
+    },
+    {
+      "timestamp": "2026/12/14 05:49:27.570",
+      "util_pct": 95,
+      "memory_mib": 177244
+    },
+    {
+      "timestamp": "2026/12/14 05:49:29.571",
+      "util_pct": 100,
+      "memory_mib": 177220
+    },
+    {
+      "timestamp": "2026/12/14 05:49:31.578",
+      "util_pct": 99,
+      "memory_mib": 176518
+    },
+    {
+      "timestamp": "2026/12/14 05:49:33.578",
+      "util_pct": 100,
+      "memory_mib": 176518
+    },
+    {
+      "timestamp": "2026/12/14 05:49:35.579",
+      "util_pct": 99,
+      "memory_mib": 176518
+    },
+    {
+      "timestamp": "2026/12/14 05:49:37.579",
+      "util_pct": 97,
+      "memory_mib": 176518
+    },
+    {
+      "timestamp": "2026/12/14 05:49:39.580",
+      "util_pct": 100,
+      "memory_mib": 176518
+    },
+    {
+      "timestamp": "2026/12/14 05:49:41.580",
+      "util_pct": 99,
+      "memory_mib": 176518
+    },
+    {
+      "timestamp": "2026/12/14 05:49:43.580",
+      "util_pct": 99,
+      "memory_mib": 176520
+    },
+    {
+      "timestamp": "2026/12/14 05:49:45.581",
+      "util_pct": 99,
+      "memory_mib": 176520
+    },
+    {
+      "timestamp": "2026/12/14 05:49:47.581",
+      "util_pct": 100,
+      "memory_mib": 176520
+    },
+    {
+      "timestamp": "2026/12/14 05:49:49.581",
+      "util_pct": 100,
+      "memory_mib": 176520
+    },
+    {
+      "timestamp": "2026/12/14 05:49:51.582",
+      "util_pct": 100,
+      "memory_mib": 174384
+    },
+    {
+      "timestamp": "2026/12/14 05:49:53.582",
+      "util_pct": 98,
+      "memory_mib": 176034
+    },
+    {
+      "timestamp": "2026/12/14 05:49:55.582",
+      "util_pct": 99,
+      "memory_mib": 176034
+    },
+    {
+      "timestamp": "2026/12/14 05:49:57.583",
+      "util_pct": 100,
+      "memory_mib": 176034
+    },
+    {
+      "timestamp": "2026/12/14 05:49:59.583",
+      "util_pct": 100,
+      "memory_mib": 176034
+    }
+  ]
+}

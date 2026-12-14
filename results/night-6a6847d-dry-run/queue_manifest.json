@@ -116,33 +116,109 @@
       }
     },
     "gateway": {
-      "status": "running",
+      "status": "completed",
       "reason": "",
       "steps": {
         "p256_o64-c10-warmup": {
-          "status": "pending",
-          "attempts": [],
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-warmup/attempt-01-n32wbzti",
+              "status": "completed",
+              "started_at": "2026-12-14T05:43:57+00:00",
+              "finished_at": "2026-12-14T05:44:34+00:00"
+            }
+          ],
           "warmup": true,
-          "scored": false
+          "scored": false,
+          "result": "gateway/p256_o64-c10-warmup/attempt-01-n32wbzti"
+        },
+        "p256_o64-c10-direct_1": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-direct_1/attempt-01-dq7y5bb8",
+              "status": "completed",
+              "started_at": "2026-12-14T05:44:34+00:00",
+              "finished_at": "2026-12-14T05:45:12+00:00"
+            }
+          ],
+          "result": "gateway/p256_o64-c10-direct_1/attempt-01-dq7y5bb8"
+        },
+        "p256_o64-c10-gateway_1": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-gateway_1/attempt-01-wsygtp0d",
+              "status": "completed",
+              "started_at": "2026-12-14T05:45:12+00:00",
+              "finished_at": "2026-12-14T05:45:49+00:00"
+            }
+          ],
+          "result": "gateway/p256_o64-c10-gateway_1/attempt-01-wsygtp0d"
+        },
+        "p256_o64-c10-direct_2": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-direct_2/attempt-01-vc2qllup",
+              "status": "completed",
+              "started_at": "2026-12-14T05:45:49+00:00",
+              "finished_at": "2026-12-14T05:46:27+00:00"
+            }
+          ],
+          "result": "gateway/p256_o64-c10-direct_2/attempt-01-vc2qllup"
+        },
+        "p256_o64-c10-gateway_2": {
+          "status": "completed",
+          "attempts": [
+            {
+              "directory": "gateway/p256_o64-c10-gateway_2/attempt-01-qg3x5z6r",
+              "status": "completed",
+              "started_at": "2026-12-14T05:46:27+00:00",
+              "finished_at": "2026-12-14T05:47:04+00:00"
+            }
+          ],
+          "result": "gateway/p256_o64-c10-gateway_2/attempt-01-qg3x5z6r"
+        }
+      },
+      "summary": "gateway/report-gj2qzd_3",
+      "verdict": "INCONCLUSIVE"
+    },
+    "controls-post": {
+      "status": "failed",
+      "reason": "p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [controls-post/p256_o64-controls/attempt-01-rw0dpuoh]",
+      "steps": {
+        "p256_o64-controls": {
+          "status": "failed",
+          "attempts": [
+            {
+              "directory": "controls-post/p256_o64-controls/attempt-01-rw0dpuoh",
+              "status": "failed",
+              "started_at": "2026-12-14T05:47:04+00:00",
+              "reason": "p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [controls-post/p256_o64-controls/attempt-01-rw0dpuoh]",
+              "finished_at": "2026-12-14T05:55:58+00:00"
+            }
+          ]
         }
       }
     },
-    "controls-post": {
-      "status": "pending",
-      "reason": "",
-      "steps": {}
-    },
     "repeats": {
-      "status": "pending",
+      "status": "running",
       "reason": "",
-      "steps": {}
+      "steps": {
+        "p256_o64-c64-r1": {
+          "status": "pending",
+          "attempts": []
+        }
+      }
     }
   },
-  "updated_at": "2026-12-14T05:43:57+00:00",
+  "updated_at": "2026-12-14T05:55:58+00:00",
   "current": {
-    "job": "gateway",
-    "key": "p256_o64-c10-warmup",
+    "job": "repeats",
+    "key": "p256_o64-c64-r1",
     "shape": "256:64",
-    "level": 10
+    "level": 64
   }
 }
