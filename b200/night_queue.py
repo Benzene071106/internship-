@@ -328,6 +328,48 @@ class ServerUnstable(RuntimeError):
     pass
 
 
+
+NEIGHBOUR_MEMORY_THRESHOLD_MIB = 2048
+NEIGHBOUR_MEMORY_REASON = "NEIGHBOUR_MEMORY"
+
+def _own_pids(attempt):
+    return {int(attempt[k]) for k in ("wrapper_pid", "worker_pid") if isinstance(attempt, dict) and str(attempt.get(k, "")).isdigit() and int(attempt[k]) > 0}
+
+def _query_gpu_snapshot(gpu_index=None):
+    idx = ["-i", str(gpu_index).strip()] if gpu_index is not None and str(gpu_index).strip() else []
+    metrics, apps, errors = [], [], []
+    queries = (("stats", "--query-gpu=index,memory.used,utilization.gpu"), ("apps", "--query-compute-apps=pid,process_name,used_gpu_memory"))
+    for kind, query in queries:
+        try:
+            res = subprocess.run(["nvidia-smi", *idx, query, "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=8, check=False)
+        except (OSError, subprocess.SubprocessError) as exc:
+            errors.append(f"{kind}:{exc}")
+            continue
+        if res.returncode != 0:
+            errors.append(f"{kind}:rc={res.returncode}")
+            continue
+        for line in res.stdout.splitlines():
+            parts = [x.strip() for x in line.split(",")]
+            if len(parts) >= 3:
+                try:
+                    if kind == "stats":
+                        metrics.append({"gpu_index": parts[0], "memory_used_mib": float(parts[1]), "utilization_gpu_pct": float(parts[2])})
+                    else:
+                        apps.append({"pid": int(parts[0]), "process_name": parts[1], "used_gpu_memory_mib": float(parts[2])})
+                except ValueError:
+                    pass
+    return {"gpu_metrics": metrics, "compute_apps": apps, "errors": errors}
+
+def _tail_vllm_log(directory, attempt=None, n=40):
+    candidates = ([Path(attempt["log"])] if isinstance(attempt, dict) and attempt.get("log") else []) + [directory / "vllm.log", directory / "launcher.log"]
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return str(cand), cand.read_text(encoding="utf-8", errors="replace").splitlines()[-n:]
+        except OSError:
+            pass
+    return "", []
+
 class SharedServer:
     def __init__(self, manifest, port, batch_tokens):
         self.manifest = manifest
@@ -395,7 +437,11 @@ class SharedServer:
                 last["status"] = "stopped"
                 self.manifest.save()
             if len(self.attempts) >= START_LIMIT:
-                raise ServerUnstable("server unstable")
+                reason = "server unstable"
+                if self.attempts and isinstance(self.attempts[-1], dict):
+                    reason = self.record_evidence(self.attempts[-1], "server unstable")
+                    self.manifest.save()
+                raise ServerUnstable(reason)
             parent = self.manifest.out / "server"
             parent.mkdir(exist_ok=True)
             directory = Path(mkdtemp(prefix=f"start-{len(self.attempts) + 1:02}-", dir=parent))
@@ -417,6 +463,22 @@ class SharedServer:
             if ready:
                 return ready
 
+    def record_evidence(self, attempt, exit_reason, gpu_index=None):
+        rel_dir = attempt.get("directory") if isinstance(attempt, dict) else None
+        d = (self.manifest.out / rel_dir) if rel_dir else (self.manifest.out / "server")
+        d.mkdir(parents=True, exist_ok=True)
+        snap = _query_gpu_snapshot(gpu_index)
+        own = _own_pids(attempt)
+        nb = sum(x["used_gpu_memory_mib"] for x in snap["compute_apps"] if x.get("pid") not in own)
+        lp, lt = _tail_vllm_log(d, attempt, 40)
+        reason = NEIGHBOUR_MEMORY_REASON if nb > NEIGHBOUR_MEMORY_THRESHOLD_MIB else exit_reason
+        ev = {"recorded_at": stamp(), "exit_reason": reason, "raw_exit_reason": exit_reason, "neighbour_memory_mib": nb, "neighbour_memory_threshold_mib": NEIGHBOUR_MEMORY_THRESHOLD_MIB, "gpu_metrics": snap["gpu_metrics"], "compute_apps": snap["compute_apps"], "gpu_query_errors": snap["errors"], "vllm_log_source": lp, "vllm_log_tail_40": lt}
+        attempt["reason"] = reason
+        attempt["evidence"] = ev
+        write_state_file(d / "failure_evidence.json", json.dumps(ev, indent=2) + chr(10))
+        write_state_file(d / "vllm_log_tail.txt", chr(10).join(lt) + (chr(10) if lt else ""))
+        return reason
+
     def wait_ready(self, attempt):
         deadline = monotonic() + 120 + 1220
         while self.owned(attempt) and monotonic() < deadline:
@@ -428,7 +490,7 @@ class SharedServer:
                 return ready
             sleep(2)
         attempt["status"] = "failed"
-        attempt["reason"] = "vLLM did not become healthy; see launcher.log"
+        self.record_evidence(attempt, "vLLM did not become healthy; see launcher.log")
         self.manifest.save()
         return None
 
@@ -963,10 +1025,11 @@ class Queue:
             try:
                 self.manifest.save()
                 status = self.run_job(job)
-            except ServerUnstable:
+            except ServerUnstable as exc:
+                reason = str(exc) or "server unstable"
                 affected = [name for name in tuple(self.jobs)[index:] if self.jobs[name]["status"] != "completed"]
                 for name in affected:
-                    self.jobs[name].update(status="failed", reason="server unstable")
+                    self.jobs[name].update(status="failed", reason=reason)
                 safe_save()
                 for name in affected:
                     self.manifest.job_finished(name, "failed")

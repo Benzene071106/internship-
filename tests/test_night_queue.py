@@ -337,3 +337,36 @@ def test_control_cannot_retry_after_server_loss_or_queue_resume(tmp_path, monkey
         resumed.run_step(job, step)
     assert len(acquisitions) == 1
     assert len(resumed.jobs[job]["steps"][step.key]["attempts"]) == 1
+
+
+def test_record_evidence_neighbour_memory_and_log_tail(tmp_path, monkeypatch):
+    import b200.night_queue as nq
+    d = tmp_path / "server" / "start-01"
+    d.mkdir(parents=True)
+    log_file = d / "vllm.log"
+    log_file.write_text("\n".join(f"line {i}" for i in range(60)) + "\n", encoding="utf-8")
+    manifest = nq.Manifest(tmp_path, ("sweep",), {"dry_run": True})
+    srv = nq.SharedServer(manifest, 8000, "")
+    attempt = {"directory": "server/start-01", "wrapper_pid": 1001, "worker_pid": 1002, "log": str(log_file)}
+    monkeypatch.setattr(nq, "_query_gpu_snapshot", lambda idx=None: {"gpu_metrics": [{"gpu_index": "0", "memory_used_mib": 4096.0, "utilization_gpu_pct": 88.0}], "compute_apps": [{"pid": 1002, "process_name": "VLLM::EngineCore", "used_gpu_memory_mib": 1800.0}, {"pid": 9999, "process_name": "python", "used_gpu_memory_mib": 2049.0}], "errors": []})
+    reason = srv.record_evidence(attempt, "vLLM did not become healthy; see launcher.log", gpu_index=0)
+    assert reason == "NEIGHBOUR_MEMORY"
+    assert attempt["reason"] == "NEIGHBOUR_MEMORY"
+    ev = json.loads((d / "failure_evidence.json").read_text(encoding="utf-8"))
+    assert ev["neighbour_memory_mib"] == 2049.0
+    assert ev["neighbour_memory_threshold_mib"] == 2048
+    tail = (d / "vllm_log_tail.txt").read_text(encoding="utf-8").splitlines()
+    assert len(tail) == 40 and tail[0] == "line 20" and tail[-1] == "line 59"
+
+def test_record_evidence_below_threshold_keeps_raw_reason(tmp_path, monkeypatch):
+    import b200.night_queue as nq
+    d = tmp_path / "server" / "start-02"
+    d.mkdir(parents=True)
+    manifest = nq.Manifest(tmp_path, ("sweep",), {"dry_run": True})
+    srv = nq.SharedServer(manifest, 8000, "")
+    attempt = {"directory": "server/start-02", "wrapper_pid": 2001, "worker_pid": 2002}
+    monkeypatch.setattr(nq, "_query_gpu_snapshot", lambda idx=None: {"gpu_metrics": [], "compute_apps": [{"pid": 2002, "process_name": "vllm", "used_gpu_memory_mib": 5000.0}, {"pid": 8888, "process_name": "other", "used_gpu_memory_mib": 2048.0}], "errors": []})
+    raw = "vLLM did not become healthy; see launcher.log"
+    reason = srv.record_evidence(attempt, raw)
+    assert reason == raw
+    assert attempt["evidence"]["neighbour_memory_mib"] == 2048.0
