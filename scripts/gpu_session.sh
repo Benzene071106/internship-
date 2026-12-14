@@ -204,6 +204,10 @@ launch() {
     refresh_main
     reviewed_hash "$2"
     verify_tree
+    inside "$socket"
+    if tmux_session list-sessions -F '#{session_name}' 2>/dev/null | grep -E '^(dry|real|f1|functional)-[0-9a-f]{7}$'; then
+        fail 'A GPU session from this runbook is already active'
+    fi
     if [[ $mode == real || $mode == f1 ]]; then
         finished "$sweeps/night-$hash-dry-run" "$commit" "$runs/dry-$hash.log"
     fi
@@ -231,10 +235,6 @@ launch() {
     inside "$output"
     inside "$console"
     [[ ! -e $console && ! -e $output ]] || fail 'Run artifacts already exist; inspect the recorded attempt'
-    inside "$socket"
-    if tmux_session list-sessions -F '#{session_name}' 2>/dev/null | grep -E '^(dry|real|f1|functional)-[0-9a-f]{7}$'; then
-        fail 'A GPU session from this runbook is already active'
-    fi
     if ! samples=$(gpu_samples "$max_memory" "$max_util" "$min_free"); then
         printf '%s\n' "$samples"
         fail 'Launch refused by GPU gate'
