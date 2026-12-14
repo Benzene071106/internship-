@@ -16,3 +16,5 @@ Synthetic 36x10s (min_w=10, h=4) results only; data/BurstGPT_1.csv is not presen
 | Online (twin/f4_online.py) | Streaming (learn_one) | River HoltWinters + ADWIN / PageHinkley | Implemented on b/f4-online (synthetic 36x10s run) |
 | Batch F4 (twin/f4_trend.py) | Rolling-origin batch | EWMA, Theil-Sen & PageHinkley | Evaluated on synthetic 36x10s run |
 | statsforecast AutoETS | Rolling / batch ETS | State-space AutoETS (2.1.1) | Installed in Python 3.13 (synthetic 36x10s run) |
+
+This table uses 10 s windows and no train/test split over the whole file, so it can't be compared with [docs/f4_v2_results.md](docs/f4_v2_results.md).
