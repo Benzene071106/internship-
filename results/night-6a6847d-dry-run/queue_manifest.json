@@ -23,7 +23,7 @@
       "directory": "server/start-01-kzczh_j2",
       "started_at": "2026-12-14T07:12:01+00:00",
       "status": "ready",
-      "pending_drain": true,
+      "pending_drain": false,
       "gpu_selector": "0",
       "prelaunch_compute_apps": {
         "raw": "",
@@ -204,28 +204,25 @@
       }
     },
     "repeats": {
-      "status": "running",
+      "status": "completed",
       "reason": "",
       "steps": {
         "p256_o64-c64-r1": {
-          "status": "running",
+          "status": "completed",
           "attempts": [
             {
               "directory": "repeats/p256_o64-c64-r1/attempt-01-f6szpe6b",
-              "status": "running",
-              "started_at": "2026-12-14T07:36:40+00:00"
+              "status": "completed",
+              "started_at": "2026-12-14T07:36:40+00:00",
+              "finished_at": "2026-12-14T07:37:20+00:00"
             }
-          ]
+          ],
+          "result": "repeats/p256_o64-c64-r1/attempt-01-f6szpe6b"
         }
-      }
+      },
+      "summary": "repeats/report-upsvxi3f"
     }
   },
-  "updated_at": "2026-12-14T07:36:40+00:00",
-  "current": {
-    "job": "repeats",
-    "key": "p256_o64-c64-r1",
-    "shape": "256:64",
-    "level": 64,
-    "started_at": "2026-12-14T07:36:40+00:00"
-  }
+  "updated_at": "2026-12-14T07:37:20+00:00",
+  "current": {}
 }

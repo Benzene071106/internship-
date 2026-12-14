@@ -1,0 +1,74 @@
+{
+  "git_commit": "6a6847d18e415de1a88fb8d64d9e295667aac271",
+  "load_mode": "closed-loop",
+  "rows": [
+    {
+      "shape": [
+        256,
+        64
+      ],
+      "level": 64,
+      "trials": 1,
+      "valid_trials": 1,
+      "beyond_kv_capacity": "False",
+      "arms": [
+        {
+          "cache_salt": "repeats-p256_o64-c64-r1:/home/labuser-AI-31/sweeps/night-6a6847d-dry-run/repeats/p256_o64-c64-r1/attempt-01-f6szpe6b",
+          "prefix_cache_hit_peak_pct": 0.0,
+          "valid": true,
+          "invalid_reason": ""
+        }
+      ],
+      "metrics": {
+        "ttft_p95_s_client": {
+          "median": 5.04763062717393,
+          "min": 5.04763062717393,
+          "max": 5.04763062717393,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "itl_p95_s_client": {
+          "median": 0.05278633836479414,
+          "min": 0.05278633836479414,
+          "max": 0.05278633836479414,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "e2e_p95_s_client": {
+          "median": 7.3620068011805415,
+          "min": 7.3620068011805415,
+          "max": 7.3620068011805415,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "out_tok_per_s_client": {
+          "median": 682.553563559875,
+          "min": 682.553563559875,
+          "max": 682.553563559875,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "req_per_s": {
+          "median": 10.664899430623047,
+          "min": 10.664899430623047,
+          "max": 10.664899430623047,
+          "eligible_trials": 1,
+          "spread_ratio": 0.0,
+          "status": "insufficient trials"
+        },
+        "preemptions": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "eligible_trials": 1,
+          "spread_ratio": null,
+          "status": "insufficient trials"
+        }
+      }
+    }
+  ]
+}
