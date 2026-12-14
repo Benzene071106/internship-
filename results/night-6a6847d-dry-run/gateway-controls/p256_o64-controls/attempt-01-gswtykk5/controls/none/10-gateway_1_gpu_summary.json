@@ -1,0 +1,90 @@
+{
+  "interval_s": 2,
+  "samples": [
+    {
+      "timestamp": "2026/12/14 05:42:10.238",
+      "util_pct": 1,
+      "memory_mib": 176352
+    },
+    {
+      "timestamp": "2026/12/14 05:42:12.239",
+      "util_pct": 95,
+      "memory_mib": 176352
+    },
+    {
+      "timestamp": "2026/12/14 05:42:14.239",
+      "util_pct": 99,
+      "memory_mib": 175106
+    },
+    {
+      "timestamp": "2026/12/14 05:42:16.240",
+      "util_pct": 100,
+      "memory_mib": 175106
+    },
+    {
+      "timestamp": "2026/12/14 05:42:18.240",
+      "util_pct": 99,
+      "memory_mib": 175106
+    },
+    {
+      "timestamp": "2026/12/14 05:42:20.240",
+      "util_pct": 100,
+      "memory_mib": 175106
+    },
+    {
+      "timestamp": "2026/12/14 05:42:22.241",
+      "util_pct": 99,
+      "memory_mib": 175794
+    },
+    {
+      "timestamp": "2026/12/14 05:42:24.241",
+      "util_pct": 99,
+      "memory_mib": 177340
+    },
+    {
+      "timestamp": "2026/12/14 05:42:26.241",
+      "util_pct": 98,
+      "memory_mib": 177340
+    },
+    {
+      "timestamp": "2026/12/14 05:42:28.241",
+      "util_pct": 99,
+      "memory_mib": 177340
+    },
+    {
+      "timestamp": "2026/12/14 05:42:30.241",
+      "util_pct": 93,
+      "memory_mib": 177340
+    },
+    {
+      "timestamp": "2026/12/14 05:42:32.242",
+      "util_pct": 100,
+      "memory_mib": 177340
+    },
+    {
+      "timestamp": "2026/12/14 05:42:34.242",
+      "util_pct": 98,
+      "memory_mib": 177340
+    },
+    {
+      "timestamp": "2026/12/14 05:42:36.242",
+      "util_pct": 100,
+      "memory_mib": 175106
+    },
+    {
+      "timestamp": "2026/12/14 05:42:38.243",
+      "util_pct": 99,
+      "memory_mib": 175106
+    },
+    {
+      "timestamp": "2026/12/14 05:42:40.243",
+      "util_pct": 98,
+      "memory_mib": 175106
+    },
+    {
+      "timestamp": "2026/12/14 05:42:42.243",
+      "util_pct": 99,
+      "memory_mib": 175764
+    }
+  ]
+}
