@@ -178,16 +178,18 @@ launch() {
         min_free=${FUNC_MIN_FREE_MIB-90000}
         FUNC_GPU_UTIL=${FUNC_GPU_UTIL-0.45}
         FUNC_MAX_MINUTES=${FUNC_MAX_MINUTES-90}
-        [[ $min_free =~ ^[1-9][0-9]{4,5}$ ]] && (( min_free >= 60000 && min_free <= 140000 )) ||
+        if [[ ! $min_free =~ ^[1-9][0-9]{4,5}$ ]] || (( min_free < 60000 || min_free > 140000 )); then
             fail 'FUNC_MIN_FREE_MIB must be a whole number from 60000 to 140000'
+        fi
         [[ $FUNC_GPU_UTIL =~ ^0\.([34][0-9]*|5([0-4][0-9]*|50*)?)$ ]] ||
             fail 'FUNC_GPU_UTIL must be a decimal from 0.30 to 0.55'
-        [[ $FUNC_MAX_MINUTES =~ ^[1-9][0-9]{0,2}$ ]] && (( FUNC_MAX_MINUTES <= 120 )) ||
+        if [[ ! $FUNC_MAX_MINUTES =~ ^[1-9][0-9]{0,2}$ ]] || (( FUNC_MAX_MINUTES > 120 )); then
             fail 'FUNC_MAX_MINUTES must be a whole number from 1 to 120'
+        fi
         clock=$(TZ=Asia/Kolkata date +%H%M)
-        [[ $clock =~ ^[0-9]{4}$ && $clock < 1700 ]] ||
+        if [[ ! $clock =~ ^[0-9]{4}$ ]] || (( 10#$clock >= 1700 )); then
             fail 'Functional launches close at 17:00 Asia/Kolkata'
-        OPS_PUBLISH=0
+        fi
         run_env=("FUNC_MIN_FREE_MIB=$min_free" "FUNC_GPU_UTIL=$FUNC_GPU_UTIL"
                  "FUNC_MAX_MINUTES=$FUNC_MAX_MINUTES" "FUNCTIONAL=1" "OPS_PUBLISH=0")
         if [[ -v FUNC_BURSTGPT_DATA ]]; then run_env+=("FUNC_BURSTGPT_DATA=$FUNC_BURSTGPT_DATA"); fi
@@ -242,8 +244,9 @@ launch() {
     printf '%s\n' "$samples"
     if [[ $mode == functional ]]; then
         clock=$(TZ=Asia/Kolkata date +%H%M)
-        [[ $clock =~ ^[0-9]{4}$ && $clock < 1700 ]] ||
+        if [[ ! $clock =~ ^[0-9]{4}$ ]] || (( 10#$clock >= 1700 )); then
             fail 'Functional launches close at 17:00 Asia/Kolkata'
+        fi
     fi
     # The child writes its exit record after the queue has cleaned up its server.
     # Pass arguments directly to tmux, including values that contain spaces.
@@ -260,9 +263,9 @@ launch() {
         session_env+=(-e "$name=${!name-}")
     done
     rc=0
+    if [[ $mode == functional ]]; then run_env=(-u DRY_GPU_MEMORY_LIMIT_MIB "${run_env[@]}"); fi
     # The tmux child expands the script with its own positional arguments.
     # shellcheck disable=SC2016
-    if [[ $mode == functional ]]; then run_env=(-u DRY_GPU_MEMORY_LIMIT_MIB "${run_env[@]}"); fi
     tmux_session new-session -d -s "$session" -c "$tree" "${session_env[@]}" bash -c '
         console=$1 dgx_log=$2 mode=$3 commit=$4
         shift 4
