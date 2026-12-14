@@ -24,6 +24,20 @@ bench = ["pandas>=2.1", "vllm[bench]==0.11.1"]
 dev = ["pytest>=8", "fastapi>=0.110", "uvicorn>=0.29"]
 stress = ["hypothesis>=6"]
 online = ["river>=0.21"]
+# Everything the ops tooling imports on the DGX (queue, gateway, exporter, functional checks, reports).
+# Exact DGX versions: requirements-ops.txt. The vLLM serving stack is a separate environment.
+ops = [
+  "aiohttp>=3.9",
+  "duckdb>=1.0",
+  "fastapi>=0.110",
+  "huggingface_hub>=0.20",
+  "nvidia-ml-py>=12",
+  "prometheus_client>=0.20",
+  "psutil>=5.9",
+  "river>=0.21",
+  "uvicorn>=0.29",
+  "uvloop>=0.19; sys_platform != 'win32'",
+]
 
 [project.scripts]
 twinpipe = "twinpipe.cli:main"
