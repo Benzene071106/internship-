@@ -23,7 +23,7 @@
       "directory": "server/start-01-kzczh_j2",
       "started_at": "2026-12-14T07:12:01+00:00",
       "status": "ready",
-      "pending_drain": true,
+      "pending_drain": false,
       "gpu_selector": "0",
       "prelaunch_compute_apps": {
         "raw": "",
@@ -79,25 +79,33 @@
       "verdict": "INCONCLUSIVE"
     },
     "openloop": {
-      "status": "running",
+      "status": "completed",
       "reason": "",
       "steps": {
         "p256_o64-q50": {
-          "status": "running",
+          "status": "completed",
           "attempts": [
             {
               "directory": "openloop/p256_o64-q50/attempt-01-em8vw5pt",
-              "status": "running",
-              "started_at": "2026-12-14T07:15:12+00:00"
+              "status": "completed",
+              "started_at": "2026-12-14T07:15:12+00:00",
+              "finished_at": "2026-12-14T07:15:53+00:00"
             }
-          ]
+          ],
+          "result": "openloop/p256_o64-q50/attempt-01-em8vw5pt"
         }
-      }
+      },
+      "summary": "openloop/report-6esrihp1"
     },
     "gateway-controls": {
-      "status": "pending",
+      "status": "running",
       "reason": "",
-      "steps": {}
+      "steps": {
+        "p256_o64-controls": {
+          "status": "pending",
+          "attempts": []
+        }
+      }
     },
     "gateway": {
       "status": "pending",
@@ -115,12 +123,11 @@
       "steps": {}
     }
   },
-  "updated_at": "2026-12-14T07:15:12+00:00",
+  "updated_at": "2026-12-14T07:15:53+00:00",
   "current": {
-    "job": "openloop",
-    "key": "p256_o64-q50",
+    "job": "gateway-controls",
+    "key": "p256_o64-controls",
     "shape": "256:64",
-    "level": "50% open loop",
-    "started_at": "2026-12-14T07:15:12+00:00"
+    "level": "0% open loop"
   }
 }

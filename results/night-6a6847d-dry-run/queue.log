@@ -1,3 +1,5 @@
 Queue Git commit: 6a6847d18e415de1a88fb8d64d9e295667aac271
 INFO 12-14 07:12:00 [datasets.py:613] Sampling input_len from [256, 256] and output_len from [64, 64]
 openloop p256_o64-q50 | /home/labuser-AI-31/sweeps/night-6a6847d-dry-run/openloop/p256_o64-q50/attempt-01-em8vw5pt
+publish failed: push rejected or unavailable (check network or configured credentials): git exited 128
+p256_o64-q50: /home/labuser-AI-31/sweeps/night-6a6847d-dry-run/openloop/p256_o64-q50/attempt-01-em8vw5pt/vllm.json
