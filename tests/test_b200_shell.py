@@ -210,3 +210,32 @@ def test_gateway_salts_isolate_control_rate_arm_warmup_and_run_directory():
     salts = result.stdout.splitlines()
     assert len(salts) == len(set(salts)) == 60
     assert "gateway-aa-10-warmup:/first" in salts
+
+
+@pytest.mark.parametrize(("dry_run", "limit", "used", "passes"), [
+    ("1", "24576", 18930, True),     # idle co-tenant memory within the explicit dry-run limit
+    ("1", "24576", 24577, False),    # still enforced
+    ("1", "24577", 100, False),      # cap
+    ("1", "4095", 100, False),       # not a tightening knob
+    ("1", "abc", 100, False),
+    ("0", "24576", 100, False),      # never for a real run
+    (None, "24576", 100, False),
+])
+def test_full_sweep_dry_memory_override_is_dry_only_and_capped(dry_run, limit, used, passes):
+    script = Path(__file__).resolve().parents[1] / "b200" / "full_sweep.sh"
+    harness = """
+    nvidia-smi() { printf "0, GPU-efbe73dd-1234, %s\\n" "$MOCK_USED"; }
+    sleep() { SECONDS=$((SECONDS + 121)); }
+    mkdir() { echo "preflight passed"; exit 0; }
+    source "$0"
+    """
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="0", MOCK_USED=str(used), DRY_GPU_MEMORY_LIMIT_MIB=limit)
+    env.pop("FORCE", None)
+    env.pop("DRY_RUN", None)
+    if dry_run is not None:
+        env["DRY_RUN"] = dry_run
+    completed = subprocess.run([str(require_bash()), "-c", harness, script.as_posix()],
+                               env=env, capture_output=True, text=True, timeout=15)
+    assert (completed.returncode == 0) is passes, completed.stderr
+    if passes:
+        assert "memory limit RAISED to 24576 MiB" in completed.stderr

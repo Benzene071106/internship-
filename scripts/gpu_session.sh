@@ -163,6 +163,14 @@ launch() {
     local mode=$1 session output console samples rc dry=0 max_memory=4096 max_util=10
     local name
     local -a command session_env=()
+    if [[ -n ${DRY_GPU_MEMORY_LIMIT_MIB:-} ]]; then
+        # Dry-run-only. Utilization stays below 10%; real and F1 launches never accept it.
+        [[ $mode == dry ]] || fail 'DRY_GPU_MEMORY_LIMIT_MIB is only valid for the dry command'
+        { [[ $DRY_GPU_MEMORY_LIMIT_MIB =~ ^[0-9]+$ ]] && (( DRY_GPU_MEMORY_LIMIT_MIB >= 4096 && DRY_GPU_MEMORY_LIMIT_MIB <= 24576 )); } \
+            || fail 'DRY_GPU_MEMORY_LIMIT_MIB must be a whole number from 4096 to 24576'
+        max_memory=$DRY_GPU_MEMORY_LIMIT_MIB
+        printf '%s\n' "WARNING: dry-run memory gate raised to $max_memory MiB (utilization gate unchanged)"
+    fi
     refresh_main
     reviewed_hash "$2"
     verify_tree
@@ -208,7 +216,7 @@ launch() {
     for name in PATH PIP_USER PYTHONDONTWRITEBYTECODE GIT_TERMINAL_PROMPT GCM_INTERACTIVE \
         TMPDIR XDG_CACHE_HOME MPLCONFIGDIR HF_HUB_CACHE HF_HOME HF_HUB_OFFLINE \
         VLLM_CACHE_ROOT VLLM_CONFIG_ROOT TRITON_CACHE_DIR CUDA_CACHE_PATH TORCHINDUCTOR_CACHE_DIR \
-        CUDA_VISIBLE_DEVICES GPU_INDEX PORT MAX_BATCHED_TOKENS OPS_PUBLISH; do
+        CUDA_VISIBLE_DEVICES GPU_INDEX PORT MAX_BATCHED_TOKENS OPS_PUBLISH DRY_GPU_MEMORY_LIMIT_MIB; do
         session_env+=(-e "$name=${!name-}")
     done
     rc=0
