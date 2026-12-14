@@ -214,3 +214,60 @@ def backtest_burstgpt_rows(rows: Sequence[Any], slo_targets: Mapping[str, float]
     res = backtest_rolling_origin(series, slo_targets=slo_targets, min_windows=min_windows, horizon_windows=horizon_windows, window_s=window_s)
     res["data_source"] = "burstgpt_rows"
     return res
+
+def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, float] | None = None, min_windows: int = MIN_WINDOWS, horizon_windows: int = 4, window_s: float = WINDOW_SECONDS, max_fit_end_s: float = 4060800.0) -> dict[str, dict[str, dict[str, Any]]]:
+    targets = dict(DEFAULT_SLO_TTFT_P95_S)
+    if slo_targets:
+        targets.update(slo_targets)
+    fit_rows = [r for r in rows if float(_rv(r, "timestamp", 0.0)) < float(max_fit_end_s)]
+    series = burstgpt_rows_to_series(fit_rows, window_s=window_s)
+    methods = ("online", "batch", "autoets")
+    out: dict[str, dict[str, dict[str, Any]]] = {m: {} for m in methods}
+    for grp, g_rows in series.items():
+        tot = len(g_rows)
+        tgt = float(targets.get(grp, 3.0))
+        for m in methods:
+            alarms_fired = 0
+            true_alarms = 0
+            false_alarms = 0
+            scored = 0
+            for orig in range(min_windows, tot - horizon_windows + 1):
+                hist = g_rows[:orig]
+                fut = g_rows[orig:orig + horizon_windows]
+                act_breach = any(r.ttft_p95_s >= tgt for r in fut)
+                if m == "online":
+                    from twin.f4_online import OnlineTrend, OnlineWindowSample
+                    tr = OnlineTrend(group=grp, window_s=window_s)
+                    for w in hist:
+                        tr.learn_one(OnlineWindowSample(t_s=w.t_s, req_per_s=w.req_per_s, ttft_p95_s=w.ttft_p95_s, itl_p95_s=w.itl_p95_s))
+                    pred = tr.predict_one(tgt)
+                elif m == "batch":
+                    from twin.f4_trend import build_trend_payload
+                    pred = build_trend_payload({grp: hist}, {grp: tgt}, window_s, min_windows)["trend"]["slo_breach_eta_s"]
+                else:
+                    try:
+                        from statsforecast import StatsForecast
+                        from statsforecast.models import AutoETS
+                        import pandas as pd
+                        df = pd.DataFrame({"unique_id": grp, "ds": pd.to_datetime([w.t_s for w in hist], unit="s"), "y": [w.ttft_p95_s for w in hist]})
+                        sf = StatsForecast(models=[AutoETS(season_length=1)], freq=f"{int(window_s)}s")
+                        fc = sf.forecast(df=df, h=horizon_windows)
+                        pred_vals = fc["AutoETS"].tolist()
+                        pred = float(pred_vals[-1]) if pred_vals and max(pred_vals) >= tgt else None
+                    except Exception:
+                        pred = None
+                if pred is not None:
+                    alarms_fired += 1
+                    if act_breach:
+                        true_alarms += 1
+                        scored += 1
+                    else:
+                        false_alarms += 1
+            out[m][grp] = {
+                "windows_total": tot,
+                "eta_events_scored": "n/a (no events scored)" if scored == 0 else scored,
+                "alarms_fired": alarms_fired,
+                "true_alarms": true_alarms,
+                "false_alarms": false_alarms,
+            }
+    return out

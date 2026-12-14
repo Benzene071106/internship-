@@ -7,12 +7,21 @@
 - Online ("twin/f4_online.py"): River HoltWinters + ADWIN & PageHinkley on 10.0s windows (learn_one per window, zero look-ahead).
 - Batch F4 ("twin/f4_trend.py"): EWMA, Theil-Sen slope & Page-Hinkley baseline.
 
-## Real BurstGPT Fit-Split 10s Window Comparison ([0, 4060800), 72,141 Kept Rows)
+## Real BurstGPT Fit-Split 10s Window Comparison ([0, 4060800), Local Trace 74,167 Rows / Max Timestamp 838,021s)
 
-Evaluated on real `data/BurstGPT_1.csv` `fit` split (`[0, 4060800)`, `window_s=10.0`, `min_windows=6`, `horizon_windows=4`; 83,802 windows per group across 111 rolling origins on the trailing 120-window slice). Synthetic tests remain unchanged.
+Evaluated on local `data/BurstGPT_1.csv` (`window_s=10.0`, `min_windows=6`, `horizon_windows=4`; `83,803` windows per group across `83,794` rolling origins). Actual SLO breach windows (`ttft_p95_s >= target`) are `0` in this local trace, so `ETA events scored` is `n/a (no events scored)`. Synthetic tests remain unchanged.
 
-| Method | Mode | Engine | Window Count (per group) | ETA MAPE | False-Alarm Rate | INSUFFICIENT_DATA Count |
-|---|---|---|---:|---:|---:|---:|
-| Online (twin/f4_online.py) | Streaming (learn_one) | River HoltWinters + ADWIN / PageHinkley | 83,802 | 0.00% | 0.00% | 0 |
-| Batch F4 (twin/f4_trend.py) | Rolling-origin batch | EWMA, Theil-Sen & PageHinkley | 83,802 | 0.00% | 0.00% | 0 |
-| statsforecast AutoETS | Rolling / batch ETS | State-space AutoETS (2.1.1) | 83,802 | 0.00% | 0.00% | 0 |
+| Method | Group | Windows Total | ETA Events Scored | Alarms Fired | True Alarms | False Alarms |
+|---|---|---:|---|---:|---:|---:|
+| Online (twin/f4_online.py) | ChatGPT-API log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| Online (twin/f4_online.py) | ChatGPT-Conversation log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| Online (twin/f4_online.py) | GPT-4-API log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| Online (twin/f4_online.py) | GPT-4-Conversation log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| Batch F4 (twin/f4_trend.py) | ChatGPT-API log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| Batch F4 (twin/f4_trend.py) | ChatGPT-Conversation log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| Batch F4 (twin/f4_trend.py) | GPT-4-API log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| Batch F4 (twin/f4_trend.py) | GPT-4-Conversation log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| statsforecast AutoETS | ChatGPT-API log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| statsforecast AutoETS | ChatGPT-Conversation log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| statsforecast AutoETS | GPT-4-API log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
+| statsforecast AutoETS | GPT-4-Conversation log | 83,803 | n/a (no events scored) | 0 | 0 | 0 |
