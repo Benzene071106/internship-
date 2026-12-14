@@ -1,0 +1,42 @@
+INFO 12-14 07:14:04 [scheduler.py:216] Chunked prefill is enabled with max_num_batched_tokens=2048.
+Namespace(subparser='bench', bench_type='serve', dispatch_function=<function BenchmarkServingSubcommand.cmd at 0x719411d34f40>, seed=7, num_prompts=512, dataset_name='custom', no_stream=False, dataset_path='/home/labuser-AI-31/sweeps/night-6a6847d-dry-run/crosscheck/p256_o64-c64-ours/attempt-01-f3u72_gw/corpus.jsonl', no_oversample=True, skip_chat_template=True, disable_shuffle=True, custom_output_len=64, spec_bench_output_len=256, spec_bench_category=None, sonnet_input_len=550, sonnet_output_len=150, sonnet_prefix_len=200, sharegpt_output_len=None, blazedit_min_distance=0.0, blazedit_max_distance=1.0, random_input_len=1024, random_output_len=128, random_range_ratio=0.0, random_prefix_len=0, random_batch_size=1, no_reranker=False, random_mm_base_items_per_request=1, random_mm_num_mm_items_range_ratio=0.0, random_mm_limit_mm_per_prompt={'image': 255, 'video': 1}, random_mm_bucket_config={(256, 256, 1): 0.5, (720, 1280, 1): 0.5, (720, 1280, 16): 0.0}, hf_subset=None, hf_split=None, hf_name=None, hf_output_len=None, prefix_repetition_prefix_len=256, prefix_repetition_suffix_len=256, prefix_repetition_num_prefixes=10, prefix_repetition_output_len=128, label=None, backend='openai', base_url='http://127.0.0.1:8000', host='127.0.0.1', port=8000, endpoint='/v1/completions', header=None, max_concurrency=64, model='Qwen/Qwen3-32B-FP8', tokenizer=None, use_beam_search=False, logprobs=None, request_rate=inf, burstiness=1.0, trust_remote_code=False, disable_tqdm=True, num_warmups=64, profile=False, save_result=True, save_detailed=True, append_result=False, metadata=['corpus_count=512', 'corpus_sha256=a1564bdab245b8424d118e083dcb7c8ffce353dcc1309b689db3180a9e9fe9d6'], result_dir='/home/labuser-AI-31/sweeps/night-6a6847d-dry-run/crosscheck/p256_o64-c64-vllm/attempt-01-w0wg3skt', result_filename='vllm.json', ignore_eos=True, percentile_metrics='ttft,tpot,e2el', metric_percentiles='50,95', goodput=None, request_id_prefix='bench-6ca27ab1-', top_p=None, top_k=None, min_p=None, temperature=0.0, frequency_penalty=None, presence_penalty=None, repetition_penalty=None, tokenizer_mode='auto', served_model_name=None, lora_modules=None, ramp_up_strategy=None, ramp_up_start_rps=None, ramp_up_end_rps=None, ready_check_timeout_sec=600, extra_body={'min_tokens': 64, 'cache_salt': '/home/labuser-AI-31/sweeps/night-6a6847d-dry-run/crosscheck/p256_o64-c64-vllm/attempt-01-w0wg3skt'})
+INFO 12-14 07:14:05 [datasets.py:235] Skipping oversampling. Total samples: 512.
+Starting initial single prompt test run...
+Waiting for endpoint to become up in 600 seconds
+ |          | 00:00 elapsed, ? remaining |          | 00:00 elapsed, 00:08 remaining |          | 00:00 elapsed, 184:10:22 remaining
+Initial test run completed.
+Warming up with 64 requests...
+Warmup run completed.
+Starting main benchmark run...
+Traffic request rate: inf
+Burstiness factor: 1.0 (Poisson process)
+Maximum request concurrency: 64
+tip: install termplotlib and gnuplot to plot the metrics
+============ Serving Benchmark Result ============
+Successful requests:                     512       
+Failed requests:                         0         
+Maximum request concurrency:             64        
+Benchmark duration (s):                  63.80     
+Total input tokens:                      131072    
+Total generated tokens:                  32768     
+Request throughput (req/s):              8.03      
+Output token throughput (tok/s):         513.62    
+Peak output token throughput (tok/s):    2944.00   
+Peak concurrent requests:                128.00    
+Total Token throughput (tok/s):          2568.10   
+---------------Time to First Token----------------
+Mean TTFT (ms):                          4535.23   
+Median TTFT (ms):                        4476.89   
+P50 TTFT (ms):                           4476.89   
+P95 TTFT (ms):                           6955.41   
+-----Time per Output Token (excl. 1st token)------
+Mean TPOT (ms):                          54.54     
+Median TPOT (ms):                        62.67     
+P50 TPOT (ms):                           62.67     
+P95 TPOT (ms):                           89.59     
+----------------End-to-end Latency----------------
+Mean E2EL (ms):                          7970.97   
+Median E2EL (ms):                        7885.53   
+P50 E2EL (ms):                           7885.53   
+P95 E2EL (ms):                           9106.70   
+==================================================

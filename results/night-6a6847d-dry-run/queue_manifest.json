@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "started_at": "2026-12-14T05:30:16+00:00",
+  "started_at": "2026-12-14T07:11:56+00:00",
   "settings": {
     "force": "0",
     "dry_run": true,
@@ -20,24 +20,24 @@
   ],
   "server_attempts": [
     {
-      "directory": "server/start-01-_8xy6_jw",
-      "started_at": "2026-12-14T05:30:21+00:00",
+      "directory": "server/start-01-kzczh_j2",
+      "started_at": "2026-12-14T07:12:01+00:00",
       "status": "ready",
-      "pending_drain": false,
+      "pending_drain": true,
       "gpu_selector": "0",
       "prelaunch_compute_apps": {
         "raw": "",
         "entries": [],
         "error": null
       },
-      "wrapper_pid": 149957,
-      "proc_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:275703304",
-      "worker_pid": 149970,
-      "worker_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:275703308",
+      "wrapper_pid": 160466,
+      "proc_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:276313266",
+      "worker_pid": 160479,
+      "worker_start": "ca457e38-b4bb-44e2-8fcc-584b74d5b6fa:276313271",
       "unattributed_gpu_apps": [
         [
           "GPU-efbe73dd-3ec5-8cc6-c5d3-a3ce7704c348",
-          150498,
+          160756,
           "VLLM::EngineCore"
         ]
       ],
@@ -54,175 +54,73 @@
           "status": "completed",
           "attempts": [
             {
-              "directory": "crosscheck/p256_o64-c64-ours/attempt-01-y1k79rev",
+              "directory": "crosscheck/p256_o64-c64-ours/attempt-01-f3u72_gw",
               "status": "completed",
-              "started_at": "2026-12-14T05:32:17+00:00",
-              "finished_at": "2026-12-14T05:33:20+00:00"
+              "started_at": "2026-12-14T07:13:07+00:00",
+              "finished_at": "2026-12-14T07:13:57+00:00"
             }
           ],
-          "result": "crosscheck/p256_o64-c64-ours/attempt-01-y1k79rev"
+          "result": "crosscheck/p256_o64-c64-ours/attempt-01-f3u72_gw"
         },
         "p256_o64-c64-vllm": {
           "status": "completed",
           "attempts": [
             {
-              "directory": "crosscheck/p256_o64-c64-vllm/attempt-01-p4y9xtkx",
+              "directory": "crosscheck/p256_o64-c64-vllm/attempt-01-w0wg3skt",
               "status": "completed",
-              "started_at": "2026-12-14T05:33:21+00:00",
-              "finished_at": "2026-12-14T05:34:18+00:00"
+              "started_at": "2026-12-14T07:13:57+00:00",
+              "finished_at": "2026-12-14T07:15:12+00:00"
             }
           ],
-          "result": "crosscheck/p256_o64-c64-vllm/attempt-01-p4y9xtkx"
+          "result": "crosscheck/p256_o64-c64-vllm/attempt-01-w0wg3skt"
         }
       },
-      "summary": "crosscheck/report-3fxsy81e",
+      "summary": "crosscheck/report-12qbpkvw",
       "verdict": "INCONCLUSIVE"
     },
     "openloop": {
-      "status": "completed",
+      "status": "running",
       "reason": "",
       "steps": {
         "p256_o64-q50": {
-          "status": "completed",
+          "status": "running",
           "attempts": [
             {
-              "directory": "openloop/p256_o64-q50/attempt-01-gd69vcgt",
-              "status": "completed",
-              "started_at": "2026-12-14T05:34:18+00:00",
-              "finished_at": "2026-12-14T05:34:59+00:00"
+              "directory": "openloop/p256_o64-q50/attempt-01-em8vw5pt",
+              "status": "running",
+              "started_at": "2026-12-14T07:15:12+00:00"
             }
-          ],
-          "result": "openloop/p256_o64-q50/attempt-01-gd69vcgt"
+          ]
         }
-      },
-      "summary": "openloop/report-9lgpqlu5"
+      }
     },
     "gateway-controls": {
-      "status": "failed",
-      "reason": "p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [gateway-controls/p256_o64-controls/attempt-01-gswtykk5]",
-      "steps": {
-        "p256_o64-controls": {
-          "status": "failed",
-          "attempts": [
-            {
-              "directory": "gateway-controls/p256_o64-controls/attempt-01-gswtykk5",
-              "status": "failed",
-              "started_at": "2026-12-14T05:34:59+00:00",
-              "reason": "p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [gateway-controls/p256_o64-controls/attempt-01-gswtykk5]",
-              "finished_at": "2026-12-14T05:43:57+00:00"
-            }
-          ]
-        }
-      }
+      "status": "pending",
+      "reason": "",
+      "steps": {}
     },
     "gateway": {
-      "status": "completed",
+      "status": "pending",
       "reason": "",
-      "steps": {
-        "p256_o64-c10-warmup": {
-          "status": "completed",
-          "attempts": [
-            {
-              "directory": "gateway/p256_o64-c10-warmup/attempt-01-n32wbzti",
-              "status": "completed",
-              "started_at": "2026-12-14T05:43:57+00:00",
-              "finished_at": "2026-12-14T05:44:34+00:00"
-            }
-          ],
-          "warmup": true,
-          "scored": false,
-          "result": "gateway/p256_o64-c10-warmup/attempt-01-n32wbzti"
-        },
-        "p256_o64-c10-direct_1": {
-          "status": "completed",
-          "attempts": [
-            {
-              "directory": "gateway/p256_o64-c10-direct_1/attempt-01-dq7y5bb8",
-              "status": "completed",
-              "started_at": "2026-12-14T05:44:34+00:00",
-              "finished_at": "2026-12-14T05:45:12+00:00"
-            }
-          ],
-          "result": "gateway/p256_o64-c10-direct_1/attempt-01-dq7y5bb8"
-        },
-        "p256_o64-c10-gateway_1": {
-          "status": "completed",
-          "attempts": [
-            {
-              "directory": "gateway/p256_o64-c10-gateway_1/attempt-01-wsygtp0d",
-              "status": "completed",
-              "started_at": "2026-12-14T05:45:12+00:00",
-              "finished_at": "2026-12-14T05:45:49+00:00"
-            }
-          ],
-          "result": "gateway/p256_o64-c10-gateway_1/attempt-01-wsygtp0d"
-        },
-        "p256_o64-c10-direct_2": {
-          "status": "completed",
-          "attempts": [
-            {
-              "directory": "gateway/p256_o64-c10-direct_2/attempt-01-vc2qllup",
-              "status": "completed",
-              "started_at": "2026-12-14T05:45:49+00:00",
-              "finished_at": "2026-12-14T05:46:27+00:00"
-            }
-          ],
-          "result": "gateway/p256_o64-c10-direct_2/attempt-01-vc2qllup"
-        },
-        "p256_o64-c10-gateway_2": {
-          "status": "completed",
-          "attempts": [
-            {
-              "directory": "gateway/p256_o64-c10-gateway_2/attempt-01-qg3x5z6r",
-              "status": "completed",
-              "started_at": "2026-12-14T05:46:27+00:00",
-              "finished_at": "2026-12-14T05:47:04+00:00"
-            }
-          ],
-          "result": "gateway/p256_o64-c10-gateway_2/attempt-01-qg3x5z6r"
-        }
-      },
-      "summary": "gateway/report-gj2qzd_3",
-      "verdict": "INCONCLUSIVE"
+      "steps": {}
     },
     "controls-post": {
-      "status": "failed",
-      "reason": "p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [controls-post/p256_o64-controls/attempt-01-rw0dpuoh]",
-      "steps": {
-        "p256_o64-controls": {
-          "status": "failed",
-          "attempts": [
-            {
-              "directory": "controls-post/p256_o64-controls/attempt-01-rw0dpuoh",
-              "status": "failed",
-              "started_at": "2026-12-14T05:47:04+00:00",
-              "reason": "p256_o64-controls: gateway controls exited 1 or did not drain; see run.log [controls-post/p256_o64-controls/attempt-01-rw0dpuoh]",
-              "finished_at": "2026-12-14T05:55:58+00:00"
-            }
-          ]
-        }
-      }
+      "status": "pending",
+      "reason": "",
+      "steps": {}
     },
     "repeats": {
-      "status": "completed",
+      "status": "pending",
       "reason": "",
-      "steps": {
-        "p256_o64-c64-r1": {
-          "status": "completed",
-          "attempts": [
-            {
-              "directory": "repeats/p256_o64-c64-r1/attempt-01-1r2ig3u5",
-              "status": "completed",
-              "started_at": "2026-12-14T05:55:58+00:00",
-              "finished_at": "2026-12-14T05:56:43+00:00"
-            }
-          ],
-          "result": "repeats/p256_o64-c64-r1/attempt-01-1r2ig3u5"
-        }
-      },
-      "summary": "repeats/report-q75iv6rz"
+      "steps": {}
     }
   },
-  "updated_at": "2026-12-14T05:56:43+00:00",
-  "current": {}
+  "updated_at": "2026-12-14T07:15:12+00:00",
+  "current": {
+    "job": "openloop",
+    "key": "p256_o64-q50",
+    "shape": "256:64",
+    "level": "50% open loop",
+    "started_at": "2026-12-14T07:15:12+00:00"
+  }
 }

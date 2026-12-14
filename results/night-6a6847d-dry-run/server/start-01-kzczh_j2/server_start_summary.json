@@ -1,0 +1,89 @@
+{
+  "captured_at": "2026-12-14T07:13:07+00:00",
+  "phase": "start",
+  "reason": "READY",
+  "detail": "READY",
+  "wrapper_exit_code": null,
+  "gpu_selector": "0",
+  "gpu": {
+    "uuid": "GPU-efbe73dd-3ec5-8cc6-c5d3-a3ce7704c348",
+    "memory_used_mib": 174090,
+    "utilization_pct": 100
+  },
+  "gpu_raw": "GPU-efbe73dd-3ec5-8cc6-c5d3-a3ce7704c348, 174090, 100\n",
+  "gpu_error": null,
+  "compute_apps": {
+    "raw": "GPU-efbe73dd-3ec5-8cc6-c5d3-a3ce7704c348, 160756, VLLM::EngineCore, 157586\n",
+    "entries": [
+      {
+        "gpu_uuid": "GPU-efbe73dd-3ec5-8cc6-c5d3-a3ce7704c348",
+        "pid": 160756,
+        "name": "VLLM::EngineCore",
+        "memory_mib": 157586
+      }
+    ],
+    "error": null
+  },
+  "prelaunch_compute_apps": {
+    "raw": "",
+    "entries": [],
+    "error": null
+  },
+  "neighbour_memory_mib": 0,
+  "unattributed_memory_mib": 157586,
+  "memory_failure_in_log": false,
+  "vllm_log": {
+    "file": "vllm_20261214-071201-160466.log",
+    "last_40_lines": [
+      "Capturing CUDA graphs (decode, FULL):  18%|\u2588\u258a        | 9/51 [00:00<00:04, 10.32it/s]",
+      "Capturing CUDA graphs (decode, FULL):  22%|\u2588\u2588\u258f       | 11/51 [00:01<00:03, 10.58it/s]",
+      "Capturing CUDA graphs (decode, FULL):  25%|\u2588\u2588\u258c       | 13/51 [00:01<00:03, 10.88it/s]",
+      "Capturing CUDA graphs (decode, FULL):  29%|\u2588\u2588\u2589       | 15/51 [00:01<00:03, 11.27it/s]",
+      "Capturing CUDA graphs (decode, FULL):  33%|\u2588\u2588\u2588\u258e      | 17/51 [00:01<00:02, 11.85it/s]",
+      "Capturing CUDA graphs (decode, FULL):  37%|\u2588\u2588\u2588\u258b      | 19/51 [00:01<00:02, 12.57it/s]",
+      "Capturing CUDA graphs (decode, FULL):  41%|\u2588\u2588\u2588\u2588      | 21/51 [00:01<00:02, 12.33it/s]",
+      "Capturing CUDA graphs (decode, FULL):  45%|\u2588\u2588\u2588\u2588\u258c     | 23/51 [00:02<00:02, 13.33it/s]",
+      "Capturing CUDA graphs (decode, FULL):  49%|\u2588\u2588\u2588\u2588\u2589     | 25/51 [00:02<00:01, 13.72it/s]",
+      "Capturing CUDA graphs (decode, FULL):  53%|\u2588\u2588\u2588\u2588\u2588\u258e    | 27/51 [00:02<00:01, 13.87it/s]",
+      "Capturing CUDA graphs (decode, FULL):  57%|\u2588\u2588\u2588\u2588\u2588\u258b    | 29/51 [00:02<00:01, 14.27it/s]",
+      "Capturing CUDA graphs (decode, FULL):  61%|\u2588\u2588\u2588\u2588\u2588\u2588    | 31/51 [00:02<00:01, 14.74it/s]",
+      "Capturing CUDA graphs (decode, FULL):  65%|\u2588\u2588\u2588\u2588\u2588\u2588\u258d   | 33/51 [00:02<00:01, 15.24it/s]",
+      "Capturing CUDA graphs (decode, FULL):  69%|\u2588\u2588\u2588\u2588\u2588\u2588\u258a   | 35/51 [00:02<00:00, 16.01it/s]",
+      "Capturing CUDA graphs (decode, FULL):  73%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258e  | 37/51 [00:02<00:00, 15.75it/s]",
+      "Capturing CUDA graphs (decode, FULL):  76%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258b  | 39/51 [00:03<00:00, 16.15it/s]",
+      "Capturing CUDA graphs (decode, FULL):  80%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588  | 41/51 [00:03<00:00, 16.42it/s]",
+      "Capturing CUDA graphs (decode, FULL):  84%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258d | 43/51 [00:03<00:00, 16.65it/s]",
+      "Capturing CUDA graphs (decode, FULL):  88%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258a | 45/51 [00:03<00:00, 16.79it/s]",
+      "Capturing CUDA graphs (decode, FULL):  94%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258d| 48/51 [00:03<00:00, 19.37it/s]",
+      "Capturing CUDA graphs (decode, FULL): 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 51/51 [00:03<00:00, 22.13it/s]",
+      "Capturing CUDA graphs (decode, FULL): 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 51/51 [00:03<00:00, 14.17it/s]",
+      "\u001b[1;36m(EngineCore_DP0 pid=160756)\u001b[0;0m INFO 12-14 07:13:04 [gpu_model_runner.py:4240] Graph capturing finished in 9 secs, took 1.54 GiB",
+      "\u001b[1;36m(EngineCore_DP0 pid=160756)\u001b[0;0m INFO 12-14 07:13:04 [core.py:250] init engine (profile, create kv cache, warmup model) took 42.44 seconds",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [api_server.py:1725] Supported tasks: ['generate']",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m WARNING 12-14 07:13:05 [model.py:1568] Default sampling parameters have been overridden by the model's Hugging Face generation config recommended from the model creator. If this is not intended, please relaunch vLLM instance with `--generation-config vllm`.",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [serving_responses.py:154] Using default chat sampling params from model: {'temperature': 0.6, 'top_k': 20, 'top_p': 0.95}",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [serving_chat.py:131] Using default chat sampling params from model: {'temperature': 0.6, 'top_k': 20, 'top_p': 0.95}",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [serving_completion.py:73] Using default completion sampling params from model: {'temperature': 0.6, 'top_k': 20, 'top_p': 0.95}",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [serving_chat.py:131] Using default chat sampling params from model: {'temperature': 0.6, 'top_k': 20, 'top_p': 0.95}",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [api_server.py:2052] Starting vLLM API server 0 on http://127.0.0.1:8000",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [launcher.py:38] Available routes are:",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [launcher.py:46] Route: /openapi.json, Methods: GET, HEAD",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [launcher.py:46] Route: /docs, Methods: GET, HEAD",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [launcher.py:46] Route: /docs/oauth2-redirect, Methods: GET, HEAD",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [launcher.py:46] Route: /redoc, Methods: GET, HEAD",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO 12-14 07:13:05 [launcher.py:46] Route: /metrics, Methods: GET",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO:     Started server process [160479]",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO:     Waiting for application startup.",
+      "\u001b[1;36m(APIServer pid=160479)\u001b[0;0m INFO:     Application startup complete."
+    ]
+  },
+  "launcher_log": {
+    "file": "launcher.log",
+    "last_40_lines": [
+      "DRY RUN: relaxed GPU memory limit 4096 MiB (co-tenant allowed, measurements not valid)",
+      "DRY RUN: memory limit RAISED to 24576 MiB by DRY_GPU_MEMORY_LIMIT_MIB; a co-tenant holds that memory, measurements not valid",
+      "[07:12:01] vLLM pid 160479; waiting for /health",
+      "[07:13:06] vLLM ready"
+    ]
+  }
+}
