@@ -51,6 +51,15 @@ limit=2048
 if [[ ${DRY_RUN:-0} == 1 ]]; then
   limit=4096
   echo "DRY RUN: relaxed GPU memory limit 4096 MiB (co-tenant allowed, measurements not valid)" >&2
+  if [[ -n ${DRY_GPU_MEMORY_LIMIT_MIB:-} ]]; then
+    # Explicit, dry-run-only override. 24576 MiB keeps vLLM's 0.85 reservation inside a ~179 GiB card.
+    { [[ $DRY_GPU_MEMORY_LIMIT_MIB =~ ^[0-9]+$ ]] && (( DRY_GPU_MEMORY_LIMIT_MIB >= 4096 && DRY_GPU_MEMORY_LIMIT_MIB <= 24576 )); } \
+      || fail "DRY_GPU_MEMORY_LIMIT_MIB must be a whole number from 4096 to 24576"
+    limit=$DRY_GPU_MEMORY_LIMIT_MIB
+    echo "DRY RUN: memory limit RAISED to $limit MiB by DRY_GPU_MEMORY_LIMIT_MIB; a co-tenant holds that memory, measurements not valid" >&2
+  fi
+elif [[ -n ${DRY_GPU_MEMORY_LIMIT_MIB:-} ]]; then
+  fail "DRY_GPU_MEMORY_LIMIT_MIB is only valid with DRY_RUN=1"
 fi
 gpu_deadline=$((SECONDS + 120))
 while :; do

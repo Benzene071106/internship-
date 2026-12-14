@@ -29,4 +29,4 @@ online = ["river>=0.21"]
 twinpipe = "twinpipe.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["twinpipe*", "gateway*", "replay*", "b200*"]
+include = ["twinpipe*", "gateway*", "replay*", "b200*", "incidents*"]

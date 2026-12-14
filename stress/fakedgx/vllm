@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Fake `vllm serve` with a real prefix cache keyed by (cache_salt, prompt)."""
+import asyncio, json, os, sys, time
+from collections import deque
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] != "serve":
+        print("fake vllm: only 'serve' is supported", file=sys.stderr); return 2
+    port = int(args[args.index("--port") + 1])
+    names = []
+    i = args.index("--served-model-name") + 1
+    while i < len(args) and not args[i].startswith("--"):
+        names.append(args[i]); i += 1
+    from aiohttp import web
+    seen, recent = set(), deque(maxlen=1000)
+    st = {"running": 0, "gen": 0, "ok": 0}
+    buckets = [0.005, 0.01, 0.02, 0.04, 0.06, 0.08, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 40]
+    hist = {k: [[0]*len(buckets), 0, 0.0] for k in ("ttft", "itl", "e2e")}
+    def observe(k, v):
+        h = hist[k]
+        for j, b in enumerate(buckets):
+            if v <= b: h[0][j] += 1
+        h[1] += 1; h[2] += v
+    async def health(_): return web.Response(text="")
+    async def models(_): return web.json_response({"object": "list", "data": [{"id": n, "object": "model"} for n in names]})
+    async def metrics(_):
+        lines = []
+        for k, name in (("ttft", "time_to_first_token_seconds"), ("itl", "inter_token_latency_seconds"), ("e2e", "e2e_request_latency_seconds")):
+            h = hist[k]
+            for j, b in enumerate(buckets):
+                lines.append(f'vllm:{name}_bucket{{le="{b}",model_name="{names[0]}"}} {h[0][j]}')
+            lines.append(f'vllm:{name}_bucket{{le="+Inf",model_name="{names[0]}"}} {h[1]}')
+            lines.append(f'vllm:{name}_count{{model_name="{names[0]}"}} {h[1]}')
+            lines.append(f'vllm:{name}_sum{{model_name="{names[0]}"}} {h[2]}')
+        lines += [f'vllm:num_requests_running{{model_name="{names[0]}"}} {st["running"]}',
+                  f'vllm:num_requests_waiting{{model_name="{names[0]}"}} 0',
+                  f'vllm:kv_cache_usage_perc{{model_name="{names[0]}"}} {min(1.0, st["running"]/512):.4f}',
+                  f'vllm:num_preemptions_total{{model_name="{names[0]}"}} 0',
+                  f'vllm:generation_tokens_total{{model_name="{names[0]}"}} {st["gen"]}',
+                  f'vllm:request_success_total{{model_name="{names[0]}",finished_reason="length"}} {st["ok"]}']
+        return web.Response(text="\n".join(lines) + "\n")
+    async def completions(request):
+        body = await request.json()
+        prompt = body.get("prompt", "")
+        key = (body.get("cache_salt"), json.dumps(prompt)[:400])
+        hit = key in seen; seen.add(key); recent.append(hit)
+        n = int(body.get("max_tokens") or body.get("max_completion_tokens") or 16)
+        ptoks = len(prompt) if isinstance(prompt, list) else max(1, len(str(prompt).split()))
+        t0 = time.perf_counter(); st["running"] += 1
+        try:
+            await asyncio.sleep(0.015 if hit else 0.05)
+            if not body.get("stream"):
+                await asyncio.sleep(0.002 * n)
+                st["gen"] += n; st["ok"] += 1
+                observe("ttft", time.perf_counter() - t0); observe("e2e", time.perf_counter() - t0)
+                return web.json_response({"id": "c", "object": "text_completion", "choices": [{"index": 0, "text": " x" * n, "finish_reason": "length"}],
+                                          "usage": {"prompt_tokens": ptoks, "completion_tokens": n, "total_tokens": ptoks + n}})
+            resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+            await resp.prepare(request)
+            last = None
+            for k in range(n):
+                now = time.perf_counter()
+                if k == 0: observe("ttft", now - t0)
+                elif last: observe("itl", now - last)
+                last = now
+                await resp.write(b"data: " + json.dumps({"id": "c", "object": "text_completion", "choices": [{"index": 0, "text": " t", "finish_reason": None}]}).encode() + b"\n\n")
+                await asyncio.sleep(0.002)
+            st["gen"] += n; st["ok"] += 1
+            await resp.write(b"data: " + json.dumps({"id": "c", "choices": [{"index": 0, "text": "", "finish_reason": "length"}], "usage": {"prompt_tokens": ptoks, "completion_tokens": n, "total_tokens": ptoks + n}}).encode() + b"\n\n")
+            await resp.write(b"data: [DONE]\n\n")
+            observe("e2e", time.perf_counter() - t0)
+            return resp
+        finally:
+            st["running"] -= 1
+    async def logger(app):
+        async def loop():
+            while True:
+                await asyncio.sleep(2)
+                rate = 100.0 * sum(recent) / len(recent) if recent else 0.0
+                print(f"INFO Engine 000: Avg prompt throughput: 1.0 tokens/s, Running: {st['running']} reqs, Waiting: 0 reqs, GPU KV cache usage: 1.0%, Prefix cache hit rate: {rate:.1f}%", flush=True)
+        app["l"] = asyncio.create_task(loop())
+    app = web.Application(); app.on_startup.append(logger)
+    app.router.add_get("/health", health); app.router.add_get("/v1/models", models); app.router.add_get("/metrics", metrics)
+    app.router.add_post("/v1/completions", completions)
+    web.run_app(app, host="127.0.0.1", port=port, print=None)
+
+sys.exit(main())
