@@ -57,5 +57,11 @@ class F4TrendTests(unittest.TestCase):
         d["ChatGPT-API log"]=[WindowSample(i*10.0,5.0,round(0.5+0.1*i,6),0.022) for i in range(8)]
         self.assertIsNotNone(build_trend_payload(d,{"ChatGPT-API log":1.0},10.0,MIN_WINDOWS)["trend"]["slo_breach_eta_s"])
 
+    def test_evaluate_fit_split_per_group_ramp_fixture(self):
+        from twin.f4_trend import evaluate_fit_split_per_group
+        rows = [{"timestamp": i * 10.0, "group": "ChatGPT-API log", "request_tokens": 200 + i * 250, "response_tokens": 100} for i in range(12)]
+        res = evaluate_fit_split_per_group(rows, slo_targets={"ChatGPT-API log": 0.45}, min_windows=6, horizon_windows=2, window_s=10.0, max_fit_end_s=200.0, step=1, rolling_window=6, groups=("ChatGPT-API log",))
+        self.assertGreater(res["online"]["ChatGPT-API log"]["alarms_fired"], 0)
+
 if __name__ == "__main__":
     unittest.main()
