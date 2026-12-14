@@ -89,6 +89,7 @@ printf '# HELP gateway_requests_total Requests\n'
     executable(fake / "flock", '[[ "$*" == "-n 9" ]]\n')
     executable(ops / "python", r'''
 printf 'python dry=%s force=%s %s\n' "${DRY_RUN:-}" "${FORCE:-}" "$*" >> "$HOME/calls"
+printf 'dry-limit=%s\n' "${DRY_GPU_MEMORY_LIMIT_MIB:-}" >> "$HOME/calls"
 if [[ $1 == - ]]; then exec "$TEST_PYTHON" "$@"; fi
 if [[ ${3:-} == --plan ]]; then printf 'mock plan dry=%s\n' "$DRY_RUN"; exit; fi
 printf '%s\n' "${TEST_CHILD_LOG:-mock child}"
@@ -216,3 +217,21 @@ def test_live_and_report(session, tmp_path):
     stdout = ok(run("report", out))
     assert "night-report" in stdout and "reports" in stdout and "DGX_LOG.md" in stdout
     assert run("report", tmp_path).returncode != 0
+
+
+def test_dry_memory_override_raises_memory_gate_only_for_dry(session, tmp_path):
+    run, calls = session
+    short = COMMIT[:7]
+    ok(run("prep", short))
+    busy = "0, GPU-a0, 18930, 0"
+    assert "GPU gate failed" in run("dry", short, TEST_GPU=busy).stderr
+    assert "4096 to 24576" in run("dry", short, TEST_GPU=busy, DRY_GPU_MEMORY_LIMIT_MIB="99999").stderr
+    assert "4096 to 24576" in run("dry", short, TEST_GPU=busy, DRY_GPU_MEMORY_LIMIT_MIB="1000").stderr
+    assert "GPU gate failed" in run("dry", short, TEST_GPU="0, GPU-a0, 18930, 10",
+                                    DRY_GPU_MEMORY_LIMIT_MIB="24576").stderr
+    assert "only valid for the dry command" in run("real", short, DRY_GPU_MEMORY_LIMIT_MIB="24576").stderr
+    assert "new-session" not in calls.read_text()
+    stdout = ok(run("dry", short, TEST_GPU=busy, DRY_GPU_MEMORY_LIMIT_MIB="24576"))
+    assert "dry-run memory gate raised to 24576 MiB" in stdout
+    assert f"session=dry-{short}" in calls.read_text()
+    assert "dry-limit=24576" in calls.read_text()  # reaches the queue's environment
