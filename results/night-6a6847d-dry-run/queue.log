@@ -27,3 +27,4 @@ Normal acceptance
 Overall: INCONCLUSIVE (controls bracket failed: pre|post)
 repeats p256_o64-c64-r1 | /home/labuser-AI-31/sweeps/night-6a6847d-dry-run/repeats/p256_o64-c64-r1/attempt-01-1r2ig3u5
 publish failed: push rejected or unavailable (check network or configured credentials): git exited 128
+publish failed: push rejected or unavailable (check network or configured credentials): git exited 128
