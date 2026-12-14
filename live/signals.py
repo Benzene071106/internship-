@@ -14,14 +14,17 @@ from monitoring.render_rules import render
 from twin.f4_trend import build_trend_payload
 from twinpipe.contracts import Mechanism as SimulatorMechanism, TrafficMeta, TrafficRequest
 from twinpipe.outcomes import SLOs
+from twinpipe.measurements import excluded, excluded_path
 
 
 WINDOW_S = 10
 
 
 def read_rows(path):
+    if excluded_path(path):
+        raise ValueError("Functional or invalid measurements cannot be used for signals")
     with path.open(encoding="utf-8") as file:
-        return [json.loads(line) for line in file if line.strip()]
+        return [row for line in file if line.strip() and not excluded(row := json.loads(line))]
 
 
 def number(value):

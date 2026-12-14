@@ -13,28 +13,35 @@ gpu_index=${GPU_INDEX:-0}
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 usage() {
-    printf '%s\n' 'gpu_session.sh status | prep HASH | dry HASH | real HASH | f1 HASH | live HASH --frames N | report DIR'
+    printf '%s\n' 'gpu_session.sh status | prep HASH | dry HASH | real HASH | f1 HASH | functional HASH | live HASH --frames N | report DIR'
 }
 
 git_session() { git --git-dir="$repo" "$@"; }
 tmux_session() { tmux -S "$socket" "$@"; }
 
 gpu_samples() {
+    local min_free=${3:-} query=index,uuid,memory.used,utilization.gpu
+    if [[ -n $min_free ]]; then query=index,uuid,memory.used,memory.total; fi
     local max_memory=${1:-} max_util=${2:-} sample index uuid identity='' memory util i
     [[ $gpu_index =~ ^(0|[1-9][0-9]*)$ ]] || fail 'GPU_INDEX must be an integer index'
     for i in 1 2 3; do
-        sample=$(timeout 5 nvidia-smi -i "$gpu_index" --query-gpu=index,uuid,memory.used,utilization.gpu \
+        sample=$(timeout 5 nvidia-smi -i "$gpu_index" --query-gpu="$query" \
             --format=csv,noheader,nounits) || fail 'GPU query failed'
         printf 'GPU sample %s/3: %s\n' "$i" "$sample"
         sample=${sample//[[:space:]]/}
         [[ $sample =~ ^([0-9]+),(GPU-[[:xdigit:]-]+),([0-9]+),([0-9]+)$ ]] || fail 'Malformed GPU sample'
         index=${BASH_REMATCH[1]} uuid=${BASH_REMATCH[2]}
         memory=$((10#${BASH_REMATCH[3]})) util=$((10#${BASH_REMATCH[4]}))
-        if [[ $index != "$gpu_index" || ( -n $identity && $identity != "$uuid" ) ]] || (( util > 100 )); then
+        if [[ $index != "$gpu_index" || ( -n $identity && $identity != "$uuid" ) ]]; then
             fail 'Unexpected GPU identity or utilization'
         fi
         identity=$uuid
-        if [[ -n $max_memory ]] && (( memory > max_memory || util >= max_util )); then
+        if [[ -n $min_free ]]; then
+            (( util >= memory && util - memory >= min_free )) ||
+                fail "GPU gate failed: require at least $min_free MiB free"
+        elif (( util > 100 )); then
+            fail 'Unexpected GPU identity or utilization'
+        elif [[ -n $max_memory ]] && (( memory > max_memory || util >= max_util )); then
             fail "GPU gate failed: require memory <= $max_memory MiB and utilization < $max_util%"
         fi
         if (( i < 3 )); then sleep 5; fi
@@ -49,7 +56,7 @@ status() {
     if ! tmux_session list-sessions 2>/dev/null; then printf '%s\n' 'None'; fi
     (gpu_samples) || rc=$?
     if [[ -f $dgx_log ]]; then tail -n 5 -- "$dgx_log"; fi
-    for data in "$sweeps"/night-*/STATUS.md; do
+    for data in "$sweeps"/night-*/STATUS.md "$sweeps"/functional-*/STATUS.md; do
         [[ -f $data ]] || continue
         printf '\n%s\n' "$data"
         cat -- "$data"
@@ -132,6 +139,8 @@ folder = Path(sys.argv[1])
 expected = sys.argv[2:]
 try:
     state = json.loads((folder / "queue_manifest.json").read_text(encoding="utf-8"))
+    if state.get("measurements_valid") is False or state.get("settings", {}).get("measurements_valid") is False:
+        raise ValueError("measurements are not valid for reports")
     jobs = state["jobs"]
     if (state["current"] != {} or not jobs or set(state["job_order"]) != set(jobs)
             or any(job["status"] not in {"completed", "failed", "skipped"} for job in jobs.values())):
@@ -161,7 +170,30 @@ PY
 
 launch() {
     local mode=$1 session output console samples rc dry=0 max_memory=4096 max_util=10
-    local name
+    local name min_free='' clock utc_stamp
+    local -a run_env=()
+    if [[ $mode == functional ]]; then
+        [[ ${DRY_RUN:-0} != 1 && ! -v DRY_GPU_MEMORY_LIMIT_MIB ]] ||
+            fail 'FUNCTIONAL is incompatible with DRY_RUN=1 or DRY_GPU_MEMORY_LIMIT_MIB'
+        min_free=${FUNC_MIN_FREE_MIB-90000}
+        FUNC_GPU_UTIL=${FUNC_GPU_UTIL-0.45}
+        FUNC_MAX_MINUTES=${FUNC_MAX_MINUTES-90}
+        if [[ ! $min_free =~ ^[1-9][0-9]{4,5}$ ]] || (( min_free < 60000 || min_free > 140000 )); then
+            fail 'FUNC_MIN_FREE_MIB must be a whole number from 60000 to 140000'
+        fi
+        [[ $FUNC_GPU_UTIL =~ ^0\.([34][0-9]*|5([0-4][0-9]*|50*)?)$ ]] ||
+            fail 'FUNC_GPU_UTIL must be a decimal from 0.30 to 0.55'
+        if [[ ! $FUNC_MAX_MINUTES =~ ^[1-9][0-9]{0,2}$ ]] || (( FUNC_MAX_MINUTES > 120 )); then
+            fail 'FUNC_MAX_MINUTES must be a whole number from 1 to 120'
+        fi
+        clock=$(TZ=Asia/Kolkata date +%H%M)
+        if [[ ! $clock =~ ^[0-9]{4}$ ]] || (( 10#$clock >= 1700 )); then
+            fail 'Functional launches close at 17:00 Asia/Kolkata'
+        fi
+        run_env=("FUNC_MIN_FREE_MIB=$min_free" "FUNC_GPU_UTIL=$FUNC_GPU_UTIL"
+                 "FUNC_MAX_MINUTES=$FUNC_MAX_MINUTES" "FUNCTIONAL=1" "OPS_PUBLISH=0")
+        if [[ -v FUNC_BURSTGPT_DATA ]]; then run_env+=("FUNC_BURSTGPT_DATA=$FUNC_BURSTGPT_DATA"); fi
+    fi
     local -a command session_env=()
     if [[ -n ${DRY_GPU_MEMORY_LIMIT_MIB:-} ]]; then
         # Dry-run-only. Utilization stays below 10%; real and F1 launches never accept it.
@@ -174,6 +206,10 @@ launch() {
     refresh_main
     reviewed_hash "$2"
     verify_tree
+    inside "$socket"
+    if tmux_session list-sessions -F '#{session_name}' 2>/dev/null | grep -E '^(dry|real|f1|functional)-[0-9a-f]{7}$'; then
+        fail 'A GPU session from this runbook is already active'
+    fi
     if [[ $mode == real || $mode == f1 ]]; then
         finished "$sweeps/night-$hash-dry-run" "$commit" "$runs/dry-$hash.log"
     fi
@@ -181,6 +217,10 @@ launch() {
     output=$sweeps/night-$hash
     if [[ $mode == dry ]]; then dry=1; output+=-dry-run; fi
 
+    if [[ $mode == functional ]]; then
+        utc_stamp=$(date -u +%Y%m%dT%H%M%S%NZ)
+        output=$sweeps/$session-$utc_stamp
+    fi
     if [[ $mode == f1 ]]; then
         max_memory=954 max_util=5
         output=$sweeps/f1-$hash
@@ -193,18 +233,21 @@ launch() {
     fi
 
     console=$runs/$session.log
+    if [[ $mode == functional ]]; then console=$runs/$session-$utc_stamp.log; fi
     inside "$output"
     inside "$console"
     [[ ! -e $console && ! -e $output ]] || fail 'Run artifacts already exist; inspect the recorded attempt'
-    inside "$socket"
-    if tmux_session list-sessions -F '#{session_name}' 2>/dev/null | grep -E '^(dry|real|f1)-[0-9a-f]{7}$'; then
-        fail 'A GPU session from this runbook is already active'
-    fi
-    if ! samples=$(gpu_samples "$max_memory" "$max_util"); then
+    if ! samples=$(gpu_samples "$max_memory" "$max_util" "$min_free"); then
         printf '%s\n' "$samples"
         fail 'Launch refused by GPU gate'
     fi
     printf '%s\n' "$samples"
+    if [[ $mode == functional ]]; then
+        clock=$(TZ=Asia/Kolkata date +%H%M)
+        if [[ ! $clock =~ ^[0-9]{4}$ ]] || (( 10#$clock >= 1700 )); then
+            fail 'Functional launches close at 17:00 Asia/Kolkata'
+        fi
+    fi
     # The child writes its exit record after the queue has cleaned up its server.
     # Pass arguments directly to tmux, including values that contain spaces.
     (set -o noclobber; : > "$console") || fail 'Could not reserve a fresh session log'
@@ -220,6 +263,7 @@ launch() {
         session_env+=(-e "$name=${!name-}")
     done
     rc=0
+    if [[ $mode == functional ]]; then run_env=(-u DRY_GPU_MEMORY_LIMIT_MIB "${run_env[@]}"); fi
     # The tmux child expands the script with its own positional arguments.
     # shellcheck disable=SC2016
     tmux_session new-session -d -s "$session" -c "$tree" "${session_env[@]}" bash -c '
@@ -231,7 +275,7 @@ launch() {
         printf "%s exit %s %s rc=%s\n" "$(date -u +%FT%TZ)" "$mode" "$commit" "$rc" >> "$dgx_log"
         exit "$rc"
     ' bash "$console" "$dgx_log" "$mode" "$commit" \
-        env -u FORCE "DRY_RUN=$dry" "$ops/python" "${command[@]}" 9>&- || rc=$?
+        env -u FORCE -u FUNCTIONAL "${run_env[@]}" "DRY_RUN=$dry" "$ops/python" "${command[@]}" 9>&- || rc=$?
     if (( rc )); then
         printf '%s tmux launch failed %s %s rc=%s\n' "$(date -u +%FT%TZ)" "$mode" "$commit" "$rc" >> "$dgx_log"
         fail "tmux failed to start $session"
@@ -251,6 +295,9 @@ live_capture() {
     # Live viewing does not perform a Git fetch during the measurement.
     reviewed_hash "$1"
     verify_tree
+    if tmux_session list-sessions -F '#{session_name}' 2>/dev/null | grep -E '^functional-[0-9a-f]{7}$'; then
+        fail 'Live measurement capture is disabled during functional runs'
+    fi
     gateway_running || fail 'Gateway metrics are not available on port 8001'
     directory=$(mktemp -d "$runs/live-$hash-XXXXXXXX")
     cd "$tree"
@@ -283,7 +330,7 @@ report() {
 
 case ${1:-} in
     status) [[ $# == 1 ]] || fail 'Usage: status'; status; exit ;;
-    prep|dry|real|f1|report) [[ $# == 2 ]] || fail 'Expected one argument' ;;
+    prep|dry|real|f1|functional|report) [[ $# == 2 ]] || fail 'Expected one argument' ;;
     live) [[ $# == 4 && $3 == --frames ]] || fail 'Usage: live HASH --frames N' ;;
     *) usage; exit 2 ;;
 esac

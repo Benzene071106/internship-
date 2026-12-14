@@ -34,6 +34,27 @@ Real and F1 require the matching dry run to have ended with a terminal manifest 
 
 F1 also requires memory at most 954 MiB and utilization below 5% for three samples. Set `F1_ALLOCATION` to the approved clean-slot evidence identifier and `F1_MAX_SEQS` to the approved sequence limit before running it. The collector checks the grid against the actual startup KV capacity. Tier A acquisition is separate from scoring. [F1 confirmation protocol](f1_clean_confirmation_protocol.md)
 
+## Functional mode
+
+Run `bash gpu_session.sh functional "$REVIEW_HASH"` for correctness checks on a shared B200. Prepare the reviewed hash first. Functional launches do not require a completed dry run. They run exclusively with respect to the dry, real, F1 and other functional sessions managed by this runbook.
+
+Three samples, five seconds apart, must each have enough free device memory (total minus used). vLLM checks the same threshold again before it starts. The gate ignores utilization. A startup memory error ends the attempt with the server log as evidence. `FORCE=1`, `DRY_RUN=1` and any set `DRY_GPU_MEMORY_LIMIT_MIB` are refused for functional runs.
+
+| Setting | Default | Accepted values |
+|---|---|---|
+| `FUNC_MIN_FREE_MIB` | 90000 | Integer 60000 through 140000 MiB |
+| `FUNC_GPU_UTIL` | 0.45 | Decimal 0.30 through 0.55, inclusive |
+| `FUNC_MAX_MINUTES` | 90 | Integer 1 through 120 minutes, including shutdown |
+| `FUNC_BURSTGPT_DATA` | `data/BurstGPT_1.csv` in the reviewed worktree | Path to the verified BurstGPT CSV. Use an absolute path for data kept outside the worktree. |
+| `FUNCTIONAL` | Set to 1 by the launcher | Internal queue and server mode switch |
+| `OPS_PUBLISH` | Forced to 0 | Publication disabled in this mode |
+
+Launches close at **17:00 Asia/Kolkata**. The earlier of the configured time box and **17:30 Asia/Kolkata** is the shutdown deadline. The queue reserves time to stop the gateway and vLLM before that deadline, then the launcher records `SESSION_EXIT`.
+
+The Ops environment must already contain DuckDB and the normal gateway and vLLM dependencies. On the functional site, Prometheus on port 9090 must scrape the gateway at `127.0.0.1:8001` and forward the Watchdog rule to Alertmanager on port 9093. These checks read the existing monitoring services. The queue checks a streamed completion, gateway trace propagation and group admission, a verified FIT BurstGPT window compressed 2? at no more than four replay admissions per second, DuckDB row and trace reconciliation with a Parquet round trip, and the Prometheus-to-Alertmanager path.
+
+Each launch uses a new `~/sweeps/functional-<hash>-<UTC stamp>/` and a matching console log under `~/runs`. Read `FUNCTIONAL_REPORT.md` for one PASS/FAIL per check with an evidence path. Functional manifests, status and summaries mark `mode: functional` and `measurements_valid: false`. Never use those artifacts for benchmark results, fits or performance reports.
+
 ## Optional live capture
 
 While the gateway is serving on port 8001, run `bash gpu_session.sh live "$REVIEW_HASH" --frames 12` from a second terminal in `~/runs`. It polls gateway and vLLM metrics locally at the default 10-second window. The script prints the JSONL path and stops its collector if the gateway disappears. Use `status` to inspect default and runbook tmux sessions without changing the run. The runbook uses the socket at ~/runs/gpu-session.tmux.

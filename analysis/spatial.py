@@ -13,6 +13,7 @@ import numpy as np
 
 from b200.loadtest import knee_hint
 from twinpipe.outcomes import SLOs
+from twinpipe.measurements import excluded
 
 
 SHAPES = ((256, 64), (256, 512), (2048, 64), (2048, 512))
@@ -27,7 +28,7 @@ def read_published(ref):
     for prompt, output in SHAPES:
         path = f"results/sweep/points_p{prompt}_o{output}.csv"
         content = subprocess.check_output(["git", "show", f"{commit}:{path}"], cwd=ROOT, encoding="utf-8")
-        sweeps[prompt, output] = list(csv.DictReader(StringIO(content)))
+        sweeps[prompt, output] = [row for row in csv.DictReader(StringIO(content)) if not excluded(row)]
     return sweeps, {"kind": "historical_shared_gpu", "commit": commit}
 
 

@@ -9,6 +9,9 @@ from bench.guidellm_crosscheck import VERSION, venv_bin
 BENCH_INSTALL = "python -m pip install -e '.[bench]'"
 GUIDE_INSTALL = f"~/venvs/guidellm/bin/python -m pip install 'guidellm=={VERSION}'"
 JOB_IMPORTS = {
+    "server-smoke": {"aiohttp": "pip install aiohttp"},
+    "gateway-smoke": {"yaml": "pip install pyyaml", "prometheus_client": "pip install prometheus_client"},
+    "telemetry": {"duckdb": "install DuckDB in the Ops venv before scheduling functional mode"},
     "crosscheck": {"pandas": BENCH_INSTALL, "transformers": BENCH_INSTALL,
                    "vllm.benchmarks.datasets": BENCH_INSTALL},
     "openloop": {"pandas": BENCH_INSTALL, "transformers": BENCH_INSTALL,
