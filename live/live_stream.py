@@ -134,6 +134,14 @@ def quantile_ms(buckets):
         lower, count = edge, seen
 
 
+def group_seen(metrics, group):
+    """True if any gateway series in this scrape carries the group label."""
+    if metrics is None:
+        return False
+    return any(dict(labels).get("group") == group
+               for name, values in metrics.items() if name.startswith("gateway_") for labels in values)
+
+
 def group_kv(metrics, group):
     for name in KV_METRICS:
         readings = series(metrics, name, group=group)
@@ -194,6 +202,10 @@ class LiveFrames:
                 if values is not None:
                     rate = sum(values.values()) / width
                 count, shape_mix = completed_shapes(before, after, group)
+                if not group_seen(before, group) and not group_seen(after, group):
+                    # A configured group the gateway has never served is idle, not unknown.
+                    # Without this, one quiet SLO group blanks live F2 and F3 for everyone.
+                    rate, count, shape_mix = 0.0, 0, []
                 for metric in latencies:
                     buckets = histogram(before, after, metric, group)
                     latencies[metric] = quantile_ms(buckets)

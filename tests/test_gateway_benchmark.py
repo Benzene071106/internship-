@@ -189,6 +189,10 @@ def test_control_expectations():
     assert control_ok("delay10", "FAIL", 13)
     assert not control_ok("delay10", "FAIL", 13.01)
     assert not control_ok("delay10", "PASS", 10)
+    # Gateway overhead of 2.5 ms pushes the raw delta to 14 ms; net of normal it is 11.5 ms.
+    assert not control_ok("delay10", "FAIL", 14)
+    assert control_ok("delay10", "FAIL", 14, baseline=2.5)
+    assert not control_ok("delay10", "FAIL", 9, baseline=2.5)
     assert not control_ok("delay10", "FAIL", None)
     assert control_ok("none", "PASS", 0)
     assert control_ok("none", "INCONCLUSIVE", 5)

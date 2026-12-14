@@ -219,6 +219,25 @@ def test_new_shape_series_reconcile_against_known_completion_baseline():
     count, observed = live.completed_shapes(first, second, GROUP)
     assert count == 5 and [row["completed"] for row in observed] == [1, 4]
 
+def test_never_seen_group_is_idle_and_does_not_blank_live_models():
+    quiet = "GPT-4-API log"
+    slos = {"targets": {GROUP: SLOS["targets"][GROUP], quiet: SLOS["targets"][GROUP]}, "window_s": 10}
+
+    def gate(rows, width, *, concurrency):
+        return {"last_verdict": "OK", "reason": "fixture"}
+
+    model = live.LiveFrames(slos, 10, gate=gate)
+    frame = model.frame(sample(0, 10, shaped=10), sample(10, 20, shaped=20))
+    assert frame["groups"][quiet]["req_s"] == 0 and frame["groups"][quiet]["shape_mix"] == []
+    assert frame["groups"][quiet]["ttft_p95_ms"] is None
+    assert frame["gate"]["last_verdict"] == "OK"
+    # A group that appears mid-window is still unknown for that one window.
+    appeared = sample(20, 30, shaped=30)
+    appeared.gateway['gateway_requests_total'][(("group", quiet), ("probe", "0"), ("status", "ok"))] = 3
+    late = model.frame(sample(10, 20, shaped=20), appeared)
+    assert late["groups"][quiet]["req_s"] is None and late["gate"] is None
+
+
 def test_late_blame_is_never_carried_to_another_frame():
     from threading import Event
 

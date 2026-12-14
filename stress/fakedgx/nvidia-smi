@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Fake nvidia-smi for CPU-only queue rehearsal.
+q=""; for a in "$@"; do case $a in --query-gpu=*) q=${a#--query-gpu=};; esac; done
+nounits=0; [[ "$*" == *nounits* ]] && nounits=1
+U="GPU-1b2c3d4e-0000-1111-2222-333344445555"
+mem=${FAKE_GPU_MEM:-600}; util=${FAKE_GPU_UTIL:-0}
+out=()
+IFS=',' read -ra fields <<< "$q"
+for f in "${fields[@]}"; do case $f in
+  index) out+=("0");; uuid) out+=("$U");; name) out+=("NVIDIA B200");; driver_version) out+=("580.65.06");;
+  memory.total) [[ $nounits == 1 ]] && out+=("183359") || out+=("183359 MiB");;
+  memory.used) [[ $nounits == 1 ]] && out+=("$mem") || out+=("$mem MiB");;
+  utilization.gpu) [[ $nounits == 1 ]] && out+=("$util") || out+=("$util %");;
+  power.draw) out+=("120.00");; *) out+=("0");; esac; done
+if [[ -z $q ]]; then echo "Fake NVIDIA-SMI: GPU 0 NVIDIA B200"; exit 0; fi
+(IFS=','; echo "${out[*]}" | sed 's/,/, /g')
