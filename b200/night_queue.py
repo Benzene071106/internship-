@@ -19,6 +19,7 @@ from tempfile import NamedTemporaryFile, mkdtemp
 from time import monotonic, sleep
 from urllib.request import Request, urlopen
 
+from b200 import functional_mode
 from b200.make_rate_baseline import BASELINE
 from b200.loadtest import GAUGE, parse_metrics, scalar
 from b200.prefix_cache import PREFIX_CACHE_REASON, has_prefix_reuse, log_offset, window_peak_pct
@@ -184,6 +185,7 @@ class Manifest:
         self.out = out
         self.notifications = notifications
         self.current = {}
+        self.stop_at = None
         self.next_status_refresh = monotonic() + STATUS_REFRESH_INTERVAL
         self.path = out / "queue_manifest.json"
         if self.path.exists():
@@ -196,9 +198,17 @@ class Manifest:
                 "server_attempts": [],
                 "jobs": {job: {"status": "pending", "reason": "", "steps": {}} for job in jobs},
             }
+            if settings.get("mode") == "functional":
+                self.data.update(functional_mode.MARKERS)
             self.save()
 
+    @property
+    def functional(self):
+        return self.data["settings"].get("mode") == "functional"
+
     def remaining_time(self, now):
+        if self.functional:
+            return "bounded"
         dry = self.data["settings"].get("dry_run", False)
         seconds = 0
         for name, entry in self.data["jobs"].items():
@@ -235,6 +245,9 @@ class Manifest:
             f"ETA: {self.remaining_time(updated)} remaining (measurement and warmup, excluding drains)", "",
             "| Job | Status | Completed steps | Reason |", "|---|---|---:|---|",
         ]
+        if self.functional:
+            lines[0:2] = [f"# {functional_mode.HEADER}", "", "mode: functional", "measurements_valid: false", ""]
+            lines = [line for line in lines if not line.startswith("ETA:")]
         for name in self.data["job_order"]:
             entry = self.data["jobs"][name]
             done = sum(item["status"] == "completed" for item in entry["steps"].values())
@@ -247,6 +260,8 @@ class Manifest:
 
     def tick(self):
         now = monotonic()
+        if self.stop_at is not None and now >= self.stop_at:
+            raise KeyboardInterrupt("Functional time box reached")
         if self.current and now >= self.next_status_refresh:
             self.next_status_refresh = now + STATUS_REFRESH_INTERVAL
             try:
@@ -438,6 +453,8 @@ class SharedServer:
         crowded = neighbour > NEIGHBOUR_LIMIT_MIB
         if detail == "READY":
             reason = detail
+        elif self.manifest.functional:
+            reason = f"{detail}; memory error in logs" if memory_failure else detail
         elif crowded and memory_failure:
             reason = NEIGHBOUR_MEMORY
         elif crowded:
@@ -454,6 +471,8 @@ class SharedServer:
                    "unattributed_memory_mib": unattributed if known else None,
                    "memory_failure_in_log": memory_failure,
                    "vllm_log": vllm_tail, "launcher_log": launcher_tail}
+        if self.manifest.functional:
+            payload.update(functional_mode.MARKERS)
         try:
             output_json(directory / filename, payload)
         except OSError as exc:
@@ -462,6 +481,21 @@ class SharedServer:
             print(f"warning: could not save {filename}: {exc}", file=sys.stderr, flush=True)
         return reason
 
+    def stop_functional_worker(self, attempt):
+        record = self.manifest.out / attempt["directory"] / "queue-server.worker"
+        try:
+            raw_pid, started = record.read_text(encoding="utf-8").splitlines()
+            pid = int(raw_pid)
+            if pid > 1 and process_start(pid) == started and os.getpgid(pid) == pid:
+                os.killpg(pid, signal.SIGKILL)
+                deadline = monotonic() + 3
+                while process_start(pid) == started and monotonic() < deadline:
+                    sleep(0.1)
+                if process_start(pid) == started:
+                    raise ServerUnstable("Functional vLLM worker did not stop after SIGKILL")
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+
     def stop(self, attempt):
         if self.owned(attempt):
             os.kill(attempt["wrapper_pid"], signal.SIGTERM)
@@ -469,8 +503,16 @@ class SharedServer:
             while self.owned(attempt) and monotonic() < deadline:
                 sleep(0.25)
             if self.owned(attempt):
-                reason = self.record_server_evidence(attempt, "exit", "vLLM launcher did not stop after SIGTERM")
-                raise ServerUnstable(reason)
+                if not self.manifest.functional:
+                    reason = self.record_server_evidence(attempt, "exit", "vLLM launcher did not stop after SIGTERM")
+                    raise ServerUnstable(reason)
+                self.stop_functional_worker(attempt)
+                if self.owned(attempt):
+                    os.kill(attempt["wrapper_pid"], signal.SIGKILL)
+                    if self.process is not None and self.process.pid == attempt["wrapper_pid"]:
+                        self.process.wait(timeout=3)
+        if self.manifest.functional:
+            self.stop_functional_worker(attempt)
         if self.process is not None:
             self.process.poll()
 
@@ -491,6 +533,8 @@ class SharedServer:
 
     def acquire(self):
         while True:
+            if self.manifest.functional:
+                self.manifest.tick()
             if self.attempts:
                 last = self.attempts[-1]
                 if self.owned(last):
@@ -531,6 +575,14 @@ class SharedServer:
                        GATEWAY_ACCEPTANCE="0", MAX_SEQS="512", MAX_LEN="4096", GPU_UTIL="0.85",
                        PIP_USER="0", SHAPES="256:64", LEVELS="64",
                        VLLM_ATTENTION_BACKEND="FLASH_ATTN", VLLM_USE_FLASHINFER_SAMPLER="0")
+            if self.manifest.functional:
+                settings = self.manifest.data["settings"]
+                env.update(FUNCTIONAL="1", FUNC_MIN_FREE_MIB=str(settings["func_min_free_mib"]),
+                           FUNC_GPU_UTIL=settings["func_gpu_util"], GPU_UTIL=settings["func_gpu_util"],
+                           OPS_PUBLISH="0", DRY_RUN="0")
+                env.pop("DRY_GPU_MEMORY_LIMIT_MIB", None)
+            else:
+                env.pop("FUNCTIONAL", None)
             selector = env.get("CUDA_VISIBLE_DEVICES") or "0"
             attempt = {"directory": str(directory.relative_to(self.manifest.out)), "started_at": stamp(),
                        "status": "starting", "pending_drain": False, "gpu_selector": selector,
@@ -551,6 +603,8 @@ class SharedServer:
             ready = self.wait_ready(attempt)
             if ready:
                 return ready
+            if self.manifest.functional and "memory error in logs" in attempt["reason"]:
+                raise ServerUnstable(attempt["reason"])
 
     def wait_ready(self, attempt):
         deadline = monotonic() + 120 + 1220
@@ -1173,6 +1227,49 @@ class QueueLog:
         self.console.flush()
 
 
+def run_functional(manifest, server):
+    from b200.functional_checks import collect_checks
+
+    try:
+        manifest.current = {"job": "server-smoke"}
+        manifest.save()
+        active = server.acquire()
+        command = [sys.executable, "-m", "b200.functional_checks", active["base"], str(manifest.out)]
+        code = run_child(command, os.environ.copy(), manifest.out / "functional.log", server, active, 600)
+        checks = collect_checks(manifest.out)
+        return int(code != 0 or not all(checks.get(job, (False,))[0] for job in manifest.data["jobs"]))
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"Functional check stopped: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        checks = collect_checks(manifest.out)
+        if not checks and server.attempts:
+            attempt = server.attempts[-1]
+            evidence = Path(attempt["directory"]) / attempt.get("start_evidence", "launcher.log")
+            checks["server-smoke"] = (False, str(evidence), attempt.get("reason", "startup interrupted"))
+        functional_mode.report(manifest.out, checks)
+        for job, entry in manifest.data["jobs"].items():
+            passed, evidence, reason = checks.get(job, (False, "queue.log", "check did not run"))
+            entry.update(status="completed" if passed else "failed", reason=reason, evidence=evidence)
+        manifest.current = {}
+        manifest.save()
+
+
+def execute_queue(manifest, server, dry):
+    try:
+        if manifest.functional:
+            return run_functional(manifest, server)
+        return Queue(manifest, server, dry).run()
+    except KeyboardInterrupt:
+        print("Functional queue stopped; cleaning up." if manifest.functional else
+              "Queue interrupted; completed steps remain resumable.", file=sys.stderr)
+        return 130
+    finally:
+        if server.attempts:
+            server.stop(server.attempts[-1])
+            manifest.save()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", nargs="+", metavar="NAME_OR_FILE",
@@ -1183,9 +1280,15 @@ def main():
                         help="allow a dirty tree or HEAD differing from origin/main")
     args = parser.parse_args()
     dry = os.environ.get("DRY_RUN") == "1"
+    functional = os.environ.get("FUNCTIONAL") == "1"
     batch = os.environ.get("MAX_BATCHED_TOKENS", "")
     try:
-        if args.jobs is None:
+        if functional:
+            if args.jobs is not None:
+                raise ValueError("Functional mode uses the fixed b200/queues/functional.txt job list")
+            mode_settings = functional_mode.settings(os.environ)
+            jobs = functional_mode.queue(ROOT / "b200/queues/functional.txt")
+        elif args.jobs is None:
             jobs = read_jobs(ROOT / "b200/queues/tonight.txt")
         elif len(args.jobs) == 1 and args.jobs[0] not in JOBS:
             jobs = read_jobs(Path(args.jobs[0]))
@@ -1199,6 +1302,11 @@ def main():
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     if args.plan:
+        if functional:
+            print(functional_mode.HEADER)
+            print("\n".join(jobs))
+            print(f"Time box: {mode_settings['func_max_minutes']} min, also capped at 17:30 IST")
+            return 0
         print_plan(jobs, dry, batch)
         return 0
     if sys.platform != "linux":
@@ -1207,15 +1315,37 @@ def main():
     date = (datetime.now(timezone(timedelta(hours=5, minutes=30))) - timedelta(hours=12)).date()
     suffix = "-dry-run" if dry else ""
     out = (args.out or Path.home() / "sweeps" / f"night-{date}{suffix}").expanduser().resolve()
+    def preflight_timeout(signum, frame):
+        raise TimeoutError("Functional preflight exceeded the time box")
+
     try:
-        dependency_preflight(jobs, MODEL)
-        commit, problems = git_preflight(args.allow_unreviewed)
+        if functional:
+            if args.out is None or not out.name.startswith("functional-") or out.exists():
+                raise ValueError("Functional mode requires a fresh functional-* output directory")
+            stop_at = monotonic() + functional_mode.usable_seconds(mode_settings["func_max_minutes"])
+            if not functional_mode.trace_path(ROOT).is_file():
+                raise ValueError("missing BurstGPT trace: set FUNC_BURSTGPT_DATA to the verified CSV")
+            os.environ["OPS_PUBLISH"] = "0"
+        elif out.name.startswith("functional-"):
+            raise ValueError("Functional output directories are reserved for FUNCTIONAL=1")
+        if functional:
+            signal.signal(signal.SIGALRM, preflight_timeout)
+            signal.setitimer(signal.ITIMER_REAL, max(0.001, stop_at - monotonic()))
+        try:
+            dependency_preflight(jobs, MODEL)
+            commit, problems = git_preflight(args.allow_unreviewed)
+        finally:
+            if functional:
+                signal.setitimer(signal.ITIMER_REAL, 0)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         parser.error(str(exc))
     force = "1" if os.environ.get("FORCE") == "1" else "0"
     settings = {"force": force, "dry_run": dry, "batch_tokens": batch, "port": port,
                 "gpu_selector": os.environ.get("CUDA_VISIBLE_DEVICES", "0"), "model": MODEL,
                 "commit": commit}
+
+    if functional:
+        settings.update(mode_settings)
 
     def interrupt(signum, frame):
         raise KeyboardInterrupt
@@ -1233,15 +1363,9 @@ def main():
                   file=sys.stderr, flush=True)
         manifest = Manifest(out, jobs, settings, notifications)
         server = SharedServer(manifest, port, batch)
-        try:
-            return Queue(manifest, server, dry).run()
-        except KeyboardInterrupt:
-            print("Queue interrupted; completed steps remain resumable.", file=sys.stderr)
-            return 130
-        finally:
-            if server.attempts:
-                server.stop(server.attempts[-1])
-                manifest.save()
+        if functional:
+            manifest.stop_at = stop_at
+        return execute_queue(manifest, server, dry)
 
 
 if __name__ == "__main__":

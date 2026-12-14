@@ -9,6 +9,9 @@ import sys
 from tempfile import NamedTemporaryFile
 
 
+from twinpipe.measurements import excluded_path
+
+
 ROOT = Path(__file__).resolve().parents[1]
 FILE_LIMIT = 1_000_000
 TOTAL_LIMIT = 5_000_000
@@ -183,6 +186,8 @@ def publish(out, repo=ROOT, *, job=None, status=None):
         out = Path(out).resolve(strict=True)
         if not out.is_dir() or not out.name:
             raise PublishError("OUT_DIR must be a named directory")
+        if excluded_path(out):
+            raise PublishError("functional or invalid measurements cannot be published")
         repo = Path(repo).resolve()
         common = common_git_dir(repo)
         with publisher_lock(common / "ops-results-publish.lock"):

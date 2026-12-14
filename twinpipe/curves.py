@@ -26,6 +26,7 @@ import pandas as pd
 from scipy.interpolate import PchipInterpolator
 
 from .contracts import CurveFit, Mechanism, ShapeCurves, SweepPoint
+from .measurements import excluded, excluded_path
 
 FIT_METRICS = ("ttft_p50_s", "ttft_p95_s", "itl_p50_s", "itl_p95_s")
 
@@ -203,6 +204,8 @@ class MechanismModel:
 
 
 def load_points(path: Path) -> list[SweepPoint]:
-    df = pd.read_csv(path, dtype={"schema_version": str, "shape": str})
+    if excluded_path(path):
+        return []
+    df = pd.read_csv(path, dtype={"schema_version": str, "shape": str, "measurements_valid": str})
     df = df.astype(object).where(pd.notna(df), None)
-    return [SweepPoint(**row) for row in df.to_dict(orient="records")]
+    return [SweepPoint(**row) for row in df.to_dict(orient="records") if not excluded(row)]

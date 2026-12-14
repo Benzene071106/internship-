@@ -5,6 +5,7 @@ import math
 from typing import NamedTuple
 
 from twinpipe.burstgpt import BurstGPTRow, load
+from twinpipe.measurements import excluded, excluded_path
 
 
 class Arrival(NamedTuple):
@@ -34,10 +35,12 @@ def percentile(values, q):
 
 
 def read_capacity(path):
+    if excluded_path(path):
+        raise ValueError("Functional or invalid measurements cannot provide capacity rates")
     rates = {}
     with path.open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
-            if (row.get("valid", "true").lower() != "true"
+            if (excluded(row) or row.get("valid", "true").lower() != "true"
                     or row.get("beyond_kv_capacity", "").lower() == "true"):
                 continue
             prompt = float(row.get("prompt_len") or row.get("prompt_tokens") or 0)
