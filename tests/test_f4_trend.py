@@ -91,5 +91,36 @@ class F4TrendTests(unittest.TestCase):
         self.assertEqual(rep["alarms_fired"], 1)
         self.assertEqual(rep["true_alarms"], 1)
 
+    def test_dgx_requests_csv_fixture_bucketing_rate_and_p95(self):
+        import csv
+        import io
+        import math
+        from twin.f4_trend import dgx_requests_to_series
+
+        sample_csv = (
+            "trace_id,started_s,finished_s,ok,in_measurement_window,ttft_s,itl_s\n"
+            "tr-001,0.2,0.5,true,true,0.10,0.010\n"
+            "tr-002,1.1,1.4,true,true,0.20,0.012\n"
+            "tr-003,2.5,2.9,true,true,0.30,0.015\n"
+            "tr-004,3.2,3.6,false,true,9.99,0.500\n"
+            "tr-005,4.1,4.4,true,false,8.88,0.400\n"
+            "tr-006,20.3,20.8,true,true,0.50,0.020\n"
+        )
+        rows = list(csv.DictReader(io.StringIO(sample_csv)))
+        series = dgx_requests_to_series(rows, time_field="started_s", window_s=10.0, group_name="dgx", preserve_empty_windows=True)["dgx"]
+        self.assertEqual(len(series), 3)
+        self.assertAlmostEqual(series[0].req_per_s, 0.3, places=4)
+        self.assertAlmostEqual(series[0].ttft_p95_s, 0.30, places=6)
+        self.assertAlmostEqual(series[0].itl_p95_s, 0.015, places=6)
+        self.assertEqual(series[1].req_per_s, 0.0)
+        self.assertTrue(math.isnan(series[1].ttft_p95_s))
+        self.assertTrue(math.isnan(series[1].itl_p95_s))
+        self.assertAlmostEqual(series[2].req_per_s, 0.1, places=4)
+        self.assertAlmostEqual(series[2].ttft_p95_s, 0.50, places=6)
+
+        by_finished = dgx_requests_to_series(rows, time_field="finished_s", window_s=10.0, group_name="dgx", preserve_empty_windows=True)["dgx"]
+        self.assertEqual(len(by_finished), 3)
+        self.assertAlmostEqual(by_finished[0].req_per_s, 0.3, places=4)
+
 if __name__ == "__main__":
     unittest.main()

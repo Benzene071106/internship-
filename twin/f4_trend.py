@@ -460,3 +460,101 @@ def evaluate_measured_ttft_persistence(
             "false_discovery_pct": fdr,
         }
     return report
+def _nearest_rank_p95(values: Sequence[float]) -> float:
+    finite = sorted(float(v) for v in values if math.isfinite(float(v)))
+    if not finite:
+        return float("nan")
+    rank = max(0, min(len(finite) - 1, math.ceil(0.95 * len(finite)) - 1))
+    return float(finite[rank])
+
+
+def _parse_bool_flag(val: Any, default: bool = False) -> bool:
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    s = str(val).strip().lower()
+    if s in {"1", "true", "t", "yes", "y", "on"}:
+        return True
+    if s in {"0", "false", "f", "no", "n", "off", ""}:
+        return False
+    return default
+
+
+def dgx_requests_to_series(
+    rows: Sequence[Any],
+    *,
+    time_field: str = "started_s",
+    window_s: float = WINDOW_SECONDS,
+    group_name: str = "dgx",
+    preserve_empty_windows: bool = True,
+) -> dict[str, list[WindowSample]]:
+    """Convert DGX *_requests.csv rows into a WindowSample series.
+
+    Filters out rows where ok is False or in_measurement_window is False.
+    Buckets by started_s or finished_s, computes req_per_s = count / window_s,
+    and computes true nearest-rank p95 for ttft_s and itl_s. Empty windows
+    keep t_s and req_per_s=0.0 with NaN latency (no-data) so horizons remain real-time.
+    """
+    if time_field not in {"started_s", "finished_s"}:
+        raise ValueError(f"Unsupported time_field: {time_field!r}; expected 'started_s' or 'finished_s'")
+    w_s = max(float(window_s), 1e-6)
+    grp = str(group_name or "dgx")
+
+    kept: list[tuple[float, float, float]] = []
+    for r in rows:
+        if not _parse_bool_flag(_rv(r, "ok", None), default=False):
+            continue
+        if not _parse_bool_flag(_rv(r, "in_measurement_window", None), default=False):
+            continue
+        t_raw = _rv(r, time_field, None)
+        if t_raw is None:
+            continue
+        t_val = float(t_raw)
+        if not math.isfinite(t_val):
+            continue
+        ttft_raw = _rv(r, "ttft_s", None)
+        itl_raw = _rv(r, "itl_s", None)
+        ttft_val = float(ttft_raw) if ttft_raw is not None else float("nan")
+        itl_val = float(itl_raw) if itl_raw is not None else float("nan")
+        kept.append((t_val, ttft_val, itl_val))
+
+    if not kept:
+        return {grp: []}
+
+    buckets: dict[int, list[tuple[float, float]]] = {}
+    min_idx = int(min(x[0] for x in kept) // w_s)
+    max_idx = int(max(x[0] for x in kept) // w_s)
+    for t_val, ttft_val, itl_val in kept:
+        idx = int(t_val // w_s)
+        buckets.setdefault(idx, []).append((ttft_val, itl_val))
+
+    out: list[WindowSample] = []
+    for idx in range(min_idx, max_idx + 1):
+        items = buckets.get(idx, [])
+        t_s = round((idx + 1) * w_s, 3)
+        if not items:
+            if preserve_empty_windows:
+                out.append(
+                    WindowSample(
+                        t_s=t_s,
+                        req_per_s=0.0,
+                        ttft_p95_s=float("nan"),
+                        itl_p95_s=float("nan"),
+                    )
+                )
+            continue
+        req_per_s = round(len(items) / w_s, 4)
+        ttft_p95 = _nearest_rank_p95([it[0] for it in items])
+        itl_p95 = _nearest_rank_p95([it[1] for it in items])
+        out.append(
+            WindowSample(
+                t_s=t_s,
+                req_per_s=req_per_s,
+                ttft_p95_s=round(ttft_p95, 6) if math.isfinite(ttft_p95) else float("nan"),
+                itl_p95_s=round(itl_p95, 6) if math.isfinite(itl_p95) else float("nan"),
+            )
+        )
+    return {grp: out}
