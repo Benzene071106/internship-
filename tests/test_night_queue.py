@@ -116,9 +116,9 @@ def test_server_attempt_budget_marks_remaining_jobs_unstable(tmp_path):
     assert len(manager.attempts) == 3
 
 
-@pytest.mark.parametrize("neighbour_mib", [2048, 2049])
+@pytest.mark.parametrize(("neighbour_mib", "runtime_error"), [(2048, False), (2049, False), (2049, True)])
 def test_server_evidence_distinguishes_neighbour_memory_from_new_allocations(
-        tmp_path, monkeypatch, neighbour_mib):
+        tmp_path, monkeypatch, neighbour_mib, runtime_error):
     manifest = night.Manifest(tmp_path, ("sweep",), {})
     manager = night.SharedServer(manifest, 8000, "")
     gpu = "GPU-abc"
@@ -142,7 +142,7 @@ def test_server_evidence_distinguishes_neighbour_memory_from_new_allocations(
     def spawn(command, *, env, stdout, **_):
         directory = Path(env["OUT"])
         (directory / "vllm_fixture.log").write_text(
-            "".join(f"line {n}\n" for n in range(45)), encoding="utf-8")
+            "Recovered: out of memory\n" + "".join(f"line {n}\n" for n in range(45)), encoding="utf-8")
         stdout.write(b"launcher fixture\n")
         return child
 
@@ -160,31 +160,53 @@ def test_server_evidence_distinguishes_neighbour_memory_from_new_allocations(
     assert started["compute_apps"]["raw"] == current_apps
     assert started["neighbour_memory_mib"] == neighbour_mib
     assert started["unattributed_memory_mib"] == 140000
-    assert started["reason"] == "READY"  # a healthy start is never labelled as a failure
+    assert started["reason"] == attempt["start_reason"] == "READY"
     assert started["vllm_log"]["last_40_lines"] == [f"line {n}" for n in range(5, 45)]
 
     child.returncode = 1
-    with pytest.raises(night.ServerDown, match="neighbour holds 2049 MiB" if neighbour_mib > 2048 else "exited during"):
+    expected = "vLLM exited during the job"
+    if runtime_error:
+        with (directory / "vllm_fixture.log").open("a", encoding="utf-8") as stream:
+            stream.write("torch.OutOfMemoryError: allocation failed\n")
+        expected = "NEIGHBOUR_MEMORY"
+    elif neighbour_mib > 2048:
+        expected += f"; neighbour holds {neighbour_mib} MiB"
+    with pytest.raises(night.ServerDown) as lost:
         manager.require_alive(server)
+    assert str(lost.value) == expected
     stopped = json.loads((directory / "server_exit_summary.json").read_text(encoding="utf-8"))
     assert stopped["wrapper_exit_code"] == 1
     assert stopped["launcher_log"]["last_40_lines"] == ["launcher fixture"]
     assert stopped["neighbour_memory_mib"] == neighbour_mib
 
 
-def test_neighbour_start_failure_survives_retry_limit(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("memory_log", "app_memory", "expected"), [
+    (None, 950, "vLLM launcher exited before readiness (code 1); neighbour holds 2180 MiB"),
+    ("launcher", 950, "NEIGHBOUR_MEMORY"),
+    ("gate", 950, "NEIGHBOUR_MEMORY"),
+    ("vllm", 950, "NEIGHBOUR_MEMORY"),
+    ("vllm", 818, "vLLM launcher exited before readiness (code 1)"),
+])
+def test_neighbour_start_failure_survives_retry_limit(tmp_path, monkeypatch, memory_log, app_memory, expected):
     manifest = night.Manifest(tmp_path, ("sweep", "gateway"), {})
     manager = night.SharedServer(manifest, 8000, "")
     calls = []
 
     def nvidia_smi(args, **_):
-        stdout = ("GPU-fixture, 72, python, 1230\nGPU-fixture, 73, python, 950\n"
+        stdout = (f"GPU-fixture, 72, python, 1230\nGPU-fixture, 73, python, {app_memory}\n"
                   if args[3].startswith("--query-compute-apps=") else "GPU-fixture, 2400, 90\n")
         return SimpleNamespace(stdout=stdout)
 
     def spawn(command, *, env, stdout, **_):
         calls.append(Path(env["OUT"]))
         stdout.write(b"GPU still has 2400 MiB in use\n")
+        if memory_log == "launcher":
+            stdout.write(b"Free memory on device is less than the requested reservation\n")
+        if memory_log == "gate":
+            stdout.write(b"GPU still has 2400 MiB in use after 120 s (limit: 2048 MiB).\n")
+        if memory_log == "vllm":
+            (calls[-1] / "vllm_fixture.log").write_text(
+                "CUDA out of memory\n" + "trace line\n" * 45, encoding="utf-8")
         return SimpleNamespace(pid=20 + len(calls), poll=lambda: 1)
 
     monkeypatch.setattr(night.subprocess, "run", nvidia_smi)
@@ -193,15 +215,17 @@ def test_neighbour_start_failure_survives_retry_limit(tmp_path, monkeypatch):
     assert night.Queue(manifest, manager, True).run() == 1
     assert len(calls) == night.START_LIMIT
     for directory, attempt in zip(calls, manager.attempts, strict=True):
-        assert (attempt["status"], attempt["reason"]) == ("failed", "NEIGHBOUR_MEMORY")
+        assert (attempt["status"], attempt["reason"]) == ("failed", expected)
         saved = json.loads((directory / "server_start_summary.json").read_text(encoding="utf-8"))
-        assert saved["reason"] == "NEIGHBOUR_MEMORY"
+        assert saved["reason"] == expected
         assert saved["detail"] == "vLLM launcher exited before readiness (code 1)"
-        assert saved["neighbour_memory_mib"] == 2180
-        assert saved["vllm_log"] is None
-        assert saved["launcher_log"]["last_40_lines"] == ["GPU still has 2400 MiB in use"]
-    assert {job["reason"] for job in manifest.data["jobs"].values()} == {"NEIGHBOUR_MEMORY"}
-    assert "NEIGHBOUR_MEMORY" in (tmp_path / "STATUS.md").read_text(encoding="utf-8")
+        assert saved["neighbour_memory_mib"] == 1230 + app_memory
+        assert saved["launcher_log"]["last_40_lines"][0] == "GPU still has 2400 MiB in use"
+        if memory_log == "vllm":
+            assert saved["vllm_log"]["last_40_lines"] == ["trace line"] * 40
+            assert saved["vllm_log"]["memory_error_line"] == "CUDA out of memory"
+    assert {job["reason"] for job in manifest.data["jobs"].values()} == {expected}
+    assert expected in (tmp_path / "STATUS.md").read_text(encoding="utf-8")
 
 
 def test_retry_does_not_blame_unreaped_allocation_from_prior_attempt(tmp_path, monkeypatch):

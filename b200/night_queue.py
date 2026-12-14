@@ -48,7 +48,10 @@ START_LIMIT = 3  # one initial start and at most two restarts
 NEIGHBOUR_MEMORY = "NEIGHBOUR_MEMORY"
 NEIGHBOUR_LIMIT_MIB = 2048
 GPU_EVIDENCE_TIMEOUT = 5
-MEMORY_FAILURE = re.compile(r"out of memory|OutOfMemory|Free memory on device|GPU still has \d+ MiB in use", re.I)
+GPU_MEMORY_ERROR = re.compile(
+    r"\bout of memory\b|\bOutOfMemoryError\b|\bfree memory on device\b|"
+    r"GPU still has \d+ MiB in use after \d+ s \(limit:", re.I,
+)
 
 
 @dataclass(frozen=True)
@@ -357,12 +360,20 @@ def compute_apps(selector):
     return {"raw": raw, "entries": apps, "error": error}
 
 
-def log_tail(path):
+def log_tail(path, after_line=0):
+    tail = deque(maxlen=40)
+    count, memory_error = 0, None
     try:
         with path.open(encoding="utf-8", errors="replace") as stream:
-            return {"file": path.name, "last_40_lines": [line.rstrip("\r\n") for line in deque(stream, 40)]}
+            for count, line in enumerate(stream, 1):
+                line = line.rstrip("\r\n")
+                tail.append(line)
+                if count > after_line and GPU_MEMORY_ERROR.search(line):
+                    memory_error = line
     except OSError as exc:
         return {"file": path.name, "last_40_lines": [], "error": str(exc)}
+    return {"file": path.name, "last_40_lines": list(tail), "line_count": count,
+            "memory_error_line": memory_error}
 
 
 class SharedServer:
@@ -430,20 +441,19 @@ class SharedServer:
                 unattributed += app["memory_mib"]
                 own_unknown.add(key)
         attempt["unattributed_gpu_apps"] = sorted(own_unknown)
-        vllm_tail = log_tail(logs[-1]) if logs else None
-        launcher_tail = log_tail(directory / "launcher.log")
-        lines = [*(vllm_tail["last_40_lines"] if vllm_tail else []), *launcher_tail["last_40_lines"]]
-        # Another process holding memory is only the cause when a log shows a memory failure.
-        memory_failure = any(MEMORY_FAILURE.search(line) for line in lines)
-        crowded = neighbour > NEIGHBOUR_LIMIT_MIB
-        if detail == "READY":
-            reason = detail
-        elif crowded and memory_failure:
-            reason = NEIGHBOUR_MEMORY
-        elif crowded:
-            reason = f"{detail}; neighbour holds {neighbour} MiB"
-        else:
-            reason = detail
+        prior_lines = attempt.get("ready_log_lines", {})
+        vllm_log = log_tail(logs[-1], prior_lines.get(logs[-1].name, 0)) if logs else None
+        launcher_log = log_tail(directory / "launcher.log", prior_lines.get("launcher.log", 0))
+        log_evidence = [log for log in (vllm_log, launcher_log) if log is not None]
+        memory_failure = any(log.get("memory_error_line") for log in log_evidence)
+        reason = detail
+        if phase == "start" and attempt["status"] == "ready":
+            attempt["ready_log_lines"] = {log["file"]: log.get("line_count", 0) for log in log_evidence}
+        elif neighbour > NEIGHBOUR_LIMIT_MIB:
+            if memory_failure:
+                reason = NEIGHBOUR_MEMORY
+            else:
+                reason = f"{detail}; neighbour holds {neighbour} MiB"
         filename = f"server_{phase}_summary.json"
         attempt.update({evidence_key: filename, reason_key: reason})
         known = gpu is not None and current["raw"] is not None
@@ -453,7 +463,7 @@ class SharedServer:
                    "neighbour_memory_mib": neighbour if known else None,
                    "unattributed_memory_mib": unattributed if known else None,
                    "memory_failure_in_log": memory_failure,
-                   "vllm_log": vllm_tail, "launcher_log": launcher_tail}
+                   "vllm_log": vllm_log, "launcher_log": launcher_log}
         try:
             output_json(directory / filename, payload)
         except OSError as exc:
@@ -520,9 +530,7 @@ class SharedServer:
                 self.manifest.save()
             if len(self.attempts) >= START_LIMIT:
                 detail = self.attempts[-1].get("reason")
-                if detail == NEIGHBOUR_MEMORY:
-                    raise ServerUnstable(detail)
-                raise ServerUnstable(f"server unstable: {detail}" if detail else "server unstable")
+                raise ServerUnstable(detail or "server unstable")
             parent = self.manifest.out / "server"
             parent.mkdir(exist_ok=True)
             directory = Path(mkdtemp(prefix=f"start-{len(self.attempts) + 1:02}-", dir=parent))
