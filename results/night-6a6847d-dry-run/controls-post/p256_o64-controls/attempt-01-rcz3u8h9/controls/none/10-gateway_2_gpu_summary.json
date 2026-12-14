@@ -1,0 +1,90 @@
+{
+  "interval_s": 2,
+  "samples": [
+    {
+      "timestamp": "2026/12/14 07:36:05.609",
+      "util_pct": 0,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:07.610",
+      "util_pct": 64,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:09.611",
+      "util_pct": 95,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:11.611",
+      "util_pct": 100,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:13.611",
+      "util_pct": 96,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:15.611",
+      "util_pct": 95,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:17.612",
+      "util_pct": 100,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:19.612",
+      "util_pct": 94,
+      "memory_mib": 175074
+    },
+    {
+      "timestamp": "2026/12/14 07:36:21.612",
+      "util_pct": 96,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:23.613",
+      "util_pct": 96,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:25.613",
+      "util_pct": 100,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:27.613",
+      "util_pct": 94,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:29.614",
+      "util_pct": 98,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:31.614",
+      "util_pct": 100,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:33.614",
+      "util_pct": 95,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:35.615",
+      "util_pct": 99,
+      "memory_mib": 175076
+    },
+    {
+      "timestamp": "2026/12/14 07:36:37.615",
+      "util_pct": 95,
+      "memory_mib": 175076
+    }
+  ]
+}
