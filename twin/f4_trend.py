@@ -217,14 +217,14 @@ def backtest_burstgpt_rows(rows: Sequence[Any], slo_targets: Mapping[str, float]
 
 import logging
 
-def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, float] | None = None, min_windows: int = MIN_WINDOWS, horizon_windows: int = 4, window_s: float = WINDOW_SECONDS, max_fit_end_s: float = 4060800.0, step: int = 10, rolling_window: int = 60, groups: Sequence[str] = ("ChatGPT-API log", "ChatGPT-Conversation log", "GPT-4-Conversation log")) -> dict[str, dict[str, dict[str, Any]]]:
+def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, float] | None = None, min_windows: int = MIN_WINDOWS, horizon_windows: int = 4, window_s: float = WINDOW_SECONDS, max_fit_end_s: float = 4060800.0, step: int = 10, rolling_window: int = 60, groups: Sequence[str] = ("ChatGPT-API log", "ChatGPT-Conversation log", "GPT-4-Conversation log"), methods: Sequence[str] = ("online", "batch", "autoets", "persistence")) -> dict[str, dict[str, dict[str, Any]]]:
     targets = dict(DEFAULT_SLO_TTFT_P95_S)
     if slo_targets:
         targets.update(slo_targets)
     fit_rows = [r for r in rows if float(_rv(r, "timestamp", 0.0)) < float(max_fit_end_s)]
     series = burstgpt_rows_to_series(fit_rows, window_s=window_s, groups=groups)
-    methods = ("online", "batch", "autoets", "persistence")
-    out: dict[str, dict[str, dict[str, Any]]] = {m: {} for m in methods}
+    method_list = tuple(methods)
+    out: dict[str, dict[str, dict[str, Any]]] = {m: {} for m in method_list}
     log = logging.getLogger(__name__)
     for grp in groups:
         g_rows = series.get(grp, [])
@@ -232,7 +232,7 @@ def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, 
         tgt = float(targets.get(grp, 3.0))
         breach_windows = sum(1 for r in g_rows if r.ttft_p95_s >= tgt)
         origins = list(range(min_windows, tot - horizon_windows + 1, max(1, int(step))))
-        for m in methods:
+        for m in method_list:
             alarms_fired = true_alarms = false_alarms = missed_breaches = true_alarms_scored = 0
             apes: list[float] = []; leads: list[float] = []
             for orig in origins:
@@ -249,15 +249,15 @@ def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, 
                 elif m == "batch":
                     pred = forecast_slo_breach({grp: summarize_group(grp, hist, window_s)}, {grp: tgt}, min_windows, {grp: len(hist)}, window_s)[0]
                 elif m == "autoets":
-                    from statsforecast import StatsForecast
-                    from statsforecast.models import AutoETS
-                    import pandas as pd
                     try:
+                        from statsforecast import StatsForecast
+                        from statsforecast.models import AutoETS
+                        import pandas as pd
                         df = pd.DataFrame({"unique_id": grp, "ds": pd.to_datetime([w.t_s for w in hist], unit="s"), "y": [w.ttft_p95_s for w in hist]})
                         fc = StatsForecast(models=[AutoETS(season_length=1)], freq=f"{int(window_s)}s").forecast(df=df, h=horizon_windows)
                         pred = next((float((k + 1) * window_s) for k, pv in enumerate(fc["AutoETS"].tolist()) if float(pv) >= tgt), None)
-                    except (ValueError, RuntimeError, ArithmeticError) as exc:
-                        log.warning("AutoETS forecast failed for %s at origin %d: %s", grp, orig, exc)
+                    except (ImportError, ValueError, RuntimeError, ArithmeticError) as exc:
+                        log.warning("AutoETS forecast unavailable/failed for %s at origin %d: %s", grp, orig, exc)
                         pred = None
                 else:
                     pred = 0.0 if (hist and hist[-1].ttft_p95_s >= tgt) else None
