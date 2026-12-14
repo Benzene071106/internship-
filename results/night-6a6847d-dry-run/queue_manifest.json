@@ -23,7 +23,7 @@
       "directory": "server/start-01-_8xy6_jw",
       "started_at": "2026-12-14T05:30:21+00:00",
       "status": "ready",
-      "pending_drain": false,
+      "pending_drain": true,
       "gpu_selector": "0",
       "prelaunch_compute_apps": {
         "raw": "",
@@ -208,8 +208,14 @@
       "reason": "",
       "steps": {
         "p256_o64-c64-r1": {
-          "status": "pending",
-          "attempts": []
+          "status": "running",
+          "attempts": [
+            {
+              "directory": "repeats/p256_o64-c64-r1/attempt-01-1r2ig3u5",
+              "status": "running",
+              "started_at": "2026-12-14T05:55:58+00:00"
+            }
+          ]
         }
       }
     }
@@ -219,6 +225,7 @@
     "job": "repeats",
     "key": "p256_o64-c64-r1",
     "shape": "256:64",
-    "level": 64
+    "level": 64,
+    "started_at": "2026-12-14T05:55:58+00:00"
   }
 }
