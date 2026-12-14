@@ -116,6 +116,165 @@ def test_server_attempt_budget_marks_remaining_jobs_unstable(tmp_path):
     assert len(manager.attempts) == 3
 
 
+@pytest.mark.parametrize(("neighbour_mib", "runtime_error"), [(2048, False), (2049, False), (2049, True)])
+def test_server_evidence_distinguishes_neighbour_memory_from_new_allocations(
+        tmp_path, monkeypatch, neighbour_mib, runtime_error):
+    manifest = night.Manifest(tmp_path, ("sweep",), {})
+    manager = night.SharedServer(manifest, 8000, "")
+    gpu = "GPU-abc"
+    first_app = f"{gpu}, 99999, another-server, {neighbour_mib}\n"
+    current_apps = first_app + f"{gpu}, 123, current-server, 140000\nGPU-other, 555, unrelated, 3000\n"
+    samples = iter([first_app, current_apps, first_app])
+
+    def nvidia_smi(args, **kwargs):
+        assert args[:3] == ["nvidia-smi", "-i", gpu]
+        assert kwargs["timeout"] == 5
+        if args[3].startswith("--query-compute-apps="):
+            stdout = next(samples)
+        else:
+            assert args[3] == "--query-gpu=uuid,memory.used,utilization.gpu"
+            stdout = f"{gpu}, 144000, 23\n"
+        return SimpleNamespace(stdout=stdout)
+
+    child = SimpleNamespace(pid=123, returncode=None)
+    child.poll = lambda: child.returncode
+
+    def spawn(command, *, env, stdout, **_):
+        directory = Path(env["OUT"])
+        (directory / "vllm_fixture.log").write_text(
+            "Recovered: out of memory\n" + "".join(f"line {n}\n" for n in range(45)), encoding="utf-8")
+        stdout.write(b"launcher fixture\n")
+        return child
+
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", gpu)
+    monkeypatch.setattr(night.subprocess, "run", nvidia_smi)
+    monkeypatch.setattr(night.subprocess, "Popen", spawn)
+    monkeypatch.setattr(night, "process_start", lambda pid: f"owned:{pid}")
+    monkeypatch.setattr(manager, "ready", lambda attempt: {"pid": 321, "attempt": attempt})
+    monkeypatch.setattr(night.os, "kill", lambda *_: pytest.fail("diagnostics must not signal any PID"))
+    server = manager.acquire()
+    attempt = server["attempt"]
+    directory = tmp_path / attempt["directory"]
+    started = json.loads((directory / "server_start_summary.json").read_text(encoding="utf-8"))
+    assert started["gpu"] == {"uuid": gpu, "memory_used_mib": 144000, "utilization_pct": 23}
+    assert started["compute_apps"]["raw"] == current_apps
+    assert started["neighbour_memory_mib"] == neighbour_mib
+    assert started["unattributed_memory_mib"] == 140000
+    assert started["reason"] == attempt["start_reason"] == "READY"
+    assert started["vllm_log"]["last_40_lines"] == [f"line {n}" for n in range(5, 45)]
+
+    child.returncode = 1
+    expected = "vLLM exited during the job"
+    if runtime_error:
+        with (directory / "vllm_fixture.log").open("a", encoding="utf-8") as stream:
+            stream.write("torch.OutOfMemoryError: allocation failed\n")
+        expected = "NEIGHBOUR_MEMORY"
+    elif neighbour_mib > 2048:
+        expected += f"; neighbour holds {neighbour_mib} MiB"
+    with pytest.raises(night.ServerDown) as lost:
+        manager.require_alive(server)
+    assert str(lost.value) == expected
+    stopped = json.loads((directory / "server_exit_summary.json").read_text(encoding="utf-8"))
+    assert stopped["wrapper_exit_code"] == 1
+    assert stopped["launcher_log"]["last_40_lines"] == ["launcher fixture"]
+    assert stopped["neighbour_memory_mib"] == neighbour_mib
+
+
+@pytest.mark.parametrize(("memory_log", "app_memory", "expected"), [
+    (None, 950, "vLLM launcher exited before readiness (code 1); neighbour holds 2180 MiB"),
+    ("launcher", 950, "NEIGHBOUR_MEMORY"),
+    ("gate", 950, "NEIGHBOUR_MEMORY"),
+    ("vllm", 950, "NEIGHBOUR_MEMORY"),
+    ("vllm", 818, "vLLM launcher exited before readiness (code 1)"),
+])
+def test_neighbour_start_failure_survives_retry_limit(tmp_path, monkeypatch, memory_log, app_memory, expected):
+    manifest = night.Manifest(tmp_path, ("sweep", "gateway"), {})
+    manager = night.SharedServer(manifest, 8000, "")
+    calls = []
+
+    def nvidia_smi(args, **_):
+        stdout = (f"GPU-fixture, 72, python, 1230\nGPU-fixture, 73, python, {app_memory}\n"
+                  if args[3].startswith("--query-compute-apps=") else "GPU-fixture, 2400, 90\n")
+        return SimpleNamespace(stdout=stdout)
+
+    def spawn(command, *, env, stdout, **_):
+        calls.append(Path(env["OUT"]))
+        stdout.write(b"GPU still has 2400 MiB in use\n")
+        if memory_log == "launcher":
+            stdout.write(b"Free memory on device is less than the requested reservation\n")
+        if memory_log == "gate":
+            stdout.write(b"GPU still has 2400 MiB in use after 120 s (limit: 2048 MiB).\n")
+        if memory_log == "vllm":
+            (calls[-1] / "vllm_fixture.log").write_text(
+                "CUDA out of memory\n" + "trace line\n" * 45, encoding="utf-8")
+        return SimpleNamespace(pid=20 + len(calls), poll=lambda: 1)
+
+    monkeypatch.setattr(night.subprocess, "run", nvidia_smi)
+    monkeypatch.setattr(night.subprocess, "Popen", spawn)
+    monkeypatch.setattr(night.os, "kill", lambda *_: pytest.fail("diagnostics must not signal any PID"))
+    assert night.Queue(manifest, manager, True).run() == 1
+    assert len(calls) == night.START_LIMIT
+    for directory, attempt in zip(calls, manager.attempts, strict=True):
+        assert (attempt["status"], attempt["reason"]) == ("failed", expected)
+        saved = json.loads((directory / "server_start_summary.json").read_text(encoding="utf-8"))
+        assert saved["reason"] == expected
+        assert saved["detail"] == "vLLM launcher exited before readiness (code 1)"
+        assert saved["neighbour_memory_mib"] == 1230 + app_memory
+        assert saved["launcher_log"]["last_40_lines"][0] == "GPU still has 2400 MiB in use"
+        if memory_log == "vllm":
+            assert saved["vllm_log"]["last_40_lines"] == ["trace line"] * 40
+            assert saved["vllm_log"]["memory_error_line"] == "CUDA out of memory"
+    assert {job["reason"] for job in manifest.data["jobs"].values()} == {expected}
+    assert expected in (tmp_path / "STATUS.md").read_text(encoding="utf-8")
+
+
+def test_retry_does_not_blame_unreaped_allocation_from_prior_attempt(tmp_path, monkeypatch):
+    manifest = night.Manifest(tmp_path, ("sweep",), {})
+    manager = night.SharedServer(manifest, 8000, "")
+    manifest.data["server_attempts"].append({
+        "status": "failed", "unattributed_gpu_apps": [["GPU-fixture", 72, "python"]],
+    })
+    apps = "GPU-fixture, 72, python, 3000\n"
+
+    def nvidia_smi(args, **_):
+        stdout = apps if args[3].startswith("--query-compute-apps=") else "GPU-fixture, 3000, [N/A]\n"
+        return SimpleNamespace(stdout=stdout)
+
+    monkeypatch.setattr(night.subprocess, "run", nvidia_smi)
+    monkeypatch.setattr(night.subprocess, "Popen", lambda *_, **__: SimpleNamespace(pid=123, poll=lambda: 1))
+    with pytest.raises(night.ServerUnstable, match="exited before readiness"):
+        manager.acquire()
+    attempt = manager.attempts[-1]
+    path = tmp_path / attempt["directory"] / "server_start_summary.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["gpu"]["utilization_pct"] is None
+    assert payload["neighbour_memory_mib"] == 0
+    assert payload["unattributed_memory_mib"] == 3000
+
+
+def test_launcher_spawn_failure_keeps_reason_when_nvidia_smi_times_out(tmp_path, monkeypatch):
+    manifest = night.Manifest(tmp_path, ("sweep",), {})
+    manager = night.SharedServer(manifest, 8000, "")
+
+    def gpu_timeout(args, **kwargs):
+        raise night.subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+    def spawn(*_, **__):
+        raise FileNotFoundError("fixture launcher missing")
+
+    monkeypatch.setattr(night.subprocess, "run", gpu_timeout)
+    monkeypatch.setattr(night.subprocess, "Popen", spawn)
+    with pytest.raises(night.ServerUnstable, match="fixture launcher missing"):
+        manager.acquire()
+    assert len(manager.attempts) == night.START_LIMIT
+    for attempt in manager.attempts:
+        path = tmp_path / attempt["directory"] / "server_start_summary.json"
+        evidence = json.loads(path.read_text(encoding="utf-8"))
+        assert evidence["gpu"] is None and evidence["neighbour_memory_mib"] is None
+        assert "timed out" in evidence["compute_apps"]["error"]
+        assert "fixture launcher missing" in evidence["reason"]
+
+
 def test_poisson_uses_eligible_closed_loop_rate_and_no_concurrency_cap(tmp_path):
     step = night.Step((2048, 512), percent=80)
     command = night.native_command(step, {"base": "http://127.0.0.1:8000"}, Path("."), 30, 32, "arm-salt")
@@ -189,6 +348,7 @@ def test_force_reaches_shared_launcher_and_controls(tmp_path, monkeypatch, force
     server = {"gpu_index": "0", "ready_file": "fixture", "attempt": {"pending_drain": False}}
     monkeypatch.setattr(night.subprocess, "Popen", popen)
     monkeypatch.setattr(manager, "wait_ready", lambda _: server)
+    monkeypatch.setattr(night, "compute_apps", lambda _: {"entries": []})
     def run_child(command, env, *_):
         assert (env["CONTROL_DURATION"], env["CONTROL_WARMUP"]) == ("120", "30")
         captured.append((command, env["FORCE"]))
@@ -339,34 +499,25 @@ def test_control_cannot_retry_after_server_loss_or_queue_resume(tmp_path, monkey
     assert len(resumed.jobs[job]["steps"][step.key]["attempts"]) == 1
 
 
-def test_record_evidence_neighbour_memory_and_log_tail(tmp_path, monkeypatch):
-    import b200.night_queue as nq
-    d = tmp_path / "server" / "start-01"
-    d.mkdir(parents=True)
-    log_file = d / "vllm.log"
-    log_file.write_text("\n".join(f"line {i}" for i in range(60)) + "\n", encoding="utf-8")
-    manifest = nq.Manifest(tmp_path, ("sweep",), {"dry_run": True})
-    srv = nq.SharedServer(manifest, 8000, "")
-    attempt = {"directory": "server/start-01", "wrapper_pid": 1001, "worker_pid": 1002, "log": str(log_file)}
-    monkeypatch.setattr(nq, "_query_gpu_snapshot", lambda idx=None: {"gpu_metrics": [{"gpu_index": "0", "memory_used_mib": 4096.0, "utilization_gpu_pct": 88.0}], "compute_apps": [{"pid": 1002, "process_name": "VLLM::EngineCore", "used_gpu_memory_mib": 1800.0}, {"pid": 9999, "process_name": "python", "used_gpu_memory_mib": 2049.0}], "errors": []})
-    reason = srv.record_evidence(attempt, "vLLM did not become healthy; see launcher.log", gpu_index=0)
-    assert reason == "NEIGHBOUR_MEMORY"
-    assert attempt["reason"] == "NEIGHBOUR_MEMORY"
-    ev = json.loads((d / "failure_evidence.json").read_text(encoding="utf-8"))
-    assert ev["neighbour_memory_mib"] == 2049.0
-    assert ev["neighbour_memory_threshold_mib"] == 2048
-    tail = (d / "vllm_log_tail.txt").read_text(encoding="utf-8").splitlines()
-    assert len(tail) == 40 and tail[0] == "line 20" and tail[-1] == "line 59"
+def test_unrelated_launcher_failure_is_not_blamed_on_a_neighbour(tmp_path, monkeypatch):
+    manifest = night.Manifest(tmp_path, ("sweep",), {})
+    manager = night.SharedServer(manifest, 8000, "")
 
-def test_record_evidence_below_threshold_keeps_raw_reason(tmp_path, monkeypatch):
-    import b200.night_queue as nq
-    d = tmp_path / "server" / "start-02"
-    d.mkdir(parents=True)
-    manifest = nq.Manifest(tmp_path, ("sweep",), {"dry_run": True})
-    srv = nq.SharedServer(manifest, 8000, "")
-    attempt = {"directory": "server/start-02", "wrapper_pid": 2001, "worker_pid": 2002}
-    monkeypatch.setattr(nq, "_query_gpu_snapshot", lambda idx=None: {"gpu_metrics": [], "compute_apps": [{"pid": 2002, "process_name": "vllm", "used_gpu_memory_mib": 5000.0}, {"pid": 8888, "process_name": "other", "used_gpu_memory_mib": 2048.0}], "errors": []})
-    raw = "vLLM did not become healthy; see launcher.log"
-    reason = srv.record_evidence(attempt, raw)
-    assert reason == raw
-    assert attempt["evidence"]["neighbour_memory_mib"] == 2048.0
+    def nvidia_smi(args, **_):
+        stdout = ("GPU-fixture, 72, python, 3000\n" if args[3].startswith("--query-compute-apps=")
+                  else "GPU-fixture, 3100, 0\n")
+        return SimpleNamespace(stdout=stdout)
+
+    def spawn(command, *, env, stdout, **_):
+        stdout.write(b"ImportError: cannot import name fixture\n")
+        return SimpleNamespace(pid=30, poll=lambda: 1)
+
+    monkeypatch.setattr(night.subprocess, "run", nvidia_smi)
+    monkeypatch.setattr(night.subprocess, "Popen", spawn)
+    with pytest.raises(night.ServerUnstable) as caught:
+        manager.acquire()
+    assert "NEIGHBOUR_MEMORY" not in str(caught.value)
+    assert "neighbour holds 3000 MiB" in str(caught.value)
+    attempt = manager.attempts[-1]
+    saved = json.loads((tmp_path / attempt["directory"] / "server_start_summary.json").read_text(encoding="utf-8"))
+    assert saved["memory_failure_in_log"] is False and saved["neighbour_memory_mib"] == 3000
