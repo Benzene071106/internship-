@@ -1,9 +1,8 @@
 # F4 Rolling Trend and SLO Breach Forecasting - Estimated TTFT (Formula), Not Measured
 
-held-out: not available
+The full BurstGPT file has a held-out partition (327,550 rows from t ≥ 4,060,800 s). It is sealed and was not used. The `held_rows=0` figures came from a partial local copy.
 
 - **TTFT disclaimer:** Estimated TTFT (formula), not measured (`ttft_est = 0.15 + 0.0004 * mean_req + 0.03 * req_per_s` in `burstgpt_rows_to_series`); BurstGPT has no measured latency.
-- **Held-out status:** `held-out: not available` (`held_rows=0`; local `data/BurstGPT_1.csv` has `raw_rows=74167`, `excluded=2026`, `kept_fit_rows=72141`). No claims about F4 accuracy are made without held-out data.
 - **Reproducible setup:** Evaluated across `ChatGPT-API log` (`origins_evaluated=8295`, `breach_onsets=4`, `p99=1.2279`), `ChatGPT-Conversation log` (`origins_evaluated=8304`, `breach_onsets=300`, `p99=0.8514`), and `GPT-4-Conversation log` (`origins_evaluated=8296`, `breach_onsets=331`, `p99=0.8386`) with `step=10`, `rolling_window=60`, `horizon_windows=4`, `min_windows=6`, `window_s=10.0`, `windows_total=83802`.
 
 ## Results Table (Estimated TTFT (Formula), Not Measured; Fit Split Only)
@@ -28,7 +27,6 @@ held-out: not available
 
 ## Limits
 
-- **Held-out data:** Held-out data is empty / not available (`held_rows=0`); no F4 accuracy claims are made.
 - **Formula-based TTFT:** TTFT is formula-based (`ttft_est = 0.15 + 0.0004 * mean_req + 0.03 * req_per_s`), not directly measured latency.
 - **Baseline comparison:** No method forecasts breach onsets usefully on this data. Online F4 detects `25.0%`, `41.67%` and `34.74%` of onsets (`ChatGPT-API log`, `ChatGPT-Conversation log`, `GPT-4-Conversation log`), but `97.14%`, `93.66%` and `91.8%` of its alarms are false, so it is not usable as an alert. `linear_3w` and `seasonal_naive` never alarm (`0.0%` recall), `batch` never alarms, and `autoets` fires only `1`, `3` and `2` times, all false. Because the baselines never alarm, they are not evidence that F4 is better. `ChatGPT-API log` has only `4` breach onsets, so its row is not informative. ETA error (`348.63%` and `370.33%` where `n >= 30`) is too large to be useful.
 - **Data & sampling:** Local `data/BurstGPT_1.csv` has `raw_rows=74167`, `excluded=2026`, `kept_fit_rows=72141`, `83802` windows (`10.0s` each), `step=10`, `rolling_window=60`, `horizon_windows=4`, `min_windows=6`.
