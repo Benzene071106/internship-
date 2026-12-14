@@ -6,6 +6,28 @@ import subprocess
 import pytest
 
 
+@pytest.mark.parametrize(("used", "passed"), [(40000, True), (40001, False)])
+def test_functional_full_sweep_gate(used, passed):
+    bash = require_bash()
+    script = Path(__file__).resolve().parents[1] / "b200/full_sweep.sh"
+    harness = """
+    git() { echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; }
+    timeout() { shift; "$@"; }
+    nvidia-smi() { echo "0, GPU-a0, $TEST_USED, 180000"; }
+    sleep() { :; }
+    mkdir() { echo "gate passed"; exit; }
+    unset DRY_GPU_MEMORY_LIMIT_MIB
+    source "$0"
+    """
+    result = subprocess.run([str(bash), "-c", harness, script.as_posix()],
+                            env=dict(os.environ, FUNCTIONAL="1", FORCE="0", DRY_RUN="0",
+                                     FUNC_MIN_FREE_MIB="140000", FUNC_GPU_UTIL="0.55", QUEUE_SERVER_ONLY="1",
+                                     CUDA_VISIBLE_DEVICES="0", OUT="/test/functional-test/server/start-1",
+                                     TEST_USED=str(used)), capture_output=True, text=True, timeout=15)
+    assert (result.returncode == 0) is passed
+    assert ("gate passed" in result.stdout) is passed
+
+
 def require_bash():
     if os.name == "nt":
         git = shutil.which("git")

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from asyncio import sleep
 import json
 import logging
@@ -14,6 +14,8 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, gene
 from prometheus_client.exposition import CONTENT_TYPE_LATEST
 import yaml
 
+from b200.functional_mode import MARKERS
+
 from .sse import Completion, Events, decode_event, has_text
 
 
@@ -28,6 +30,7 @@ class Config:
     timeout_s: float
     log_path: Path
     buckets: dict[str, tuple[float, ...]]
+    group_limits: dict[str, int] = field(default_factory=dict)
 
 
 def load_config(path):
@@ -49,8 +52,12 @@ def load_config(path):
     timeout = float(data.get("timeout_s", 600))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout_s must be finite and positive")
+    group_limits = data.get("group_limits", {})
+    if not isinstance(group_limits, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0
+                                                for k, v in group_limits.items()):
+        raise ValueError("group_limits must map groups to non-negative request counts")
     return Config(data["upstream_url"].rstrip("/"), int(data.get("port", 8001)),
-                  timeout, Path(data["log_path"]), buckets)
+                  timeout, Path(data["log_path"]), buckets, group_limits)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -60,6 +67,8 @@ SHAPE_SERIES_LIMIT = 64
 class Gateway:
     def __init__(self, config):
         self.config = config
+        self.group_active = dict.fromkeys(config.group_limits, 0)
+        self.functional = os.environ.get("FUNCTIONAL") == "1"
         self.test_delay_s = float(os.environ.get("OPS_GATEWAY_TEST_DELAY_MS", "0")) / 1000
         if not math.isfinite(self.test_delay_s) or self.test_delay_s < 0:
             raise ValueError("OPS_GATEWAY_TEST_DELAY_MS must be finite and nonnegative")
@@ -140,6 +149,8 @@ class Gateway:
             for metric, key in (("ttft", "ttft_s"), ("itl", "itl_mean_s"), ("e2e", "e2e_s")):
                 if record[key] is not None:
                     self.latency[metric].labels(group, probe).observe(record[key])
+        if self.functional:
+            record.update(MARKERS)
         self.log.write(json.dumps(record) + "\n")
         self.log.flush()
 
@@ -167,7 +178,14 @@ class Gateway:
             record["http_code"] = status
             return web.json_response({"error": {"message": message}}, status=status, headers=headers)
 
+        limit = self.config.group_limits.get(group)
+        admitted = False
         try:
+            if limit is not None:
+                if self.group_active[group] >= limit:
+                    return error(429, "Group in-flight limit reached")
+                self.group_active[group] += 1
+                admitted = True
             try:
                 body = await request.json()
                 if not isinstance(body, dict) or not isinstance(body.get("stream", False), bool):
@@ -257,6 +275,8 @@ class Gateway:
                 record["e2e_s"] = perf_counter() - start
             if record["ttft_s"] is not None and record["output_tokens"] is not None:
                 record["itl_mean_s"] = (record["e2e_s"] - record["ttft_s"]) / max(record["output_tokens"] - 1, 1)
+            if admitted:
+                self.group_active[group] -= 1
             inflight.dec()
             group_inflight.dec()
             self.record(record, requested_max)

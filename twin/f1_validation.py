@@ -17,6 +17,8 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 from scipy.optimize import least_squares
 
+from twinpipe.measurements import excluded, excluded_path
+
 from .f1_curves import SUSPECT_POINTS, fit_shape_rows, predict_rows
 
 
@@ -80,12 +82,16 @@ def load_sweep(spec=None):
             content = subprocess.check_output(
                 ["git", "show", f"{PUBLISHED}:{path}"], cwd=ROOT, encoding="utf-8",
             )
-            raw[name].extend(csv.DictReader(io.StringIO(content)))
+            raw[name].extend(row for row in csv.DictReader(io.StringIO(content)) if not excluded(row))
     else:
         for name in sorted(glob.glob(spec)):
             path = Path(name)
+            if excluded_path(path):
+                continue
             with path.open(encoding="utf-8-sig", newline="") as handle:
-                raw[path.stem.removeprefix("points_")].extend(csv.DictReader(handle))
+                rows = [row for row in csv.DictReader(handle) if not excluded(row)]
+            if rows:
+                raw[path.stem.removeprefix("points_")].extend(rows)
     if not raw:
         raise ValueError("no sweep CSVs found")
     return dict(raw)

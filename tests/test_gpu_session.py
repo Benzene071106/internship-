@@ -117,6 +117,48 @@ exit "${TEST_CHILD_EXIT:-0}"
     return run, calls
 
 
+def test_functional_launch_checks_three_samples_and_never_publishes(session, tmp_path):
+    run, calls = session
+    executable(tmp_path / "bin/date", 'if [[ $* == +%H%M ]]; then echo 1659; else command -p date "$@"; fi\n')
+    ok(run("prep", COMMIT))
+    ops = tmp_path / "venvs/ops/bin/python"
+    script = ops.read_text(encoding="utf-8").splitlines(keepends=True)
+    script.insert(-1, 'printf "publish=%s functional=%s\\n" "$OPS_PUBLISH" "$FUNCTIONAL" >> "$HOME/calls"\n')
+    ops.write_text("".join(script), encoding="utf-8", newline="\n")
+    # The second sample is one MiB below the minimum; the final launch is exactly at it.
+    result = run("functional", COMMIT, FUNC_MIN_FREE_MIB="60000", OPS_PUBLISH="1",
+                 TEST_GPU_SERIES="0,GPU-a0,120000,180000;0,GPU-a0,120001,180000")
+    assert result.returncode != 0 and "60000 MiB free" in result.stderr + result.stdout
+    assert "new-session" not in calls.read_text()
+    calls.write_text("", encoding="utf-8")
+    text = ok(run("functional", COMMIT, FUNC_MIN_FREE_MIB="60000", FUNC_GPU_UTIL="0.30",
+                  FUNC_MAX_MINUTES="120", OPS_PUBLISH="1", TEST_GPU="0,GPU-a0,120000,180000"))
+    assert "functional-23e6b22" in text and "/sweeps/functional-" in text
+    log = calls.read_text()
+    assert "publish=0 functional=1" in log
+    assert log.count("--query-gpu=index,uuid,memory.used,memory.total") == 3
+    assert "DRY_RUN=1" not in log
+    assert "SESSION_EXIT" in next((tmp_path / "runs").glob("functional-*.log")).read_text()
+
+
+def test_functional_clock_and_session_interlock(session, tmp_path):
+    run, calls = session
+    executable(tmp_path / "bin/date",
+               'if [[ $* == +%H%M ]]; then echo "$TEST_IST_CLOCK"; else command -p date "$@"; fi\n')
+    ok(run("prep", COMMIT))
+    assert "close at 17:00" in run("functional", COMMIT, TEST_IST_CLOCK="1700").stderr
+    assert "incompatible" in run("functional", COMMIT, DRY_RUN="1", TEST_IST_CLOCK="1659").stderr
+    for mode in ("dry", "real", "f1", "functional"):
+        result = run("functional", COMMIT, TEST_IST_CLOCK="1659", TEST_SESSIONS=f"{mode}-abcdef0")
+        assert "already active" in result.stderr
+    completed_manifest(tmp_path / "sweeps/night-23e6b22-dry-run")
+    (tmp_path / "runs/dry-23e6b22.log").write_text(f"\nSESSION_EXIT {COMMIT} 0\n", encoding="utf-8")
+    for mode in ("dry", "real", "f1"):
+        result = run(mode, COMMIT, TEST_SESSIONS="functional-abcdef0", F1_MAX_SEQS="1", F1_ALLOCATION="test")
+        assert "already active" in result.stderr
+    assert "new-session" not in calls.read_text()
+
+
 def completed_manifest(folder, commit=COMMIT, *, current=None):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "queue_manifest.json").write_text(json.dumps({

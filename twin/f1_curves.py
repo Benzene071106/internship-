@@ -7,6 +7,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from twinpipe.measurements import excluded, excluded_path
+
 
 SUSPECT_POINTS = frozenset({("p2048_o64", 256), ("p2048_o64", 384)})
 
@@ -214,8 +216,10 @@ def evaluate_shapes(shape_rows: dict[str, list[dict[str, str]]]) -> dict[str, An
 
 
 def load_csv_rows(path: str) -> list[dict[str, str]]:
+    if excluded_path(Path(path)):
+        return []
     with open(path, newline="", encoding="utf-8") as fh:
-        return list(csv.DictReader(fh))
+        return [row for row in csv.DictReader(fh) if not excluded(row)]
 
 
 def main() -> None:
@@ -225,10 +229,9 @@ def main() -> None:
     args = parser.parse_args()
 
     paths = sorted(glob.glob(args.input_glob))
-    if not paths:
+    shape_rows = {Path(p).stem.removeprefix("points_"): rows for p in paths if (rows := load_csv_rows(p))}
+    if not shape_rows:
         raise FileNotFoundError(args.input_glob)
-
-    shape_rows = {Path(p).stem.removeprefix("points_"): load_csv_rows(p) for p in paths}
     res = evaluate_shapes(shape_rows)
 
     for name, m in res["per_shape"].items():

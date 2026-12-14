@@ -16,8 +16,16 @@ CROSS = {"ttft_p95_ms": "TTFT p95 (ms)", "throughput_req_per_s": "Throughput (re
 REPEAT = {"ttft_p95_s_client": "Client TTFT p95 (s)", "out_tok_per_s_client": "Output throughput (tok/s)"}
 
 
+def excluded(record):
+    return (record.get("mode") == "functional"
+            or str(record.get("measurements_valid")).lower() == "false")
+
+
 def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(record, dict) and (excluded(record) or excluded(record.get("settings", {}))):
+        raise ValueError(f"Functional or invalid measurements cannot be reported: {path}")
+    return record
 
 
 def num(value):
@@ -132,7 +140,7 @@ def repeats(root, manifest):
         csvs = sorted((root / "repeats").glob("points*.csv"))
     for path in csvs:
         with path.open(encoding="utf-8-sig", newline="") as file:
-            for row in csv.DictReader(file):
+            for row in (row for row in csv.DictReader(file) if not excluded(row)):
                 if row.get("valid", "true").lower() != "true":
                     continue
                 p, o, c = (num(row.get(key)) for key in ("prompt_len", "max_tokens", "concurrency"))
@@ -175,7 +183,7 @@ def openloop(root, manifest):
         if path.name.endswith("_requests.csv"):
             continue
         with path.open(encoding="utf-8-sig", newline="") as file:
-            for row in csv.DictReader(file):
+            for row in (row for row in csv.DictReader(file) if not excluded(row)):
                 p, o = (num(row.get(key)) for key in ("prompt_len", "max_tokens"))
                 rate = num(row.get("arrival_rate_req_per_s", row.get("offered_rate_req_s")))
                 ttft = num(row.get("ttft_p95_s_client"))
@@ -257,11 +265,16 @@ def write_charts(out, cross, repeat, opened):
 
 
 def build(root, out_root, dgx_log=None):
+    if any(part.startswith("functional-") for part in (*root.parts, *root.resolve().parts)):
+        raise ValueError("Functional or invalid measurements cannot be reported")
     root = root.resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Expected one queue output folder")
     manifest_file, status_file = root / "queue_manifest.json", root / "STATUS.md"
     manifest = read_json(manifest_file) if manifest_file.is_file() else {}
+    for name in ("manifest.json", "sweep_manifest.json", "summary.json"):
+        if (root / name).is_file():
+            read_json(root / name)
     out = out_root / root.name
     out.mkdir(parents=True, exist_ok=False)
     cross, repeat, opened = crosscheck(root, manifest), repeats(root, manifest), openloop(root, manifest)

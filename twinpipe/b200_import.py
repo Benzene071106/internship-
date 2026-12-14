@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 
 from .contracts import SweepPoint
+from .measurements import excluded, excluded_path
 
 
 def number(row, key):
@@ -18,10 +19,12 @@ def import_points(paths: list[Path], out: Path) -> tuple[int, int]:
     model = None
     seen = set()
     for path in paths:
+        if excluded_path(path):
+            continue
         with path.open(encoding="utf-8", newline="") as file:
             for line, row in enumerate(csv.DictReader(file), start=2):
                 try:
-                    if row["valid"].lower() != "true":
+                    if excluded(row) or row["valid"].lower() != "true":
                         skipped += 1
                         continue
                     errors = int(row["errors"])

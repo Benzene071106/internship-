@@ -1,0 +1,6 @@
+# Ordered correctness checks. These produce no valid measurements.
+server-smoke
+gateway-smoke
+burstgpt-replay
+telemetry
+monitoring

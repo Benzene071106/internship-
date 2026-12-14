@@ -11,6 +11,7 @@ from time import monotonic, sleep
 import numpy as np
 
 from twinpipe.outcomes import SLOs
+from twinpipe.measurements import excluded, excluded_path
 
 
 WINDOW_S = 10
@@ -21,6 +22,8 @@ def number(value):
 
 
 def read_jsonl(path):
+    if excluded_path(path):
+        raise ValueError("Functional or invalid measurements cannot be replayed for analysis")
     with path.open(encoding="utf-8") as file:
         for line_number, line in enumerate(file, 1):
             if not line.strip():
@@ -28,7 +31,8 @@ def read_jsonl(path):
             row = json.loads(line)
             if not isinstance(row, dict):
                 raise ValueError(f"{path}:{line_number} must contain one object")
-            yield row
+            if not excluded(row):
+                yield row
 
 
 def group_p95(values):

@@ -45,8 +45,8 @@ def submit(executor, function, *args, **kwargs):
 class Notifications:
     def __init__(self, out):
         self.out = out
-        self.url = os.environ.get("OPS_HC_URL")
-        self.publishing = os.environ.get("OPS_PUBLISH") != "0"
+        self.url = None if os.environ.get("FUNCTIONAL") == "1" else os.environ.get("OPS_HC_URL")
+        self.publishing = os.environ.get("FUNCTIONAL") != "1" and os.environ.get("OPS_PUBLISH") != "0"
         self.next_publish = monotonic() + PUBLISH_INTERVAL
         self.next_heartbeat = monotonic() + HEARTBEAT_INTERVAL
         self.publisher = ThreadPoolExecutor(max_workers=1) if self.publishing else None

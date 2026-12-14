@@ -113,6 +113,38 @@ def logs(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
+def test_functional_limits_are_per_group_and_release_after_completion(tmp_path):
+    async def run():
+        first = asyncio.Event()
+        def gateway_with_limits(config):
+            return create_app(replace(config, group_limits={"first": 1, "second": 1}))
+
+        async with setup(tmp_path, delay=False, release_first=first,
+                         gateway_builder=gateway_with_limits) as (_, gateway, log_path):
+            async with aiohttp.ClientSession() as client:
+                async def complete(group, trace):
+                    return await client.post(gateway + "/v1/completions", json={"stream": True},
+                                             headers={"X-Group": group, "X-Trace-Id": trace})
+
+                async with await complete("first", "first-inflight") as held:
+                    assert held.status == 200
+                    async with await complete("first", "first-limited") as denied:
+                        assert denied.status == 429
+                        assert denied.headers["X-Trace-Id"] == "first-limited"
+                    async with await complete("second", "other-group") as other:
+                        assert other.status == 200
+                        first.set()
+                        await other.read()
+                    await held.read()
+                async with await complete("first", "first-again") as next_request:
+                    assert next_request.status == 200
+                    await next_request.read()
+        by_trace = {row["trace_id"]: row for row in logs(log_path)}
+        assert by_trace["first-limited"]["http_code"] == 429
+        assert by_trace["first-again"]["status"] == "ok"
+    asyncio.run(run())
+
+
 def test_proxy_measures_streams_and_labels_requests(tmp_path):
     async def run():
         timings = []

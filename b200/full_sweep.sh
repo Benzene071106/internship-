@@ -48,7 +48,19 @@ commit=$(git -C "$HERE" rev-parse HEAD) || fail "Could not identify the Git revi
 selector=${CUDA_VISIBLE_DEVICES:-0}
 [[ $selector =~ ^([0-9]+|GPU-[[:xdigit:]-]+)$ ]] || fail "Select one GPU in CUDA_VISIBLE_DEVICES by index or GPU UUID"
 limit=2048
-if [[ ${DRY_RUN:-0} == 1 ]]; then
+if [[ ${FUNCTIONAL:-0} == 1 ]]; then
+  [[ ${FORCE:-0} != 1 ]] || fail "FORCE=1 is refused in functional mode"
+  [[ ${DRY_RUN:-0} != 1 && ! -v DRY_GPU_MEMORY_LIMIT_MIB ]] ||
+    fail "FUNCTIONAL is incompatible with DRY_RUN=1 or DRY_GPU_MEMORY_LIMIT_MIB"
+  min_free=${FUNC_MIN_FREE_MIB-90000}
+  GPU_UTIL=${FUNC_GPU_UTIL-0.45}
+  [[ $min_free =~ ^[1-9][0-9]{4,5}$ ]] && (( min_free >= 60000 && min_free <= 140000 )) ||
+    fail "FUNC_MIN_FREE_MIB must be a whole number from 60000 to 140000"
+  [[ $GPU_UTIL =~ ^0\.([34][0-9]*|5([0-4][0-9]*|50*)?)$ ]] ||
+    fail "FUNC_GPU_UTIL must be a decimal from 0.30 to 0.55"
+  [[ ${QUEUE_SERVER_ONLY:-0} == 1 && $OUT == */functional-*/server/start-* ]] ||
+    fail "Use gpu_session.sh functional to run functional checks"
+elif [[ ${DRY_RUN:-0} == 1 ]]; then
   limit=4096
   echo "DRY RUN: relaxed GPU memory limit 4096 MiB (co-tenant allowed, measurements not valid)" >&2
   if [[ -n ${DRY_GPU_MEMORY_LIMIT_MIB:-} ]]; then
@@ -62,6 +74,24 @@ elif [[ -n ${DRY_GPU_MEMORY_LIMIT_MIB:-} ]]; then
   fail "DRY_GPU_MEMORY_LIMIT_MIB is only valid with DRY_RUN=1"
 fi
 gpu_deadline=$((SECONDS + 120))
+if [[ ${FUNCTIONAL:-0} == 1 ]]; then
+  identity=""
+  for i in 1 2 3; do
+    gpu=$(timeout 5 nvidia-smi -i "$selector" --query-gpu=index,uuid,memory.used,memory.total --format=csv,noheader,nounits) ||
+      fail "GPU preflight query failed for $selector"
+    gpu=${gpu//[[:space:]]/}
+    [[ $gpu =~ ^([0-9]+),(GPU-[[:xdigit:]-]+),([0-9]+),([0-9]+)$ ]] ||
+      fail "GPU preflight returned unexpected device data"
+    export GPU_INDEX=${BASH_REMATCH[1]}
+    gpu_uuid=${BASH_REMATCH[2]}
+    (( 10#${BASH_REMATCH[4]} - 10#${BASH_REMATCH[3]} >= min_free )) ||
+      fail "GPU gate failed: require at least $min_free MiB free"
+    [[ ( -z $identity || $identity == "$GPU_INDEX,$gpu_uuid" ) &&
+       ( $selector == "$GPU_INDEX" || $selector == "$gpu_uuid" ) ]] || fail "Unexpected GPU identity"
+    identity=$GPU_INDEX,$gpu_uuid
+    if (( i < 3 )); then sleep 5; fi
+  done
+else
 while :; do
   gpu=$(nvidia-smi -i "$selector" --query-gpu=index,uuid,memory.used --format=csv,noheader,nounits) || fail "GPU preflight query failed for $selector"
   gpu=${gpu//[[:space:]]/}
@@ -75,6 +105,7 @@ while :; do
   echo "GPU has $used MiB in use; waiting for release ($remaining s remaining)" >&2
   sleep "$((remaining < 5 ? remaining : 5))"
 done
+fi
 if [[ $selector =~ ^[0-9]+$ ]]; then
   export CUDA_VISIBLE_DEVICES="$selector"
 else
@@ -142,6 +173,16 @@ VLLM_API_KEY=${OPS_API_KEY:-} setsid vllm serve "$MODEL" --host 127.0.0.1 --port
   "${batch_args[@]}" \
   >> "$server_log" 2>&1 &
 VPID=$!
+if [[ ${FUNCTIONAL:-0} == 1 ]]; then
+  # Retain the worker identity before health is ready for supervised shutdown.
+  if read -r stat < "/proc/$VPID/stat"; then
+    read -ra fields <<< "${stat##*) }"
+    read -r boot < /proc/sys/kernel/random/boot_id || fail "Cannot identify the vLLM worker"
+    printf '%s\n' "$VPID" "$boot:${fields[19]}" > "$OUT/queue-server.worker.tmp" &&
+      mv -- "$OUT/queue-server.worker.tmp" "$OUT/queue-server.worker" ||
+      fail "Cannot record the vLLM worker identity"
+  fi
+fi
 log "vLLM pid $VPID; waiting for /health"
 ready=0
 deadline=$((SECONDS + 1200))

@@ -7,6 +7,9 @@ from pathlib import Path
 import subprocess
 
 
+from twinpipe.measurements import excluded
+
+
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "b200/queues/rate_baseline.json"
 REF = "origin/results"
@@ -25,7 +28,7 @@ def generate():
         rows = csv.DictReader(io.StringIO(git("show", f"{commit}:{path}")))
         eligible = []
         for row in rows:
-            if row["valid"] != "True" or row["beyond_kv_capacity"] == "True":
+            if excluded(row) or row["valid"] != "True" or row["beyond_kv_capacity"] == "True":
                 continue
             rate = float(row["req_per_s"])
             if math.isfinite(rate) and rate > 0:
