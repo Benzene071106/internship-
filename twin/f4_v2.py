@@ -137,3 +137,73 @@ def nearest_curve(curves, windows, train):
     shape = np.maximum(total / count, 1)
     return min(curves, key=lambda curve: np.linalg.norm(np.log(np.asarray(curve.shape) / shape)))
 
+
+HORIZON_WINDOWS = 4
+WEEK_WINDOWS = 7 * DAY_S // WINDOW_S
+METHODS = ("F4-v2", "persistence", "seasonal-naive", "AutoETS")
+
+
+def seasonal_features(windows):
+    # The trace starts at relative time zero, so the phase is repeatable.
+    # The weekday index is relative to the trace, with no assumed calendar date.
+    seconds = np.arange(windows) * WINDOW_S
+    phase = 2 * np.pi * (seconds % DAY_S) / DAY_S
+    weekday = (seconds // DAY_S) % 7
+    return np.column_stack((np.ones(windows), np.sin(phase), np.cos(phase),
+                            np.sin(2 * phase), np.cos(2 * phase),
+                            np.eye(7)[weekday, 1:]))
+
+
+def seasonal_load(load, train):
+    design = seasonal_features(len(load))
+    weights, *_ = np.linalg.lstsq(design[train], np.log1p(load[train]), rcond=None)
+    return np.maximum(np.expm1(design @ weights), 0)
+
+
+def autoets_forecast(values, steps):
+    try:
+        from statsforecast.models import AutoETS
+    except ImportError as exc:
+        raise RuntimeError("install statsforecast==2.0.3 to evaluate the AutoETS comparison") from exc
+    model = AutoETS(season_length=1, model="ZZN").fit(np.asarray(values, dtype=float))
+    prediction = np.asarray(model.predict(h=steps)["mean"])
+    if not np.isfinite(prediction).all():
+        raise ValueError("AutoETS returned non-finite predictions")
+    return np.maximum(prediction, 0)
+
+
+def seasonal_naive(values, origins, horizon=HORIZON_WINDOWS):
+    offsets = np.arange(1, horizon + 1)
+    if horizon >= WEEK_WINDOWS or min(origins) + 1 < WEEK_WINDOWS:
+        raise ValueError("seasonal-naive requires an observed previous week")
+    return values[origins[:, None] + offsets - WEEK_WINDOWS]
+
+
+@dataclass(frozen=True)
+class Forecasts:
+    origins: np.ndarray
+    load_paths: np.ndarray
+    paths: dict
+
+
+def forecast(windows, split, curve, predict_ets=autoets_forecast, horizon=HORIZON_WINDOWS):
+    load, values = windows.load, windows.formula_ttft_p99
+    start = split.train.stop
+    origins = np.arange(start - 1, len(values) - horizon)
+    ahead = np.arange(1, horizon + 1)
+    future_indices = origins[:, None] + ahead
+    relative_indices = future_indices - start
+    seasonal = seasonal_load(load, split.train)
+    ets_load = np.column_stack([predict_ets(column[split.train], len(load) - start) for column in load.T])
+    # Fixed 50/50 ensemble. A decaying residual uses the latest observed load
+    # to adapt the seasonal component without fitting parameters on test days.
+    recent_residual = load[origins, None] - seasonal[origins, None]
+    adjusted = seasonal[future_indices] + recent_residual * (0.5 ** ahead[None, :, None])
+    load_paths = np.maximum(0.5 * adjusted + 0.5 * ets_load[relative_indices], 0)
+    return Forecasts(origins, load_paths, {
+        "F4-v2": curve.predict(load_paths),
+        "persistence": np.repeat(values[origins, None], horizon, axis=1),
+        "seasonal-naive": seasonal_naive(values, origins, horizon),
+        "AutoETS": predict_ets(values[split.train], len(values) - start)[relative_indices],
+    })
+

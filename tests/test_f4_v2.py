@@ -58,3 +58,42 @@ def test_f1_tail_mapping_uses_both_load_inputs_and_does_not_claim_observed_p99()
     assert curve.concurrency(load).tolist() == [0, 2, 3]
     assert curve.predict(load).tolist() == [0, 0.4, 0.8]
 
+
+def test_seasonal_features_and_weekly_naive_respect_trace_clock():
+    import numpy as np
+    from twin.f4_v2 import DAY_S, WINDOW_S, WEEK_WINDOWS, seasonal_features, seasonal_naive
+
+    day = DAY_S // WINDOW_S
+    features = seasonal_features(WEEK_WINDOWS + day)
+    assert np.allclose(features[0], features[WEEK_WINDOWS])
+    assert not np.allclose(features[0], features[day])
+    values = np.arange(WEEK_WINDOWS + 10)
+    assert seasonal_naive(values, np.array([WEEK_WINDOWS])).tolist() == [[1, 2, 3, 4]]
+
+
+def test_forecast_parameters_and_paths_at_origin_ignore_future_test_values():
+    import numpy as np
+    from twin.f4_v2 import GroupWindows, TailCurve, WEEK_WINDOWS, forecast
+
+    n = WEEK_WINDOWS + 30
+    split = chronological_split(n, WEEK_WINDOWS, 5, 5)
+    shape = np.ones((n, 2))
+    values = np.arange(n) / n
+    curve = TailCurve((1, 1), np.array([1, 2, 3]), np.array([0.1, 0.2, 0.3]), 1)
+    inputs = []
+
+    def frozen(history, steps):
+        inputs.append(history.copy())
+        return np.full(steps, history.mean())
+
+    first = forecast(GroupWindows(shape, shape, values), split, curve, frozen)
+    origin = split.test.start + 2
+    altered_load, altered_values = shape.copy(), values.copy()
+    altered_load[origin + 1:] *= 50
+    altered_values[origin + 1:] *= 50
+    second = forecast(GroupWindows(altered_load, shape, altered_values), split, curve, frozen)
+    assert all(np.array_equal(a, b) for a, b in zip(inputs[:3], inputs[3:], strict=True))
+    row = np.flatnonzero(first.origins == origin)[0]
+    assert np.array_equal(first.load_paths[row], second.load_paths[row])
+    assert all(np.array_equal(first.paths[k][row], second.paths[k][row]) for k in first.paths)
+
