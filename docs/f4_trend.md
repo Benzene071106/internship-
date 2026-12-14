@@ -9,7 +9,7 @@
 
 ## Real BurstGPT Fit-Split 10s Window Comparison ([0, 4060800), Local Trace 74,167 Rows / Max Timestamp 838,021s)
 
-Evaluated on local `data/BurstGPT_1.csv` (`window_s=10.0`, `min_windows=6`, `horizon_windows=4`; `83,803` windows per group across `83,794` rolling origins). Actual SLO breach windows (`ttft_p95_s >= target`) are `0` in this local trace, so `ETA events scored` is `n/a (no events scored)`. Synthetic tests remain unchanged.
+Evaluated on local `data/BurstGPT_1.csv` (`window_s=10.0`, `min_windows=6`, `horizon_windows=4`; `83,803` windows per group across `83,794` rolling origins). Split: `fit` is `[0, 4060800)` s (days 0–46; all 74,167 rows / days 0–9.7 in local `BurstGPT_1.csv`), `test/heldout` is `[4060800, null)` s (0 rows in local `BurstGPT_1.csv`), and window length is `10.0s`. Actual SLO breach windows (`ttft_p95_s >= target`) are `0` in this local trace, so `ETA events scored` is `n/a (no events scored)`. Synthetic tests remain unchanged.
 
 | Method | Group | Windows Total | ETA Events Scored | Alarms Fired | True Alarms | False Alarms |
 |---|---|---:|---|---:|---:|---:|
