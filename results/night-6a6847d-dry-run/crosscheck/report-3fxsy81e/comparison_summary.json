@@ -1,0 +1,15 @@
+{
+  "git_commit": "6a6847d18e415de1a88fb8d64d9e295667aac271",
+  "load_mode": "closed-loop",
+  "verdict": "INCONCLUSIVE",
+  "rows": [
+    {
+      "concurrency": 64,
+      "verdict": "INCONCLUSIVE",
+      "reason": "21/512 scored requests had no usable TTFT (stream_empty_text=21)",
+      "client_request_failures": {
+        "stream_empty_text": 21
+      }
+    }
+  ]
+}

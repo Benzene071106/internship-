@@ -1,0 +1,4 @@
+DRY RUN: relaxed GPU memory limit 4096 MiB (co-tenant allowed, measurements not valid)
+DRY RUN: memory limit RAISED to 24576 MiB by DRY_GPU_MEMORY_LIMIT_MIB; a co-tenant holds that memory, measurements not valid
+[05:30:21] vLLM pid 149970; waiting for /health
+[05:32:17] vLLM ready
