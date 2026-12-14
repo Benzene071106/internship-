@@ -263,3 +263,181 @@ def choose_threshold(probability, event, false_positive_target=FALSE_POSITIVE_TA
             candidates.append((np.count_nonzero(alarm & positive), -false_positive_rate, threshold))
     return float(max(candidates)[2])
 
+
+def debounce_scores(probabilities, eligible, origins):
+    """Apply the same two-window alarm rule at validation and test time."""
+    result = np.zeros_like(probabilities)
+    consecutive = eligible[1:] & eligible[:-1] & (np.diff(origins) == 1)
+    result[1:] = np.where(consecutive, np.minimum(probabilities[1:], probabilities[:-1]), 0)
+    return result
+
+
+def point_alarm(paths, target):
+    breaches = paths >= target
+    return np.where(breaches.any(axis=1), breaches.argmax(axis=1) + 1, 0)
+
+
+def score_by_day(origins, actual_eta, predicted_eta, *, draws=1000, seed=7):
+    day = origins * WINDOW_S // DAY_S
+    days, index = np.unique(day, return_inverse=True)
+    if not len(days):
+        raise ValueError("no eligible test origins")
+    event, alarm = actual_eta > 0, predicted_eta > 0
+    true_alarm = event & alarm
+    eta_scored = true_alarm & (actual_eta >= 2)
+    ape = np.zeros(len(day))
+    ape[eta_scored] = abs(actual_eta[eta_scored] - predicted_eta[eta_scored]) / actual_eta[eta_scored]
+    totals = np.array([np.bincount(index, weights=value, minlength=len(days))
+                       for value in (true_alarm, alarm, event, eta_scored, ape,
+                                     np.where(true_alarm, actual_eta * WINDOW_S, 0))]).T
+
+    def metrics(values):
+        tp, fired, positives, eta_count, eta_sum, lead_sum = np.moveaxis(values, -1, 0)
+        pairs = [(100 * tp, fired), (100 * tp, positives), (100 * (fired - tp), fired),
+                 (100 * eta_sum, eta_count), (lead_sum, tp)]
+        return np.stack([np.divide(num, denom, out=np.full(np.shape(num), np.nan), where=denom > 0)
+                         for num, denom in pairs], axis=-1)
+
+    rng = np.random.default_rng(seed)
+    resampled = totals[rng.integers(0, len(days), (draws, len(days)))].sum(axis=1)
+    point = metrics(totals.sum(axis=0))
+    intervals = []
+    for estimate, distribution in zip(point, metrics(resampled).T, strict=True):
+        finite = distribution[np.isfinite(distribution)]
+        intervals.append((float(estimate), *map(float, np.percentile(finite, [2.5, 97.5])))
+                         if np.isfinite(estimate) and len(finite) else None)
+    return {"metrics": intervals, "events": int(event.sum()), "alarms": int(alarm.sum()),
+            "hits": int(true_alarm.sum()), "eta_events": int(eta_scored.sum()), "days": len(days)}
+
+
+def evaluate_group(windows, split, curve, predict_ets=autoets_forecast):
+    forecasted = forecast(windows, split, curve, predict_ets)
+    origins = forecasted.origins
+    labels = windows.formula_ttft_p99
+    target = float(np.quantile(labels[split.train], 0.99, method="higher"))
+    if target <= 0:
+        raise ValueError("group has no positive FIT training target")
+    actual, eligible, onset = onset_events(labels, origins, target)
+    masks = {name: eligible & segment_mask(origins, getattr(split, name))
+             for name in ("calibration", "validation", "test")}
+    paths = forecasted.paths["F4-v2"]
+    calibration = Calibration.fit(paths, actual, masks["calibration"])
+    probability, eta, band = calibration.forecast(paths, target)
+    # Reset the debounce state at split boundaries, just as it resets while
+    # an observed window is already in breach.
+    validation, test = masks["validation"], masks["test"]
+    validation_score = debounce_scores(probability, validation, origins)[validation]
+    threshold = choose_threshold(validation_score, onset[validation])
+    validation_event = onset[validation] > 0
+    validation_fpr = float(((validation_score > threshold) & ~validation_event).sum() / (~validation_event).sum())
+    test_score = debounce_scores(probability, test, origins)
+    alarms = {method: point_alarm(method_paths, target) for method, method_paths in forecasted.paths.items()}
+    alarms["F4-v2"] = np.where(test_score > threshold, eta, 0)
+    data = {method: score_by_day(origins[test], onset[test], requested[test]) for method, requested in alarms.items()}
+    peak = actual[test].max(axis=1)
+    b = band[test]
+    test_mask = segment_mask(origins, split.test)
+    unique_onsets = len(np.unique((origins + onset)[test & (onset > 0)]))
+    concurrency = curve.concurrency(forecasted.load_paths[test])
+    return {
+        "target": target, "threshold": threshold, "validation_fpr": validation_fpr, "methods": data,
+        "test_origins": int(test.sum()), "skipped": int((test_mask & ~eligible).sum()), "unique_onsets": unique_onsets,
+        "shape": curve.shape, "below_support": float(np.mean(concurrency < curve.observed_min)),
+        "above_support": float(np.mean(concurrency > curve.grid[-1])),
+        "peak_coverage": float(np.mean((peak >= b[:, 0]) & (peak <= b[:, 1]))),
+        "peak_width_s": float(np.mean(b[:, 1] - b[:, 0])),
+    }
+
+
+def format_metric(interval):
+    if interval is None:
+        return "—"
+    estimate, low, high = interval
+    return f"{estimate:.1f} [{low:.1f}, {high:.1f}]"
+
+
+def render_report(split, counts, results):
+    lines = [
+        "# F4-v2 chronological onset-only evaluation", "",
+        "## Evidence and protocol", "",
+        "- **Formula-generated TTFT.** BurstGPT records arrival timestamps and token lengths. Per-request TTFT is "
+        "`0.15 + 0.0004 × prompt_tokens + 0.03 × group requests/s`. Within each 60 s window, take nearest-rank "
+        "p99. Empty windows serve no requests and are assigned 0 for onset labeling. The per-group event "
+        "threshold is the training-only 99th percentile of window labels, an experimental proxy threshold.",
+        "- **Measured TTFT.** No measured TTFT series is paired with these BurstGPT windows. There are no measured "
+        "onset metrics in this report. The frozen historical F1 sweep contributes its measured client p50/p95 "
+        "only. The predicted p99 extrapolates that ratio under a lognormal tail assumption.",
+        "- **Load inputs.** Request rate is observed from timestamp counts. Tokens in flight are estimated as token "
+        "arrival rate × a fixed 2 s residence time. Forecast concurrency is the larger of request rate × 2 s "
+        "and estimated in-flight tokens divided by the chosen shape's token count. Shape is chosen from training "
+        "traffic and held fixed. F1 is extrapolated below its first observed level and capped at its highest grid level.",
+        "- **Split.** All four splits are inside the verified project FIT partition. The project's final held-out "
+        "partition remains sealed. Training uses the first 9.7 days. The next four days calibrate residuals, the "
+        "following four choose the alarm threshold, and all later FIT days form the test. A four-window horizon "
+        "never crosses a split boundary.",
+        "- **Models.** F4-v2 uses hour-of-day harmonics, relative weekday terms and an equally weighted AutoETS load "
+        "forecast, with a decaying correction from the latest observed load. AutoETS baselines and ensemble "
+        "components are fitted once on training days. Seasonal-naive uses the same window one week ago. "
+        "Persistence repeats the latest fully observed window.",
+        "- **Alarm policy.** Empirical residuals estimate the probability of a breach anywhere in the next four "
+        "windows. Select the threshold on the validation split by maximizing recall with a 5% false-positive-rate "
+        "budget. F4-v2 needs two consecutive eligible origins above threshold. The other methods alarm when "
+        "their predicted path first crosses the target.",
+        "- **Scoring.** Origins already in breach are skipped. Scored positive origins can predict the same "
+        "onset, so unique onsets are listed separately. ETA MAPE uses matching alarms with at least two windows "
+        "until the onset, and lead time averages the observed time to onset over all matching alarms. "
+        "Brackets show 95% percentile intervals from 1,000 resamples of whole test days, conditional on the fitted models. "
+        "Undefined metrics are shown as —. These are proxy results without hardware verification.",
+        "", "| Split | Trace day range | Accepted requests |", "|---|---:|---:|",
+    ]
+    for name, bounds in vars(split).items():
+        lines.append(f"| {name} | [{bounds.start * WINDOW_S / DAY_S:.1f}, {bounds.stop * WINDOW_S / DAY_S:.1f}) "
+                     f"| {counts[name]:,} |")
+    lines.extend(["", "## Formula-generated TTFT results", "",
+                  "| Group | Method | Positive origins | Alarms / hits | Precision % | Recall % | FDR % | ETA MAPE % | Lead s |",
+                  "|---|---|---:|---:|---:|---:|---:|---:|---:|"])
+    for group, result in results.items():
+        for method in METHODS:
+            row = result["methods"][method]
+            metrics = " | ".join(map(format_metric, row["metrics"]))
+            lines.append(f"| {group} | {method} | {row['events']:,} | {row['alarms']:,} / {row['hits']:,} | {metrics} |")
+    lines.extend(["", "| Group | Unique onsets | Test days | Scored origins | Skipped ongoing | Proxy target s | Alarm threshold | Validation FPR % | Peak band coverage % | Mean width s | F1 shape | Below / above observed load % |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|"])
+    for group, row in results.items():
+        days = row["methods"]["F4-v2"]["days"]
+        lines.append(f"| {group} | {row['unique_onsets']:,} | {days} | {row['test_origins']:,} | {row['skipped']:,} "
+                     f"| {row['target']:.4f} | {row['threshold']:.4f} | {100 * row['validation_fpr']:.2f} "
+                     f"| {100 * row['peak_coverage']:.1f} | {row['peak_width_s']:.3f} "
+                     f"| {'×'.join(map(str, row['shape']))} | {100 * row['below_support']:.1f} / {100 * row['above_support']:.1f} |")
+    lines.extend(["", "## Comparison with persistence", ""])
+    for group, row in results.items():
+        f4, persistence = (row["methods"][m]["metrics"][1] for m in ("F4-v2", "persistence"))
+        if f4 is not None and persistence is not None and f4[0] > persistence[0]:
+            lines.append(f"- {group} has higher onset recall than persistence ({f4[0]:.2f}% vs {persistence[0]:.2f}%). "
+                         "Persistence fires no onset alarms, so its precision and FDR are undefined.")
+        else:
+            lines.append(f"- {group} does not beat persistence on onset recall.")
+    lines.extend(["", "Reproduce with the pinned public trace and the repository's F1 history.", "",
+                  "```bash", "python -m pip install statsforecast==2.0.3",
+                  "python -m twin.f4_v2 --data data/BurstGPT_1.csv --out docs/f4_v2_results.md", "```", ""])
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=ROOT / "data/BurstGPT_1.csv")
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    rows, start, split, counts = read_fit_trace(args.data)
+    groups = build_windows(rows, start, split.test.stop)
+    curves = f1_tail_curves()
+    results = {group: evaluate_group(windows, split, nearest_curve(curves, windows, split.train))
+               for group, windows in sorted(groups.items())}
+    args.out.write_text(render_report(split, counts, results), encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    main()
+

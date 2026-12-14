@@ -125,3 +125,28 @@ def test_probability_calibration_uses_only_supplied_validation_rows():
     assert choose_threshold(scores, events, 0) == 1
     assert choose_threshold(scores, events, 1 / 3) == 0.3
 
+
+def test_debounce_resets_after_ineligible_or_noncontiguous_origins():
+    import numpy as np
+    from twin.f4_v2 import debounce_scores
+
+    origins = np.array([1, 2, 3, 5, 6, 7])
+    eligible = np.array([True, True, False, True, True, True])
+    probabilities = np.array([0.8, 0.9, 1, 0.8, 0.3, 0.7])
+    assert debounce_scores(probabilities, eligible, origins).tolist() == [0, 0.8, 0, 0, 0.3, 0.3]
+
+
+def test_day_bootstrap_reports_undefined_metrics_and_eta_minimum():
+    import numpy as np
+    from twin.f4_v2 import score_by_day
+
+    origins = np.array([0, 1, 1440, 1441])
+    events = np.array([1, 0, 3, 0])
+    persistence = score_by_day(origins, events, np.zeros(4))
+    assert persistence["metrics"][0] is persistence["metrics"][2] is None
+    assert persistence["metrics"][1] == (0, 0, 0)
+    matched = score_by_day(origins, events, np.array([1, 2, 2, 0]))
+    assert matched["eta_events"] == 1 and matched["days"] == 2
+    assert matched["metrics"][3][0] == pytest.approx(100 / 3)
+    assert matched["metrics"][4][0] == 120
+
