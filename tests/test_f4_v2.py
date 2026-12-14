@@ -122,7 +122,7 @@ def test_probability_calibration_uses_only_supplied_validation_rows():
     assert eta.tolist() == [2, 2, 2]
     assert band.max() < 3
     scores, events = np.array([0.8, 0.9, 0.3, 0.1]), np.array([1, 0, 0, 0])
-    assert choose_threshold(scores, events, 0) == 1
+    assert choose_threshold(scores, events, 0) is None
     assert choose_threshold(scores, events, 1 / 3) == 0.3
 
 
@@ -159,3 +159,73 @@ def test_sparse_group_proxy_target_uses_only_active_training_windows():
     assert proxy_target(values, slice(0, 202)) == 0.3
     with pytest.raises(ValueError, match="no positive"):
         proxy_target(values, slice(0, 200))
+
+
+def test_threshold_prefers_lowest_equivalent_candidate(monkeypatch):
+    import numpy as np
+    from twin.f4_v2 import choose_threshold
+
+    # 0.2 and 0.3 have identical hits and false alarms for these scores.
+    monkeypatch.setattr(np, "unique", lambda _: np.array([0, 0.2, 0.3, 0.8, 1]))
+    assert choose_threshold(np.array([0.2, 0.8]), np.array([0, 1]), 0) == 0.2
+
+
+def test_threshold_without_feasible_hits_returns_none():
+    import numpy as np
+    from twin.f4_v2 import choose_threshold
+
+    assert choose_threshold(np.array([0.8, 0.9]), np.array([1, 0]), 0) is None
+    assert choose_threshold(np.array([0.8, 0.9]), np.array([0, 0])) is None
+
+
+def test_ranking_diagnostics_handle_ties_and_missing_classes():
+    import numpy as np
+    from twin.f4_v2 import ranking_diagnostics
+
+    scores = np.array([0.9, 0.5, 0.5, 0.1])
+    labels = np.array([1, 2, 0, 0])
+    assert ranking_diagnostics(scores, labels) == pytest.approx({
+        "positives": 2, "negatives": 2, "roc_auc": 0.875, "pr_auc": 5 / 6,
+        "max_positive_probability": 0.9,
+    })
+    tied = ranking_diagnostics(np.zeros(4), labels)
+    assert tied["roc_auc"] == tied["pr_auc"] == 0.5
+    assert tied["max_positive_probability"] == 0
+    absent = ranking_diagnostics(scores, np.zeros(4))
+    assert absent["roc_auc"] is absent["pr_auc"] is absent["max_positive_probability"] is None
+
+
+def test_evaluator_passes_only_eligible_validation_arrays_to_selector(monkeypatch):
+    import numpy as np
+    from twin import f4_v2 as f4
+
+    split = f4.chronological_split(28, train=4, calibration=7, validation=8)
+    origins = np.arange(3, 24)
+    paths = np.zeros((len(origins), 4))
+    load_paths = np.zeros((len(origins), 4, 2))
+    forecasted = f4.Forecasts(origins, load_paths, {name: paths for name in f4.METHODS})
+    labels = np.zeros(28)
+    labels[:4] = 1
+    labels[[12, 20]] = 1.2
+    rows = f4.GroupWindows(paths, paths, labels)
+    curve = f4.TailCurve((1, 1), np.array([1]), np.array([1]), 1)
+    calls = []
+
+    def choose(probability, onset):
+        calls.append((probability.copy(), onset.copy()))
+        return None
+
+    monkeypatch.setattr(f4, "forecast", lambda *_: forecasted)
+    monkeypatch.setattr(f4.Calibration, "forecast", lambda *_: (
+        origins / 30, np.ones(len(origins), dtype=int), np.zeros((len(origins), 2)),
+    ))
+    monkeypatch.setattr(f4, "choose_threshold", choose)
+    result = f4.evaluate_group(rows, split, curve)
+
+    assert len(calls) == 1
+    assert calls[0][0].tolist() == pytest.approx([0, 0, 13 / 30])
+    assert calls[0][1].tolist() == [1, 0, 0]
+    assert result["status"] == "no_feasible_operating_point"
+    assert result["methods"]["F4-v2"] is result["threshold"] is None
+    assert result["diagnostics"]["validation"]["max_positive_probability"] == pytest.approx(11 / 30)
+    assert result["diagnostics"]["test"]["max_positive_probability"] == pytest.approx(19 / 30)

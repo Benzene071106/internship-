@@ -250,18 +250,42 @@ class Calibration:
 
 
 def choose_threshold(probability, event, false_positive_target=FALSE_POSITIVE_TARGET):
-    """Choose maximum validation recall under a false-positive-rate budget."""
+    """Select a positive-hit validation rule within the false-positive-rate budget."""
     positive = event > 0
     negatives = (~positive).sum()
     if not negatives:
-        raise ValueError("threshold validation needs at least one non-event origin")
+        return None
     candidates = []
     for threshold in np.unique(np.r_[0, probability, 1]):
         alarm = probability > threshold
-        false_positive_rate = np.count_nonzero(alarm & ~positive) / negatives
-        if false_positive_rate <= false_positive_target:
-            candidates.append((np.count_nonzero(alarm & positive), -false_positive_rate, threshold))
-    return float(max(candidates)[2])
+        hits = np.count_nonzero(alarm & positive)
+        false_alarms = np.count_nonzero(alarm & ~positive)
+        if hits and false_alarms / negatives <= false_positive_target:
+            candidates.append((-hits, false_alarms, float(threshold)))
+    return min(candidates)[2] if candidates else None
+
+
+def ranking_diagnostics(probability, event):
+    """ROC area and step-integrated precision-recall area (average precision)."""
+    positive = event > 0
+    positives = int(positive.sum())
+    negatives = int(len(positive) - positives)
+    result = {"positives": positives, "negatives": negatives, "roc_auc": None, "pr_auc": None,
+              "max_positive_probability": float(probability[positive].max()) if positives else None}
+    if not positives:
+        return result
+    order = np.argsort(-probability)
+    scores = probability[order]
+    # Equal scores cross one threshold together, independent of input order.
+    thresholds = np.r_[np.flatnonzero(scores[:-1] != scores[1:]), len(scores) - 1]
+    true_positives = np.cumsum(positive[order])[thresholds]
+    recall = np.r_[0, true_positives / positives]
+    predicted_positives = thresholds + 1
+    result["pr_auc"] = float(np.sum(np.diff(recall) * true_positives / predicted_positives))
+    if negatives:
+        false_positive_rate = np.r_[0, (predicted_positives - true_positives) / negatives]
+        result["roc_auc"] = float(np.sum(np.diff(false_positive_rate) * (recall[1:] + recall[:-1]) / 2))
+    return result
 
 
 def debounce_scores(probabilities, eligible, origins):
@@ -334,19 +358,28 @@ def evaluate_group(windows, split, curve, predict_ets=autoets_forecast):
     validation, test = masks["validation"], masks["test"]
     validation_score = debounce_scores(probability, validation, origins)[validation]
     threshold = choose_threshold(validation_score, onset[validation])
-    validation_event = onset[validation] > 0
-    validation_fpr = float(((validation_score > threshold) & ~validation_event).sum() / (~validation_event).sum())
-    test_score = debounce_scores(probability, test, origins)
-    alarms = {method: point_alarm(method_paths, target) for method, method_paths in forecasted.paths.items()}
-    alarms["F4-v2"] = np.where(test_score > threshold, eta, 0)
+    status = "no_feasible_operating_point" if threshold is None else "selected"
+    validation_fpr = None
+    alarms = {method: point_alarm(method_paths, target) for method, method_paths in forecasted.paths.items()
+              if method != "F4-v2"}
+    if threshold is not None:
+        validation_negative = onset[validation] == 0
+        validation_fpr = float(((validation_score > threshold) & validation_negative).sum()
+                               / validation_negative.sum())
+        test_score = debounce_scores(probability, test, origins)
+        alarms["F4-v2"] = np.where(test_score > threshold, eta, 0)
     data = {method: score_by_day(origins[test], onset[test], requested[test]) for method, requested in alarms.items()}
+    data.setdefault("F4-v2", None)
+    diagnostics = {name: ranking_diagnostics(probability[mask], onset[mask])
+                   for name, mask in (("validation", validation), ("test", test))}
     peak = actual[test].max(axis=1)
     b = band[test]
     test_mask = segment_mask(origins, split.test)
     unique_onsets = len(np.unique((origins + onset)[test & (onset > 0)]))
     concurrency = curve.concurrency(forecasted.load_paths[test])
     return {
-        "target": target, "threshold": threshold, "validation_fpr": validation_fpr, "methods": data,
+        "target": target, "threshold": threshold, "status": status, "validation_fpr": validation_fpr,
+        "methods": data, "diagnostics": diagnostics,
         "test_origins": int(test.sum()), "skipped": int((test_mask & ~eligible).sum()), "unique_onsets": unique_onsets,
         "shape": curve.shape, "below_support": float(np.mean(concurrency < curve.observed_min)),
         "above_support": float(np.mean(concurrency > curve.grid[-1])),
@@ -392,7 +425,8 @@ def render_report(split, counts, results):
         "- **Scoring.** Origins already in breach are skipped. Scored positive origins can predict the same "
         "onset, so unique onsets are listed separately. ETA MAPE uses matching alarms with at least two windows "
         "until the onset, and lead time averages the observed time to onset over all matching alarms. "
-        "This 60 s protocol and active-window target differ from the previous 10 s evaluation. "
+        "Results from this 60 s, chronological, FIT-only protocol cannot be compared directly with "
+        "[the earlier unsplit 10 s evaluation](f4_trend.md). "
         "Brackets show 95% percentile intervals from 1,000 resamples of whole test days, conditional on the fitted models. "
         "Undefined metrics are shown as —. These are proxy results without hardware verification.",
         "", "| Split | Trace day range | Accepted requests |", "|---|---:|---:|",
@@ -406,30 +440,46 @@ def render_report(split, counts, results):
     for group, result in results.items():
         for method in METHODS:
             row = result["methods"][method]
+            if row is None:
+                positives = result["diagnostics"]["test"]["positives"]
+                lines.append(f"| {group} | {method} | {positives:,} | No alarm rule found on validation "
+                             "| — | — | — | — | — |")
+                continue
             metrics = " | ".join(map(format_metric, row["metrics"]))
             lines.append(f"| {group} | {method} | {row['events']:,} | {row['alarms']:,} / {row['hits']:,} | {metrics} |")
     lines.extend(["", "| Group | Unique onsets | Test days | Scored origins | Skipped ongoing | Proxy target s | Alarm threshold | Validation FPR % | Peak band coverage % | Mean width s | F1 shape | Below / above observed load % |",
                   "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|"])
     for group, row in results.items():
-        days = row["methods"]["F4-v2"]["days"]
+        days = row["methods"]["seasonal-naive"]["days"]
+        threshold = "—" if row["threshold"] is None else f"{row['threshold']:.4f}"
+        validation_fpr = "—" if row["validation_fpr"] is None else f"{100 * row['validation_fpr']:.2f}"
         lines.append(f"| {group} | {row['unique_onsets']:,} | {days} | {row['test_origins']:,} | {row['skipped']:,} "
-                     f"| {row['target']:.4f} | {row['threshold']:.4f} | {100 * row['validation_fpr']:.2f} "
+                     f"| {row['target']:.4f} | {threshold} | {validation_fpr} "
                      f"| {100 * row['peak_coverage']:.1f} | {row['peak_width_s']:.3f} "
                      f"| {'×'.join(map(str, row['shape']))} | {100 * row['below_support']:.1f} / {100 * row['above_support']:.1f} |")
-    lines.extend(["", "## Comparison with persistence", ""])
-    if all(row["threshold"] == 1 for row in results.values()):
-        lines.extend(["Every group selected threshold 1.0 on validation, so the strict exceedance rule emitted "
-                      "no F4-v2 alarms. Zero alerts leave precision, FDR, ETA error and lead time undefined.", ""])
+    lines.extend(["", "## Threshold-free diagnostics", "",
+                  "These scores use raw probabilities at eligible origins before debounce. PR-AUC is average "
+                  "precision (a step integral). Validation and test are scored separately. The diagnostics do "
+                  "not participate in threshold selection.", "",
+                  "| Group | Split | Positive origins | Negative origins | ROC-AUC | PR-AUC | Max positive probability |",
+                  "|---|---|---:|---:|---:|---:|---:|"])
+    for group, row in results.items():
+        for name, diag in row["diagnostics"].items():
+            scores = ["—" if diag[key] is None else f"{diag[key]:.4f}"
+                      for key in ("roc_auc", "pr_auc", "max_positive_probability")]
+            lines.append(f"| {group} | {name} | {diag['positives']:,} | {diag['negatives']:,} | "
+                         + " | ".join(scores) + " |")
+    lines.extend(["", "## Comparison with seasonal-naive", ""])
+    if all(row["status"] == "no_feasible_operating_point" for row in results.values()):
+        lines.extend(["No alarm rule was found on validation for any F4-v2 group. F4-v2 therefore has no "
+                      "thresholded test metrics to compare. Seasonal-naive was the only baseline with alarms.", ""])
     if all(row["below_support"] == 1 for row in results.values()):
         lines.extend(["All scored F4-v2 forecast loads were below the observed F1 concurrency range. "
                       "The tail output depends on extrapolation at this load.", ""])
     for group, row in results.items():
-        f4, persistence = (row["methods"][m]["metrics"][1] for m in ("F4-v2", "persistence"))
-        if f4 is not None and persistence is not None and f4[0] > persistence[0]:
-            lines.append(f"- {group} has higher onset recall than persistence ({f4[0]:.2f}% vs {persistence[0]:.2f}%). "
-                         "Persistence fires no onset alarms, so its precision and FDR are undefined.")
-        else:
-            lines.append(f"- {group} does not beat persistence on onset recall.")
+        precision, recall, fdr = map(format_metric, row["methods"]["seasonal-naive"]["metrics"][:3])
+        lines.append(f"- {group} seasonal-naive percentages (95% day-bootstrap intervals) "
+                     f"**precision** {precision}, **recall** {recall}, **FDR** {fdr}.")
     lines.extend(["", "Reproduce from the repository root with the SHA-256-pinned public trace and the full F1 Git history. [BurstGPT source](https://github.com/HPMLL/BurstGPT)", "",
                   "```bash", "python -m pip install statsforecast==2.0.3",
                   "python -m twin.f4_v2 --data data/BurstGPT_1.csv --out docs/f4_v2_results.md", "```", ""])
