@@ -160,11 +160,11 @@ def test_server_evidence_distinguishes_neighbour_memory_from_new_allocations(
     assert started["compute_apps"]["raw"] == current_apps
     assert started["neighbour_memory_mib"] == neighbour_mib
     assert started["unattributed_memory_mib"] == 140000
-    assert started["reason"] == ("NEIGHBOUR_MEMORY" if neighbour_mib > 2048 else "READY")
+    assert started["reason"] == "READY"  # a healthy start is never labelled as a failure
     assert started["vllm_log"]["last_40_lines"] == [f"line {n}" for n in range(5, 45)]
 
     child.returncode = 1
-    with pytest.raises(night.ServerDown, match="NEIGHBOUR_MEMORY" if neighbour_mib > 2048 else "exited during"):
+    with pytest.raises(night.ServerDown, match="neighbour holds 2049 MiB" if neighbour_mib > 2048 else "exited during"):
         manager.require_alive(server)
     stopped = json.loads((directory / "server_exit_summary.json").read_text(encoding="utf-8"))
     assert stopped["wrapper_exit_code"] == 1
@@ -473,3 +473,27 @@ def test_control_cannot_retry_after_server_loss_or_queue_resume(tmp_path, monkey
         resumed.run_step(job, step)
     assert len(acquisitions) == 1
     assert len(resumed.jobs[job]["steps"][step.key]["attempts"]) == 1
+
+
+def test_unrelated_launcher_failure_is_not_blamed_on_a_neighbour(tmp_path, monkeypatch):
+    manifest = night.Manifest(tmp_path, ("sweep",), {})
+    manager = night.SharedServer(manifest, 8000, "")
+
+    def nvidia_smi(args, **_):
+        stdout = ("GPU-fixture, 72, python, 3000\n" if args[3].startswith("--query-compute-apps=")
+                  else "GPU-fixture, 3100, 0\n")
+        return SimpleNamespace(stdout=stdout)
+
+    def spawn(command, *, env, stdout, **_):
+        stdout.write(b"ImportError: cannot import name fixture\n")
+        return SimpleNamespace(pid=30, poll=lambda: 1)
+
+    monkeypatch.setattr(night.subprocess, "run", nvidia_smi)
+    monkeypatch.setattr(night.subprocess, "Popen", spawn)
+    with pytest.raises(night.ServerUnstable) as caught:
+        manager.acquire()
+    assert "NEIGHBOUR_MEMORY" not in str(caught.value)
+    assert "neighbour holds 3000 MiB" in str(caught.value)
+    attempt = manager.attempts[-1]
+    saved = json.loads((tmp_path / attempt["directory"] / "server_start_summary.json").read_text(encoding="utf-8"))
+    assert saved["memory_failure_in_log"] is False and saved["neighbour_memory_mib"] == 3000

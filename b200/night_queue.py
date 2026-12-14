@@ -10,6 +10,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import subprocess
@@ -47,6 +48,7 @@ START_LIMIT = 3  # one initial start and at most two restarts
 NEIGHBOUR_MEMORY = "NEIGHBOUR_MEMORY"
 NEIGHBOUR_LIMIT_MIB = 2048
 GPU_EVIDENCE_TIMEOUT = 5
+MEMORY_FAILURE = re.compile(r"out of memory|OutOfMemory|Free memory on device|GPU still has \d+ MiB in use", re.I)
 
 
 @dataclass(frozen=True)
@@ -428,7 +430,20 @@ class SharedServer:
                 unattributed += app["memory_mib"]
                 own_unknown.add(key)
         attempt["unattributed_gpu_apps"] = sorted(own_unknown)
-        reason = NEIGHBOUR_MEMORY if neighbour > NEIGHBOUR_LIMIT_MIB else detail
+        vllm_tail = log_tail(logs[-1]) if logs else None
+        launcher_tail = log_tail(directory / "launcher.log")
+        lines = [*(vllm_tail["last_40_lines"] if vllm_tail else []), *launcher_tail["last_40_lines"]]
+        # Another process holding memory is only the cause when a log shows a memory failure.
+        memory_failure = any(MEMORY_FAILURE.search(line) for line in lines)
+        crowded = neighbour > NEIGHBOUR_LIMIT_MIB
+        if detail == "READY":
+            reason = detail
+        elif crowded and memory_failure:
+            reason = NEIGHBOUR_MEMORY
+        elif crowded:
+            reason = f"{detail}; neighbour holds {neighbour} MiB"
+        else:
+            reason = detail
         filename = f"server_{phase}_summary.json"
         attempt.update({evidence_key: filename, reason_key: reason})
         known = gpu is not None and current["raw"] is not None
@@ -437,8 +452,8 @@ class SharedServer:
                    "gpu_error": gpu_error, "compute_apps": current, "prelaunch_compute_apps": before,
                    "neighbour_memory_mib": neighbour if known else None,
                    "unattributed_memory_mib": unattributed if known else None,
-                   "vllm_log": log_tail(logs[-1]) if logs else None,
-                   "launcher_log": log_tail(directory / "launcher.log")}
+                   "memory_failure_in_log": memory_failure,
+                   "vllm_log": vllm_tail, "launcher_log": launcher_tail}
         try:
             output_json(directory / filename, payload)
         except OSError as exc:
