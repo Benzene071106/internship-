@@ -63,5 +63,33 @@ class F4TrendTests(unittest.TestCase):
         res = evaluate_fit_split_per_group(rows, slo_targets={"ChatGPT-API log": 0.45}, min_windows=6, horizon_windows=2, window_s=10.0, max_fit_end_s=200.0, step=1, rolling_window=6, groups=("ChatGPT-API log",), methods=("online", "persistence"))
         self.assertGreater(res["online"]["ChatGPT-API log"]["alarms_fired"], 0)
 
+    def test_measured_ttft_adapter_and_persistence_baseline(self):
+        from twin.f4_trend import evaluate_measured_ttft_persistence, gateway_telemetry_to_series
+
+        records = [
+            {"t_s": i * 10.0, "group": "ChatGPT-API log", "req_per_s": 4.0, "ttft_p95_ms": 1200.0 + (2200.0 if i >= 6 else 0.0), "itl_p95_ms": 20.0}
+            for i in range(9)
+        ]
+        series = gateway_telemetry_to_series(records, window_s=10.0, groups=("ChatGPT-API log",))
+        samples = series["ChatGPT-API log"]
+        self.assertEqual(len(samples), 9)
+        self.assertAlmostEqual(samples[0].ttft_p95_s, 1.2, places=6)
+        self.assertAlmostEqual(samples[6].ttft_p95_s, 3.4, places=6)
+
+        rep = evaluate_measured_ttft_persistence(
+            series,
+            slo_targets={"ChatGPT-API log": 3.0},
+            min_windows=6,
+            horizon_windows=2,
+            window_s=10.0,
+            step=1,
+            groups=("ChatGPT-API log",),
+        )["ChatGPT-API log"]
+        self.assertEqual(rep["metric_source"], "measured_ttft")
+        self.assertEqual(rep["baseline"], "persistence")
+        self.assertEqual(rep["origins_evaluated"], 2)
+        self.assertEqual(rep["alarms_fired"], 1)
+        self.assertEqual(rep["true_alarms"], 1)
+
 if __name__ == "__main__":
     unittest.main()

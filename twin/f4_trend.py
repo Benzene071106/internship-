@@ -278,3 +278,185 @@ def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, 
             mean_lead = round(sum(leads) / len(leads), 2) if leads else None
             out[m][grp] = {"target_ttft_p95_s": round(tgt, 6), "windows_total": tot, "breach_windows": breach_windows, "origins_evaluated": len(origins), "true_alarms_scored": true_alarms_scored, "alarms_fired": alarms_fired, "true_alarms": true_alarms, "false_alarms": false_alarms, "missed_breaches": missed_breaches, "precision_pct": precision, "recall_pct": recall, "false_discovery_pct": fdr, "eta_mape_pct": mape, "mean_lead_time_s": mean_lead}
     return out
+def _extract_ttft_p95_s(record: Any) -> float:
+    raw_s = _rv(record, "ttft_p95_s", None)
+    if raw_s is not None:
+        return float(raw_s)
+    raw_ms = _rv(record, "ttft_p95_ms", None)
+    if raw_ms is not None:
+        return float(raw_ms) / 1000.0
+    raw_ttft_s = _rv(record, "ttft_s", None)
+    if raw_ttft_s is not None:
+        return float(raw_ttft_s)
+    raw_ttft_ms = _rv(record, "ttft_ms", None)
+    if raw_ttft_ms is not None:
+        return float(raw_ttft_ms) / 1000.0
+    return float("nan")
+
+
+def _extract_itl_p95_s(record: Any) -> float:
+    raw_s = _rv(record, "itl_p95_s", None)
+    if raw_s is not None:
+        return float(raw_s)
+    raw_ms = _rv(record, "itl_p95_ms", None)
+    if raw_ms is not None:
+        return float(raw_ms) / 1000.0
+    return 0.0
+
+
+def _extract_time_s(record: Any, fallback_idx: int, window_s: float) -> float:
+    for key in ("t_s", "timestamp_s", "timestamp", "ts"):
+        val = _rv(record, key, None)
+        if val is not None:
+            return float(val)
+    return float(fallback_idx) * float(window_s)
+
+
+def _extract_group(record: Any) -> str:
+    grp = _rv(record, "group", None)
+    if grp:
+        return str(grp)
+    tenant = _rv(record, "tenant", None)
+    workload = _rv(record, "workload", None)
+    if tenant and workload:
+        return f"{tenant}-{workload}"
+    return str(tenant or workload or "default")
+
+
+def gateway_telemetry_to_series(
+    records: Sequence[Any],
+    window_s: float = WINDOW_SECONDS,
+    groups: Sequence[str] = DEFAULT_GROUPS,
+) -> dict[str, list[WindowSample]]:
+    """Map measured gateway telemetry records into WindowSample series per group.
+
+    Primary measured path: uses measured TTFT (seconds or ms -> seconds),
+    measured ITL p95 if present, and request rate or per-window request count.
+    Formula-based token estimation (Appendix) is intentionally not used here.
+    """
+    w_s = max(float(window_s), 1e-6)
+    seen: list[str] = []
+    for g in list(groups) + [_extract_group(r) for r in records]:
+        if g and g not in seen:
+            seen.append(g)
+    if not records:
+        return {g: [] for g in seen}
+
+    buckets: dict[tuple[str, int], list[WindowSample]] = {}
+    max_idx = 0
+    for i, r in enumerate(records):
+        grp = _extract_group(r)
+        t_raw = _extract_time_s(r, i, w_s)
+        if not math.isfinite(t_raw):
+            continue
+        idx = max(0, int(t_raw // w_s))
+        max_idx = max(max_idx, idx)
+        ttft_s = _extract_ttft_p95_s(r)
+        itl_s = _extract_itl_p95_s(r)
+        req_rps_raw = _rv(r, "req_per_s", None)
+        req_cnt_raw = _rv(r, "request_count", None)
+        if req_rps_raw is not None:
+            req_rps = float(req_rps_raw)
+        elif req_cnt_raw is not None:
+            req_rps = float(req_cnt_raw) / w_s
+        else:
+            req_rps = 1.0 / w_s
+        sample = WindowSample(
+            t_s=round(float(t_raw), 3),
+            req_per_s=round(req_rps, 4),
+            ttft_p95_s=ttft_s,
+            itl_p95_s=itl_s,
+        )
+        if all(math.isfinite(v) for v in (sample.t_s, sample.req_per_s, sample.ttft_p95_s, sample.itl_p95_s)):
+            buckets.setdefault((grp, idx), []).append(sample)
+
+    out: dict[str, list[WindowSample]] = {g: [] for g in seen}
+    for g in seen:
+        for idx in range(max_idx + 1):
+            items = buckets.get((g, idx), [])
+            if not items:
+                continue
+            items.sort(key=lambda s: s.t_s)
+            t_s = items[-1].t_s
+            req_per_s = round(sum(s.req_per_s for s in items) / len(items), 4)
+            ttft_p95_s = round(max(s.ttft_p95_s for s in items), 6)
+            itl_p95_s = round(max(s.itl_p95_s for s in items), 6)
+            out[g].append(
+                WindowSample(
+                    t_s=t_s,
+                    req_per_s=req_per_s,
+                    ttft_p95_s=ttft_p95_s,
+                    itl_p95_s=itl_p95_s,
+                )
+            )
+    return out
+
+
+def evaluate_measured_ttft_persistence(
+    records_or_series: Mapping[str, Sequence[WindowSample]] | Sequence[Any],
+    slo_targets: Mapping[str, float] | None = None,
+    min_windows: int = MIN_WINDOWS,
+    horizon_windows: int = 4,
+    window_s: float = WINDOW_SECONDS,
+    step: int = 1,
+    rolling_window: int = 60,
+    groups: Sequence[str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Evaluate the persistence baseline directly on measured TTFT WindowSamples."""
+    targets = dict(DEFAULT_SLO_TTFT_P95_S)
+    if slo_targets:
+        targets.update(slo_targets)
+
+    if isinstance(records_or_series, Mapping):
+        series = {
+            str(g): _norm(rows, window_s)
+            for g, rows in records_or_series.items()
+        }
+    else:
+        target_groups = tuple(groups) if groups is not None else tuple(
+            dict.fromkeys([_extract_group(r) for r in records_or_series] or list(DEFAULT_GROUPS))
+        )
+        series = gateway_telemetry_to_series(records_or_series, window_s=window_s, groups=target_groups)
+
+    eval_groups = tuple(groups) if groups is not None else tuple(series.keys())
+    report: dict[str, dict[str, Any]] = {}
+    for grp in eval_groups:
+        g_rows = series.get(grp, [])
+        tot = len(g_rows)
+        tgt = float(targets.get(grp, 3.0))
+        breach_windows = sum(1 for r in g_rows if r.ttft_p95_s >= tgt)
+        origins = list(range(min_windows, tot - horizon_windows + 1, max(1, int(step))))
+        alarms_fired = true_alarms = false_alarms = missed_breaches = 0
+        for orig in origins:
+            start_idx = max(0, orig - int(rolling_window)) if rolling_window and rolling_window > 0 else 0
+            hist = g_rows[start_idx:orig]
+            fut = g_rows[orig:orig + horizon_windows]
+            act_breach = any(r.ttft_p95_s >= tgt for r in fut)
+            pred_breach = bool(hist and hist[-1].ttft_p95_s >= tgt)
+            if pred_breach:
+                alarms_fired += 1
+                if act_breach:
+                    true_alarms += 1
+                else:
+                    false_alarms += 1
+            elif act_breach:
+                missed_breaches += 1
+        precision = round((true_alarms / alarms_fired) * 100.0, 2) if alarms_fired > 0 else None
+        recall = round((true_alarms / (true_alarms + missed_breaches)) * 100.0, 2) if (true_alarms + missed_breaches) > 0 else None
+        fdr = round((false_alarms / alarms_fired) * 100.0, 2) if alarms_fired > 0 else None
+        report[grp] = {
+            "baseline": "persistence",
+            "metric_source": "measured_ttft",
+            "target_ttft_p95_s": round(tgt, 6),
+            "windows_total": tot,
+            "breach_windows": breach_windows,
+            "origins_evaluated": len(origins),
+            "alarms_fired": alarms_fired,
+            "true_alarms": true_alarms,
+            "false_alarms": false_alarms,
+            "missed_breaches": missed_breaches,
+            "precision_pct": precision,
+            "recall_pct": recall,
+            "false_discovery_pct": fdr,
+        }
+    return report
