@@ -1,6 +1,7 @@
 """Build a report from one copied queue run, without contacting the DGX."""
 from argparse import ArgumentParser
 from collections import defaultdict
+from functools import partial
 import csv
 import json
 from math import isfinite
@@ -21,9 +22,9 @@ def excluded(record):
             or str(record.get("measurements_valid")).lower() == "false")
 
 
-def read_json(path):
+def read_json(path, *, rehearsal=False):
     record = json.loads(path.read_text(encoding="utf-8"))
-    if isinstance(record, dict) and (excluded(record) or excluded(record.get("settings", {}))):
+    if not rehearsal and isinstance(record, dict) and (excluded(record) or excluded(record.get("settings", {}))):
         raise ValueError(f"Functional or invalid measurements cannot be reported: {path}")
     return record
 
@@ -108,10 +109,10 @@ def caveats(root, manifest, log):
     return lines + [f"Source file `{log}`", ""]
 
 
-def crosscheck(root, manifest):
+def crosscheck(root, manifest, read=read_json):
     rows = []
     for path in summaries(root, manifest, "crosscheck", "comparison_summary.json"):
-        for row in read_json(path).get("rows", []):
+        for row in read(path).get("rows", []):
             for key, label in CROSS.items():
                 data = row.get(key)
                 if isinstance(data, dict):
@@ -121,10 +122,10 @@ def crosscheck(root, manifest):
     return rows
 
 
-def repeats(root, manifest):
+def repeats(root, manifest, read=read_json):
     rows = []
     for path in summaries(root, manifest, "repeats", "repeats_summary.json"):
-        for row in read_json(path).get("rows", []):
+        for row in read(path).get("rows", []):
             for key, label in REPEAT.items():
                 metric = row.get("metrics", {}).get(key, {})
                 rows.append({"shape": ":".join(map(str, row.get("shape", []))), "level": row.get("level"),
@@ -164,7 +165,7 @@ def arg_value(command, flag):
         return None
 
 
-def openloop(root, manifest):
+def openloop(root, manifest, read=read_json):
     rows = []
     attempts = attempt_dirs(root, manifest, "openloop")
     csvs = sorted((root / "openloop").glob("points*.csv"))
@@ -173,7 +174,7 @@ def openloop(root, manifest):
         workload, result = attempt / "workload.json", attempt / "vllm.json"
         if not workload.is_file() or not result.is_file():
             continue
-        work, data = read_json(workload), read_json(result)
+        work, data = read(workload), read(result)
         options = work.get("command", [])
         p, o = (arg_value(options, flag) for flag in ("--random-input-len", "--random-output-len"))
         rate, ttft = num(work.get("rate")), num(data.get("p95_ttft_ms"))
@@ -192,12 +193,12 @@ def openloop(root, manifest):
     return sorted(set(rows))
 
 
-def acceptance(root, manifest):
+def acceptance(root, manifest, read=read_json):
     paths = summaries(root, manifest, "gateway", "acceptance.json")
     paths.extend(sorted((root / "gateway-controls").glob("**/acceptance.json")))
     rows = []
     for path in paths:
-        data = read_json(path)
+        data = read(path)
         for row in data.get("rows", []):
             rows.append((data.get("control", "none"), row.get("rate"), row.get("verdict", "not available"),
                          data.get("verdict", "not available"), path.relative_to(root)))
@@ -209,18 +210,19 @@ def unavailable(ax):
     ax.set_axis_off()
 
 
-def chart(path, title, panels, paint):
+def chart(path, title, panels, paint, title_prefix=""):
     fig = Figure(figsize=(6 * len(panels), 4), layout="constrained")
     FigureCanvasAgg(fig)
     axes = fig.subplots(1, len(panels), squeeze=False)[0]
     for ax, panel in zip(axes, panels):
         paint(ax, panel)
-        ax.set_title(panel)
-    fig.suptitle(title)
+        ax.set_title(title_prefix + panel)
+    fig.suptitle(title_prefix + title)
     fig.savefig(path, dpi=160)
 
 
-def write_charts(out, cross, repeat, opened):
+def write_charts(out, cross, repeat, opened, *, rehearsal=False):
+    prefix, title_prefix = ("REHEARSAL-", "REHEARSAL ") if rehearsal else ("", "")
     def cross_plot(ax, metric):
         points = [p for p in cross if p["metric"] == metric and p["ours"] is not None and p["native"] is not None]
         if not points:
@@ -259,26 +261,27 @@ def write_charts(out, cross, repeat, opened):
         ax.set(xlabel="Offered rate (req/s)", ylabel="Client TTFT p95 (ms)")
         ax.legend(title="Shape")
 
-    chart(out / "crosscheck.png", "Cross-check", tuple(CROSS.values()), cross_plot)
-    chart(out / "repeats.png", "Repeats median and observed range", tuple(REPEAT.values()), repeat_plot)
-    chart(out / "openloop.png", "Open-loop", ("TTFT p95 by offered rate",), open_plot)
+    chart(out / f"{prefix}crosscheck.png", "Cross-check", tuple(CROSS.values()), cross_plot, title_prefix)
+    chart(out / f"{prefix}repeats.png", "Repeats median and observed range", tuple(REPEAT.values()), repeat_plot, title_prefix)
+    chart(out / f"{prefix}openloop.png", "Open-loop", ("TTFT p95 by offered rate",), open_plot, title_prefix)
 
 
-def build(root, out_root, dgx_log=None):
-    if any(part.startswith("functional-") for part in (*root.parts, *root.resolve().parts)):
+def build(root, out_root, dgx_log=None, *, rehearsal=False):
+    if not rehearsal and any(part.startswith("functional-") for part in (*root.parts, *root.resolve().parts)):
         raise ValueError("Functional or invalid measurements cannot be reported")
     root = root.resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Expected one queue output folder")
     manifest_file, status_file = root / "queue_manifest.json", root / "STATUS.md"
-    manifest = read_json(manifest_file) if manifest_file.is_file() else {}
+    read = partial(read_json, rehearsal=rehearsal)
+    manifest = read(manifest_file) if manifest_file.is_file() else {}
     for name in ("manifest.json", "sweep_manifest.json", "summary.json"):
         if (root / name).is_file():
-            read_json(root / name)
+            read(root / name)
     out = out_root / root.name
     out.mkdir(parents=True, exist_ok=False)
-    cross, repeat, opened = crosscheck(root, manifest), repeats(root, manifest), openloop(root, manifest)
-    gateway, sources = acceptance(root, manifest)
+    cross, repeat, opened = crosscheck(root, manifest, read), repeats(root, manifest, read), openloop(root, manifest, read)
+    gateway, sources = acceptance(root, manifest, read)
     lines = [f"# Queue report for {root.name}", "", *caveats(root, manifest, dgx_log or root / "DGX_LOG.md")]
     lines += table("Job status", ("Job", "Status", "Completed steps", "Recorded reason"),
                    list(status_rows(status_file)) if status_file.is_file() else [], ["STATUS.md"] if status_file.is_file() else [])
@@ -296,10 +299,15 @@ def build(root, out_root, dgx_log=None):
         evidence = [path.relative_to(root) for path in summaries(root, manifest, "openloop", "openloop_summary.json")]
     lines += table("Open-loop", ("Shape", "Offered req/s", "TTFT p95 (ms)", "Source"),
                    [(s, fmt(r), fmt(t), ", ".join(map(str, p))) for s, r, t, p in opened], evidence)
-    write_charts(out, cross, repeat, opened)
+    write_charts(out, cross, repeat, opened, rehearsal=rehearsal)
     lines.extend(["## Charts", "", "![Cross-check](crosscheck.png)", "",
                   "![Repeats](repeats.png)", "", "![Open-loop](openloop.png)", ""])
-    report = out / "report.md"
+    if rehearsal:
+        lines = [re.sub(r"^(#+ )", r"\1REHEARSAL ", line)
+                 for line in lines]
+        for name in ("crosscheck.png", "repeats.png", "openloop.png"):
+            lines = [line.replace(f"({name})", f"(REHEARSAL-{name})") for line in lines]
+    report = out / ("REHEARSAL-report.md" if rehearsal else "report.md")
     report.write_text("\n".join(lines), encoding="utf-8")
     return report
 

@@ -13,18 +13,18 @@ def number(row, key):
     return value if math.isfinite(value) else None
 
 
-def import_points(paths: list[Path], out: Path) -> tuple[int, int]:
+def import_points(paths: list[Path], out: Path, *, rehearsal: bool = False) -> tuple[int, int]:
     points = []
     skipped = 0
     model = None
     seen = set()
     for path in paths:
-        if excluded_path(path):
+        if not rehearsal and excluded_path(path):
             continue
         with path.open(encoding="utf-8", newline="") as file:
             for line, row in enumerate(csv.DictReader(file), start=2):
                 try:
-                    if excluded(row) or row["valid"].lower() != "true":
+                    if (not rehearsal and excluded(row)) or row["valid"].lower() != "true":
                         skipped += 1
                         continue
                     errors = int(row["errors"])
