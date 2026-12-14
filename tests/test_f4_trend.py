@@ -52,5 +52,10 @@ class F4TrendTests(unittest.TestCase):
             self.assertEqual(bt["data_source"], "burstgpt_rows")
             self.assertEqual(bt["origins_evaluated"], 3)
 
+    def test_clear_ramp_raises_alarm(self):
+        d={g:[WindowSample(i*10.0,2.0,0.5,0.02) for i in range(8)] for g in DEFAULT_GROUPS}
+        d["ChatGPT-API log"]=[WindowSample(i*10.0,5.0,round(0.5+0.1*i,6),0.022) for i in range(8)]
+        self.assertIsNotNone(build_trend_payload(d,{"ChatGPT-API log":1.0},10.0,MIN_WINDOWS)["trend"]["slo_breach_eta_s"])
+
 if __name__ == "__main__":
     unittest.main()

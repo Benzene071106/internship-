@@ -1,25 +1,28 @@
+# F4 Rolling Trend and SLO Breach Forecasting - Estimated TTFT (Formula), Not Measured
+
 held-out: not available
 
-# F4 Rolling Trend and SLO Breach Forecasting
+- **TTFT disclaimer:** Estimated TTFT (formula), not measured (`ttft_est = 0.15 + 0.0004 * mean_req + 0.03 * req_per_s` in `burstgpt_rows_to_series`); BurstGPT has no measured latency.
+- **Held-out status:** `held-out: not available` (`held_rows=0`; local `data/BurstGPT_1.csv` has `raw_rows=74167`, `excluded=2026`, `kept_fit_rows=72141`). No claims about F4 accuracy are made without held-out data.
+- **Reproducible setup:** `step=10`, `rolling_window=60`, `horizon_windows=4`, `min_windows=6`, `origins_evaluated=8380`, `windows_total=83802`, `p99` targets (`1.2279`, `0.8514`, `0.8386`). `GPT-4-API log` and `-None` are excluded.
 
-## Alarm Rule and First 5 Forecasts
+## Results Table (Estimated TTFT (Formula), Not Measured; Fit Split Only)
 
-- **Alarm rule:** `MIN_WINDOWS=6`, `MIN_BREACH_SLOPE_S_PER_S=0.002`, `horizon=4`, `window_s=10.0`, `p99` target `1.2279` for `ChatGPT-API log`.
-- **First 5 forecasts (`o=6, 7, 8, 9, 10` on `{g: ws[:o]}`):** `slo_breach_eta_s=None`, `confidence=INSUFFICIENT_DATA` (other default groups had `0` windows in the single-group dict, so `min(counts)` was `0 < 6`).
-- **Finding (`STEP10_ROLL60`):** Across `origins_checked=8380` (`step=10`, rolling window up to `60` windows), `alarms_fired=0`, `true_alarms=0`, `false_alarms=0`, `eta_events_scored=0`—no window met the breach forecast alarm condition (`ttft_slope_s_per_s >= 0.002` with breach projection).
-
-## Results Table (Batch F4, Fit Split Only)
-
-| Group | p99 Target | Windows Total (`tot_win`) | Breach Windows (`breach_win`) | ETA Events Scored | Alarms Fired (`alarms_sampled`) | True Alarms | False Alarms |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `ChatGPT-API log` | `1.2279` | `83803` | `839` | n/a (no events scored) | `0` | `0` | `0` |
-| `ChatGPT-Conversation log` | `0.849` | `83803` | `841` | n/a (no events scored) | `0` | `0` | `0` |
-| `GPT-4-API log` (no usable data — `0.15` floor from missing data) | `0.15` | `83803` | `83803` | n/a (no events scored) | `0` | `0` | `0` |
-| `GPT-4-Conversation log` | `0.8454` | `83803` | `839` | n/a (no events scored) | `0` | `0` | `0` |
+| Method | Group | p99 Target | Windows | Breach Win | Origins | True Alarms Scored | Alarms Fired | True Alarms | False Alarms | Missed Breaches | Precision % | Recall % | False Alarm Rate % | ETA MAPE % | Mean Lead (s) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `online` | `ChatGPT-API log` | `1.2279` | `83802` | `839` | `8380` | `5` | `40` | `5` | `35` | `82` | `12.5` | `5.75` | `87.5` | `85.11` | `16.0` |
+| `online` | `ChatGPT-Conversation log` | `0.8514` | `83802` | `842` | `8380` | `133` | `2042` | `133` | `1909` | `175` | `6.51` | `43.18` | `93.49` | `547.32` | `24.06` |
+| `online` | `GPT-4-Conversation log` | `0.8386` | `83802` | `839` | `8380` | `121` | `1482` | `121` | `1361` | `216` | `8.16` | `35.91` | `91.84` | `531.3` | `26.45` |
+| `batch` | `ChatGPT-API log` | `1.2279` | `83802` | `839` | `8380` | `0` | `0` | `0` | `0` | `87` | None | `0.0` | None | None | None |
+| `batch` | `ChatGPT-Conversation log` | `0.8514` | `83802` | `842` | `8380` | `0` | `0` | `0` | `0` | `308` | None | `0.0` | None | None | None |
+| `batch` | `GPT-4-Conversation log` | `0.8386` | `83802` | `839` | `8380` | `0` | `0` | `0` | `0` | `337` | None | `0.0` | None | None | None |
+| `autoets` | `ChatGPT-API log` | `1.2279` | `83802` | `839` | `8380` | `81` | `83` | `81` | `2` | `6` | `97.59` | `93.1` | `2.41` | `0.62` | `10.12` |
+| `autoets` | `ChatGPT-Conversation log` | `0.8514` | `83802` | `842` | `8380` | `0` | `4` | `0` | `4` | `308` | `0.0` | `0.0` | `100.0` | None | None |
+| `autoets` | `GPT-4-Conversation log` | `0.8386` | `83802` | `839` | `8380` | `0` | `8` | `0` | `8` | `337` | `0.0` | `0.0` | `100.0` | None | None |
 
 ## Limits
 
-- **Data size:** Local `data/BurstGPT_1.csv` has `fit_rows=74167`, `held_rows=0`, `max_ts=838021.0` (~9.7 days), producing `tot_win=83803` windows at `window_s=10.0`; full 47+ day BurstGPT trace is not present locally.
+- **Data size:** Local `data/BurstGPT_1.csv` has `raw_rows=74167`, `excluded=2026`, `kept_fit_rows=72141`, `held_rows=0` (~9.7 days), giving `83802` windows (`10.0s` each) across the three kept groups; `GPT-4-API log` and `-None` are excluded.
 - **Held-out data:** `held-out: not available` (`held_rows=0`); no F4 accuracy claims are made.
-- **Target:** Tighter per-group `ttft_p95_s` targets set to the **99th percentile (`p99`)** of each local series; `GPT-4-API log` (`0.15`) reflects a floor value from missing data (`83803` of `83803` windows), marked as no usable data, and `-None` is excluded.
-- **Sampling step:** `STEP10_ROLL60` checked `origins_checked=8380` with `step=10` and `h=4` (`340 passed, 3 skipped in 84.62s (0:01:24)` in `pytest -q`).
+- **Target:** Tighter per-group `ttft_p95_s` targets set to the **99th percentile (`p99`)** (`1.2279`, `0.8514`, `0.8386`) on estimated TTFT (formula), not measured.
+- **Sampling step:** `step=10`, `rolling_window=60`, `horizon_windows=4`, `min_windows=6`, `origins_evaluated=8380` (`batch` fires `0` alarms on real `10s` slope steps because `ttft_slope_s_per_s < 0.002`).

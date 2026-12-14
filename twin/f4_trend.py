@@ -215,26 +215,41 @@ def backtest_burstgpt_rows(rows: Sequence[Any], slo_targets: Mapping[str, float]
     res["data_source"] = "burstgpt_rows"
     return res
 
-def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, float] | None = None, min_windows: int = MIN_WINDOWS, horizon_windows: int = 4, window_s: float = WINDOW_SECONDS, max_fit_end_s: float = 4060800.0) -> dict[str, dict[str, dict[str, Any]]]:
+import logging
+
+def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, float] | None = None, min_windows: int = MIN_WINDOWS, horizon_windows: int = 4, window_s: float = WINDOW_SECONDS, max_fit_end_s: float = 4060800.0, step: int = 10, rolling_window: int = 60, groups: Sequence[str] = ("ChatGPT-API log", "ChatGPT-Conversation log", "GPT-4-Conversation log")) -> dict[str, dict[str, dict[str, Any]]]:
     targets = dict(DEFAULT_SLO_TTFT_P95_S)
     if slo_targets:
         targets.update(slo_targets)
     fit_rows = [r for r in rows if float(_rv(r, "timestamp", 0.0)) < float(max_fit_end_s)]
-    series = burstgpt_rows_to_series(fit_rows, window_s=window_s)
+    series = burstgpt_rows_to_series(fit_rows, window_s=window_s, groups=groups)
     methods = ("online", "batch", "autoets")
     out: dict[str, dict[str, dict[str, Any]]] = {m: {} for m in methods}
-    for grp, g_rows in series.items():
+    log = logging.getLogger(__name__)
+    for grp in groups:
+        g_rows = series.get(grp, [])
         tot = len(g_rows)
         tgt = float(targets.get(grp, 3.0))
+        breach_windows = sum(1 for r in g_rows if r.ttft_p95_s >= tgt)
+        origins = list(range(min_windows, tot - horizon_windows + 1, max(1, int(step))))
         for m in methods:
             alarms_fired = 0
             true_alarms = 0
             false_alarms = 0
-            scored = 0
-            for orig in range(min_windows, tot - horizon_windows + 1):
-                hist = g_rows[:orig]
+            missed_breaches = 0
+            true_alarms_scored = 0
+            apes: list[float] = []
+            leads: list[float] = []
+            for orig in origins:
+                start_idx = max(0, orig - int(rolling_window)) if rolling_window and rolling_window > 0 else 0
+                hist = g_rows[start_idx:orig]
                 fut = g_rows[orig:orig + horizon_windows]
-                act_breach = any(r.ttft_p95_s >= tgt for r in fut)
+                act_dt = None
+                for r in fut:
+                    if r.ttft_p95_s >= tgt:
+                        act_dt = max(0.0, r.t_s - hist[-1].t_s)
+                        break
+                act_breach = act_dt is not None
                 if m == "online":
                     from twin.f4_online import OnlineTrend, OnlineWindowSample
                     tr = OnlineTrend(group=grp, window_s=window_s)
@@ -242,32 +257,56 @@ def evaluate_fit_split_per_group(rows: Sequence[Any], slo_targets: Mapping[str, 
                         tr.learn_one(OnlineWindowSample(t_s=w.t_s, req_per_s=w.req_per_s, ttft_p95_s=w.ttft_p95_s, itl_p95_s=w.itl_p95_s))
                     pred = tr.predict_one(tgt)
                 elif m == "batch":
-                    from twin.f4_trend import build_trend_payload
-                    pred = build_trend_payload({grp: hist}, {grp: tgt}, window_s, min_windows)["trend"]["slo_breach_eta_s"]
+                    s_one = summarize_group(grp, hist, window_s)
+                    pred = forecast_slo_breach({grp: s_one}, {grp: tgt}, min_windows, {grp: len(hist)}, window_s)[0]
                 else:
+                    from statsforecast import StatsForecast
+                    from statsforecast.models import AutoETS
+                    import pandas as pd
                     try:
-                        from statsforecast import StatsForecast
-                        from statsforecast.models import AutoETS
-                        import pandas as pd
                         df = pd.DataFrame({"unique_id": grp, "ds": pd.to_datetime([w.t_s for w in hist], unit="s"), "y": [w.ttft_p95_s for w in hist]})
                         sf = StatsForecast(models=[AutoETS(season_length=1)], freq=f"{int(window_s)}s")
                         fc = sf.forecast(df=df, h=horizon_windows)
                         pred_vals = fc["AutoETS"].tolist()
-                        pred = float(pred_vals[-1]) if pred_vals and max(pred_vals) >= tgt else None
-                    except Exception:
+                        pred = None
+                        for k, pv in enumerate(pred_vals):
+                            if float(pv) >= tgt:
+                                pred = float((k + 1) * window_s)
+                                break
+                    except (ValueError, RuntimeError, ArithmeticError) as exc:
+                        log.warning("AutoETS forecast failed for %s at origin %d: %s", grp, orig, exc)
                         pred = None
                 if pred is not None:
                     alarms_fired += 1
                     if act_breach:
                         true_alarms += 1
-                        scored += 1
+                        true_alarms_scored += 1
+                        leads.append(float(act_dt))
+                        if act_dt > 0.0:
+                            apes.append(abs(float(pred) - float(act_dt)) / float(act_dt))
                     else:
                         false_alarms += 1
+                elif act_breach:
+                    missed_breaches += 1
+            precision = round((true_alarms / alarms_fired) * 100.0, 2) if alarms_fired > 0 else None
+            recall = round((true_alarms / (true_alarms + missed_breaches)) * 100.0, 2) if (true_alarms + missed_breaches) > 0 else None
+            far = round((false_alarms / alarms_fired) * 100.0, 2) if alarms_fired > 0 else None
+            mape = round((sum(apes) / len(apes)) * 100.0, 2) if apes else None
+            mean_lead = round(sum(leads) / len(leads), 2) if leads else None
             out[m][grp] = {
+                "target_ttft_p95_s": round(tgt, 6),
                 "windows_total": tot,
-                "eta_events_scored": "n/a (no events scored)" if scored == 0 else scored,
+                "breach_windows": breach_windows,
+                "origins_evaluated": len(origins),
+                "true_alarms_scored": true_alarms_scored,
                 "alarms_fired": alarms_fired,
                 "true_alarms": true_alarms,
                 "false_alarms": false_alarms,
+                "missed_breaches": missed_breaches,
+                "precision_pct": precision,
+                "recall_pct": recall,
+                "false_alarm_rate_pct": far,
+                "eta_mape_pct": mape,
+                "mean_lead_time_s": mean_lead,
             }
     return out
