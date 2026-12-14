@@ -150,3 +150,12 @@ def test_day_bootstrap_reports_undefined_metrics_and_eta_minimum():
     assert matched["metrics"][3][0] == pytest.approx(100 / 3)
     assert matched["metrics"][4][0] == 120
 
+
+def test_sparse_group_proxy_target_uses_only_active_training_windows():
+    import numpy as np
+    from twin.f4_v2 import proxy_target
+
+    values = np.array([0.0] * 200 + [0.2, 0.3, 999])
+    assert proxy_target(values, slice(0, 202)) == 0.3
+    with pytest.raises(ValueError, match="no positive"):
+        proxy_target(values, slice(0, 200))

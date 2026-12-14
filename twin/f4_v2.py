@@ -310,13 +310,19 @@ def score_by_day(origins, actual_eta, predicted_eta, *, draws=1000, seed=7):
             "hits": int(true_alarm.sum()), "eta_events": int(eta_scored.sum()), "days": len(days)}
 
 
+def proxy_target(labels, train):
+    active = labels[train]
+    active = active[active > 0]
+    if not len(active):
+        raise ValueError("group has no positive FIT training target")
+    return float(np.quantile(active, 0.99, method="higher"))
+
+
 def evaluate_group(windows, split, curve, predict_ets=autoets_forecast):
     forecasted = forecast(windows, split, curve, predict_ets)
     origins = forecasted.origins
     labels = windows.formula_ttft_p99
-    target = float(np.quantile(labels[split.train], 0.99, method="higher"))
-    if target <= 0:
-        raise ValueError("group has no positive FIT training target")
+    target = proxy_target(labels, split.train)
     actual, eligible, onset = onset_events(labels, origins, target)
     masks = {name: eligible & segment_mask(origins, getattr(split, name))
              for name in ("calibration", "validation", "test")}
@@ -363,7 +369,7 @@ def render_report(split, counts, results):
         "- **Formula-generated TTFT.** BurstGPT records arrival timestamps and token lengths. Per-request TTFT is "
         "`0.15 + 0.0004 × prompt_tokens + 0.03 × group requests/s`. Within each 60 s window, take nearest-rank "
         "p99. Empty windows serve no requests and are assigned 0 for onset labeling. The per-group event "
-        "threshold is the training-only 99th percentile of window labels, an experimental proxy threshold.",
+        "threshold is the training-only 99th percentile of active-window labels, an experimental proxy threshold.",
         "- **Measured TTFT.** No measured TTFT series is paired with these BurstGPT windows. There are no measured "
         "onset metrics in this report. The frozen historical F1 sweep contributes its measured client p50/p95 "
         "only. The predicted p99 extrapolates that ratio under a lognormal tail assumption.",
@@ -386,6 +392,7 @@ def render_report(split, counts, results):
         "- **Scoring.** Origins already in breach are skipped. Scored positive origins can predict the same "
         "onset, so unique onsets are listed separately. ETA MAPE uses matching alarms with at least two windows "
         "until the onset, and lead time averages the observed time to onset over all matching alarms. "
+        "This 60 s protocol and active-window target differ from the previous 10 s evaluation. "
         "Brackets show 95% percentile intervals from 1,000 resamples of whole test days, conditional on the fitted models. "
         "Undefined metrics are shown as —. These are proxy results without hardware verification.",
         "", "| Split | Trace day range | Accepted requests |", "|---|---:|---:|",
@@ -410,6 +417,12 @@ def render_report(split, counts, results):
                      f"| {100 * row['peak_coverage']:.1f} | {row['peak_width_s']:.3f} "
                      f"| {'×'.join(map(str, row['shape']))} | {100 * row['below_support']:.1f} / {100 * row['above_support']:.1f} |")
     lines.extend(["", "## Comparison with persistence", ""])
+    if all(row["threshold"] == 1 for row in results.values()):
+        lines.extend(["Every group selected threshold 1.0 on validation, so the strict exceedance rule emitted "
+                      "no F4-v2 alarms. Zero alerts leave precision, FDR, ETA error and lead time undefined.", ""])
+    if all(row["below_support"] == 1 for row in results.values()):
+        lines.extend(["All scored F4-v2 forecast loads were below the observed F1 concurrency range. "
+                      "The tail output depends on extrapolation at this load.", ""])
     for group, row in results.items():
         f4, persistence = (row["methods"][m]["metrics"][1] for m in ("F4-v2", "persistence"))
         if f4 is not None and persistence is not None and f4[0] > persistence[0]:
@@ -417,7 +430,7 @@ def render_report(split, counts, results):
                          "Persistence fires no onset alarms, so its precision and FDR are undefined.")
         else:
             lines.append(f"- {group} does not beat persistence on onset recall.")
-    lines.extend(["", "Reproduce with the pinned public trace and the repository's F1 history.", "",
+    lines.extend(["", "Reproduce from the repository root with the SHA-256-pinned public trace and the full F1 Git history. [BurstGPT source](https://github.com/HPMLL/BurstGPT)", "",
                   "```bash", "python -m pip install statsforecast==2.0.3",
                   "python -m twin.f4_v2 --data data/BurstGPT_1.csv --out docs/f4_v2_results.md", "```", ""])
     return "\n".join(lines)
@@ -440,4 +453,3 @@ def main(argv=None):
 
 if __name__ == "__main__":
     main()
-
