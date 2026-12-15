@@ -26,6 +26,7 @@ services:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./rules.yml:/etc/prometheus/rules.yml:ro
       - ../rules/predictive.yml:/etc/prometheus/predictive.yml:ro
+      - ../rules/availability.yml:/etc/prometheus/availability.yml:ro
     depends_on: [demo, node-exporter]
   grafana:
     image: grafana/grafana:12.2.0

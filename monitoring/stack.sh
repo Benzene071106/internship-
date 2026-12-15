@@ -51,6 +51,7 @@ case "${1:-}" in
     done
     cp "$here/prometheus.yml" "$run/prometheus.yml"
     cp "$here/rules/predictive.yml" "$run/predictive.yml"
+    cp "$here/rules/availability.yml" "$run/availability.yml"
     "$python" "$here/render_rules.py" --compression "${2:-1}" > "$run/slo_burn.yml"
     "$bin/promtool" check config "$run/prometheus.yml"
     cp "$here/alertmanager.yml" "$run/alertmanager.yml"
