@@ -23,6 +23,7 @@ import math
 import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 
 import aiohttp
@@ -160,7 +161,7 @@ def whatif(prompt, output, concurrency, group):
     from twinloop.mechanism import Mechanism
 
     serving = json.loads((ROOT / "configs/serving_b200.json").read_text(encoding="utf-8"))
-    audit = SQLiteAuditStore(Path(os.environ.get("CONSOLE_AUDIT", "/tmp/ops-console-audit.sqlite")))
+    audit = SQLiteAuditStore(Path(os.environ.get("CONSOLE_AUDIT") or Path(tempfile.gettempdir()) / "ops-console-audit.sqlite"))
     change = {"shape": [prompt, output], "concurrency": concurrency, "group": group, "serving": serving}
     result = evaluate(change, mechanism=Mechanism.from_config(serving), slo_path=ROOT / "configs/slos.yaml",
                       gate_path=ROOT / "configs/f1_gate_state.json",
