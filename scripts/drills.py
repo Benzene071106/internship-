@@ -22,6 +22,13 @@ from stress.mock_vllm import serve
 from monitoring.render_rules import render
 
 SCENARIOS = ("backend-down", "latency", "errors", "hang", "tenant-flood", "exporter-down")
+# Faults detected by the production availability rules, unchanged (expression, window and "for").
+AVAILABILITY = {rule["alert"]: rule for rule in yaml.safe_load(
+    (ROOT / "monitoring/rules/availability.yml").read_text(encoding="utf-8"))["groups"][0]["rules"]}
+PRODUCTION_ALERTS = {"backend-down": ("GatewayServerErrors", "GatewayStalled"),
+                     "errors": ("GatewayServerErrors", "GatewayStalled"),
+                     "hang": ("GatewayStalled", "GatewayServerErrors")}
+PRODUCTION_TIMEOUT_S = 600  # configs/gateway.yaml; the hang drill uses it so no early 504 hides the stall
 
 
 def port():
@@ -72,12 +79,16 @@ async def drill(name, folder, prometheus, alertmanager):
     book = IncidentBook(postmortems=folder / "postmortems")
     pg, am, upstream_port, export_port = (port() for _ in range(4))
     upstream = f"http://127.0.0.1:{upstream_port}"
-    alert_name = "GatewayTTFTBurn" if name in {"latency", "hang"} else "DrillFault"
+    production = name in PRODUCTION_ALERTS
+    alert_name = "GatewayTTFTBurn" if name == "latency" else "DrillFault"
+    alert_names = PRODUCTION_ALERTS.get(name, (alert_name,))
+    gateway_timeout = PRODUCTION_TIMEOUT_S if name == "hang" else 2.8
+    detect_timeout, resolve_timeout = (240, 360) if production else (65, 95)
     async with AsyncExitStack() as stack:
         client = await stack.enter_async_context(aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4)))
         receiver = await stack.enter_async_context(serve(notifier_app(Notifier([FileChannel(notifications)], book))))
         gateway = await stack.enter_async_context(serve(create_app(replace(
-            load_config(ROOT / "configs/gateway.yaml"), upstream_url=upstream, timeout_s=2.8,
+            load_config(ROOT / "configs/gateway.yaml"), upstream_url=upstream, timeout_s=gateway_timeout,
             log_path=folder / "gateway.jsonl"))))
         mock_cmd = [sys.executable, str(ROOT / "stress/mock_vllm.py")]
         exporter = await process(stack, folder / "exporter.log", *mock_cmd, "--port", export_port)
@@ -89,19 +100,22 @@ async def drill(name, folder, prometheus, alertmanager):
 
         healthy = await backend("--latency", "0.3") if name == "tenant-flood" else await backend()
         await until(lambda: get(client, f"http://127.0.0.1:{export_port}/metrics"))
-        if alert_name == "GatewayTTFTBurn":
-            # Reuse the page expression with a measured bucket suited to the injected 2 s delay.
-            alert = render({"targets": {"drill": {"ttft_p95_s": 1.0}}}, 60)["groups"][0]["rules"][0]
+        if production:
+            alerts = [dict(AVAILABILITY[n], labels=dict(AVAILABILITY[n]["labels"], scenario=name))
+                      for n in alert_names]
         else:
-            rules = {
-                "backend-down": 'sum(rate(gateway_requests_total{status="error",group="drill"}[60s])) > 0',
-                "errors": 'sum(rate(gateway_requests_total{status="error",group="drill"}[60s])) > 0',
-                "tenant-flood": 'gateway_inflight{group="flood"} >= 8',
-                "exporter-down": 'up{job="exporter"} == 0',
-            }
-            alert = {"alert": alert_name, "expr": rules[name], "labels": {"severity": "page"}}
-        alert["labels"]["scenario"] = name
-        dump(folder / "rules.yml", {"groups": [{"name": "cpu-drill", "rules": [alert]}]})
+            if alert_name == "GatewayTTFTBurn":
+                # Reuse the page expression with a measured bucket suited to the injected 2 s delay.
+                alert = render({"targets": {"drill": {"ttft_p95_s": 1.0}}}, 60)["groups"][0]["rules"][0]
+            else:
+                rules = {
+                    "tenant-flood": 'gateway_inflight{group="flood"} >= 8',
+                    "exporter-down": 'up{job="exporter"} == 0',
+                }
+                alert = {"alert": alert_name, "expr": rules[name], "labels": {"severity": "page"}}
+            alert["labels"]["scenario"] = name
+            alerts = [alert]
+        dump(folder / "rules.yml", {"groups": [{"name": "cpu-drill", "rules": alerts}]})
         dump(folder / "alertmanager.yml", {
             "route": {"receiver": "file", "group_wait": "0s", "group_interval": "1s", "repeat_interval": "1h"},
             "receivers": [{"name": "file", "webhook_configs": [{"url": receiver + "/alerts", "send_resolved": True}]}],
@@ -121,16 +135,23 @@ async def drill(name, folder, prometheus, alertmanager):
         await process(stack, folder / "prometheus.log", prometheus,
                       f"--web.listen-address=127.0.0.1:{pg}", f"--config.file={folder / 'prometheus.yml'}",
                       f"--storage.tsdb.path={folder / 'prometheus'}")
-        await until(lambda: get(client, prom_url + "/-/ready"))
-        await until(lambda: get(client, f"http://127.0.0.1:{am}/-/ready"))
+        # Shared CI runners can take well over 35 s to bring Prometheus up (seen on 15 Dec).
+        await until(lambda: get(client, prom_url + "/-/ready"), timeout=90)
+        await until(lambda: get(client, f"http://127.0.0.1:{am}/-/ready"), timeout=90)
 
+
+        # A hung backend holds requests open; clients give up after 30 s, as real ones would.
+        request_timeout = aiohttp.ClientTimeout(total=30 if name == "hang" else 4)
 
         async def request(i, group="drill"):
             start = time()
-            async with client.post(gateway + "/v1/completions", headers={"X-Group": group},
-                                   json={"prompt": "fixture", "max_tokens": 1, "stress_id": i}) as response:
-                await response.read()
-                return response.status, time() - start
+            try:
+                async with client.post(gateway + "/v1/completions", headers={"X-Group": group}, timeout=request_timeout,
+                                       json={"prompt": "fixture", "max_tokens": 1, "stress_id": i}) as response:
+                    await response.read()
+                    return response.status, time() - start
+            except (aiohttp.ClientError, TimeoutError):
+                return None, time() - start
 
         async def scraped():
             raw = await get(client, prom_url + "/api/v1/query?query=up")
@@ -166,11 +187,14 @@ async def drill(name, folder, prometheus, alertmanager):
             traffic = asyncio.create_task(drive("flood", 32) if name == "tenant-flood" else drive())
             stack.push_async_callback(stop_driver, traffic)
 
+        fired_names = []
+
         async def firing():
             raw = await get(client, prom_url + "/api/v1/alerts")
             if raw:
                 for alert in json.loads(raw)["data"]["alerts"]:
-                    if alert["labels"]["alertname"] == alert_name and alert["state"] == "firing":
+                    if alert["labels"]["alertname"] in alert_names and alert["state"] == "firing":
+                        fired_names.append(alert["labels"]["alertname"])
                         return datetime.fromisoformat(alert["activeAt"].replace("Z", "+00:00")).timestamp()
             return None
 
@@ -183,11 +207,13 @@ async def drill(name, folder, prometheus, alertmanager):
             return None
 
         evidence = {"scenario": name, "label": "mock backend, CPU", "fault_injected": injected,
-                    "alert": alert_name, "expression": alert["expr"], "detection_timeout_s": 65}
+                    "rules": "production monitoring/rules/availability.yml" if production else "drill",
+                    "alerts": list(alert_names), "expressions": [a["expr"] for a in alerts],
+                    "gateway_timeout_s": gateway_timeout, "detection_timeout_s": detect_timeout}
         try:
-            fired = await until(firing, timeout=65)
+            fired = await until(firing, timeout=detect_timeout)
         except TimeoutError:
-            return {**evidence, "status": "MISSED", "alert_fired": None,
+            return {**evidence, "status": "MISSED", "fired_alert": None, "alert_fired": None,
                     "notified": None, "resolved": None, "mttd_s": None, "notify_s": None, "mttr_s": None}
         if traffic:
             await stop_driver(traffic)
@@ -202,37 +228,51 @@ async def drill(name, folder, prometheus, alertmanager):
         if name != "exporter-down":
             recovery = asyncio.create_task(drive())
             stack.push_async_callback(stop_driver, recovery)
-        closed = await until(lambda: notification("[RESOLVED]"), timeout=95)
+        closed = await until(lambda: notification("[RESOLVED]"), timeout=resolve_timeout)
         resolved = next(row["ts"] for row in closed["incident"]["timeline"] if row["event"] == "resolved")
-        return {**evidence, "status": "FIRED", "alert_fired": fired,
+        return {**evidence, "status": "FIRED", "fired_alert": fired_names[0], "alert_fired": fired,
                 "notified": opened["notified_at"], "resolved": resolved,
                 "mttd_s": fired - injected, "notify_s": opened["notified_at"] - fired,
                 "mttr_s": resolved - injected}
 
 
+def report(results):
+    """Markdown table: every time is measured from fault injection."""
+    lines = ["# Drills (mock backend, CPU)", "",
+             "All times are seconds after fault injection. **Condition true** is when the alert expression first "
+             "held (Prometheus `activeAt`); **paged** is when the incident notification was delivered, which includes "
+             "the rule's `for` hold; **resolved** is incident resolution.", "",
+             "Scrape and evaluation intervals are both **15 s**. Backend-down, errors and hang are detected by the "
+             "**production** rules in `monitoring/rules/availability.yml`, unchanged (2 min windows, `for: 1m`); "
+             "the hang drill runs the gateway with its production 600 s timeout and 30 s client timeouts. "
+             "Latency uses the TTFT burn page expression with drill-scaled 60 s / 30 s windows and no `for`; "
+             "tenant-flood and exporter-down use drill rules without `for`. A drill that does not fire within its "
+             "detection timeout is MISSED.", "",
+             "| Fault | Rules | Result | Alert | Condition true | Paged | Resolved |", "|---|---|---|---|---:|---:|---:|"]
+    for row in results:
+        times = [row["alert_fired"], row["notified"], row["resolved"]]
+        cells = ["—" if t is None else f"{t - row['fault_injected']:.1f}" for t in times]
+        lines.append(f"| {row['scenario']} | {row['rules'].split()[0]} | {row['status']} | "
+                     f"{row.get('fired_alert') or '—'} | " + " | ".join(cells) + " |")
+    return lines
+
+
 async def run(args):
     results = []
     args.out.mkdir(parents=True, exist_ok=True)
-    for name in SCENARIOS[:args.drills]:
+    for name in (args.only or SCENARIOS[:args.drills]):
         # An explicit latency on the otherwise healthy mock makes the flood observable.
         results.append(await drill(name, args.out / name, args.prometheus, args.alertmanager))
         (args.out / "results.json").write_text(json.dumps({"label": "mock backend, CPU", "scrape_interval_s": 15, "evaluation_interval_s": 15, "drills": results},
                                                         indent=2) + "\n", encoding="utf-8")
-        lines = ["# Drills (mock backend, CPU)", "",
-                 "MTTD is injection to firing. Notify is firing to FileChannel. MTTR is injection to incident resolution.",
-                 "", "Scrape and evaluation intervals are both **15 s**. GatewayTTFTBurn uses the existing page "
-                 "expression with drill-scaled 60 s / 30 s windows, a 1 s TTFT bucket, and the existing page burn threshold. "
-                 "A hang can produce no successful TTFT samples. Detection timeout is 65 s after fault setup.",
-                 "", "| Fault | Result | MTTD (s) | Time to notify (s) | MTTR (s) |", "|---|---|---:|---:|---:|"]
-        for row in results:
-            metrics = ["—" if row[key] is None else f"{row[key]:.3f}" for key in ("mttd_s", "notify_s", "mttr_s")]
-            lines.append(f"| {row['scenario']} | {row['status']} | " + " | ".join(metrics) + " |")
+        lines = report(results)
         (args.out / "results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--drills", choices=range(1, 7), type=int, default=6)
+    parser.add_argument("--only", nargs="+", choices=SCENARIOS, help="run just these scenarios")
     parser.add_argument("--out", default=ROOT / "out/drills", type=Path)
     parser.add_argument("--prometheus", default=shutil.which("prometheus"))
     parser.add_argument("--alertmanager", default=shutil.which("alertmanager"))

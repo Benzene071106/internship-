@@ -1,0 +1,31 @@
+# Availability alerts on real gateway signals.
+# Caught in the 15 Dec drills: the TTFT burn rules cannot see a hung or failing
+# backend, because failed requests produce no TTFT samples. These rules can.
+groups:
+  - name: availability
+    rules:
+      - alert: GatewayServerErrors
+        # HTTP 5xx only: 429 cap/quota rejections and client disconnects are excluded.
+        expr: >
+          (sum by (group) (rate(gateway_server_errors_total{probe="0"}[2m]))
+            / sum by (group) (rate(gateway_requests_total{probe="0"}[2m]))) > 0.05
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.group }}: more than 5% of requests failing with HTTP 5xx"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayServerErrors.md
+
+      - alert: GatewayStalled
+        # Requests are in flight but none completed successfully for 2 minutes.
+        # Catches a hung backend long before the 600 s gateway timeout returns 504s.
+        expr: >
+          (sum by (group) (gateway_inflight) > 0)
+          unless
+          (sum by (group) (rate(gateway_completed_requests_total{probe="0"}[2m])) > 0)
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.group }}: requests in flight but none completed for 2 minutes"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md

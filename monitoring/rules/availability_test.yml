@@ -1,0 +1,69 @@
+# promtool test rules monitoring/rules/availability_test.yml
+rule_files: [availability.yml]
+evaluation_interval: 15s
+
+tests:
+  # 10 req/s, then 20% start failing with 502 at minute 5.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_requests_total{group="lab",probe="0",status="ok"}'
+        values: '0+150x19 2850+120x20'
+      - series: 'gateway_requests_total{group="lab",probe="0",status="error"}'
+        values: '0+0x19 0+30x20'
+      - series: 'gateway_server_errors_total{group="lab",probe="0",code="502"}'
+        values: '0+0x19 0+30x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: GatewayServerErrors
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: GatewayServerErrors
+        exp_alerts:
+          - exp_labels: {severity: page, group: lab}
+            exp_annotations:
+              summary: "lab: more than 5% of requests failing with HTTP 5xx"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayServerErrors.md
+
+  # 30% of requests rejected with 429 by a tenant cap: not a server error, no page.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_requests_total{group="CSE",probe="0",status="ok"}'
+        values: '0+105x40'
+      - series: 'gateway_requests_total{group="CSE",probe="0",status="error"}'
+        values: '0+45x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GatewayServerErrors
+        exp_alerts: []
+
+  # Healthy for 5 minutes, then the backend hangs: 8 requests stay in flight,
+  # completions stop. Must page within ~4 minutes, long before a 600 s timeout.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_inflight{group="lab"}'
+        values: '2x19 8x24'
+      - series: 'gateway_completed_requests_total{group="lab",probe="0"}'
+        values: '0+30x19 570x24'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: GatewayStalled
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: GatewayStalled
+        exp_alerts:
+          - exp_labels: {severity: page, group: lab}
+            exp_annotations:
+              summary: "lab: requests in flight but none completed for 2 minutes"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
+
+  # Idle group: nothing in flight, nothing completing. Not a stall.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_inflight{group="lab"}'
+        values: '0x40'
+      - series: 'gateway_completed_requests_total{group="lab",probe="0"}'
+        values: '570x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GatewayStalled
+        exp_alerts: []
