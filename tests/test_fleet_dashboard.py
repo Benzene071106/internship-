@@ -29,9 +29,11 @@ def test_layout_and_targets():
                 cells.add((x, y))
         if p["type"] != "row":
             assert p["targets"] and all(t["expr"].strip() for t in p["targets"]), p["title"]
-            assert p["datasource"]["uid"] == "${datasource}"
+            assert p["datasource"]["uid"] == ("${loki}" if p["type"] == "logs" else "${datasource}")
     rows = [p["title"] for p in panels if p["type"] == "row"]
-    assert rows == ["Hosts", "GPU tier", "Serving SLOs", "Alerts and incidents", "Tenant governance"]
+    logs = [p for p in panels if p["type"] == "logs"]
+    assert logs and all("(or)" not in t["expr"] and "|" in t["expr"] for p in logs for t in p["targets"])
+    assert rows == ["Hosts", "GPU tier", "Serving SLOs", "Alerts and incidents", "Tenant governance", "Logs"]
     # The status strip sits above the first row and answers "is anything wrong right now?"
     strip = [p for p in panels if p["type"] == "stat" and p["gridPos"]["y"] == 0]
     assert [p["title"] for p in strip] == ["Hosts down", "Paging alerts", "Open incidents", "Worst TTFT p95 vs SLO",
