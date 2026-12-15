@@ -18,6 +18,24 @@ services:
       COLLECTOR_OTLP_ENABLED: "true"
   node-exporter:
     image: prom/node-exporter:v1.9.1
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
+    ports:
+      - "127.0.0.1:19093:9093"
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    depends_on: [notifier]
+  notifier:
+    build: .
+    command: ["python", "-m", "incidents.notify", "--config", "monitoring/demo/notifier.yml", "--host", "0.0.0.0"]
+    working_dir: /repo
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../..:/repo:ro
+    ports:
+      - "127.0.0.1:18010:8010"
   prometheus:
     image: prom/prometheus:v3.5.0
     ports:
@@ -27,7 +45,7 @@ services:
       - ./rules.yml:/etc/prometheus/rules.yml:ro
       - ../rules/predictive.yml:/etc/prometheus/predictive.yml:ro
       - ../rules/availability.yml:/etc/prometheus/availability.yml:ro
-    depends_on: [demo, node-exporter]
+    depends_on: [demo, node-exporter, alertmanager, notifier]
   grafana:
     image: grafana/grafana:12.2.0
     ports:
