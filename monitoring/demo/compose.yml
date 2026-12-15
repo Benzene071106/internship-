@@ -60,6 +60,22 @@ services:
       - ../rules/predictive.yml:/etc/prometheus/predictive.yml:ro
       - ../rules/availability.yml:/etc/prometheus/availability.yml:ro
     depends_on: [demo, node-exporter, alertmanager, notifier]
+  loki:
+    image: grafana/loki:3.2.0
+    ports:
+      - "127.0.0.1:13100:3100"
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - ./loki-config.yml:/etc/loki/local-config.yaml:ro
+  promtail:
+    image: grafana/promtail:3.2.0
+    command: ["-config.file=/etc/promtail/config.yml"]
+    volumes:
+      - ./promtail-config.yml:/etc/promtail/config.yml:ro
+      - fleet-logs-gateway:/var/log/fleet/gateway
+      - fleet-logs-notifier:/var/log/fleet/notifier
+      - fleet-logs-mock-backend:/var/log/fleet/mock-backend
+    depends_on: [loki]
   grafana:
     image: grafana/grafana:12.2.0
     ports:
@@ -77,4 +93,9 @@ services:
     volumes:
       - ./provisioning:/etc/grafana/provisioning:ro
       - ./dashboards:/var/lib/grafana/demo-dashboards:ro
-    depends_on: [prometheus]
+    depends_on: [prometheus, loki]
+
+volumes:
+  fleet-logs-gateway:
+  fleet-logs-notifier:
+  fleet-logs-mock-backend:

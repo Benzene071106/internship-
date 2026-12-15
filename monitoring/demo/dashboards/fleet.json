@@ -2281,6 +2281,67 @@
           "sort": "desc"
         }
       }
+    },
+    {
+      "id": 32,
+      "title": "Fleet logs (Loki)",
+      "type": "text",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "vector(0)"
+        }
+      ],
+      "options": {
+        "mode": "markdown",
+        "content": "### Fleet logs (Loki)"
+      }
+    },
+    {
+      "id": 33,
+      "title": "Fleet logs (gateway, notifier, mock-backend)",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${datasource}"
+          },
+          "expr": "{service=~\"gateway(or)notifier(or)mock-backend\"}"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "wrapLogMessage": true,
+        "dedupStrategy": "none",
+        "enableLogDetails": true
+      }
     }
   ]
 }
