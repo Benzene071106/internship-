@@ -12,7 +12,6 @@ import sys
 from time import time
 
 import aiohttp
-from aiohttp import web
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 from gateway.app import create_app, load_config
 from incidents.notify import FileChannel, IncidentBook, Notifier, create_app as notifier_app
 from stress.mock_vllm import serve
+from monitoring.render_rules import render
 
 SCENARIOS = ("backend-down", "latency", "errors", "hang", "tenant-flood", "exporter-down")
 
@@ -68,21 +68,13 @@ async def get(client, url):
 
 async def drill(name, folder, prometheus, alertmanager):
     folder.mkdir(parents=True)
-    seen = 0
-    fault_metric = web.Application()
-
-    async def metrics(_):
-        return web.Response(text=f'drill_observed_fault{{scenario="{name}"}} {seen}\n')
-
-    fault_metric.router.add_get("/metrics", metrics)
     notifications = folder / "notifications.jsonl"
     book = IncidentBook(postmortems=folder / "postmortems")
     pg, am, upstream_port, export_port = (port() for _ in range(4))
     upstream = f"http://127.0.0.1:{upstream_port}"
-    alert_name = "DrillFault"
+    alert_name = "GatewayTTFTBurn" if name in {"latency", "hang"} else "DrillFault"
     async with AsyncExitStack() as stack:
         client = await stack.enter_async_context(aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4)))
-        detector = await stack.enter_async_context(serve(fault_metric))
         receiver = await stack.enter_async_context(serve(notifier_app(Notifier([FileChannel(notifications)], book))))
         gateway = await stack.enter_async_context(serve(create_app(replace(
             load_config(ROOT / "configs/gateway.yaml"), upstream_url=upstream, timeout_s=2.8,
@@ -97,23 +89,29 @@ async def drill(name, folder, prometheus, alertmanager):
 
         healthy = await backend("--latency", "0.3") if name == "tenant-flood" else await backend()
         await until(lambda: get(client, f"http://127.0.0.1:{export_port}/metrics"))
-        rule = f'drill_observed_fault{{scenario="{name}"}} > 0'
-        if name == "exporter-down":
-            rule = 'up{job="exporter"} == 0'
-        dump(folder / "rules.yml", {"groups": [{"name": "cpu-drill", "interval": "1s", "rules": [
-            {"alert": alert_name, "expr": rule, "labels": {"severity": "page", "scenario": name}}
-        ]}]})
+        if alert_name == "GatewayTTFTBurn":
+            # Reuse the page expression with a measured bucket suited to the injected 2 s delay.
+            alert = render({"targets": {"drill": {"ttft_p95_s": 1.0}}}, 60)["groups"][0]["rules"][0]
+        else:
+            rules = {
+                "backend-down": 'sum(rate(gateway_requests_total{status="error",group="drill"}[60s])) > 0',
+                "errors": 'sum(rate(gateway_requests_total{status="error",group="drill"}[60s])) > 0',
+                "tenant-flood": 'gateway_inflight{group="flood"} >= 8',
+                "exporter-down": 'up{job="exporter"} == 0',
+            }
+            alert = {"alert": alert_name, "expr": rules[name], "labels": {"severity": "page"}}
+        alert["labels"]["scenario"] = name
+        dump(folder / "rules.yml", {"groups": [{"name": "cpu-drill", "rules": [alert]}]})
         dump(folder / "alertmanager.yml", {
             "route": {"receiver": "file", "group_wait": "0s", "group_interval": "1s", "repeat_interval": "1h"},
             "receivers": [{"name": "file", "webhook_configs": [{"url": receiver + "/alerts", "send_resolved": True}]}],
         })
         dump(folder / "prometheus.yml", {
-            "global": {"scrape_interval": "1s", "evaluation_interval": "1s"},
+            "global": {"scrape_interval": "15s", "evaluation_interval": "15s"},
             "rule_files": [str((folder / "rules.yml").resolve())],
             "alerting": {"alertmanagers": [{"static_configs": [{"targets": [f"127.0.0.1:{am}"]}]}]},
             "scrape_configs": [{"job_name": job, "static_configs": [{"targets": [address]}]}
-                               for job, address in (("detector", detector.split("//")[1]),
-                                                    ("gateway", gateway.split("//")[1]),
+                               for job, address in (("gateway", gateway.split("//")[1]),
                                                     ("exporter", f"127.0.0.1:{export_port}"))],
         })
         prom_url = f"http://127.0.0.1:{pg}"
@@ -125,8 +123,7 @@ async def drill(name, folder, prometheus, alertmanager):
                       f"--storage.tsdb.path={folder / 'prometheus'}")
         await until(lambda: get(client, prom_url + "/-/ready"))
         await until(lambda: get(client, f"http://127.0.0.1:{am}/-/ready"))
-        await asyncio.sleep(2)
-        injected = time()
+
 
         async def request(i, group="drill"):
             start = time()
@@ -135,36 +132,39 @@ async def drill(name, folder, prometheus, alertmanager):
                 await response.read()
                 return response.status, time() - start
 
+        async def scraped():
+            raw = await get(client, prom_url + "/api/v1/query?query=up")
+            return raw and len(json.loads(raw)["data"]["result"]) == 2
+
+        await request(0)
+        await until(scraped)
+        injected = time()
         replacement = None
         if name == "exporter-down":
             exporter.terminate()
             await exporter.wait()
-        elif name == "tenant-flood":
-            flood = [asyncio.create_task(request(i, "flood")) for i in range(32)]
-            async def flooded():
-                raw = await get(client, gateway + "/metrics")
-                if raw:
-                    return any(float(line.rsplit(" ", 1)[1]) >= 8 for line in raw.decode().splitlines()
-                               if line.startswith('gateway_inflight{group="flood"}'))
-                return False
-            try:
-                await until(flooded, timeout=2)
-                seen = 1
-            finally:
-                await asyncio.gather(*flood, return_exceptions=True)
-        else:
+        elif name != "tenant-flood":
             healthy.terminate()
             await healthy.wait()
             flags = {"latency": ("--latency", "2"), "errors": ("--error-rate", "0.3"), "hang": ("--hang",)}
             if name in flags:
                 replacement = await backend(*flags[name])
-            results = await asyncio.gather(*(request(i) for i in range(20 if name == "errors" else 1)))
-            if name == "latency":
-                seen = int(results[0][0] == 200 and results[0][1] >= 1.5)
-            else:
-                seen = int(any(status >= 400 for status, _ in results))
-            if not seen:
-                raise RuntimeError(f"{name}: fault probe did not observe the injected condition")
+
+        async def drive(group="drill", width=8):
+            i = 0
+            while True:
+                await asyncio.gather(*(request(i + j, group) for j in range(width)))
+                i += width
+                await asyncio.sleep(0.02 if group == "flood" else 0.25)
+
+        async def stop_driver(task):
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+        traffic = None
+        if name != "exporter-down":
+            traffic = asyncio.create_task(drive("flood", 32) if name == "tenant-flood" else drive())
+            stack.push_async_callback(stop_driver, traffic)
 
         async def firing():
             raw = await get(client, prom_url + "/api/v1/alerts")
@@ -182,7 +182,15 @@ async def drill(name, folder, prometheus, alertmanager):
                         return row
             return None
 
-        fired = await until(firing)
+        evidence = {"scenario": name, "label": "mock backend, CPU", "fault_injected": injected,
+                    "alert": alert_name, "expression": alert["expr"], "detection_timeout_s": 65}
+        try:
+            fired = await until(firing, timeout=65)
+        except TimeoutError:
+            return {**evidence, "status": "MISSED", "alert_fired": None,
+                    "notified": None, "resolved": None, "mttd_s": None, "notify_s": None, "mttr_s": None}
+        if traffic:
+            await stop_driver(traffic)
         opened = await until(lambda: notification("[INCIDENT OPEN]"))
         if name == "exporter-down":
             await process(stack, folder / "exporter-recovered.log", *mock_cmd, "--port", export_port)
@@ -191,10 +199,12 @@ async def drill(name, folder, prometheus, alertmanager):
                 replacement.terminate()
                 await replacement.wait()
             await backend()
-        seen = 0
-        closed = await until(lambda: notification("[RESOLVED]"))
+        if name != "exporter-down":
+            recovery = asyncio.create_task(drive())
+            stack.push_async_callback(stop_driver, recovery)
+        closed = await until(lambda: notification("[RESOLVED]"), timeout=95)
         resolved = next(row["ts"] for row in closed["incident"]["timeline"] if row["event"] == "resolved")
-        return {"scenario": name, "label": "mock backend, CPU", "fault_injected": injected, "alert_fired": fired,
+        return {**evidence, "status": "FIRED", "alert_fired": fired,
                 "notified": opened["notified_at"], "resolved": resolved,
                 "mttd_s": fired - injected, "notify_s": opened["notified_at"] - fired,
                 "mttr_s": resolved - injected}
@@ -206,12 +216,17 @@ async def run(args):
     for name in SCENARIOS[:args.drills]:
         # An explicit latency on the otherwise healthy mock makes the flood observable.
         results.append(await drill(name, args.out / name, args.prometheus, args.alertmanager))
-        (args.out / "results.json").write_text(json.dumps({"label": "mock backend, CPU", "drills": results},
+        (args.out / "results.json").write_text(json.dumps({"label": "mock backend, CPU", "scrape_interval_s": 15, "evaluation_interval_s": 15, "drills": results},
                                                         indent=2) + "\n", encoding="utf-8")
         lines = ["# Drills (mock backend, CPU)", "",
                  "MTTD is injection to firing. Notify is firing to FileChannel. MTTR is injection to incident resolution.",
-                 "", "| Fault | MTTD (s) | Time to notify (s) | MTTR (s) |", "|---|---:|---:|---:|"]
-        lines.extend(f"| {r['scenario']} | {r['mttd_s']:.3f} | {r['notify_s']:.3f} | {r['mttr_s']:.3f} |" for r in results)
+                 "", "Scrape and evaluation intervals are both **15 s**. GatewayTTFTBurn uses the existing page "
+                 "expression with drill-scaled 60 s / 30 s windows, a 1 s TTFT bucket, and the existing page burn threshold. "
+                 "A hang can produce no successful TTFT samples. Detection timeout is 65 s after fault setup.",
+                 "", "| Fault | Result | MTTD (s) | Time to notify (s) | MTTR (s) |", "|---|---|---:|---:|---:|"]
+        for row in results:
+            metrics = ["—" if row[key] is None else f"{row[key]:.3f}" for key in ("mttd_s", "notify_s", "mttr_s")]
+            lines.append(f"| {row['scenario']} | {row['status']} | " + " | ".join(metrics) + " |")
         (args.out / "results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
