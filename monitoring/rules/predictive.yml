@@ -1,0 +1,54 @@
+# Proactive alerts: fire on a trend before the resource runs out, not after.
+# Each rule pairs a predict_linear/deriv trend with a current-level guard so a
+# short dip on a nearly empty resource does not page.
+groups:
+  - name: predictive
+    rules:
+      - alert: HostDiskWillFillIn4h
+        expr: >
+          (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|nsfs"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|nsfs"} < 0.25)
+          and
+          predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs|nsfs"}[1h], 4 * 3600) < 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.host }} {{ $labels.mountpoint }} is on track to fill within 4 hours"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/HostDiskWillFillIn4h.md
+
+      - alert: HostMemoryWillExhaustIn1h
+        expr: >
+          (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.20)
+          and
+          predict_linear(node_memory_MemAvailable_bytes[30m], 3600) < 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.host }} available memory is on track to run out within 1 hour"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/HostMemoryWillExhaustIn1h.md
+
+      - alert: KVCacheWillSaturateIn10m
+        expr: >
+          (vllm:kv_cache_usage_perc > 0.60)
+          and
+          predict_linear(vllm:kv_cache_usage_perc[5m], 600) > 0.95
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "vLLM KV cache is on track to saturate within 10 minutes; preemptions and TTFT spikes follow"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/KVCacheWillSaturateIn10m.md
+
+      - alert: RequestQueueBuilding
+        expr: >
+          (vllm:num_requests_waiting > 8)
+          and
+          deriv(vllm:num_requests_waiting[5m]) > 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "vLLM waiting queue has grown for 5 minutes; latency SLO burn is likely next"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/RequestQueueBuilding.md

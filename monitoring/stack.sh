@@ -50,6 +50,7 @@ case "${1:-}" in
       if alive "$service"; then echo "$service already running; stop before starting" >&2; exit 1; fi
     done
     cp "$here/prometheus.yml" "$run/prometheus.yml"
+    cp "$here/rules/predictive.yml" "$run/predictive.yml"
     "$python" "$here/render_rules.py" --compression "${2:-1}" > "$run/slo_burn.yml"
     "$bin/promtool" check config "$run/prometheus.yml"
     cp "$here/alertmanager.yml" "$run/alertmanager.yml"
