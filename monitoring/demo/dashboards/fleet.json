@@ -375,7 +375,7 @@
             "uid": "${datasource}"
           },
           "expr": "nvml_temperature_celsius",
-          "legendFormat": "temp °C"
+          "legendFormat": "temp Â°C"
         }
       ]
     },

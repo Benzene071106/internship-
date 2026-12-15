@@ -74,7 +74,7 @@ def build():
         panel("GPU memory used", "timeseries", [target("nvml_memory_used_bytes / nvml_memory_total_bytes", "{{instance}}")],
               6, y, 6, 7, "percentunit", defaults={"min": 0, "max": 1}),
         panel("GPU power and temperature", "timeseries", [
-            target("nvml_power_watts", "power W", "A"), target("nvml_temperature_celsius", "temp °C", "B")],
+            target("nvml_power_watts", "power W", "A"), target("nvml_temperature_celsius", "temp \u00b0C", "B")],
               12, y, 6, 7),
         panel("vLLM KV cache and queue", "timeseries", [
             target("vllm:kv_cache_usage_perc", "KV cache used", "A"),
