@@ -1,5 +1,5 @@
 channels:
   - type: file
-    path: /tmp/ops-demo/notifications.jsonl
+    path: /var/log/fleet/notifier/notifier.log
 postmortems: /tmp/ops-demo/postmortems
 dashboard_url: http://127.0.0.1:13000/d/ops-fleet/ops-fleet
