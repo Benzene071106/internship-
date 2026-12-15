@@ -24,6 +24,10 @@ bench = ["pandas>=2.1", "vllm[bench]==0.11.1"]
 dev = ["pytest>=8", "fastapi>=0.110", "uvicorn>=0.29"]
 stress = ["hypothesis>=6"]
 online = ["river>=0.21"]
+tracing = [
+  "opentelemetry-sdk>=1.30",
+  "opentelemetry-exporter-otlp-proto-http>=1.30",
+]
 # Everything the ops tooling imports on the DGX (queue, gateway, exporter, functional checks, reports).
 # Exact DGX versions: requirements-ops.txt. The vLLM serving stack is a separate environment.
 ops = [

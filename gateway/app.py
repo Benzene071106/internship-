@@ -18,6 +18,7 @@ from b200.functional_mode import MARKERS
 
 from .quota import Quotas
 from .sse import Completion, Events, decode_event, has_text
+from .tracing import RequestTrace
 
 
 LATENCIES = ("ttft", "itl", "e2e")
@@ -74,8 +75,9 @@ SHAPE_SERIES_LIMIT = 64
 
 
 class Gateway:
-    def __init__(self, config):
+    def __init__(self, config, tracer_provider=None):
         self.config = config
+        self.tracer_provider = tracer_provider
         self.quotas = Quotas(config.daily_token_budget)
         self.group_active = dict.fromkeys(config.group_limits, 0)
         self.functional = os.environ.get("FUNCTIONAL") == "1"
@@ -175,6 +177,9 @@ class Gateway:
         record = dict(schema_version="1", trace_id=trace, ts_start=time(), group=group, probe=probe,
                       model=None, prompt_tokens=None, output_tokens=None, ttft_s=None, itl_mean_s=None,
                       e2e_s=None, status="error", http_code=None)
+        spans = RequestTrace(request.headers, request.path, group, probe, self.tracer_provider)
+        if spans.otel_trace_id:
+            record["otel_trace_id"] = spans.otel_trace_id
         inflight = self.inflight.labels(group)
         inflight.inc()
         group_inflight = self.inflight_by_probe.labels(group, probe)
@@ -222,7 +227,8 @@ class Gateway:
             events = Events()
             if self.test_delay_s:
                 await sleep(self.test_delay_s)
-            async with self.session.post(self.config.upstream_url + request.path, json=body,
+            upstream_url = self.config.upstream_url + request.path
+            async with self.session.post(upstream_url, json=body, headers=spans.start_upstream(upstream_url),
                                          allow_redirects=False) as upstream:
                 if not 200 <= upstream.status < 300:
                     record["http_code"] = upstream.status
@@ -259,6 +265,7 @@ class Gateway:
                             saw_choice = True
                         if record["ttft_s"] is None and any(has_text(choice) for choice in event.get("choices", [])):
                             record["ttft_s"] = received - start
+                            spans.first_token()
                         usage = event.get("usage") or {}
                         for field, key in (("prompt_tokens", "prompt_tokens"), ("completion_tokens", "output_tokens")):
                             count = usage.get(field)
@@ -296,10 +303,11 @@ class Gateway:
             inflight.dec()
             group_inflight.dec()
             self.record(record, requested_max)
+            spans.finish(record)
 
 
-def create_app(config):
-    gateway = Gateway(config)
+def create_app(config, tracer_provider=None):
+    gateway = Gateway(config, tracer_provider)
     app = web.Application()
     app.cleanup_ctx.append(gateway.resources)
     app.router.add_post("/v1/completions", gateway.proxy)
