@@ -12,6 +12,7 @@ import json
 import sys
 
 DS = {"type": "prometheus", "uid": "${datasource}"}
+LOKI_DS = {"type": "loki", "uid": "ops-demo-loki"}
 FS = 'fstype!~"tmpfs|overlay|squashfs|ramfs|nsfs"'
 PREDICTIVE = "HostDiskWillFillIn4h|HostMemoryWillExhaustIn1h|KVCacheWillSaturateIn10m|RequestQueueBuilding"
 
@@ -121,6 +122,9 @@ def build():
             'sum by (group) (rate(gateway_requests_total{status!="ok"}[$__rate_interval]))', "{{group}}")],
               16, y, 8, 7, "reqps", description="Includes 429 in-flight-cap and quota rejections"),
     ]
+    panels.append(row("Fleet logs (Loki)", y)); y += 1
+    panels.append({"id": next(_next_id), "title": "Fleet logs (gateway, notifier, mock-backend)", "type": "logs", "datasource": LOKI_DS, "gridPos": {"x": 0, "y": y, "w": 24, "h": 8}, "targets": [{"refId": "A", "datasource": LOKI_DS, "expr": '{service=~"gateway(or)notifier(or)mock-backend"}'}], "options": {"showTime": True, "showLabels": True, "wrapLogMessage": True, "dedupStrategy": "none", "enableLogDetails": True}})
+    y += 8
     return {
         "schemaVersion": 41, "title": "Ops | Fleet", "uid": "ops-fleet",
         "description": "Hosts, GPU tier, serving SLOs, proactive alerts, incidents and tenant governance",

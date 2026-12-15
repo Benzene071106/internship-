@@ -26,3 +26,13 @@ for release in prometheus:3.5.0 alertmanager:0.28.1; do
     install -m 755 "$dir/$binary" "$HOME/opt/bin/$binary"
   done
 done
+ne_v=1.9.1
+d="node_exporter-${ne_v}.linux-${arch}"
+u="https://github.com/prometheus/node_exporter/releases/download/v${ne_v}"
+cd "$stage"
+curl -fsSL --retry 2 "$u/sha256sums.txt" -o ne.sums
+curl -fsSL --retry 2 "$u/$d.tar.gz" -o "$d.tar.gz"
+awk -v f="$d.tar.gz" '$2==f{print;c++}END{exit c!=1}' ne.sums > ne.sel
+sha256sum -c ne.sel
+tar -xzf "$d.tar.gz"
+install -m 755 "$d/node_exporter" "$HOME/opt/bin/node_exporter"

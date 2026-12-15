@@ -375,7 +375,7 @@
             "uid": "${datasource}"
           },
           "expr": "nvml_temperature_celsius",
-          "legendFormat": "temp Â°C"
+          "legendFormat": "temp °C"
         }
       ]
     },
@@ -844,6 +844,51 @@
           "legendFormat": "{{group}}"
         }
       ]
+    },
+    {
+      "id": 26,
+      "type": "row",
+      "title": "Fleet logs (Loki)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 27,
+      "title": "Fleet logs (gateway, notifier, mock-backend)",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "ops-demo-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ops-demo-loki"
+          },
+          "expr": "{service=~\"gateway(or)notifier(or)mock-backend\"}"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "wrapLogMessage": true,
+        "dedupStrategy": "none",
+        "enableLogDetails": true
+      }
     }
   ]
 }

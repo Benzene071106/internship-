@@ -14,3 +14,8 @@ scrape_configs:
     static_configs: [{targets: ['127.0.0.1:8001']}]
   - job_name: nvml
     static_configs: [{targets: ['127.0.0.1:9400']}]
+  - job_name: node
+    static_configs:
+      - targets: ['127.0.0.1:9100']
+        labels:
+          host: local-host
