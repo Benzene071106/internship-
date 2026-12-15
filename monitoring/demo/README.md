@@ -6,24 +6,49 @@ Requires Docker Compose on the laptop. From the repository root, run:
 docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml up --build -d
 ```
 
-Open [Grafana](http://127.0.0.1:13000/), [Jaeger traces](http://127.0.0.1:16686/) (service `ops-gateway`), the
+Open [Grafana](http://127.0.0.1:13000/) (it opens on the Fleet dashboard), [Jaeger traces](http://127.0.0.1:16686/) (service `ops-gateway`), the
 [Fleet dashboard](http://127.0.0.1:13000/d/ops-fleet/ops-fleet) (hosts, GPU tier, SLOs, proactive alerts,
 incidents, tenant usage), or the
 [gateway dashboard](http://127.0.0.1:13000/d/ops-preflight-gateway/ops-pre-flight-7c-gateway).
 [Prometheus targets](http://127.0.0.1:19090/targets) show the gateway and
-mock vLLM scrapes. Both published ports bind to laptop loopback. Grafana
+mock vLLM scrapes. Published ports bind to laptop loopback. Grafana
 uses anonymous viewer access and the mock and gateway endpoints stay within
 the Compose network. Allow up to a minute for scrape history and alerts.
 
 The demo continuously sends synthetic traffic through the production
 gateway to `stress/mock_vllm.py`, with four request groups and a
-deliberately slow group. The dashboard shows per-group p95 estimated from
+periodically slowed group. The dashboard shows per-group p95 estimated from
 TTFT and ITL histogram buckets, in-flight requests, and firing TTFT burn
 alerts. The demo rules come from `monitoring/render_rules.py --compression
 120` and retain the renderer's 30-second minimum window. They are
 demonstration rules. The mock exports synthetic token counters and request
 duration for the official dashboard. Panels that require other engine
 metrics may have no data.
+
+### Demo incidents
+
+The synthetic ChatGPT Conversation workload deliberately slows down for the
+first two minutes of each ten-minute cycle. Normal latency then returns, and
+the existing TTFT burn rules can resolve without operator action. Prometheus
+also loads the availability and predictive rules. Alertmanager forwards firing
+and resolved alerts to the incident notifier.
+
+The notifier uses its FileChannel only. Notifications and postmortems stay
+inside the notifier container under `/tmp/ops-demo/`. These are demo incidents
+with a mock backend on CPU. Use [Alertmanager](http://127.0.0.1:19093/),
+[open incidents](http://127.0.0.1:18010/incidents), and
+[notifier metrics](http://127.0.0.1:18010/metrics) to follow the flow.
+[Prometheus rules](http://127.0.0.1:19090/rules) shows the loaded rule groups.
+All published ports bind to laptop loopback.
+
+The open-incident gauge and MTTR update automatically. To populate MTTA,
+copy an open incident ID from the incident endpoint and acknowledge it as a
+demo operator. The alert will still resolve automatically.
+
+```sh
+curl -X POST http://127.0.0.1:18010/incidents/INCIDENT_ID/ack \
+  -H 'Content-Type: application/json' -d '{"who":"demo operator"}'
+```
 
 The upstream dashboard is vendored byte-for-byte from
 [vLLM v0.11.1](https://github.com/vllm-project/vllm/blob/v0.11.1/examples/online_serving/prometheus_grafana/grafana.json)
