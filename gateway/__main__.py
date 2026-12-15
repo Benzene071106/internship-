@@ -4,6 +4,7 @@ from aiohttp import web
 import yaml
 
 from .app import create_app, load_config
+from .tracing import setup_from_env
 
 
 def main():
@@ -14,6 +15,7 @@ def main():
         config = load_config(args.config)
     except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as exc:
         parser.error(str(exc))
+    setup_from_env()
     try:
         import uvloop
     except ImportError:

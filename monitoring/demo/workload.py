@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from gateway.app import create_app, load_config
+from gateway.tracing import setup_from_env
 from stress.mock_vllm import Knobs, app as mock_app
 
 
@@ -73,6 +74,7 @@ async def drive(client, group, slot):
 
 
 async def main():
+    setup_from_env()
     config = replace(load_config(ROOT / "configs/gateway.yaml"), upstream_url=VLLM,
                      log_path=Path("/dev/null"), port=8001)
     async with AsyncExitStack() as stack:
