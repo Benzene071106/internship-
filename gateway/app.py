@@ -16,6 +16,7 @@ import yaml
 
 from b200.functional_mode import MARKERS
 
+from .quota import Quotas
 from .sse import Completion, Events, decode_event, has_text
 from .tracing import RequestTrace
 
@@ -32,6 +33,7 @@ class Config:
     log_path: Path
     buckets: dict[str, tuple[float, ...]]
     group_limits: dict[str, int] = field(default_factory=dict)
+    daily_token_budget: dict[str, int] = field(default_factory=dict)
 
 
 def load_config(path):
@@ -57,8 +59,15 @@ def load_config(path):
     if not isinstance(group_limits, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0
                                                 for k, v in group_limits.items()):
         raise ValueError("group_limits must map groups to non-negative request counts")
+    policy = {}
+    if data.get("policy_path"):
+        policy = yaml.safe_load((path.parent / data["policy_path"]).read_text(encoding="utf-8"))
+    budgets = policy.get("daily_token_budget", {})
+    if not isinstance(budgets, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0
+                                            for k, v in budgets.items()):
+        raise ValueError("daily_token_budget must map tenant names to non-negative token counts")
     return Config(data["upstream_url"].rstrip("/"), int(data.get("port", 8001)),
-                  timeout, Path(data["log_path"]), buckets, group_limits)
+                  timeout, Path(data["log_path"]), buckets, group_limits, budgets)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -69,6 +78,7 @@ class Gateway:
     def __init__(self, config, tracer_provider=None):
         self.config = config
         self.tracer_provider = tracer_provider
+        self.quotas = Quotas(config.daily_token_budget)
         self.group_active = dict.fromkeys(config.group_limits, 0)
         self.functional = os.environ.get("FUNCTIONAL") == "1"
         self.test_delay_s = float(os.environ.get("OPS_GATEWAY_TEST_DELAY_MS", "0")) / 1000
@@ -105,6 +115,7 @@ class Gateway:
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         headers["Accept-Encoding"] = "identity"
         self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
+        self.quotas.restore(self.config.log_path, time())
         with self.config.log_path.open("a", encoding="utf-8") as self.log:
             async with aiohttp.ClientSession(
                 headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s),
@@ -143,6 +154,7 @@ class Gateway:
         group, probe = record["group"], record["probe"]
         status = record["status"]
         self.requests.labels(group, probe, status).inc()
+        self.quotas.record(record, time())
         for direction, key in (("prompt", "prompt_tokens"), ("output", "output_tokens")):
             if record[key] is not None:
                 self.tokens.labels(group, direction).inc(record[key])
@@ -186,6 +198,10 @@ class Gateway:
         limit = self.config.group_limits.get(group)
         admitted = False
         try:
+            retry = self.quotas.retry_after(group, time())
+            if retry is not None:
+                headers["Retry-After"] = str(retry)
+                return error(429, "Daily token budget exhausted")
             if limit is not None:
                 if self.group_active[group] >= limit:
                     return error(429, "Group in-flight limit reached")

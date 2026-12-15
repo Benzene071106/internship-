@@ -35,6 +35,12 @@ jobs:
         run: python -m pip install -e ".[dev,online,stress,tracing]" aiohttp prometheus_client
       - name: Run pytest
         run: python -m pytest -q
+      - name: Run one CPU incident drill
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          bash monitoring/install_prometheus.sh
+          PATH="$HOME/opt/bin:$PATH" python scripts/drills.py --drills 1
       - name: Run integrated reviewer demo
         if: runner.os == 'Linux' && hashFiles('scripts/demo.py') != ''
         shell: bash
