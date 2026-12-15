@@ -19,7 +19,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DS = {"type": "prometheus", "uid": "${datasource}"}
-LOKI_DS = {"type": "loki", "uid": "${datasource}"}
+LOKI_DS = {"type": "loki", "uid": "${loki}"}
 FS = 'fstype!~"tmpfs|overlay|squashfs|ramfs|nsfs"'
 PREDICTIVE = "HostDiskWillFillIn4h|HostMemoryWillExhaustIn1h|KVCacheWillSaturateIn10m|RequestQueueBuilding"
 GREEN, AMBER, RED, BLUE, GREY = "green", "#FF9830", "red", "#5794F2", "#8E8E8E"
@@ -314,8 +314,8 @@ def build():
                            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": RED}}]}]),
     ]
     y = 47
-    panels.append({"id": next(_ids), "title": "Fleet logs (Loki)", "type": "text", "datasource": DS, "gridPos": {"x": 0, "y": y, "w": 24, "h": 1}, "targets": [{"refId": "A", "datasource": DS, "expr": "vector(0)"}], "options": {"mode": "markdown", "content": "### Fleet logs (Loki)"}}); y += 1
-    panels.append({"id": next(_ids), "title": "Fleet logs (gateway, notifier, mock-backend)", "type": "logs", "datasource": LOKI_DS, "gridPos": {"x": 0, "y": y, "w": 24, "h": 8}, "targets": [{"refId": "A", "datasource": LOKI_DS, "expr": '{service=~"gateway(or)notifier(or)mock-backend"}'}], "options": {"showTime": True, "showLabels": True, "wrapLogMessage": True, "dedupStrategy": "none", "enableLogDetails": True}})
+    panels.append(row("Logs", y)); y += 1
+    panels.append({"id": next(_ids), "title": "Fleet logs (gateway, notifier, mock-backend)", "type": "logs", "datasource": LOKI_DS, "gridPos": {"x": 0, "y": y, "w": 24, "h": 8}, "targets": [{"refId": "A", "datasource": LOKI_DS, "expr": '{service=~"gateway|notifier|mock-backend"}'}], "options": {"showTime": True, "showLabels": True, "wrapLogMessage": True, "dedupStrategy": "none", "enableLogDetails": True}})
     y += 8
     return {
         "schemaVersion": 41, "title": "Ops | Fleet", "uid": "ops-fleet",
@@ -325,6 +325,7 @@ def build():
         "templating": {"list": [
             {"name": "datasource", "label": "Prometheus", "type": "datasource", "query": "prometheus",
              "current": {}, "hide": 0},
+            {"name": "loki", "label": "Loki", "type": "datasource", "query": "loki", "current": {}, "hide": 0},
             {"name": "host", "label": "Host", "type": "query", "datasource": DS,
              "query": {"query": 'label_values(up{job="node"}, host)', "refId": "host"},
              "definition": 'label_values(up{job="node"}, host)', "includeAll": True, "multi": True,
