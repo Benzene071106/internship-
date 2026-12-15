@@ -2,15 +2,16 @@
   "schemaVersion": 41,
   "title": "Ops | Fleet",
   "uid": "ops-fleet",
-  "description": "Hosts, GPU tier, serving SLOs, proactive alerts, incidents and tenant governance",
+  "description": "Is anything wrong right now? Hosts, GPU tier, serving SLOs, alerts, incidents and tenants",
   "tags": [
     "ops",
     "fleet"
   ],
   "timezone": "browser",
   "refresh": "15s",
+  "graphTooltip": 1,
   "time": {
-    "from": "now-6h",
+    "from": "now-1h",
     "to": "now"
   },
   "templating": {
@@ -51,49 +52,38 @@
   "panels": [
     {
       "id": 1,
-      "type": "row",
-      "title": "Fleet hosts (node_exporter)",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 2,
-      "title": "Hosts up",
+      "title": "Hosts down",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "1 = node_exporter scrape succeeded",
+      "description": "node_exporter targets not answering",
       "gridPos": {
         "x": 0,
-        "y": 1,
-        "w": 4,
-        "h": 6
+        "y": 0,
+        "w": 3,
+        "h": 4
       },
       "fieldConfig": {
         "defaults": {
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DOWN",
-                  "color": "red"
-                },
-                "1": {
-                  "text": "UP",
-                  "color": "green"
-                }
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
-            }
-          ]
+            ]
+          },
+          "noValue": "No hosts scraped",
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
@@ -104,13 +94,525 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "up{job=\"node\", host=~\"$host\"}",
-          "legendFormat": "{{host}}"
+          "expr": "count(up{job=\"node\"}) - sum(up{job=\"node\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
-      ]
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 2,
+      "title": "Paging alerts",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Alerts with severity=page firing now",
+      "gridPos": {
+        "x": 3,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(ALERTS{alertstate=\"firing\",severity=\"page\"}) or vector(0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
     },
     {
       "id": 3,
+      "title": "Open incidents",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "From the incident notifier",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8E8E8E",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "#FF9830",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          },
+          "noValue": "—",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Notifier not connected",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(incidents_open) or (absent(incidents_open) * -1)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "title": "Worst TTFT p95 vs SLO",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Highest group TTFT p95 (5 min) as a share of its SLO in configs/slos.yaml; 100% = at SLO",
+      "gridPos": {
+        "x": 9,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8E8E8E",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "#FF9830",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "No traffic",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No gateway traffic",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "((max(histogram_quantile(0.95, sum by (group, le) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=~\"ChatGPT-API log|ChatGPT-Conversation log\"}[5m]))) / 3 or histogram_quantile(0.95, sum by (group, le) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=~\"GPT-4-API log|GPT-4-Conversation log\"}[5m]))) / 5)) and on() (count(gateway_requests_total) > 0)) or (absent(gateway_requests_total) * -2)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 5,
+      "title": "Request rate",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Production requests through the gateway (5 min)",
+      "gridPos": {
+        "x": 13,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8E8E8E",
+                "value": null
+              },
+              {
+                "color": "#5794F2",
+                "value": 0
+              }
+            ]
+          },
+          "noValue": "No traffic",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No gateway traffic",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "((sum(rate(gateway_requests_total{probe=\"0\"}[5m]))) and on() (count(gateway_requests_total) > 0)) or (absent(gateway_requests_total) * -2)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 6,
+      "title": "5xx errors",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Share of requests failing with HTTP 5xx (5 min); GatewayServerErrors pages above 5%",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8E8E8E",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "#FF9830",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          },
+          "noValue": "No traffic",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No gateway traffic",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(((sum(rate(gateway_server_errors_total{probe=\"0\"}[5m])) or vector(0)) / sum(rate(gateway_requests_total{probe=\"0\"}[5m]))) and on() (count(gateway_requests_total) > 0)) or (absent(gateway_requests_total) * -2)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 7,
+      "title": "Rejected by policy",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "429 cap/quota rejections and client errors (5 min): governance working, not an outage",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8E8E8E",
+                "value": null
+              },
+              {
+                "color": "#5794F2",
+                "value": 0
+              }
+            ]
+          },
+          "noValue": "—",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No gateway traffic",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(((sum(rate(gateway_requests_total{probe=\"0\",status!=\"ok\"}[5m])) or vector(0)) - (sum(rate(gateway_server_errors_total{probe=\"0\"}[5m])) or vector(0))) and on() (count(gateway_requests_total) > 0)) or (absent(gateway_requests_total) * -2)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Hosts",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 9,
       "title": "CPU busy",
       "type": "timeseries",
       "datasource": {
@@ -119,14 +621,44 @@
       },
       "description": "",
       "gridPos": {
-        "x": 4,
-        "y": 1,
-        "w": 5,
-        "h": 6
+        "x": 0,
+        "y": 5,
+        "w": 6,
+        "h": 7
       },
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "noValue": "No node_exporter",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
           "min": 0,
           "max": 100
         },
@@ -142,11 +674,22 @@
           "expr": "100 * (1 - avg by (host) (rate(node_cpu_seconds_total{mode=\"idle\", host=~\"$host\"}[$__rate_interval])))",
           "legendFormat": "{{host}}"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 4,
-      "title": "Memory available",
+      "id": 10,
+      "title": "Memory available (dashed: projected 1 h)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -154,18 +697,75 @@
       },
       "description": "",
       "gridPos": {
-        "x": 9,
-        "y": 1,
-        "w": 5,
-        "h": 6
+        "x": 6,
+        "y": 5,
+        "w": 6,
+        "h": 7
       },
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 20
+              },
+              {
+                "color": "green",
+                "value": 30
+              }
+            ]
+          },
+          "noValue": "No node_exporter",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
           "min": 0,
           "max": 100
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*projected.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    4,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -176,12 +776,32 @@
           },
           "expr": "100 * node_memory_MemAvailable_bytes{host=~\"$host\"} / node_memory_MemTotal_bytes{host=~\"$host\"}",
           "legendFormat": "{{host}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp(100 * predict_linear(node_memory_MemAvailable_bytes{host=~\"$host\"}[30m], 3600) / node_memory_MemTotal_bytes{host=~\"$host\"}, 0, 100)",
+          "legendFormat": "{{host}} projected +1 h"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 5,
-      "title": "Lowest disk free",
+      "id": 11,
+      "title": "Lowest disk free (dashed: projected 4 h)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -189,18 +809,75 @@
       },
       "description": "",
       "gridPos": {
-        "x": 14,
-        "y": 1,
-        "w": 5,
-        "h": 6
+        "x": 12,
+        "y": 5,
+        "w": 6,
+        "h": 7
       },
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 15
+              },
+              {
+                "color": "green",
+                "value": 25
+              }
+            ]
+          },
+          "noValue": "No node_exporter",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
           "min": 0,
           "max": 100
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*projected.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    4,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -211,27 +888,60 @@
           },
           "expr": "min by (host) (100 * node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"})",
           "legendFormat": "{{host}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp(min by (host) (100 * predict_linear(node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"}[1h], 4 * 3600) / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"}), 0, 100)",
+          "legendFormat": "{{host}} projected +4 h"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 6,
+      "id": 12,
       "title": "Network",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "",
+      "description": "Receive above the axis, transmit below",
       "gridPos": {
-        "x": 19,
-        "y": 1,
-        "w": 5,
-        "h": 6
+        "x": 18,
+        "y": 5,
+        "w": 6,
+        "h": 7
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "Bps"
+          "unit": "Bps",
+          "noValue": "No node_exporter",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
         },
         "overrides": []
       },
@@ -243,7 +953,7 @@
             "uid": "${datasource}"
           },
           "expr": "sum by (host) (rate(node_network_receive_bytes_total{device!=\"lo\", host=~\"$host\"}[$__rate_interval]))",
-          "legendFormat": "{{host}} rx"
+          "legendFormat": "{{host}} in"
         },
         {
           "refId": "B",
@@ -251,26 +961,138 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (host) (rate(node_network_transmit_bytes_total{device!=\"lo\", host=~\"$host\"}[$__rate_interval]))",
-          "legendFormat": "{{host}} tx"
+          "expr": "-sum by (host) (rate(node_network_transmit_bytes_total{device!=\"lo\", host=~\"$host\"}[$__rate_interval]))",
+          "legendFormat": "{{host}} out"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 7,
+      "id": 13,
       "type": "row",
-      "title": "GPU tier (NVML exporter, vLLM)",
+      "title": "GPU tier",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 7,
+        "y": 12,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 8,
+      "id": 14,
+      "title": "GPU telemetry",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 4,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8E8E8E",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "—",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "NVML exporter not connected",
+                  "color": "#8E8E8E"
+                }
+              }
+            },
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Exporter down",
+                  "color": "red"
+                }
+              }
+            },
+            {
+              "type": "range",
+              "options": {
+                "from": 1,
+                "to": 1000000000.0,
+                "result": {
+                  "text": "Connected",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(count(up{job=\"nvml\"} == 1)) or (absent(up{job=\"nvml\"}) * -1)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 15,
       "title": "GPU utilisation",
       "type": "timeseries",
       "datasource": {
@@ -279,14 +1101,27 @@
       },
       "description": "",
       "gridPos": {
-        "x": 0,
-        "y": 8,
-        "w": 6,
-        "h": 7
+        "x": 4,
+        "y": 13,
+        "w": 5,
+        "h": 6
       },
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
+          "noValue": "No GPU exporter in this environment",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
           "min": 0,
           "max": 100
         },
@@ -300,13 +1135,24 @@
             "uid": "${datasource}"
           },
           "expr": "nvml_gpu_utilization_percent",
-          "legendFormat": "{{instance}}"
+          "legendFormat": "{{host}}"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 9,
-      "title": "GPU memory used",
+      "id": 16,
+      "title": "GPU memory used (dashed: projected 30 min)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -314,18 +1160,75 @@
       },
       "description": "",
       "gridPos": {
-        "x": 6,
-        "y": 8,
-        "w": 6,
-        "h": 7
+        "x": 9,
+        "y": 13,
+        "w": 5,
+        "h": 6
       },
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 0.85
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          },
+          "noValue": "No GPU exporter in this environment",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
           "min": 0,
           "max": 1
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*projected.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    4,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -335,38 +1238,7 @@
             "uid": "${datasource}"
           },
           "expr": "nvml_memory_used_bytes / nvml_memory_total_bytes",
-          "legendFormat": "{{instance}}"
-        }
-      ]
-    },
-    {
-      "id": 10,
-      "title": "GPU power and temperature",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "",
-      "gridPos": {
-        "x": 12,
-        "y": 8,
-        "w": 6,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "nvml_power_watts",
-          "legendFormat": "power W"
+          "legendFormat": "{{host}}"
         },
         {
           "refId": "B",
@@ -374,14 +1246,25 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "nvml_temperature_celsius",
-          "legendFormat": "temp °C"
+          "expr": "clamp(predict_linear(nvml_memory_used_bytes[15m], 1800) / nvml_memory_total_bytes, 0, 1)",
+          "legendFormat": "{{host}} projected +30 min"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 11,
-      "title": "vLLM KV cache and queue",
+      "id": 17,
+      "title": "vLLM KV cache (dashed: projected 10 min)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -389,14 +1272,75 @@
       },
       "description": "",
       "gridPos": {
-        "x": 18,
-        "y": 8,
-        "w": 6,
-        "h": 7
+        "x": 14,
+        "y": 13,
+        "w": 5,
+        "h": 6
       },
       "fieldConfig": {
-        "defaults": {},
-        "overrides": []
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          },
+          "noValue": "vLLM KV metric not exported (mock backend)",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*projected.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    4,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -414,36 +1358,25 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "vllm:num_requests_waiting",
-          "legendFormat": "waiting"
-        },
-        {
-          "refId": "C",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "vllm:num_requests_running",
-          "legendFormat": "running"
+          "expr": "clamp(predict_linear(vllm:kv_cache_usage_perc[5m], 600), 0, 1)",
+          "legendFormat": "projected +10 min"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 12,
-      "type": "row",
-      "title": "Serving SLOs (gateway)",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 15,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 13,
-      "title": "TTFT p95 by group",
+      "id": 18,
+      "title": "vLLM queue",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -451,17 +1384,142 @@
       },
       "description": "",
       "gridPos": {
+        "x": 19,
+        "y": 13,
+        "w": 5,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No vLLM scrape",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "vllm:num_requests_waiting",
+          "legendFormat": "waiting"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "vllm:num_requests_running",
+          "legendFormat": "running"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "Serving SLOs",
+      "collapsed": false,
+      "gridPos": {
         "x": 0,
-        "y": 16,
-        "w": 8,
-        "h": 7
+        "y": 19,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "title": "TTFT p95 by group (dashed: SLO)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Gateway time to first token, p95. Dashed red lines are the targets in configs/slos.yaml",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 10,
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
           "unit": "s",
+          "noValue": "No traffic",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
           "min": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^SLO .*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -472,27 +1530,73 @@
           },
           "expr": "histogram_quantile(0.95, sum by (group, le) (rate(gateway_ttft_seconds_bucket{probe=\"0\"}[$__rate_interval])))",
           "legendFormat": "{{group}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "vector(3)",
+          "legendFormat": "SLO 3 s (ChatGPT-API log, ChatGPT-Conversation log)"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "vector(5)",
+          "legendFormat": "SLO 5 s (GPT-4-API log, GPT-4-Conversation log)"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 14,
-      "title": "Requests by outcome",
+      "id": 21,
+      "title": "Request rate by group",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "",
+      "description": "Successful production requests, stacked",
       "gridPos": {
-        "x": 8,
-        "y": 16,
-        "w": 8,
-        "h": 7
+        "x": 10,
+        "y": 20,
+        "w": 7,
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "reqps",
+          "noValue": "No traffic",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 30,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
         },
         "overrides": []
       },
@@ -503,14 +1607,25 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (group, status) (rate(gateway_requests_total{probe=\"0\"}[$__rate_interval]))",
-          "legendFormat": "{{group}} {{status}}"
+          "expr": "sum by (group) (rate(gateway_requests_total{probe=\"0\",status=\"ok\"}[$__rate_interval]))",
+          "legendFormat": "{{group}}"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 15,
-      "title": "In-flight by group",
+      "id": 22,
+      "title": "In flight by group",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -518,13 +1633,31 @@
       },
       "description": "",
       "gridPos": {
-        "x": 16,
-        "y": 16,
-        "w": 8,
-        "h": 7
+        "x": 17,
+        "y": 20,
+        "w": 7,
+        "h": 8
       },
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "noValue": "No traffic",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 30,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
         "overrides": []
       },
       "targets": [
@@ -537,39 +1670,111 @@
           "expr": "sum by (group) (gateway_inflight)",
           "legendFormat": "{{group}}"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 16,
+      "id": 23,
       "type": "row",
-      "title": "Proactive alerts and incidents",
+      "title": "Alerts and incidents",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 28,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 17,
+      "id": 24,
       "title": "Firing alerts",
       "type": "table",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Every alert currently firing, with its labels",
+      "description": "Firing page and ticket alerts, one row per alert, severity and group. Runbooks are linked from each alert's notification.",
       "gridPos": {
         "x": 0,
-        "y": 24,
-        "w": 10,
-        "h": 8
+        "y": 29,
+        "w": 9,
+        "h": 9
       },
       "fieldConfig": {
-        "defaults": {},
-        "overrides": []
+        "defaults": {
+          "noValue": "Nothing firing",
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "page": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "ticket": {
+                        "color": "#FF9830",
+                        "index": 1
+                      },
+                      "info": {
+                        "color": "#5794F2",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Alert"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -578,106 +1783,90 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "ALERTS{alertstate=\"firing\"}",
+          "expr": "max by (alertname, severity, group) (ALERTS{alertstate=\"firing\", alertname!=\"Watchdog\", severity!=\"info\"})",
           "legendFormat": "",
           "instant": true,
           "range": false,
           "format": "table"
         }
       ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
       "transformations": [
         {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true,
-              "Value": true,
-              "__name__": true
+              "Value": true
+            },
+            "indexByName": {
+              "severity": 0,
+              "alertname": 1,
+              "group": 2
+            },
+            "renameByName": {
+              "alertname": "Alert",
+              "severity": "Severity",
+              "group": "Group"
             }
           }
         }
       ]
     },
     {
-      "id": 18,
-      "title": "Predictive alerts (pending or firing)",
-      "type": "timeseries",
+      "id": 25,
+      "title": "Predictive alerts",
+      "type": "state-timeline",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Trend alerts from monitoring/rules/predictive.yml",
+      "description": "Trend alerts from monitoring/rules/predictive.yml: amber = pending, red = firing",
       "gridPos": {
-        "x": 10,
-        "y": 24,
-        "w": 8,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum by (alertname, alertstate) (ALERTS{alertname=~\"HostDiskWillFillIn4h|HostMemoryWillExhaustIn1h|KVCacheWillSaturateIn10m|RequestQueueBuilding\"})",
-          "legendFormat": "{{alertname}} {{alertstate}}"
-        }
-      ]
-    },
-    {
-      "id": 19,
-      "title": "Open incidents",
-      "type": "stat",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "From the incident notifier's /metrics",
-      "gridPos": {
-        "x": 18,
-        "y": 24,
-        "w": 3,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "incidents_open",
-          "legendFormat": ""
-        }
-      ]
-    },
-    {
-      "id": 20,
-      "title": "MTTR p50 (24 h)",
-      "type": "stat",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "",
-      "gridPos": {
-        "x": 21,
-        "y": 24,
-        "w": 3,
-        "h": 4
+        "x": 9,
+        "y": 29,
+        "w": 9,
+        "h": 9
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          },
+          "noValue": "No resource is trending towards exhaustion",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "pending"
+                },
+                "2": {
+                  "text": "firing"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
@@ -688,29 +1877,73 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.5, sum by (le) (increase(incident_mttr_seconds_bucket[24h])))",
-          "legendFormat": ""
+          "expr": "max by (alertname) (ALERTS{alertname=~\"HostDiskWillFillIn4h|HostMemoryWillExhaustIn1h|KVCacheWillSaturateIn10m|RequestQueueBuilding\",alertstate=\"firing\"} * 2) or max by (alertname) (ALERTS{alertname=~\"HostDiskWillFillIn4h|HostMemoryWillExhaustIn1h|KVCacheWillSaturateIn10m|RequestQueueBuilding\",alertstate=\"pending\"})",
+          "legendFormat": "{{alertname}}"
         }
-      ]
+      ],
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        }
+      }
     },
     {
-      "id": 21,
+      "id": 26,
       "title": "MTTA p50 (24 h)",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "",
+      "description": "Median time from opening to acknowledgement",
       "gridPos": {
         "x": 18,
-        "y": 28,
+        "y": 29,
         "w": 6,
         "h": 4
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8E8E8E",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "#FF9830",
+                "value": 300
+              },
+              {
+                "color": "red",
+                "value": 900
+              }
+            ]
+          },
+          "noValue": "No acknowledged incidents yet",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Notifier not connected",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
@@ -721,28 +1954,131 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.5, sum by (le) (increase(incident_mtta_seconds_bucket[24h])))",
-          "legendFormat": ""
+          "expr": "(histogram_quantile(0.5, sum by (le) (increase(incident_mtta_seconds_bucket[24h])))) or (absent(incident_mtta_seconds_bucket) * -1)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
-      ]
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
     },
     {
-      "id": 22,
+      "id": 27,
+      "title": "MTTR p50 (24 h)",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Median time from opening to resolution",
+      "gridPos": {
+        "x": 18,
+        "y": 33,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#8E8E8E",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "#FF9830",
+                "value": 1800
+              },
+              {
+                "color": "red",
+                "value": 3600
+              }
+            ]
+          },
+          "noValue": "No resolved incidents yet",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Notifier not connected",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(histogram_quantile(0.5, sum by (le) (increase(incident_mttr_seconds_bucket[24h])))) or (absent(incident_mttr_seconds_bucket) * -1)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 28,
       "type": "row",
       "title": "Tenant governance",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 38,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 23,
-      "title": "Tokens by tenant (24 h)",
-      "type": "bargauge",
+      "id": 29,
+      "title": "Tokens by tenant (selected range)",
+      "type": "barchart",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -750,13 +2086,18 @@
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 39,
         "w": 8,
-        "h": 7
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "No traffic",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
         },
         "overrides": []
       },
@@ -767,8 +2108,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (group) (increase(gateway_tokens_total[24h]))",
-          "legendFormat": "{{group}}",
+          "expr": "sort_desc(sum by (group) (increase(gateway_tokens_total[$__range])))",
+          "legendFormat": "",
           "instant": true,
           "range": false,
           "format": "table"
@@ -776,27 +2117,63 @@
       ],
       "options": {
         "orientation": "horizontal",
-        "displayMode": "gradient"
-      }
+        "xField": "group",
+        "showValue": "always",
+        "legend": {
+          "showLegend": false
+        },
+        "barWidth": 0.7,
+        "groupWidth": 0.7
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "tokens"
+            }
+          }
+        }
+      ]
     },
     {
-      "id": 24,
+      "id": 30,
       "title": "Token rate by tenant",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "",
+      "description": "Prompt + output tokens per second",
       "gridPos": {
         "x": 8,
-        "y": 33,
+        "y": 39,
         "w": 8,
-        "h": 7
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "No traffic",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 30,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
         },
         "overrides": []
       },
@@ -810,28 +2187,68 @@
           "expr": "sum by (group) (rate(gateway_tokens_total[$__rate_interval]))",
           "legendFormat": "{{group}}"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 25,
-      "title": "Failed or rejected requests by tenant",
+      "id": 31,
+      "title": "Server errors and policy rejections by tenant",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Includes 429 in-flight-cap and quota rejections",
+      "description": "5xx = outage signal. Rejected = 429 caps/quotas and client errors (policy working)",
       "gridPos": {
         "x": 16,
-        "y": 33,
+        "y": 39,
         "w": 8,
-        "h": 7
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "reqps",
+          "noValue": "No failed or rejected requests",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* 5xx$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -840,13 +2257,33 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (group) (rate(gateway_requests_total{status!=\"ok\"}[$__rate_interval]))",
-          "legendFormat": "{{group}}"
+          "expr": "sum by (group) (rate(gateway_server_errors_total{probe=\"0\"}[$__rate_interval]))",
+          "legendFormat": "{{group}} 5xx"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (group) (rate(gateway_requests_total{probe=\"0\",status!=\"ok\"}[$__rate_interval])) - (sum by (group) (rate(gateway_server_errors_total{probe=\"0\"}[$__rate_interval])) or sum by (group) (rate(gateway_requests_total{probe=\"0\",status!=\"ok\"}[$__rate_interval])) * 0)",
+          "legendFormat": "{{group}} rejected"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     },
     {
-      "id": 26,
+      "id": 32,
       "title": "Fleet logs (Loki)",
       "type": "text",
       "datasource": {
@@ -855,7 +2292,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 47,
         "w": 24,
         "h": 1
       },
@@ -875,7 +2312,7 @@
       }
     },
     {
-      "id": 27,
+      "id": 33,
       "title": "Fleet logs (gateway, notifier, mock-backend)",
       "type": "logs",
       "datasource": {
@@ -884,7 +2321,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 41,
+        "y": 48,
         "w": 24,
         "h": 8
       },

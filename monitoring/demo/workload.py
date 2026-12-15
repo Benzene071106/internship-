@@ -21,11 +21,16 @@ from stress.mock_vllm import Knobs, app as mock_app
 MODEL = "demo-vllm"
 VLLM = "http://127.0.0.1:8000"
 GATEWAY = "http://127.0.0.1:8001"
-PROFILES = {"ChatGPT-API log": (0.12, 1), "ChatGPT-Conversation log": (3.2, 4),
+# Demo fault: only the mock ChatGPT Conversation requests slow down.
+SLOW_GROUP = "ChatGPT-Conversation log"
+FAULT_SECONDS = 120
+CYCLE_SECONDS = 600
+PROFILES = {"ChatGPT-API log": (0.12, 1), SLOW_GROUP: (0.12, 4),
             "GPT-4-API log": (0.32, 2), "GPT-4-Conversation log": (0.7, 3)}
 
 
 def upstream():
+    started_at = perf_counter()
     registry = CollectorRegistry()
     prompt_total = Counter("vllm:prompt_tokens_total", "Synthetic prompt tokens", ["model_name"], registry=registry)
     generation_total = Counter("vllm:generation_tokens_total", "Synthetic output tokens", ["model_name"], registry=registry)
@@ -43,7 +48,10 @@ def upstream():
             return await handler(request)
         started = perf_counter()
         payload = await request.json()
-        delay, _ = PROFILES.get(payload.get("prompt"), (0.0, 0))
+        group = payload.get("prompt")
+        delay, _ = PROFILES.get(group, (0.0, 0))
+        if group == SLOW_GROUP and (started - started_at) % CYCLE_SECONDS < FAULT_SECONDS:
+            delay = 3.2
         await asyncio.sleep(delay)
         response = await handler(request)
         if response.status == 200:
