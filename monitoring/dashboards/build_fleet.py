@@ -44,6 +44,18 @@ def steps(*pairs):
     return {"mode": "absolute", "steps": [{"color": c, "value": v} for c, v in pairs]}
 
 
+NO_TRAFFIC = -2
+
+
+def no_traffic(expr):
+    """expr, or a grey 'No gateway traffic' when the gateway has never reported a request."""
+    return (f"(({expr}) and on() (count(gateway_requests_total) > 0)) "
+            f"or (absent(gateway_requests_total) * {NO_TRAFFIC})")
+
+
+NO_TRAFFIC_MAPPING = [{"type": "value", "options": {str(NO_TRAFFIC): {"text": "No gateway traffic", "color": GREY}}}]
+
+
 def not_connected_mapping(what):
     return [{"type": "value", "options": {str(NOT_CONNECTED): {"text": f"{what} not connected", "color": GREY}}}]
 
@@ -74,7 +86,9 @@ def panel(title, kind, targets, x, y, w, h, *, unit=None, description="", thresh
 
 def stat(title, expr, x, y, w, *, unit=None, thresholds=None, mappings=None, no_value="—", description="",
          decimals=None, color_mode="background"):
-    return panel(title, "stat", [t(expr)], x, y, w, 4, unit=unit, description=description, decimals=decimals,
+    target = t(expr)
+    target.update(instant=True, range=False)
+    return panel(title, "stat", [target], x, y, w, 4, unit=unit, description=description, decimals=decimals,
                  thresholds=thresholds or steps((BLUE, None)), mappings=mappings, no_value=no_value,
                  color={"mode": "thresholds"},
                  options={"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
@@ -134,15 +148,19 @@ def build():
         stat("Open incidents", or_not_connected("incidents_open", "incidents_open"), 6, y, 3,
              thresholds=steps((GREY, None), (GREEN, 0), (AMBER, 1), (RED, 3)),
              mappings=not_connected_mapping("Notifier"), description="From the incident notifier"),
-        stat("Worst TTFT p95 vs SLO", worst_ratio, 9, y, 4, unit="percentunit", decimals=0,
-             thresholds=steps((GREEN, None), (AMBER, 0.8), (RED, 1)), no_value="No traffic",
+        stat("Worst TTFT p95 vs SLO", no_traffic(worst_ratio), 9, y, 4, unit="percentunit", decimals=0,
+             thresholds=steps((GREY, None), (GREEN, 0), (AMBER, 0.8), (RED, 1)), no_value="No traffic",
+             mappings=NO_TRAFFIC_MAPPING,
              description="Highest group TTFT p95 (5 min) as a share of its SLO in configs/slos.yaml; 100% = at SLO"),
-        stat("Request rate", requests, 13, y, 3, unit="reqps", no_value="No traffic",
+        stat("Request rate", no_traffic(requests), 13, y, 3, unit="reqps", no_value="No traffic",
+             thresholds=steps((GREY, None), (BLUE, 0)), mappings=NO_TRAFFIC_MAPPING,
              description="Production requests through the gateway (5 min)"),
-        stat("5xx errors", f"{server_errors} / {requests}", 16, y, 4, unit="percentunit", decimals=1,
-             thresholds=steps((GREEN, None), (AMBER, 0.01), (RED, 0.05)), no_value="No traffic",
+        stat("5xx errors", no_traffic(f"{server_errors} / {requests}"), 16, y, 4, unit="percentunit", decimals=1,
+             thresholds=steps((GREY, None), (GREEN, 0), (AMBER, 0.01), (RED, 0.05)), no_value="No traffic",
+             mappings=NO_TRAFFIC_MAPPING,
              description="Share of requests failing with HTTP 5xx (5 min); GatewayServerErrors pages above 5%"),
-        stat("Rejected by policy", f"{not_ok} - {server_errors}", 20, y, 4, unit="reqps", decimals=2,
+        stat("Rejected by policy", no_traffic(f"{not_ok} - {server_errors}"), 20, y, 4, unit="reqps", decimals=2,
+             thresholds=steps((GREY, None), (BLUE, 0)), mappings=NO_TRAFFIC_MAPPING,
              description="429 cap/quota rejections and client errors (5 min): governance working, not an outage"),
     ]
     y += 4
@@ -187,7 +205,7 @@ def build():
                  {"type": "value", "options": {"0": {"text": "Exporter down", "color": RED}}},
                  {"type": "range", "options": {"from": 1, "to": 1e9, "result": {"text": "Connected",
                                                                                  "color": GREEN}}}]),
-        series("GPU utilisation", [t("nvml_gpu_utilization_percent", "{{instance}}")], 4, y, 5, 6, unit="percent",
+        series("GPU utilisation", [t("nvml_gpu_utilization_percent", "{{host}}")], 4, y, 5, 6, unit="percent",
                minimum=0, maximum=100, no_value=no_gpu),
         series("GPU memory used (dashed: projected 30 min)", [
             t("nvml_memory_used_bytes / nvml_memory_total_bytes", "{{host}}", "A"),

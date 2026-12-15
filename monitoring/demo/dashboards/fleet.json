@@ -95,7 +95,9 @@
             "uid": "${datasource}"
           },
           "expr": "count(up{job=\"node\"}) - sum(up{job=\"node\"})",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -159,7 +161,9 @@
             "uid": "${datasource}"
           },
           "expr": "count(ALERTS{alertstate=\"firing\",severity=\"page\"}) or vector(0)",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -242,7 +246,9 @@
             "uid": "${datasource}"
           },
           "expr": "(incidents_open) or (absent(incidents_open) * -1)",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -283,8 +289,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#8E8E8E",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
               },
               {
                 "color": "#FF9830",
@@ -297,6 +307,17 @@
             ]
           },
           "noValue": "No traffic",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No gateway traffic",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -311,8 +332,10 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(histogram_quantile(0.95, sum by (group, le) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=~\"ChatGPT-API log|ChatGPT-Conversation log\"}[5m]))) / 3 or histogram_quantile(0.95, sum by (group, le) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=~\"GPT-4-API log|GPT-4-Conversation log\"}[5m]))) / 5)",
-          "legendFormat": ""
+          "expr": "((max(histogram_quantile(0.95, sum by (group, le) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=~\"ChatGPT-API log|ChatGPT-Conversation log\"}[5m]))) / 3 or histogram_quantile(0.95, sum by (group, le) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=~\"GPT-4-API log|GPT-4-Conversation log\"}[5m]))) / 5)) and on() (count(gateway_requests_total) > 0)) or (absent(gateway_requests_total) * -2)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -353,12 +376,27 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#5794F2",
+                "color": "#8E8E8E",
                 "value": null
+              },
+              {
+                "color": "#5794F2",
+                "value": 0
               }
             ]
           },
           "noValue": "No traffic",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No gateway traffic",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           }
@@ -372,8 +410,10 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(gateway_requests_total{probe=\"0\"}[5m]))",
-          "legendFormat": ""
+          "expr": "((sum(rate(gateway_requests_total{probe=\"0\"}[5m]))) and on() (count(gateway_requests_total) > 0)) or (absent(gateway_requests_total) * -2)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -414,8 +454,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#8E8E8E",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
               },
               {
                 "color": "#FF9830",
@@ -428,6 +472,17 @@
             ]
           },
           "noValue": "No traffic",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No gateway traffic",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -442,8 +497,10 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum(rate(gateway_server_errors_total{probe=\"0\"}[5m])) or vector(0)) / sum(rate(gateway_requests_total{probe=\"0\"}[5m]))",
-          "legendFormat": ""
+          "expr": "(((sum(rate(gateway_server_errors_total{probe=\"0\"}[5m])) or vector(0)) / sum(rate(gateway_requests_total{probe=\"0\"}[5m]))) and on() (count(gateway_requests_total) > 0)) or (absent(gateway_requests_total) * -2)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -484,12 +541,27 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#5794F2",
+                "color": "#8E8E8E",
                 "value": null
+              },
+              {
+                "color": "#5794F2",
+                "value": 0
               }
             ]
           },
           "noValue": "—",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No gateway traffic",
+                  "color": "#8E8E8E"
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -504,8 +576,10 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum(rate(gateway_requests_total{probe=\"0\",status!=\"ok\"}[5m])) or vector(0)) - (sum(rate(gateway_server_errors_total{probe=\"0\"}[5m])) or vector(0))",
-          "legendFormat": ""
+          "expr": "(((sum(rate(gateway_requests_total{probe=\"0\",status!=\"ok\"}[5m])) or vector(0)) - (sum(rate(gateway_server_errors_total{probe=\"0\"}[5m])) or vector(0))) and on() (count(gateway_requests_total) > 0)) or (absent(gateway_requests_total) * -2)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -996,7 +1070,9 @@
             "uid": "${datasource}"
           },
           "expr": "(count(up{job=\"nvml\"} == 1)) or (absent(up{job=\"nvml\"}) * -1)",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -1059,7 +1135,7 @@
             "uid": "${datasource}"
           },
           "expr": "nvml_gpu_utilization_percent",
-          "legendFormat": "{{instance}}"
+          "legendFormat": "{{host}}"
         }
       ],
       "options": {
@@ -1879,7 +1955,9 @@
             "uid": "${datasource}"
           },
           "expr": "(histogram_quantile(0.5, sum by (le) (increase(incident_mtta_seconds_bucket[24h])))) or (absent(incident_mtta_seconds_bucket) * -1)",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -1963,7 +2041,9 @@
             "uid": "${datasource}"
           },
           "expr": "(histogram_quantile(0.5, sum by (le) (increase(incident_mttr_seconds_bucket[24h])))) or (absent(incident_mttr_seconds_bucket) * -1)",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
