@@ -26,6 +26,9 @@ from pathlib import Path
 import smtplib
 import sys
 import time
+from uuid import uuid4
+
+from prometheus_client import CollectorRegistry, Gauge, Histogram, CONTENT_TYPE_LATEST, generate_latest
 
 import yaml
 
@@ -51,8 +54,17 @@ class Incident:
     last_notified: float = 0.0
     resolved_at: float | None = None
 
+    id: str = field(default_factory=lambda: uuid4().hex)
+    acked_at: float | None = None
+    assignee: str | None = None
+    runbook_url: str = ""
+    overdue: bool = False
+    timeline: list = field(default_factory=list)
+    seen_alerts: set = field(default_factory=set)
+
     def as_dict(self):
-        return {"alertname": self.alertname, "group": self.group, "severity": self.severity,
+        return {"id": self.id, "acked_at": self.acked_at, "assignee": self.assignee,
+                "runbook_url": self.runbook_url, "timeline": self.timeline, "alertname": self.alertname, "group": self.group, "severity": self.severity,
                 "status": self.status, "opened_at": _iso(self.opened_at),
                 "resolved_at": _iso(self.resolved_at) if self.resolved_at else None,
                 "alerts": len(self.fingerprints), "summary": self.summary}
@@ -65,10 +77,73 @@ def _iso(ts):
 class IncidentBook:
     """Pure incident state machine; the clock is injectable for tests."""
 
-    def __init__(self, reminder_s=3600.0, clock=time.time):
+    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None):
         self.reminder_s = reminder_s
         self.clock = clock
         self.incidents: dict[tuple, Incident] = {}
+        self.by_id = {}
+        self.escalate_after_s = escalate_after_s
+        self.postmortems = Path(postmortems) if postmortems is not None else None
+        self.registry = CollectorRegistry()
+        self.mtta = Histogram("incident_mtta_seconds", "Time from opening to first acknowledgement",
+                              registry=self.registry)
+        self.mttr = Histogram("incident_mttr_seconds", "Time from opening to resolution", registry=self.registry)
+        Gauge("incidents_open", "Number of open incidents", registry=self.registry).set_function(
+            lambda: len(self.open_incidents()))
+
+    def lookup(self, key):
+        return self.by_id[key] if isinstance(key, str) else self.incidents[key]
+
+    def ack(self, key, who):
+        incident = self.lookup(key)
+        if incident.status == "open" and incident.acked_at is None:
+            now = self.clock()
+            incident.acked_at = now
+            self.mtta.observe(max(0, now - incident.opened_at))
+            incident.timeline.append(dict(event="acked", ts=now, who=who))
+        return incident
+
+    def assign(self, key, who):
+        incident = self.lookup(key)
+        if incident.status == "open" and incident.assignee != who:
+            incident.assignee = who
+            incident.timeline.append(dict(event="assigned", ts=self.clock(), who=who))
+        return incident
+
+    def resolve(self, key, who, note):
+        incident = self.lookup(key)
+        if incident.status == "resolved":
+            return None
+        now = self.clock()
+        timeline = [*incident.timeline, dict(event="resolved", ts=now, who=who)]
+        if self.postmortems is not None:
+            self.postmortems.mkdir(parents=True, exist_ok=True)
+            lines = [f"# Incident {incident.id}", "", "## Timeline", ""]
+            lines.extend(f"- {_iso(e['ts'])} {e['event']} ({e['who']})" for e in timeline)
+            lines.extend(["", "## Alerts", "", f"- {incident.alertname} ({incident.group})",
+                          *[f"- {fp}" for fp in sorted(incident.seen_alerts)],
+                          "", "## Summary", "", incident.summary or "No summary supplied.",
+                          "", "## Resolver note", "", note or "No resolver note supplied.", ""])
+            target = self.postmortems / f"{incident.id}.md"
+            temporary = target.with_suffix(".tmp")
+            temporary.write_text("\n".join(lines), encoding="utf-8")
+            temporary.replace(target)
+        incident.timeline = timeline
+        incident.status, incident.resolved_at = "resolved", now
+        self.mttr.observe(max(0, now - incident.opened_at))
+        return ("resolved", incident)
+
+    def escalate_due(self):
+        now = self.clock()
+        events = []
+        for incident in self.open_incidents():
+            if (incident.acked_at is None and not incident.overdue
+                    and now - incident.opened_at >= self.escalate_after_s):
+                incident.overdue = True
+                incident.last_notified = now
+                incident.timeline.append(dict(event="escalated", ts=now, who="ack deadline"))
+                events.append(("escalated", incident))
+        return events
 
     def ingest(self, payload):
         """Apply one Alertmanager webhook payload; return (event, incident) pairs to notify."""
@@ -85,23 +160,30 @@ class IncidentBook:
             summary = (alert.get("annotations") or {}).get("summary", "")
             incident = self.incidents.get(key)
             if alert.get("status") == "resolved":
-                if incident and incident.status == "open":
+                if incident:
                     incident.fingerprints.discard(fingerprint)
                     incident.last_seen = now
-                    if not incident.fingerprints:
-                        incident.status, incident.resolved_at = "resolved", now
-                        events.append(("resolved", incident))
+                    if not incident.fingerprints and incident.status == "open":
+                        events.append(self.resolve(incident.id, "Alertmanager", "All tracked alerts resolved."))
+                continue
+            if incident and incident.status == "resolved" and fingerprint in incident.fingerprints:
                 continue
             if incident is None or incident.status == "resolved":
                 incident = Incident(key, name, key[1], severity, now, now, summary, {fingerprint})
                 self.incidents[key] = incident
+                self.by_id[incident.id] = incident
+                incident.timeline.append(dict(event="opened", ts=now, who="Alertmanager"))
+                incident.seen_alerts.add(fingerprint)
+                incident.runbook_url = (alert.get("annotations") or {}).get("runbook_url", "")
                 events.append(("opened", incident))
                 continue
             incident.fingerprints.add(fingerprint)
+            incident.seen_alerts.add(fingerprint)
             incident.last_seen = now
             incident.summary = summary or incident.summary
             if _rank(severity) > _rank(incident.severity):
                 incident.severity = severity
+                incident.timeline.append(dict(event="escalated", ts=now, who="severity change"))
                 events.append(("escalated", incident))
             elif now - incident.last_notified >= self.reminder_s:
                 events.append(("still open", incident))
@@ -124,6 +206,8 @@ def render(event, incident, dashboard_url=""):
         lines.append(f"Resolved: {_iso(incident.resolved_at)} after {minutes:.1f} min")
     if incident.summary:
         lines.append(f"Summary: {incident.summary}")
+    if incident.runbook_url:
+        lines.append(f"Runbook: {incident.runbook_url}")
     if dashboard_url:
         lines.append(f"Dashboard: {dashboard_url}")
     return f"[{tag}] {incident.alertname} - {incident.group}", "\n".join(lines)
@@ -136,7 +220,7 @@ class FileChannel:
     async def send(self, subject, text, incident):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"subject": subject, "text": text, "incident": incident.as_dict()}) + "\n")
+            handle.write(json.dumps({"subject": subject, "text": text, "incident": incident.as_dict(), "notified_at": time.time()}) + "\n")
 
 
 class WebhookChannel:
@@ -239,7 +323,9 @@ class Notifier:
         return True
 
     async def handle(self, payload):
-        events = self.book.ingest(payload)
+        return await self.deliver(self.book.ingest(payload))
+
+    async def deliver(self, events):
         for event, incident in events:
             if not self._allow():
                 self.suppressed += 1
@@ -257,14 +343,55 @@ def create_app(notifier):
 
     tasks = set()
 
+    def background(work):
+        task = asyncio.create_task(work)
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+
+    async def deadlines(_app):
+        async def tick():
+            while True:
+                await asyncio.sleep(min(1, max(0.01, notifier.book.escalate_after_s)))
+                background(notifier.deliver(notifier.book.escalate_due()))
+        task = asyncio.create_task(tick())
+        yield
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def action(request):
+        try:
+            data = await request.json()
+            who = data["who"]
+            action_name = request.match_info["action"]
+            note = data.get("note", "")
+            if not isinstance(who, str) or not who.strip() or not isinstance(note, str):
+                raise ValueError
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return web.json_response({"error": "who and note must be strings; who must be nonempty"}, status=400)
+        key = request.match_info["id"]
+        if key not in notifier.book.by_id:
+            raise web.HTTPNotFound()
+        if action_name == "resolve":
+            event = notifier.book.resolve(key, who, note)
+            if event:
+                background(notifier.deliver([event]))
+        elif action_name == "ack":
+            notifier.book.ack(key, who)
+        else:
+            notifier.book.assign(key, who)
+        return web.json_response(notifier.book.by_id[key].as_dict())
+
+    async def metrics(_request):
+        return web.Response(body=generate_latest(notifier.book.registry),
+                            headers={"Content-Type": CONTENT_TYPE_LATEST})
+
     async def alerts(request):
         try:
             payload = await request.json()
         except (json.JSONDecodeError, UnicodeDecodeError):
             return web.json_response({"error": "invalid JSON"}, status=400)
-        task = asyncio.create_task(notifier.handle(payload))
-        tasks.add(task)
-        task.add_done_callback(tasks.discard)
+        background(notifier.handle(payload))
         return web.json_response({"accepted": len(payload.get("alerts") or [])})
 
     async def incidents(request):
@@ -278,6 +405,9 @@ def create_app(notifier):
     app.router.add_post("/alerts", alerts)
     app.router.add_get("/incidents", incidents)
     app.router.add_get("/healthz", healthz)
+    app.router.add_post("/incidents/{id}/{action:ack|assign|resolve}", action)
+    app.router.add_get("/metrics", metrics)
+    app.cleanup_ctx.append(deadlines)
     return app
 
 
@@ -291,7 +421,9 @@ def load_config(path):
 
 
 def make_notifier(config):
-    return Notifier(build_channels(config), IncidentBook(float(config.get("reminder_minutes", 60)) * 60),
+    return Notifier(build_channels(config), IncidentBook(float(config.get("reminder_minutes", 60)) * 60,
+                    escalate_after_s=float(config.get("escalate_after_s", 300)),
+                    postmortems=config.get("postmortems", "out/postmortems")),
                     config.get("dashboard_url", ""), int(config.get("max_per_minute", 10)))
 
 

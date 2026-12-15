@@ -35,7 +35,8 @@ def render(slos, compression):
             entry = yaml.safe_load(rule)
             entry["labels"]["group"] = group
             rules.append(entry)
-    rules.append({"alert": "Watchdog", "expr": "vector(1)", "labels": {"severity": "info"}})
+    rules.append({"alert": "Watchdog", "expr": "vector(1)", "labels": {"severity": "info"},
+                  "annotations": {"runbook_url": "https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/Watchdog.md"}})
     return {"groups": [{"name": "gateway-slos", "rules": rules}]}
 
 
