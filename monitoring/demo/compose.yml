@@ -7,6 +7,8 @@ services:
       - ../..:/repo:ro
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
   prometheus:
     image: prom/prometheus:v3.5.0
     ports:
@@ -14,7 +16,8 @@ services:
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./rules.yml:/etc/prometheus/rules.yml:ro
-    depends_on: [demo]
+      - ../rules/predictive.yml:/etc/prometheus/predictive.yml:ro
+    depends_on: [demo, node-exporter]
   grafana:
     image: grafana/grafana:12.2.0
     ports:
