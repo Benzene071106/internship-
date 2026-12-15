@@ -95,6 +95,12 @@ def series(title, targets, x, y, w, h, *, unit=None, thresholds=None, threshold_
                           "tooltip": {"mode": "multi", "sort": "desc"}})
 
 
+PROJECTION = [{"matcher": {"id": "byRegexp", "options": ".*projected.*"},
+               "properties": [{"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [4, 6]}},
+                              {"id": "custom.fillOpacity", "value": 0},
+                              {"id": "custom.lineWidth", "value": 1}]}]
+
+
 def row(title, y):
     return {"id": next(_ids), "type": "row", "title": title, "collapsed": False,
             "gridPos": {"x": 0, "y": y, "w": 24, "h": 1}, "panels": []}
@@ -147,13 +153,20 @@ def build():
                               '[$__rate_interval])))', "{{host}}")], 0, y, 6, 7, unit="percent", minimum=0,
                maximum=100, thresholds=steps((GREEN, None), (AMBER, 70), (RED, 90)), threshold_style="dashed",
                no_value="No node_exporter"),
-        series("Memory available", [t('100 * node_memory_MemAvailable_bytes{host=~"$host"} '
-                                      '/ node_memory_MemTotal_bytes{host=~"$host"}', "{{host}}")], 6, y, 6, 7,
+        series("Memory available (dashed: projected 1 h)", [
+            t('100 * node_memory_MemAvailable_bytes{host=~"$host"} / node_memory_MemTotal_bytes{host=~"$host"}',
+              "{{host}}", "A"),
+            t('clamp(100 * predict_linear(node_memory_MemAvailable_bytes{host=~"$host"}[30m], 3600) '
+              '/ node_memory_MemTotal_bytes{host=~"$host"}, 0, 100)', "{{host}} projected +1 h", "B")], 6, y, 6, 7,
+               overrides=PROJECTION,
                unit="percent", minimum=0, maximum=100, thresholds=steps((RED, None), (AMBER, 20), (GREEN, 30)),
                threshold_style="dashed", no_value="No node_exporter"),
-        series("Lowest disk free", [t(f'min by (host) (100 * node_filesystem_avail_bytes{{{FS}, host=~"$host"}} '
-                                      f'/ node_filesystem_size_bytes{{{FS}, host=~"$host"}})', "{{host}}")],
-               12, y, 6, 7, unit="percent", minimum=0, maximum=100,
+        series("Lowest disk free (dashed: projected 4 h)", [
+            t(f'min by (host) (100 * node_filesystem_avail_bytes{{{FS}, host=~"$host"}} '
+              f'/ node_filesystem_size_bytes{{{FS}, host=~"$host"}})', "{{host}}", "A"),
+            t(f'clamp(min by (host) (100 * predict_linear(node_filesystem_avail_bytes{{{FS}, host=~"$host"}}[1h], '
+              f'4 * 3600) / node_filesystem_size_bytes{{{FS}, host=~"$host"}}), 0, 100)', "{{host}} projected +4 h", "B")],
+               12, y, 6, 7, overrides=PROJECTION, unit="percent", minimum=0, maximum=100,
                thresholds=steps((RED, None), (AMBER, 15), (GREEN, 25)), threshold_style="dashed",
                no_value="No node_exporter"),
         series("Network", [
@@ -176,10 +189,15 @@ def build():
                                                                                  "color": GREEN}}}]),
         series("GPU utilisation", [t("nvml_gpu_utilization_percent", "{{instance}}")], 4, y, 5, 6, unit="percent",
                minimum=0, maximum=100, no_value=no_gpu),
-        series("GPU memory used", [t("nvml_memory_used_bytes / nvml_memory_total_bytes", "{{instance}}")],
-               9, y, 5, 6, unit="percentunit", minimum=0, maximum=1, no_value=no_gpu,
+        series("GPU memory used (dashed: projected 30 min)", [
+            t("nvml_memory_used_bytes / nvml_memory_total_bytes", "{{host}}", "A"),
+            t("clamp(predict_linear(nvml_memory_used_bytes[15m], 1800) / nvml_memory_total_bytes, 0, 1)",
+              "{{host}} projected +30 min", "B")], 9, y, 5, 6, overrides=PROJECTION, unit="percentunit", minimum=0, maximum=1, no_value=no_gpu,
                thresholds=steps((GREEN, None), (AMBER, 0.85), (RED, 0.95)), threshold_style="dashed"),
-        series("vLLM KV cache", [t("vllm:kv_cache_usage_perc", "KV cache used")], 14, y, 5, 6,
+        series("vLLM KV cache (dashed: projected 10 min)", [
+            t("vllm:kv_cache_usage_perc", "KV cache used", "A"),
+            t("clamp(predict_linear(vllm:kv_cache_usage_perc[5m], 600), 0, 1)", "projected +10 min", "B")],
+               14, y, 5, 6, overrides=PROJECTION,
                unit="percentunit", minimum=0, maximum=1, no_value="vLLM KV metric not exported (mock backend)",
                thresholds=steps((GREEN, None), (AMBER, 0.8), (RED, 0.95)), threshold_style="dashed"),
         series("vLLM queue", [t("vllm:num_requests_waiting", "waiting", "A"),

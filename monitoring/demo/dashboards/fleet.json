@@ -615,7 +615,7 @@
     },
     {
       "id": 10,
-      "title": "Memory available",
+      "title": "Memory available (dashed: projected 1 h)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -664,7 +664,34 @@
           "min": 0,
           "max": 100
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*projected.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    4,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -675,6 +702,15 @@
           },
           "expr": "100 * node_memory_MemAvailable_bytes{host=~\"$host\"} / node_memory_MemTotal_bytes{host=~\"$host\"}",
           "legendFormat": "{{host}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp(100 * predict_linear(node_memory_MemAvailable_bytes{host=~\"$host\"}[30m], 3600) / node_memory_MemTotal_bytes{host=~\"$host\"}, 0, 100)",
+          "legendFormat": "{{host}} projected +1 h"
         }
       ],
       "options": {
@@ -691,7 +727,7 @@
     },
     {
       "id": 11,
-      "title": "Lowest disk free",
+      "title": "Lowest disk free (dashed: projected 4 h)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -740,7 +776,34 @@
           "min": 0,
           "max": 100
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*projected.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    4,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -751,6 +814,15 @@
           },
           "expr": "min by (host) (100 * node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"})",
           "legendFormat": "{{host}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp(min by (host) (100 * predict_linear(node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"}[1h], 4 * 3600) / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"}), 0, 100)",
+          "legendFormat": "{{host}} projected +4 h"
         }
       ],
       "options": {
@@ -1004,7 +1076,7 @@
     },
     {
       "id": 16,
-      "title": "GPU memory used",
+      "title": "GPU memory used (dashed: projected 30 min)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -1053,7 +1125,34 @@
           "min": 0,
           "max": 1
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*projected.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    4,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -1063,7 +1162,16 @@
             "uid": "${datasource}"
           },
           "expr": "nvml_memory_used_bytes / nvml_memory_total_bytes",
-          "legendFormat": "{{instance}}"
+          "legendFormat": "{{host}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp(predict_linear(nvml_memory_used_bytes[15m], 1800) / nvml_memory_total_bytes, 0, 1)",
+          "legendFormat": "{{host}} projected +30 min"
         }
       ],
       "options": {
@@ -1080,7 +1188,7 @@
     },
     {
       "id": 17,
-      "title": "vLLM KV cache",
+      "title": "vLLM KV cache (dashed: projected 10 min)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -1129,7 +1237,34 @@
           "min": 0,
           "max": 1
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*projected.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    4,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -1140,6 +1275,15 @@
           },
           "expr": "vllm:kv_cache_usage_perc",
           "legendFormat": "KV cache used"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp(predict_linear(vllm:kv_cache_usage_perc[5m], 600), 0, 1)",
+          "legendFormat": "projected +10 min"
         }
       ],
       "options": {
