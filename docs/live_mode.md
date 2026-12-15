@@ -41,6 +41,9 @@ are documented under [live shape metrics](live_shape_metrics.md).
 [Two-minute laptop capture](live_mode_sample.jsonl) from the real gateway
 serving the synthetic Grafana demo workloads against the stress mock.
 
-The merged operator app already reads `live/metrics.jsonl` and prints each
-frame's source in its details. Its existing fixed replay banner remains
-in place. A future UI change can select that banner from the frame source.
+The operator app reads `live/metrics.jsonl` and selects its banner from each
+frame's `source`. A frame with `source: "live"` shows "LIVE — gateway and vLLM
+scrape", or "LIVE — STALE: gateway or vLLM not ready" when the frame has
+`stale: true`. Every other frame, including a missing or unknown source, keeps
+"REPLAY — not live GPU traffic", so the app never labels traffic live without
+a live frame. The sample-data warning is shown independently of the source.
