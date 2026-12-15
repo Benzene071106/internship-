@@ -23,7 +23,7 @@ Tutor's p95 time-to-first-token drops from ~14 s to ~0.6 s, and CSE's run finish
 
 ## Reviewer demo
 
-Use a **full clone** with the integration changes applied. The F1 recipe reads the saved sweep with `git show` at commit `13158109`, so the commit must be available locally. Clones made with `--depth` or source ZIPs may lack it. Until the prerequisite reviews merge, a checkout containing the F1 clean-confirmation, F2, replay-stream, and signals drafts is needed.
+Use a **full clone**. The F1 recipe reads the saved sweep with `git show` at commit `13158109`, so the commit must be available locally. Clones made with `--depth` or source ZIPs may lack it.
 
 Windows PowerShell:
 
@@ -50,6 +50,18 @@ The demo writes one overview to `out/demo/summary.md` and retains each run's log
 - [Spatial analysis](docs/spatial.md)
 - [Replay operator stream](docs/replay_stream.md)
 - [Known limits](docs/known_limits.md)
+
+## Reviewer walkthrough
+
+Run these from the repository root in the Python environment above. See the [submission results](docs/RESULTS.md) for evidence and limitations.
+
+| Area | Command | Output and evidence type |
+|---|---|---|
+| Integrated twin demo | `python scripts/demo.py` | `out/demo/summary.md`, audit and replay artifacts. F3, F4, and playback use synthetic fixtures. The heatmap comes from the historical B200 sweep, and F2 uses a model fitted on that history. |
+| Unified observability | `docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml up --build -d` | Fleet Grafana, Prometheus, and Jaeger. The real gateway observes synthetic requests to a CPU mock. See [local dashboard URLs and stop command](monitoring/demo/README.md). |
+| Proactive operations | `python scripts/f2_gate.py` | Verdicts on stdout and decisions in `out/f2-gate/audit.sqlite`. Predictions are modelled from historical measurements. The [predictive alert tests](docs/proactive_ops.md) separately use synthetic Prometheus series. |
+| Incident management | `python scripts/drills.py --out out/reviewer-drills` | `results.md`, `results.json`, and notification timelines under `out/reviewer-drills/`. Times are measured with the mock backend on CPU; the production-rule drills take about 3–4 minutes each. Put Prometheus and Alertmanager on PATH and choose a fresh output directory for each run. |
+| Resource governance | `python scripts/fairness.py --out out/reviewer-fairness` | `results.md` and `gateway.jsonl` with CPU mock timings, success and rejection counts. Use a fresh output directory. Convert the log to per-tenant Markdown and CSV with the [usage reporting script](scripts/usage_report.py). |
 
 ## Quick start (no GPU needed)
 
