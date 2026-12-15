@@ -36,7 +36,7 @@ Operators can acknowledge, assign and resolve incidents. Unacknowledged incident
 | Tenant flood | drill | FIRED | DrillFault | [20.1](evidence/drills.md) | [20.1](evidence/drills.md) | [35.1](evidence/drills.md) |
 | Exporter down | drill | FIRED | DrillFault | [22.5](evidence/drills.md) | [22.6](evidence/drills.md) | [37.6](evidence/drills.md) |
 
-**What the drills changed.** The first real-signal run missed the hang after [65 s](evidence/drills.md): the gateway had returned [168](evidence/drills.md) HTTP 504s, the TTFT burn rule had no successful samples, and production had no availability alert. With the production timeout, a hung backend would not have produced a 504 for ten minutes. The fix added a 5xx-only error counter and two production rules, `GatewayServerErrors` and `GatewayStalled` ([rules](../monitoring/rules/availability.yml), promtool-tested). In the re-run the hang pages at [79.0](evidence/drills.md) seconds. [Drill report](evidence/drills.md) · [Raw timestamps](evidence/drills.json)
+**What the drills changed.** The first real-signal run missed the hang after [65 s](evidence/drills.md): the gateway had returned [168](evidence/drills.md) HTTP 504s, the TTFT burn rule had no successful samples, and production had no availability alert. With the production timeout, a hung backend would not have produced a timeout error for ten minutes. The fix added a 5xx-only error counter and two production rules, `GatewayServerErrors` and `GatewayStalled` ([rules](../monitoring/rules/availability.yml), promtool-tested). In the re-run the hang pages at [79.0](evidence/drills.md) seconds. [Drill report](evidence/drills.md) · [Raw timestamps](evidence/drills.json)
 
 ## Resource governance
 
@@ -67,7 +67,7 @@ The daily usage export aggregates requests, tokens and rejections by tenant acro
 ## Limits
 
 - Serving experiments in this submission used a mock backend on CPU. The historical B200 sweep is separate evidence used for model fitting. The submission has no new measured B200 serving run.
-- The shared GPU stayed occupied by another user's process ([14820](evidence/gpu_access.md) to [47878](evidence/gpu_access.md) MiB in use), so the idle-gated watcher was refused [169](evidence/gpu_access.md) times by mid-afternoon on 14 Dec and exited without launching. The gate was never weakened. [GPU access record](evidence/gpu_access.md)
+- The shared GPU stayed occupied by another user's process ([14820](evidence/gpu_access.md) to [47878](evidence/gpu_access.md) MiB in use), so the idle-gated watcher was refused [169](evidence/gpu_access.md) times by mid-afternoon of the first day and then exited without launching. The gate was never weakened. [GPU access record](evidence/gpu_access.md)
 - The sealed BurstGPT held-out partition was never used. [Split and scoring protocol](f4_v2_results.md)
 
 For updates, make each numeric claim the text of an inline link to its committed evidence. Run `python scripts/check_results_numbers.py` after committing the cited evidence. The dashboard links count its JSON entries, and the lock link rounds the stored APE fraction to the displayed percentage.
