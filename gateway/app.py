@@ -92,6 +92,10 @@ class Gateway:
         }
         self.requests = Counter("gateway_requests_total", "Finished requests",
                                 ("group", "probe", "status"), registry=self.registry)
+        self.server_errors = Counter("gateway_server_errors_total",
+                                     "Requests that failed with an HTTP 5xx from the gateway or upstream; "
+                                     "excludes 4xx rejections and client disconnects",
+                                     ("group", "probe", "code"), registry=self.registry)
         self.tokens = Counter("gateway_tokens_total", "Reported tokens",
                               ("group", "direction"), registry=self.registry)
         self.prompt_size = Histogram("gateway_request_prompt_tokens", "Observed prompt tokens",
@@ -150,10 +154,13 @@ class Gateway:
             label = f"{prompt}:{maximum}"
         self.shapes.labels(group, probe, label).inc()
 
-    def record(self, record, requested_max=None):
+    def record(self, record, requested_max=None, server_error=None):
         group, probe = record["group"], record["probe"]
         status = record["status"]
         self.requests.labels(group, probe, status).inc()
+        code = server_error or record["http_code"]
+        if status != "ok" and isinstance(code, int) and code >= 500:
+            self.server_errors.labels(group, probe, str(code)).inc()
         self.quotas.record(record, time())
         for direction, key in (("prompt", "prompt_tokens"), ("output", "output_tokens")):
             if record[key] is not None:
@@ -187,7 +194,12 @@ class Gateway:
         requested_max = None
         downstream = None
 
+        server_error = None
+
         def error(status, message):
+            nonlocal server_error
+            if status >= 500:
+                server_error = status
             if downstream is not None:
                 # Headers were sent. The client receives an SSE stream without [DONE].
                 downstream.force_close()
@@ -302,7 +314,7 @@ class Gateway:
                 self.group_active[group] -= 1
             inflight.dec()
             group_inflight.dec()
-            self.record(record, requested_max)
+            self.record(record, requested_max, server_error)
             spans.finish(record)
 
 

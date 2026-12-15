@@ -108,4 +108,6 @@ jobs:
         run: |
           "$HOME/opt/bin/promtool" check rules predictive.yml
           "$HOME/opt/bin/promtool" test rules predictive_test.yml
+          "$HOME/opt/bin/promtool" check rules availability.yml
+          "$HOME/opt/bin/promtool" test rules availability_test.yml
 
