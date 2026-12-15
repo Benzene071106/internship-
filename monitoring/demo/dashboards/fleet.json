@@ -25,6 +25,14 @@
         "hide": 0
       },
       {
+        "name": "loki",
+        "label": "Loki",
+        "type": "datasource",
+        "query": "loki",
+        "current": {},
+        "hide": 0
+      },
+      {
         "name": "host",
         "label": "Host",
         "type": "query",
@@ -2284,32 +2292,16 @@
     },
     {
       "id": 32,
-      "title": "Fleet logs (Loki)",
-      "type": "text",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
+      "type": "row",
+      "title": "Logs",
+      "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 47,
         "w": 24,
         "h": 1
       },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "vector(0)"
-        }
-      ],
-      "options": {
-        "mode": "markdown",
-        "content": "### Fleet logs (Loki)"
-      }
+      "panels": []
     },
     {
       "id": 33,
@@ -2317,7 +2309,7 @@
       "type": "logs",
       "datasource": {
         "type": "loki",
-        "uid": "${datasource}"
+        "uid": "${loki}"
       },
       "gridPos": {
         "x": 0,
@@ -2330,9 +2322,9 @@
           "refId": "A",
           "datasource": {
             "type": "loki",
-            "uid": "${datasource}"
+            "uid": "${loki}"
           },
-          "expr": "{service=~\"gateway(or)notifier(or)mock-backend\"}"
+          "expr": "{service=~\"gateway|notifier|mock-backend\"}"
         }
       ],
       "options": {
