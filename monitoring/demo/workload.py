@@ -2,6 +2,8 @@
 import asyncio
 from contextlib import AsyncExitStack
 from dataclasses import replace
+import logging
+import os
 from pathlib import Path
 import sys
 from time import perf_counter
@@ -64,8 +66,8 @@ def upstream():
     return application
 
 
-async def listen(stack, application, port):
-    runner = web.AppRunner(application, access_log=None)
+async def listen(stack, application, port, access_log=None):
+    runner = web.AppRunner(application, access_log=access_log)
     await runner.setup()
     stack.push_async_callback(runner.cleanup)
     await web.TCPSite(runner, "0.0.0.0", port).start()
@@ -84,9 +86,18 @@ async def drive(client, group, slot):
 async def main():
     setup_from_env()
     config = replace(load_config(ROOT / "configs/gateway.yaml"), upstream_url=VLLM,
-                     log_path=Path("/dev/null"), port=8001)
+                     log_path=Path(os.environ.get("DEMO_GATEWAY_LOG", os.devnull)), port=8001)
     async with AsyncExitStack() as stack:
-        await listen(stack, upstream(), 8000)
+        mock_access_log = None
+        if log_path := os.environ.get("DEMO_MOCK_LOG"):
+            mock_access_log = logging.getLogger("demo.mock.access")
+            mock_access_log.setLevel(logging.INFO)
+            mock_access_log.propagate = False
+            for handler in (logging.FileHandler(log_path, encoding="utf-8"), logging.StreamHandler(sys.stdout)):
+                mock_access_log.addHandler(handler)
+                stack.callback(handler.close)
+                stack.callback(mock_access_log.removeHandler, handler)
+        await listen(stack, upstream(), 8000, mock_access_log)
         await listen(stack, create_app(config), 8001)
         async with aiohttp.ClientSession() as client:
             await asyncio.gather(*(drive(client, group, slot) for group, (_, slots) in PROFILES.items() for slot in range(slots)))

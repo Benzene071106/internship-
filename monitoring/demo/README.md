@@ -33,8 +33,8 @@ the existing TTFT burn rules can resolve without operator action. Prometheus
 also loads the availability and predictive rules. Alertmanager forwards firing
 and resolved alerts to the incident notifier.
 
-The notifier uses its FileChannel only. Notifications and postmortems stay
-inside the notifier container under `/tmp/ops-demo/`. These are demo incidents
+The notifier uses its FileChannel only. It writes notifications to its Fleet
+log and postmortems to `/tmp/ops-demo/postmortems/`. These are demo incidents
 with a mock backend on CPU. Use [Alertmanager](http://127.0.0.1:19093/),
 [open incidents](http://127.0.0.1:18010/incidents), and
 [notifier metrics](http://127.0.0.1:18010/metrics) to follow the flow.
@@ -49,6 +49,13 @@ demo operator. The alert will still resolve automatically.
 curl -X POST http://127.0.0.1:18010/incidents/INCIDENT_ID/ack \
   -H 'Content-Type: application/json' -d '{"who":"demo operator"}'
 ```
+
+### Fleet logs
+
+The Fleet logs panel reads gateway request records, notifier notifications, and
+mock backend access logs from Loki. The processes also emit these logs to the
+container console. Gateway records retain `otel_trace_id` when tracing is active.
+Promtail stores its read offsets in the `promtail-positions` named volume.
 
 The upstream dashboard is vendored byte-for-byte from
 [vLLM v0.11.1](https://github.com/vllm-project/vllm/blob/v0.11.1/examples/online_serving/prometheus_grafana/grafana.json)
