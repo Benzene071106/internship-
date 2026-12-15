@@ -135,8 +135,9 @@ async def drill(name, folder, prometheus, alertmanager):
         await process(stack, folder / "prometheus.log", prometheus,
                       f"--web.listen-address=127.0.0.1:{pg}", f"--config.file={folder / 'prometheus.yml'}",
                       f"--storage.tsdb.path={folder / 'prometheus'}")
-        await until(lambda: get(client, prom_url + "/-/ready"))
-        await until(lambda: get(client, f"http://127.0.0.1:{am}/-/ready"))
+        # Shared CI runners can take well over 35 s to bring Prometheus up (seen on 15 Dec).
+        await until(lambda: get(client, prom_url + "/-/ready"), timeout=90)
+        await until(lambda: get(client, f"http://127.0.0.1:{am}/-/ready"), timeout=90)
 
 
         # A hung backend holds requests open; clients give up after 30 s, as real ones would.
