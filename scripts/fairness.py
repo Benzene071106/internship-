@@ -2,17 +2,19 @@
 import argparse
 import asyncio
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from statistics import median
 import sys
 from time import perf_counter
 
 import aiohttp
+from aiohttp import web
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from gateway.app import create_app, load_config
 from stress.mock_vllm import Knobs, app, serve
 from twinpipe.contracts import TrafficRequest
 from twinpipe.policy import PolicyGate, baseline_policy, load_policy
@@ -31,45 +33,41 @@ def workload():
                    for tenant, batch, rate in specs for i in range(rate * 2)), key=lambda a: a.arrival_t)
 
 
-async def trial(policy):
-    arrivals = iter(workload())
-    pending = next(arrivals, None)
-    waiting, active, completed = [], {}, []
-    counts = Counter()
+async def trial(policy, log):
+    arrivals = workload()
     gate = PolicyGate(policy, "12:00")
-    async with serve(app(Knobs(latency=0.12))) as backend, aiohttp.ClientSession() as client:
-        start = perf_counter()
+    limits = {item.req.tenant: cap for item in arrivals
+              if (cap := gate.cap(gate.rule_index(item.req, item.arrival_t))) is not None}
+    capacity = asyncio.Semaphore(32)
 
-        async def send(item):
-            async with client.post(backend + "/v1/completions", json={"prompt": "fixture", "max_tokens": 4}) as response:
-                response.raise_for_status()
-                await response.read()
-            return perf_counter() - start
+    @web.middleware
+    async def limit_backend(request, handler):
+        async with capacity:
+            return await handler(request)
 
-        while pending or waiting or active:
-            now = perf_counter() - start
-            while pending and pending.arrival_t <= now:
-                waiting.append(pending)
-                pending = next(arrivals, None)
-            for task in tuple(active):
-                if task.done():
-                    item, index = active.pop(task)
-                    counts[index] -= 1
-                    completed.append((item, task.result()))
-            for item, index in gate.select(waiting, now, counts, len(active))[:32 - len(active)]:
-                waiting.remove(item)
-                counts[index] += 1
-                active[asyncio.create_task(send(item))] = item, index
-            if pending or waiting or active:
-                await asyncio.sleep(0.001)
-    span = max(finish for _, finish in completed)
-    hits = Counter(item.req.tenant for item, _ in completed)
-    protected = [finish - item.arrival_t for item, finish in completed if item.req.tenant == "AIML"]
-    fairness = sum(hits.values()) ** 2 / (2 * sum(n * n for n in hits.values()))
-    # Also record the Jain index over the common two-second offered-load window.
-    timely = Counter(item.req.tenant for item, finish in completed if finish <= 2)
-    jain = sum(timely.values()) ** 2 / (2 * sum(n * n for n in timely.values()))
-    return [*np.percentile(protected, [50, 95]) * 1000, timely["AIML"] / 2, jain, hits["AIML"] / span, fairness]
+    mock = app(Knobs(latency=0.12))
+    mock.middlewares.append(limit_backend)
+    async with serve(mock) as backend:
+        config = replace(load_config(ROOT / "configs/gateway.yaml"), upstream_url=backend,
+                         log_path=log, group_limits=limits)
+        async with serve(create_app(config)) as gateway, aiohttp.ClientSession(
+                connector=aiohttp.TCPConnector(limit=0)) as client:
+            start = perf_counter()
+
+            async def send(item):
+                await asyncio.sleep(max(0, start + item.arrival_t - perf_counter()))
+                async with client.post(gateway + "/v1/completions", headers={"X-Group": item.req.tenant},
+                                       json={"prompt": "fixture", "max_tokens": 4}) as response:
+                    await response.read()
+                    return item.req.tenant, response.status, perf_counter() - start - item.arrival_t
+
+            completed = await asyncio.gather(*(send(item) for item in arrivals))
+    offered = Counter(item.req.tenant for item in arrivals)
+    served = Counter(tenant for tenant, status, _ in completed if status == 200)
+    protected = [t for tenant, status, t in completed if tenant == "AIML" and status == 200]
+    flood_429 = sum(tenant == "CSE" and status == 429 for tenant, status, _ in completed)
+    return [*np.percentile(protected, [50, 95, 99]) * 1000, served["AIML"] / offered["AIML"],
+            flood_429, served["AIML"] / offered["AIML"], served["CSE"] / offered["CSE"]], limits
 
 
 async def run(out):
@@ -78,17 +76,25 @@ async def run(out):
     out.mkdir(parents=True, exist_ok=True)
     lines = ["# Fairness results (mock backend, CPU)", "",
              "Offered load 60 req/s per tenant before the flood. CSE offers 300 req/s for both seconds. "
-             "The mock has 120 ms latency and the harness serves at most 32 concurrent requests. "
-             "Latency includes admission waiting. The policy clock starts at 12:00. Jain indices use completed request rates.",
-             "", "| Policy | Repeat | AIML p50 ms | AIML p95 ms | AIML req/s (2 s) | Jain (2 s) | AIML req/s (through drain) | Jain (through drain) |",
-             "|---|---|---:|---:|---:|---:|---:|---:|"]
+             "The mock has 120 ms latency and 32 backend slots. Requests traverse the real gateway. "
+             "The policy clock starts at 12:00. The gateway enforces the configured group cap and has no "
+             "priority scheduler. Demand-normalised share is successful completions through drain divided "
+             "by offered requests (120 AIML, 600 CSE per repeat). Latency is for successful AIML requests.",
+             "", "| Policy | Repeat | AIML p50 ms | AIML p95 ms | AIML p99 ms | AIML success rate | CSE HTTP 429 | AIML served/offered | CSE served/offered |",
+             "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
+    applied = {}
+    log = out / "gateway.jsonl"
+    if log.exists():
+        raise ValueError("Choose a fresh fairness output directory")
     for policy in policies:
-        rows = [await trial(policy) for _ in range(3)]
+        trials = [await trial(policy, log) for _ in range(3)]
+        rows = [row for row, _ in trials]
+        applied[policy.name] = trials[0][1]
         for i, row in enumerate(rows, 1):
             lines.append(f"| {policy.name} | {i} | " + " | ".join(f"{v:.3f}" for v in row) + " |")
         values = [f"{median(col):.3f} [{min(col):.3f}, {max(col):.3f}]" for col in zip(*rows)]
         lines.append(f"| {policy.name} | median [min, max] | " + " | ".join(values) + " |")
-    lines.extend(["", "## Configurations", "", "No policy", "", "```yaml", "name: baseline", "rules: []",
+    lines.extend(["", "Applied gateway group_limits: " + str(applied), "", "## Configurations", "", "No policy", "", "```yaml", "name: baseline", "rules: []",
                   "```", "", "Burst cap", "", "```yaml", path.read_text(encoding="utf-8").rstrip(), "```", ""])
     (out / "results.md").write_text("\n".join(lines), encoding="utf-8")
 
