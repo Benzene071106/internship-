@@ -1,0 +1,12 @@
+route:
+  receiver: notifier
+  group_by: [alertname, group, severity]
+  group_wait: 5s
+  group_interval: 5s
+  repeat_interval: 1h
+
+receivers:
+  - name: notifier
+    webhook_configs:
+      - url: http://notifier:8010/alerts
+        send_resolved: true
