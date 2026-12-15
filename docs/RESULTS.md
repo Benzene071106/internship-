@@ -25,18 +25,18 @@ The F2 CI gate failed the [deliberately risky proposal](https://github.com/Benze
 
 Operators can acknowledge, assign and resolve incidents. Unacknowledged incidents escalate. Resolution writes a factual timeline to a Markdown postmortem. The notifier exports MTTA, MTTR and open-incident metrics. [Incident lifecycle](../incidents/notify.py)
 
-**Mock backend, CPU.** Prometheus scraped and evaluated every [15 s](evidence/drills.md). The latency and hang scenarios used GatewayTTFTBurn with [60 s and 30 s windows](evidence/drills.md). MTTD runs from injection to firing, time to notify from firing to the file notification, and MTTR from injection to resolution.
+**Mock backend, CPU.** Prometheus scraped and evaluated every [15 s](evidence/drills.md). Backend-down, errors and hang are detected by the **production** availability rules, unchanged; the hang drill uses the production [600 s](evidence/drills.md) gateway timeout. Latency, tenant-flood and exporter-down use drill rules. Times are seconds after fault injection: *condition true* is when the alert expression first held, *paged* is when the incident notification was delivered (including each production rule's one-minute hold), *resolved* is incident resolution.
 
-| Fault | Result | MTTD (s) | Notify (s) | MTTR (s) |
-|---|---|---:|---:|---:|
-| Backend down | FIRED | [38.363](evidence/drills.md) | [0.012](evidence/drills.md) | [98.389](evidence/drills.md) |
-| Latency | FIRED | [28.537](evidence/drills.md) | [0.008](evidence/drills.md) | [43.545](evidence/drills.md) |
-| Upstream errors | FIRED | [33.112](evidence/drills.md) | [0.008](evidence/drills.md) | [93.133](evidence/drills.md) |
-| Hang | MISSED | — | — | — |
-| Tenant flood | FIRED | [6.664](evidence/drills.md) | [0.007](evidence/drills.md) | [21.673](evidence/drills.md) |
-| Exporter down | FIRED | [17.429](evidence/drills.md) | [0.013](evidence/drills.md) | [32.436](evidence/drills.md) |
+| Fault | Rules | Result | Alert | Condition true | Paged | Resolved |
+|---|---|---|---|---:|---:|---:|
+| Backend down | production | FIRED | GatewayServerErrors | [19.6](evidence/drills.md) | [79.6](evidence/drills.md) | [184.7](evidence/drills.md) |
+| Upstream errors | production | FIRED | GatewayServerErrors | [32.9](evidence/drills.md) | [92.9](evidence/drills.md) | [182.9](evidence/drills.md) |
+| Hang | production | FIRED | GatewayStalled | [19.0](evidence/drills.md) | [79.0](evidence/drills.md) | [94.0](evidence/drills.md) |
+| Latency | drill | FIRED | GatewayTTFTBurn | [16.4](evidence/drills.md) | [16.4](evidence/drills.md) | [31.4](evidence/drills.md) |
+| Tenant flood | drill | FIRED | DrillFault | [20.1](evidence/drills.md) | [20.1](evidence/drills.md) | [35.1](evidence/drills.md) |
+| Exporter down | drill | FIRED | DrillFault | [22.5](evidence/drills.md) | [22.6](evidence/drills.md) | [37.6](evidence/drills.md) |
 
-The first real-signal drill missed the hang after [65 s](evidence/drills.md). A request that times out can leave the TTFT histogram without successful samples. That gap prompted the follow-up `availability.yml` rules. The availability-rule revision and re-drill measurements are pending committed evidence. [Original drill record](evidence/drills.json)
+**What the drills changed.** The first real-signal run missed the hang after [65 s](evidence/drills.md): the gateway had returned [168](evidence/drills.md) HTTP 504s, the TTFT burn rule had no successful samples, and production had no availability alert. With the production timeout, a hung backend would not have produced a 504 for ten minutes. The fix added a 5xx-only error counter and two production rules, `GatewayServerErrors` and `GatewayStalled` ([rules](../monitoring/rules/availability.yml), promtool-tested). In the re-run the hang pages at [79.0](evidence/drills.md) seconds. [Drill report](evidence/drills.md) · [Raw timestamps](evidence/drills.json)
 
 ## Resource governance
 
@@ -67,7 +67,7 @@ The daily usage export aggregates requests, tokens and rejections by tenant acro
 ## Limits
 
 - Serving experiments in this submission used a mock backend on CPU. The historical B200 sweep is separate evidence used for model fitting. The submission has no new measured B200 serving run.
-- The operator reported that the shared GPU remained occupied and the idle-gated watcher stopped without launching. The watcher timestamps are pending a committed operator log.
+- The shared GPU stayed occupied by another user's process ([14820](evidence/gpu_access.md) to [47878](evidence/gpu_access.md) MiB in use), so the idle-gated watcher was refused [169](evidence/gpu_access.md) times by mid-afternoon on 14 Dec and exited without launching. The gate was never weakened. [GPU access record](evidence/gpu_access.md)
 - The sealed BurstGPT held-out partition was never used. [Split and scoring protocol](f4_v2_results.md)
 
 For updates, make each numeric claim the text of an inline link to its committed evidence. Run `python scripts/check_results_numbers.py` after committing the cited evidence. The dashboard links count its JSON entries, and the lock link rounds the stored APE fraction to the displayed percentage.
