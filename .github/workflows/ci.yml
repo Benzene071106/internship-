@@ -84,3 +84,20 @@ jobs:
         run: python -m pip install -e .
       - name: Evaluate every file in changes/
         run: python scripts/f2_gate.py
+
+  monitoring-rules:
+    name: Prometheus rule checks and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Install Prometheus tools (checksummed)
+        run: bash monitoring/install_prometheus.sh
+      - name: Check and unit-test predictive rules
+        working-directory: monitoring/rules
+        run: |
+          "$HOME/opt/bin/promtool" check rules predictive.yml
+          "$HOME/opt/bin/promtool" test rules predictive_test.yml
+

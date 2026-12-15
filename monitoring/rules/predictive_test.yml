@@ -1,0 +1,124 @@
+# promtool test rules monitoring/rules/predictive_test.yml
+rule_files: [predictive.yml]
+evaluation_interval: 1m
+
+tests:
+  # Disk at 20% free and losing 1% of 100 GiB per 10 minutes: empty in ~3h20m.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{host="dgx",mountpoint="/data",fstype="ext4"}'
+        values: '21474836480-107374182x120'
+      - series: 'node_filesystem_size_bytes{host="dgx",mountpoint="/data",fstype="ext4"}'
+        values: '107374182400x120'
+    alert_rule_test:
+      # Trend is clear within minutes, but "for: 10m" holds the page back.
+      - eval_time: 8m
+        alertname: HostDiskWillFillIn4h
+        exp_alerts: []
+      # Fires with ~3h of the ~3h20m runway left.
+      - eval_time: 15m
+        alertname: HostDiskWillFillIn4h
+        exp_alerts:
+          - exp_labels: {severity: ticket, host: dgx, mountpoint: /data, fstype: ext4}
+            exp_annotations:
+              summary: "dgx /data is on track to fill within 4 hours"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/HostDiskWillFillIn4h.md
+
+  # Same low level but flat: no trend, so no alert.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{host="dgx",mountpoint="/data",fstype="ext4"}'
+        values: '21474836480+0x120'
+      - series: 'node_filesystem_size_bytes{host="dgx",mountpoint="/data",fstype="ext4"}'
+        values: '107374182400x120'
+    alert_rule_test:
+      - eval_time: 120m
+        alertname: HostDiskWillFillIn4h
+        exp_alerts: []
+
+  # Fast decline on a mostly empty disk (60% free): trend alone must not page.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{host="dgx",mountpoint="/data",fstype="ext4"}'
+        values: '64424509440-536870912x60'
+      - series: 'node_filesystem_size_bytes{host="dgx",mountpoint="/data",fstype="ext4"}'
+        values: '107374182400x60'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HostDiskWillFillIn4h
+        exp_alerts: []
+
+  # Memory: 16 GiB total, 3 GiB available, losing 64 MiB/min -> out in ~48 min.
+  - interval: 1m
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{host="dgx"}'
+        values: '3221225472-67108864x45'
+      - series: 'node_memory_MemTotal_bytes{host="dgx"}'
+        values: '17179869184x45'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: HostMemoryWillExhaustIn1h
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HostMemoryWillExhaustIn1h
+        exp_alerts:
+          - exp_labels: {severity: ticket, host: dgx}
+            exp_annotations:
+              summary: "dgx available memory is on track to run out within 1 hour"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/HostMemoryWillExhaustIn1h.md
+
+  # KV cache climbing 2 points per minute from 0.62: reaches 0.95 at ~16.5 min.
+  # The trend condition holds from minute 7; with "for: 2m" the page fires at
+  # minute 9, about 7 minutes before saturation.
+  - interval: 1m
+    input_series:
+      - series: 'vllm:kv_cache_usage_perc{instance="vllm"}'
+        values: '0.62+0.02x20'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KVCacheWillSaturateIn10m
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: KVCacheWillSaturateIn10m
+        exp_alerts:
+          - exp_labels: {severity: page, instance: vllm}
+            exp_annotations:
+              summary: "vLLM KV cache is on track to saturate within 10 minutes; preemptions and TTFT spikes follow"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/KVCacheWillSaturateIn10m.md
+
+  # KV cache high but steady: no page.
+  - interval: 1m
+    input_series:
+      - series: 'vllm:kv_cache_usage_perc{instance="vllm"}'
+        values: '0.85+0x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: KVCacheWillSaturateIn10m
+        exp_alerts: []
+
+  # Waiting queue growing by one request per minute from 10.
+  - interval: 1m
+    input_series:
+      - series: 'vllm:num_requests_waiting{instance="vllm"}'
+        values: '10+1x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RequestQueueBuilding
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: RequestQueueBuilding
+        exp_alerts:
+          - exp_labels: {severity: ticket, instance: vllm}
+            exp_annotations:
+              summary: "vLLM waiting queue has grown for 5 minutes; latency SLO burn is likely next"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/RequestQueueBuilding.md
+
+  # Large but draining queue: no alert.
+  - interval: 1m
+    input_series:
+      - series: 'vllm:num_requests_waiting{instance="vllm"}'
+        values: '40-1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: RequestQueueBuilding
+        exp_alerts: []
