@@ -4,7 +4,7 @@ The platform combines serving observability, proactive operations, incident mana
 
 ## Unified observability
 
-- The Fleet Grafana dashboard has [22 panels](../monitoring/demo/dashboards/fleet.json#panel-count) across [5 rows](../monitoring/demo/dashboards/fleet.json#row-count). It covers hosts, the GPU tier, serving SLOs, proactive alerts and incidents, and tenant governance.
+- The Fleet Grafana dashboard has [28 panels](../monitoring/demo/dashboards/fleet.json#panel-count) across [5 rows](../monitoring/demo/dashboards/fleet.json#row-count). It covers hosts, the GPU tier, serving SLOs, proactive alerts and incidents, and tenant governance.
 - The gateway links request logs to OpenTelemetry spans, propagates W3C trace context, and records the first-token event. OTLP export was verified against a local receiver with the mock backend. [Tracing design](tracing.md) · [OTLP verification](evidence/submission_checks.md)
 - The NVML exporter exposes GPU resource and health metrics. The Compose demo provisions node_exporter for host metrics, with mock vLLM and the gateway scraped alongside it. The laptop demo supplies no GPU telemetry. [NVML exporter](../exporter/nvml_exporter.py) · [Prometheus targets](../monitoring/demo/prometheus.yml)
 
