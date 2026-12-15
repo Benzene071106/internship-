@@ -5,3 +5,5 @@ expr: |-
   (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{$selector,le=$edge}[$short])) / sum by (group) (rate(gateway_ttft_seconds_count{$selector}[$short]))) > $limit
 labels:
   severity: $severity
+annotations:
+  runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
