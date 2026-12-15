@@ -31,8 +31,23 @@ def test_layout_and_targets():
             assert p["targets"] and all(t["expr"].strip() for t in p["targets"]), p["title"]
             assert p["datasource"]["uid"] == "${datasource}"
     rows = [p["title"] for p in panels if p["type"] == "row"]
-    assert rows == ["Fleet hosts (node_exporter)", "GPU tier (NVML exporter, vLLM)", "Serving SLOs (gateway)",
-                    "Proactive alerts and incidents", "Tenant governance"]
+    assert rows == ["Hosts", "GPU tier", "Serving SLOs", "Alerts and incidents", "Tenant governance"]
+    # The status strip sits above the first row and answers "is anything wrong right now?"
+    strip = [p for p in panels if p["type"] == "stat" and p["gridPos"]["y"] == 0]
+    assert [p["title"] for p in strip] == ["Hosts down", "Paging alerts", "Open incidents", "Worst TTFT p95 vs SLO",
+                                           "Request rate", "5xx errors", "Rejected by policy"]
+    assert sum(p["gridPos"]["w"] for p in strip) == 24
+
+
+def test_slo_lines_come_from_config():
+    import yaml
+
+    targets = {float(c["ttft_p95_s"]) for c in yaml.safe_load(
+        (ROOT / "configs" / "slos.yaml").read_text(encoding="utf-8"))["targets"].values()}
+    dashboard = json.loads(JSON.read_text(encoding="utf-8"))
+    ttft = next(p for p in dashboard["panels"] if p["title"].startswith("TTFT p95 by group"))
+    lines = {float(t["expr"][len("vector("):-1]) for t in ttft["targets"] if t["expr"].startswith("vector(")}
+    assert lines == targets
 
 
 def test_demo_prometheus_scrapes_hosts_and_loads_predictive_rules():
