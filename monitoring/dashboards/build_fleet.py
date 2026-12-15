@@ -132,7 +132,7 @@ def build():
     for group, target in slos.items():
         by_target.setdefault(target, []).append(group)
     worst_ratio = "max(" + " or ".join(
-        f'{ttft_p95(f",group=~{json.dumps("|".join(groups))}")} / {target:g}'
+        ttft_p95(",group=~" + json.dumps("|".join(groups))) + f" / {target:g}"
         for target, groups in sorted(by_target.items())) + ")"
     requests = 'sum(rate(gateway_requests_total{probe="0"}[5m]))'
     server_errors = '(sum(rate(gateway_server_errors_total{probe="0"}[5m])) or vector(0))'

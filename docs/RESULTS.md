@@ -5,6 +5,9 @@ The platform combines serving observability, proactive operations, incident mana
 ## Unified observability
 
 - The Fleet Grafana dashboard has [28 panels](../monitoring/demo/dashboards/fleet.json#panel-count) across [5 rows](../monitoring/demo/dashboards/fleet.json#row-count). It covers hosts, the GPU tier, serving SLOs, proactive alerts and incidents, and tenant governance.
+- **Real telemetry.** The DGX streams host metrics and read-only B200 NVML counters over SSH into Prometheus. The laptop demo has no GPU, so the GPU tier shows "not connected" rather than faking data.
+- The **Ops Console** puts status, fleet and GPU telemetry, serving SLOs, throughput, error and rejection rates, and incident actions on one page.
+
 - The gateway links request logs to OpenTelemetry spans, propagates W3C trace context, and records the first-token event. OTLP export was verified against a local receiver with the mock backend. [Tracing design](tracing.md) · [OTLP verification](evidence/submission_checks.md)
 - The NVML exporter exposes GPU resource and health metrics. The Compose demo provisions node_exporter for host metrics, with mock vLLM and the gateway scraped alongside it. The laptop demo supplies no GPU telemetry. [NVML exporter](../exporter/nvml_exporter.py) · [Prometheus targets](../monitoring/demo/prometheus.yml)
 
@@ -60,7 +63,7 @@ The daily usage export aggregates requests, tokens and rejections by tenant acro
 | Feature | Result |
 |---|---|
 | F1 response curves | **CANDIDATE.** The locked chunk-log-queue model had [35.7%](../configs/f1_deployment_lock.json#inner_median_ape_percent) inner median TTFT p95 APE on the historical B200 sweep. This is an inner selection statistic. Clean independent confirmation remains open. [Gate state](../configs/f1_gate_state.json) · [Confirmation protocol](f1_clean_confirmation_protocol.md) |
-| F2 pre-flight | **PASS**, **RISKY**, **BLOCK**, or **UNKNOWN**, with reasons and an audit record. CI fails RISKY and BLOCK. A CANDIDATE validation gate can leave a verdict UNKNOWN. [Verdict definitions](f2_preflight.md) |
+| F2 pre-flight | **PASS**, **RISKY**, **BLOCK**, or **UNKNOWN**, with reasons and an audit record. CI fails RISKY and BLOCK, and the Ops Console answers "what if?" interactively with the same code. A CANDIDATE validation gate can leave a verdict UNKNOWN. [Verdict definitions](f2_preflight.md) · [Console](console.md) |
 | F3 attribution | **Modelled.** Shapley shares allocate predicted excess latency among tenants under the simulator's assumptions. The method can flag non-load causes and low-confidence rankings. [Attribution method](f3_blame.md) |
 | F4 forecasting | **Negative result.** On onset-only test origins, ROC-AUC was [0.5000](f4_v2_results.md) for every group except ChatGPT-API, and [0.5455](f4_v2_results.md) for ChatGPT-API. No validation alarm rule was found for any group. The onset labels used formula-generated TTFT on chronological FIT data. [Forecast evidence](f4_v2_results.md) |
 
