@@ -6,7 +6,9 @@ Requires Docker Compose on the laptop. From the repository root, run:
 docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml up --build -d
 ```
 
-Open [Grafana](http://127.0.0.1:13000/) or the
+Open [Grafana](http://127.0.0.1:13000/) the
+[Fleet dashboard](http://127.0.0.1:13000/d/ops-fleet/ops-fleet) (hosts, GPU tier, SLOs, proactive alerts,
+incidents, tenant usage), or the
 [gateway dashboard](http://127.0.0.1:13000/d/ops-preflight-gateway/ops-pre-flight-7c-gateway).
 [Prometheus targets](http://127.0.0.1:19090/targets) show the gateway and
 mock vLLM scrapes. Both published ports bind to laptop loopback. Grafana

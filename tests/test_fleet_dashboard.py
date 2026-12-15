@@ -1,0 +1,43 @@
+"""The Fleet dashboard JSON matches its generator and is well formed."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "monitoring" / "dashboards" / "build_fleet.py"
+JSON = ROOT / "monitoring" / "demo" / "dashboards" / "fleet.json"
+
+
+def test_committed_json_matches_generator():
+    generated = subprocess.run([sys.executable, str(BUILD)], capture_output=True, text=True, check=True).stdout
+    assert json.loads(generated) == json.loads(JSON.read_text(encoding="utf-8")), \
+        "run: python monitoring/dashboards/build_fleet.py > monitoring/demo/dashboards/fleet.json"
+
+
+def test_layout_and_targets():
+    dashboard = json.loads(JSON.read_text(encoding="utf-8"))
+    panels = dashboard["panels"]
+    assert len({p["id"] for p in panels}) == len(panels)
+    cells = set()
+    for p in panels:
+        g = p["gridPos"]
+        assert g["x"] + g["w"] <= 24
+        for x in range(g["x"], g["x"] + g["w"]):
+            for y in range(g["y"], g["y"] + g["h"]):
+                assert (x, y) not in cells, p["title"]
+                cells.add((x, y))
+        if p["type"] != "row":
+            assert p["targets"] and all(t["expr"].strip() for t in p["targets"]), p["title"]
+            assert p["datasource"]["uid"] == "${datasource}"
+    rows = [p["title"] for p in panels if p["type"] == "row"]
+    assert rows == ["Fleet hosts (node_exporter)", "GPU tier (NVML exporter, vLLM)", "Serving SLOs (gateway)",
+                    "Proactive alerts and incidents", "Tenant governance"]
+
+
+def test_demo_prometheus_scrapes_hosts_and_loads_predictive_rules():
+    import yaml
+
+    config = yaml.safe_load((ROOT / "monitoring" / "demo" / "prometheus.yml").read_text(encoding="utf-8"))
+    assert "/etc/prometheus/predictive.yml" in config["rule_files"]
+    assert any(job["job_name"] == "node" for job in config["scrape_configs"])
