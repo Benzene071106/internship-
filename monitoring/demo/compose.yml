@@ -16,6 +16,20 @@ services:
       - "127.0.0.1:16686:16686"
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
+  console:
+    build: .
+    command: ["python", "-u", "-m", "console.server"]
+    working_dir: /repo
+    volumes:
+      - ../..:/repo:ro
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PROM_URL: http://prometheus:9090
+      CONSOLE_HOST: 0.0.0.0
+      CONSOLE_AUDIT: /tmp/console-audit.sqlite
+    ports:
+      - "127.0.0.1:13001:13001"
+    depends_on: [prometheus]
   node-exporter:
     image: prom/node-exporter:v1.9.1
   prometheus:

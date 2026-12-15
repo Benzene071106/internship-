@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ops Console · Track 5</title>
+<style>
+:root{
+  --bg:#0a0a0d; --panel:#111117; --panel2:#15151d; --line:#22222c; --line2:#2c2c38;
+  --fg:#ececf1; --muted:#8a8a99; --dim:#5d5d6b;
+  --violet:#8b7cf6; --violet-soft:rgba(139,124,246,.14);
+  --green:#3ecf8e; --amber:#f5a524; --red:#f0506e; --blue:#5aa8ff; --grey:#6b6b78;
+  --mono:ui-monospace,"JetBrains Mono","SFMono-Regular",Menlo,Consolas,monospace;
+  --sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--violet);text-decoration:none}
+.layout{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+aside{border-right:1px solid var(--line);padding:22px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;background:#0c0c10}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.01em}
+.brand .logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--violet),#5b4fd6);display:grid;place-items:center;font:600 11px var(--mono);color:#fff}
+.brand small{display:block;font:500 10px var(--mono);color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:#c9c9d4;font-size:13.5px}
+nav a span{font:11px var(--mono);color:var(--dim);width:18px}
+nav a:hover,nav a.active{background:var(--violet-soft);color:#fff}
+nav a.active{box-shadow:inset 2px 0 0 var(--violet)}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel)}
+.eyebrow{font:500 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--violet)}
+.eyebrow.muted{color:var(--muted)}
+.legend div{display:flex;align-items:center;gap:8px;font-size:12px;color:#b8b8c4;margin-top:6px}
+main{padding:22px 34px 80px;max-width:1280px}
+.strip{display:grid;grid-template-columns:repeat(7,1fr);border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.strip>div{padding:10px 14px;border-right:1px solid var(--line);min-width:0}
+.strip>div:last-child{border-right:0}
+.strip .k{font:500 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.strip .v{font:600 13.5px var(--mono);margin-top:3px;display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--grey)}
+.dot.ok{background:var(--green)} .dot.warn{background:var(--amber)} .dot.bad{background:var(--red);box-shadow:0 0 0 3px rgba(240,80,110,.18)}
+.dot.model{background:var(--violet)} .dot.syn{background:var(--amber)} .dot.off{background:var(--grey)} .dot.live{background:var(--green)}
+header.hero{margin:26px 0 8px;display:flex;justify-content:space-between;gap:20px;align-items:flex-start}
+h1{font-size:30px;letter-spacing:-.02em;margin:6px 0 6px;font-weight:700}
+.lead{color:#b9b9c6;max-width:760px;margin:0}
+.lead b{color:#fff}
+.pills{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:999px;padding:4px 11px;font-size:12px;color:#cfcfda;background:var(--panel2);white-space:nowrap}
+.pill.violet{border-color:rgba(139,124,246,.45);background:var(--violet-soft);color:#ddd8ff}
+hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+section{margin-top:34px;scroll-margin-top:16px}
+.sh{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.num{font:600 11px var(--mono);color:#cfc9ff;background:var(--violet-soft);border:1px solid rgba(139,124,246,.35);border-radius:6px;padding:2px 6px}
+h2{font-size:18px;margin:0;font-weight:650;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:2px 0 14px;max-width:880px;font-size:13.5px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:1fr 1fr} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+.card{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:16px 16px 14px;position:relative;min-width:0}
+.card h3{font-size:13.5px;margin:0;font-weight:600;color:#e4e4ec}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.badge{font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;border-radius:999px;padding:3px 8px;display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line2);color:#c9c9d4;white-space:nowrap}
+.badge.live{border-color:rgba(62,207,142,.35);color:#9eeac6}
+.badge.model{border-color:rgba(139,124,246,.45);color:#cfc9ff}
+.badge.syn{border-color:rgba(245,165,36,.4);color:#f7cf86}
+.badge.off{color:#9a9aa6}
+.gauge{display:flex;gap:16px;align-items:center}
+.gauge svg{flex:none}
+.kv{flex:1;min-width:0}
+.kv div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0;font-size:13px;gap:8px}
+.kv div:last-child{border-bottom:0}
+.kv span:first-child{color:var(--muted)}
+.kv span:last-child{font:600 12.5px var(--mono)}
+.spark{margin-top:10px}
+.empty{color:var(--dim);font-size:13px;padding:18px 0;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font:500 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line)}
+td.m{font-family:var(--mono);font-size:12.5px}
+.bar{height:6px;border-radius:4px;background:#1c1c25;position:relative;overflow:hidden;min-width:90px}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:4px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+select,input[type=range]{accent-color:var(--violet)}
+select{background:var(--panel2);color:var(--fg);border:1px solid var(--line2);border-radius:8px;padding:6px 9px;font:13px var(--sans)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
+.seg button{background:transparent;color:#c9c9d4;border:0;padding:6px 11px;font:12px var(--mono);cursor:pointer}
+.seg button.on{background:var(--violet-soft);color:#fff}
+.verdict{font:700 22px var(--mono);letter-spacing:.02em}
+.v-PASS{color:var(--green)} .v-RISKY{color:var(--red)} .v-BLOCK{color:var(--red)} .v-UNKNOWN{color:var(--amber)}
+.note{font-size:12.5px;color:var(--muted);margin-top:8px}
+.list div{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.list div:last-child{border-bottom:0}
+.sev{font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.08em;border-radius:5px;padding:2px 6px}
+.sev.page{background:rgba(240,80,110,.16);color:#ff9fb2} .sev.ticket{background:rgba(245,165,36,.14);color:#f7cf86}
+.big{font:700 34px var(--mono);letter-spacing:-.02em}
+footer{color:var(--dim);font-size:12px;margin-top:50px}
+@media (max-width:1100px){.layout{grid-template-columns:1fr}aside{display:none}.g4{grid-template-columns:1fr 1fr}.g3,.g2{grid-template-columns:1fr}.strip{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <div class="brand"><div class="logo">OP</div><div>Ops Console<small>Track 5 · B200</small></div></div>
+  <nav id="nav">
+    <a href="#status" class="active"><span>01</span>Status</a>
+    <a href="#fleet"><span>02</span>Fleet &amp; GPU</a>
+    <a href="#serving"><span>03</span>Serving SLOs</a>
+    <a href="#twin"><span>04</span>Causal twin</a>
+    <a href="#incidents"><span>05</span>Alerts &amp; incidents</a>
+    <a href="#tenants"><span>06</span>Tenants</a>
+  </nav>
+  <div class="box">
+    <div class="eyebrow">— Data source</div>
+    <div style="margin-top:6px;font-size:13px" id="src">connecting…</div>
+    <div class="note" id="jobs"></div>
+  </div>
+  <div class="box legend">
+    <div class="eyebrow muted">— Where numbers come from</div>
+    <div><span class="dot live"></span>Live — Prometheus, now</div>
+    <div><span class="dot model"></span>Model — locked F1 twin</div>
+    <div><span class="dot syn"></span>Synthetic — demo fixture</div>
+    <div><span class="dot off"></span>Not connected</div>
+  </div>
+  <div style="margin-top:auto" class="note">Grafana for drill-down · <a href="https://github.com/Benzene071106/internship-" target="_blank" rel="noopener">Source ↗</a></div>
+</aside>
+
+<main>
+  <div class="strip" id="strip"></div>
+
+  <header class="hero">
+    <div>
+      <div class="eyebrow">— Operations · live</div>
+      <h1>Is anything wrong right now?</h1>
+      <p class="lead">Live state of the GPU fleet, the serving SLOs and open incidents, and — from the causal twin — <b>what a change would do before you make it</b>.</p>
+    </div>
+    <div class="pills" id="heropills"></div>
+  </header>
+  <hr>
+
+  <section id="status">
+    <div class="sh"><span class="num">01</span><h2>Status</h2></div>
+    <p class="sub">The checks an operator looks at first. Green only when a live signal says so; grey when the source is not connected.</p>
+    <div class="grid g2">
+      <div class="card"><div class="ch"><h3>Overall</h3><span class="badge live" id="overallbadge"><span class="dot live"></span>live</span></div>
+        <div class="gauge"><svg id="overallgauge" width="150" height="150"></svg><div class="kv" id="checks"></div></div></div>
+      <div class="card"><div class="ch"><h3>Request rate (1 h)</h3><span id="reqbadge"></span></div>
+        <div class="big" id="reqnow">—</div><svg class="spark" id="reqspark" width="100%" height="90"></svg></div>
+    </div>
+  </section>
+
+  <section id="fleet">
+    <div class="sh"><span class="num">02</span><h2>Fleet &amp; GPU</h2></div>
+    <p class="sub">Host and B200 telemetry. Dashed values are <b>projections</b> from the same trend maths the predictive alerts use.</p>
+    <div class="grid g3" id="fleetcards"></div>
+  </section>
+
+  <section id="serving">
+    <div class="sh"><span class="num">03</span><h2>Serving SLOs</h2></div>
+    <p class="sub">Gateway TTFT p95 per tenant group against its target in <code>configs/slos.yaml</code>.</p>
+    <div class="card"><div class="ch"><h3>Per group</h3><span id="servingbadge"></span></div><div id="servingtable"></div></div>
+  </section>
+
+  <section id="twin">
+    <div class="sh"><span class="num">04</span><h2>Causal twin</h2></div>
+    <p class="sub">F1 response curves fitted on the measured historical B200 sweep, and F2 — <b>the verdict for a change before it is made</b>, from the same code as the CI gate. Model estimates, not measurements.</p>
+    <div class="grid g2">
+      <div class="card"><div class="ch"><h3>F1 · TTFT p95 vs concurrency</h3><span class="badge model"><span class="dot model"></span>model + measured</span></div>
+        <div class="controls"><div class="seg" id="shapeseg"></div></div>
+        <svg id="curve" width="100%" height="300"></svg>
+        <div class="note" id="curvenote"></div></div>
+      <div class="card"><div class="ch"><h3>F2 · What if?</h3><span class="badge model"><span class="dot model"></span>model</span></div>
+        <div class="controls">
+          <select id="wgroup"></select>
+          <span class="note" style="margin:0">Concurrency <b id="wcval" style="font-family:var(--mono);color:#fff">64</b></span>
+        </div>
+        <input type="range" id="wc" min="1" max="256" value="64" style="width:100%">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;gap:10px">
+          <div><div class="eyebrow muted">Verdict</div><div class="verdict" id="wverdict">…</div></div>
+          <div class="kv" style="max-width:270px" id="wkv"></div>
+        </div>
+        <div class="note" id="wreason"></div></div>
+    </div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><div class="ch"><h3>F3 · Who caused the breach</h3><span class="badge syn"><span class="dot syn"></span>synthetic</span></div>
+        <div id="blame" class="empty">loading…</div>
+        <div class="note">Shapley attribution of predicted excess latency across tenants, on the demo fixture. Not yet run on a measured incident.</div></div>
+      <div class="card"><div class="ch"><h3>F4 · Breach forecast</h3><span class="badge off"><span class="dot off"></span>not demonstrated</span></div>
+        <div class="big" style="font-size:26px;color:var(--amber)">AUC ≈ 0.50</div>
+        <div class="note">On chronological BurstGPT test days the forecaster ranked breach onsets no better than chance, and no alarm rule passed validation. Reported as a negative result (<a href="https://github.com/Benzene071106/internship-/blob/main/docs/f4_v2_results.md" target="_blank" rel="noopener">evidence</a>). Proactive alerts above use trend rules instead.</div></div>
+    </div>
+  </section>
+
+  <section id="incidents">
+    <div class="sh"><span class="num">05</span><h2>Alerts &amp; incidents</h2></div>
+    <p class="sub">Firing page/ticket alerts, predictive trend alerts, and the incident book.</p>
+    <div class="grid g3">
+      <div class="card"><div class="ch"><h3>Firing alerts</h3><span id="alertsbadge"></span></div><div class="list" id="alerts"></div></div>
+      <div class="card"><div class="ch"><h3>Predictive</h3><span id="predbadge"></span></div><div class="list" id="predictive"></div></div>
+      <div class="card"><div class="ch"><h3>Incident book</h3><span id="incbadge"></span></div><div id="incidents-box"></div></div>
+    </div>
+  </section>
+
+  <section id="tenants">
+    <div class="sh"><span class="num">06</span><h2>Tenants</h2></div>
+    <p class="sub">Usage and policy rejections per tenant group (429 = cap or quota working, not an outage).</p>
+    <div class="card"><div class="ch"><h3>Last hour</h3><span id="tenantbadge"></span></div><div id="tenanttable"></div></div>
+  </section>
+
+  <footer>Refreshes every 15 s · numbers are never filled in when a source is missing.</footer>
+</main>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const C = {green:"#3ecf8e", amber:"#f5a524", red:"#f0506e", violet:"#8b7cf6", grey:"#6b6b78", line:"#22222c", muted:"#8a8a99", blue:"#5aa8ff"};
+const fmt = (v, d=1, u="") => v == null ? "—" : `${v.toFixed(d)}${u}`;
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const badge = (kind, text) => `<span class="badge ${kind}"><span class="dot ${kind}"></span>${text}</span>`;
+const LIVE = badge("live","live"), OFF = (t="not connected") => badge("off", t);
+
+function gauge(svg, frac, colour, label, sub) {
+  const r = 58, c = 75, len = Math.PI * 1.5 * r;
+  const f = frac == null ? 0 : Math.max(0, Math.min(1, frac));
+  svg.setAttribute("viewBox", "0 0 150 150");
+  const arc = `M ${c + r*Math.cos(Math.PI*0.75)} ${c + r*Math.sin(Math.PI*0.75)} A ${r} ${r} 0 1 1 ${c + r*Math.cos(Math.PI*0.25)} ${c + r*Math.sin(Math.PI*0.25)}`;
+  svg.innerHTML = `<path d="${arc}" fill="none" stroke="#1d1d27" stroke-width="10" stroke-linecap="round"/>
+    <path d="${arc}" fill="none" stroke="${frac==null?C.grey:colour}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${len*f} ${len}"/>
+    <text x="75" y="80" text-anchor="middle" fill="#ececf1" font-family="ui-monospace,monospace" font-size="24" font-weight="700">${esc(label)}</text>
+    <text x="75" y="100" text-anchor="middle" fill="${C.muted}" font-size="10.5">${esc(sub)}</text>`;
+}
+
+function spark(svg, series, colour, opts={}) {
+  const W = svg.clientWidth || 300, H = +svg.getAttribute("height") || 70;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (!series || series.length < 2) { svg.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="${C.grey}" font-size="12">no history</text>`; return; }
+  const xs = series.map(p=>p[0]), ys = series.map(p=>p[1]);
+  const lo = opts.min ?? Math.min(...ys), hi = opts.max ?? Math.max(...ys, lo + 1e-9);
+  const X = t => 4 + (t - xs[0]) / (xs[xs.length-1] - xs[0] || 1) * (W - 8);
+  const Y = v => H - 6 - (v - lo) / (hi - lo || 1) * (H - 12);
+  const d = series.map((p,i)=>`${i?"L":"M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+  svg.innerHTML = `<path d="${d} L${X(xs[xs.length-1])},${H} L${X(xs[0])},${H} Z" fill="${colour}" opacity=".10"/>
+    <path d="${d}" fill="none" stroke="${colour}" stroke-width="1.8"/>`;
+}
+
+function level(v, warn, bad, lowerIsBad=false) {
+  if (v == null) return "off";
+  if (lowerIsBad) return v <= bad ? "bad" : v <= warn ? "warn" : "ok";
+  return v >= bad ? "bad" : v >= warn ? "warn" : "ok";
+}
+const colourOf = l => ({ok:C.green, warn:C.amber, bad:C.red, off:C.grey})[l];
+
+function render(s) {
+  const n = s.now, gw = n.requests != null, notifier = n.incidents_open != null, gpu = n.gpu_util != null, hosts = n.hosts_total != null;
+  $("src").innerHTML = `<span class="dot ${s.reachable?"live":"off"}" style="display:inline-block;margin-right:6px"></span>${esc(s.source)}`;
+  $("jobs").textContent = s.reachable ? `Scraping: ${s.jobs.join(", ") || "nothing"}` : "Prometheus not reachable";
+
+  const worst = Object.entries(s.groups).map(([g,v]) => v.ttft_p95 != null && s.slos[g] ? v.ttft_p95 / s.slos[g] : null).filter(x=>x!=null);
+  const worstRatio = worst.length ? Math.max(...worst) : null;
+  const errRatio = gw && n.requests > 0 ? (n.server_errors || 0) / n.requests : (gw ? 0 : null);
+  const hostsDown = hosts ? n.hosts_total - (n.hosts_up || 0) : null;
+  const cells = [
+    ["Source", s.reachable ? "ok" : "bad", s.reachable ? (s.source === "Grafana Cloud" ? "Grafana Cloud" : "local Prometheus") : "unreachable"],
+    ["Hosts", hosts ? (hostsDown ? "bad" : "ok") : "off", hosts ? `${n.hosts_up}/${n.hosts_total} up` : "not connected"],
+    ["Paging", n.paging ? "bad" : (s.reachable ? "ok" : "off"), s.reachable ? `${n.paging || 0} firing` : "—"],
+    ["Incidents", notifier ? (n.incidents_open ? "warn" : "ok") : "off", notifier ? `${n.incidents_open} open` : "not connected"],
+    ["TTFT vs SLO", worstRatio == null ? "off" : level(worstRatio, .8, 1), worstRatio == null ? "no traffic" : `${Math.round(worstRatio*100)}% worst`],
+    ["5xx", errRatio == null ? "off" : level(errRatio, .01, .05), errRatio == null ? "no traffic" : `${(errRatio*100).toFixed(1)}%`],
+    ["GPU", gpu ? level(n.gpu_mem, 85, 95) : "off", gpu ? `${fmt(n.gpu_util,0,"%")} · ${fmt(n.gpu_temp,0,"°C")}` : "not connected"],
+  ];
+  $("strip").innerHTML = cells.map(([k,l,v]) => `<div><div class="k">${k}</div><div class="v"><span class="dot ${l}"></span>${esc(v)}</div></div>`).join("");
+
+  const checks = cells.slice(1);
+  const known = checks.filter(c=>c[1] !== "off"), bad = known.filter(c=>c[1]==="bad").length, warn = known.filter(c=>c[1]==="warn").length;
+  const score = known.length ? (known.length - bad - warn*0.5) / known.length : null;
+  const state = !known.length ? "off" : bad ? "bad" : warn ? "warn" : "ok";
+  gauge($("overallgauge"), score, colourOf(state), score == null ? "—" : `${Math.round(score*100)}%`, `${known.length}/${checks.length} checks live`);
+  $("checks").innerHTML = checks.map(([k,l,v]) => `<div><span><span class="dot ${l}" style="display:inline-block;margin-right:8px"></span>${k}</span><span>${esc(v)}</span></div>`).join("");
+  $("heropills").innerHTML = `<span class="pill violet"><span class="dot ${state==="ok"?"ok":state}"></span>${state==="ok"?"All live checks healthy":state==="off"?"No live checks":bad?`${bad} check(s) failing`:`${warn} warning(s)`}</span><span class="pill">${esc(s.reachable ? s.source : "offline")}</span>`;
+
+  $("reqbadge").innerHTML = gw ? LIVE : OFF("no gateway");
+  $("reqnow").innerHTML = gw ? `${n.requests.toFixed(2)} <span style="font-size:14px;color:var(--muted)">req/s</span>` : `<span style="color:var(--grey);font-size:20px">No gateway traffic</span>`;
+  spark($("reqspark"), s.history.requests, C.violet, {min:0});
+
+  const cards = [
+    {t:"CPU busy", v:n.cpu, u:"%", l:level(n.cpu,70,90), h:"cpu", src:hosts, rows:[["Now",fmt(n.cpu,1,"%")]]},
+    {t:"Memory available", v:n.mem_avail, u:"%", l:level(n.mem_avail,30,20,true), h:"mem_avail", src:hosts, rows:[["Now",fmt(n.mem_avail,1,"%")],["Projected +1 h",fmt(n.mem_avail_1h==null?null:Math.max(0,Math.min(100,n.mem_avail_1h)),1,"%")]]},
+    {t:"Lowest disk free", v:n.disk_free, u:"%", l:level(n.disk_free,25,15,true), src:hosts, rows:[["Now",fmt(n.disk_free,1,"%")],["Projected +4 h",fmt(n.disk_free_4h==null?null:Math.max(0,Math.min(100,n.disk_free_4h)),1,"%")]]},
+    {t:"GPU utilisation", v:n.gpu_util, u:"%", l:gpu?"ok":"off", h:"gpu_util", src:gpu, rows:[["Now",fmt(n.gpu_util,0,"%")],["Power",fmt(n.gpu_power,0," W")],["Temperature",fmt(n.gpu_temp,0," °C")]]},
+    {t:"GPU memory used", v:n.gpu_mem, u:"%", l:level(n.gpu_mem,85,95), h:"gpu_mem", src:gpu, rows:[["Now",fmt(n.gpu_mem,1,"%")],["Projected +30 min",fmt(n.gpu_mem_30m==null?null:Math.max(0,Math.min(100,n.gpu_mem_30m)),1,"%")]]},
+    {t:"vLLM KV cache", v:n.kv_cache, u:"%", l:level(n.kv_cache,80,95), src:n.kv_cache!=null, rows:[["Now",fmt(n.kv_cache,1,"%")]], off:"vLLM not exporting"},
+  ];
+  $("fleetcards").innerHTML = cards.map((c,i) => `<div class="card"><div class="ch"><h3>${c.t}</h3>${c.src?LIVE:OFF(c.off||"not connected")}</div>
+    <div class="gauge"><svg id="g${i}" width="104" height="104"></svg><div class="kv">${c.rows.map(([a,b])=>`<div><span>${a}</span><span>${b}</span></div>`).join("")}</div></div>
+    ${c.h?`<svg class="spark" id="s${i}" width="100%" height="54"></svg>`:""}</div>`).join("");
+  cards.forEach((c,i) => {
+    gauge($("g"+i), c.v==null?null:c.v/100, colourOf(c.src?c.l:"off"), c.v==null?"—":`${Math.round(c.v)}${c.u}`, c.src?"now":"no source");
+    if (c.h) spark($("s"+i), s.history[c.h], colourOf(c.src?c.l:"off"), {min:0, max:100});
+  });
+
+  const groups = Object.entries(s.groups);
+  $("servingbadge").innerHTML = gw ? LIVE : OFF("no gateway");
+  $("servingtable").innerHTML = !gw || !groups.length ? `<div class="empty">No gateway traffic — the gateway and vLLM are not running on this source.</div>` :
+    `<table><tr><th>Group</th><th>TTFT p95</th><th>SLO</th><th style="width:30%">vs SLO</th><th>Rate</th><th>In flight</th></tr>${groups.map(([g,v])=>{
+      const slo = s.slos[g], r = v.ttft_p95!=null && slo ? v.ttft_p95/slo : null, l = r==null?"off":level(r,.8,1);
+      return `<tr><td>${esc(g)}</td><td class="m">${fmt(v.ttft_p95,2," s")}</td><td class="m">${slo?slo+" s":"—"}</td>
+      <td><div class="bar"><i style="width:${Math.min(100,(r||0)*100)}%;background:${colourOf(l)}"></i></div></td>
+      <td class="m">${fmt(v.group_rate,2)}</td><td class="m">${fmt(v.group_inflight,0)}</td></tr>`}).join("")}</table>`;
+
+  $("alertsbadge").innerHTML = s.reachable ? LIVE : OFF();
+  $("alerts").innerHTML = s.alerts.length ? s.alerts.map(a=>`<div><span class="sev ${esc(a.severity)}">${esc(a.severity)}</span><span>${esc(a.alertname)}</span><span style="margin-left:auto;color:var(--muted);font-size:12px">${esc(a.group||"")}</span></div>`).join("")
+    : `<div class="empty" style="display:block">${s.reachable?"Nothing firing":"—"}</div>`;
+  $("predbadge").innerHTML = s.reachable ? LIVE : OFF();
+  $("predictive").innerHTML = s.predictive.length ? s.predictive.map(a=>`<div><span class="dot ${a.alertstate==="firing"?"bad":"warn"}"></span>${esc(a.alertname)}<span style="margin-left:auto" class="sev ${a.alertstate==="firing"?"page":"ticket"}">${esc(a.alertstate)}</span></div>`).join("")
+    : `<div class="empty" style="display:block">${s.reachable?"No resource trending towards exhaustion":"—"}</div>`;
+  $("incbadge").innerHTML = notifier ? LIVE : OFF();
+  $("incidents-box").innerHTML = notifier ? `<div class="big">${n.incidents_open}</div><div class="note">open incidents</div>` : `<div class="empty">Incident notifier not connected on this source.</div>`;
+
+  $("tenantbadge").innerHTML = gw ? LIVE : OFF("no gateway");
+  const maxTok = Math.max(1, ...groups.map(([,v])=>v.group_tokens||0));
+  $("tenanttable").innerHTML = !gw || !groups.length ? `<div class="empty">No gateway traffic on this source.</div>` :
+    `<table><tr><th>Group</th><th style="width:40%">Tokens (1 h)</th><th>Tokens</th><th>Rejected / failed req/s</th></tr>${groups.map(([g,v])=>`<tr><td>${esc(g)}</td>
+    <td><div class="bar"><i style="width:${(v.group_tokens||0)/maxTok*100}%;background:${C.violet}"></i></div></td>
+    <td class="m">${v.group_tokens==null?"—":Math.round(v.group_tokens).toLocaleString()}</td><td class="m">${fmt(v.group_rejected,2)}</td></tr>`).join("")}</table>`;
+  window.__live = s;
+}
+
+/* ---------------- twin ---------------- */
+let CURVES = null, SHAPE = 1;
+function drawCurve() {
+  const svg = $("curve"), cv = CURVES.curves[SHAPE];
+  const W = svg.clientWidth || 560, H = 300, P = {l:44, r:14, t:14, b:32};
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const xs = [...cv.measured.map(p=>p.c), ...cv.model.map(p=>p.c)];
+  const slo = (window.__slos || {})[$("wgroup").value] ?? Math.min(...Object.values(window.__slos || {"x":3}));
+  const ys = [...cv.measured.map(p=>p.p95), ...cv.model.map(p=>p.upper), slo];
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys) * 1.08;
+  const X = c => P.l + (c - x0) / (x1 - x0 || 1) * (W - P.l - P.r), Y = v => H - P.b - v / y1 * (H - P.t - P.b);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = y1 * i / 4; g += `<line x1="${P.l}" x2="${W-P.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.line}"/><text x="${P.l-8}" y="${Y(v)+4}" text-anchor="end" fill="${C.muted}" font-size="10.5" font-family="ui-monospace,monospace">${v.toFixed(1)}s</text>`; }
+  for (let i = 0; i <= 4; i++) { const c = x0 + (x1-x0)*i/4; g += `<text x="${X(c)}" y="${H-10}" text-anchor="middle" fill="${C.muted}" font-size="10.5" font-family="ui-monospace,monospace">${Math.round(c)}</text>`; }
+  const band = cv.model.length ? `M${cv.model.map(p=>`${X(p.c)},${Y(p.upper)}`).join("L")}L${[...cv.model].reverse().map(p=>`${X(p.c)},${Y(p.p95)}`).join("L")}Z` : "";
+  const line = cv.model.map((p,i)=>`${i?"L":"M"}${X(p.c)},${Y(p.p95)}`).join("");
+  const dots = cv.measured.map(p=>`<circle cx="${X(p.c)}" cy="${Y(p.p95)}" r="3.6" fill="#0a0a0d" stroke="#ececf1" stroke-width="1.5"><title>measured c=${p.c}: ${p.p95.toFixed(2)} s</title></circle>`).join("");
+  const wc = +$("wc").value, inRange = wc >= x0 && wc <= x1;
+  svg.innerHTML = `${g}
+    <line x1="${P.l}" x2="${W-P.r}" y1="${Y(slo)}" y2="${Y(slo)}" stroke="${C.red}" stroke-dasharray="6 6" opacity=".8"/>
+    <text x="${W-P.r}" y="${Y(slo)-6}" text-anchor="end" fill="${C.red}" font-size="10.5" font-family="ui-monospace,monospace">SLO ${slo}s</text>
+    <path d="${band}" fill="${C.violet}" opacity=".16"/><path d="${line}" fill="none" stroke="${C.violet}" stroke-width="2.2"/>${dots}
+    ${inRange?`<line x1="${X(wc)}" x2="${X(wc)}" y1="${P.t}" y2="${H-P.b}" stroke="${C.amber}" stroke-dasharray="3 4"/><text x="${X(wc)+5}" y="${P.t+10}" fill="${C.amber}" font-size="10.5" font-family="ui-monospace,monospace">what-if c=${wc}</text>`:""}
+    <text x="${P.l}" y="${H-1}" fill="${C.dim}" font-size="10">concurrency →</text>`;
+  $("curvenote").innerHTML = `○ measured on B200 (historical sweep ${esc(CURVES.historical_source)}) · <span style="color:var(--violet)">━</span> ${esc(CURVES.model)} model, band = upper bound · inner median error ${(CURVES.inner_median_ape*100).toFixed(1)}% · F1 gate <b>${esc(CURVES.gate)}</b>`;
+}
+
+let wtimer = null;
+function whatif() {
+  $("wcval").textContent = $("wc").value;
+  if (CURVES) drawCurve();
+  clearTimeout(wtimer);
+  wtimer = setTimeout(async () => {
+    const cv = CURVES.curves[SHAPE];
+    const q = new URLSearchParams({prompt: cv.prompt, output: cv.output, concurrency: $("wc").value, group: $("wgroup").value});
+    const r = await (await fetch("/api/twin/whatif?" + q)).json();
+    $("wverdict").className = "verdict v-" + r.verdict; $("wverdict").textContent = r.verdict;
+    const p = r.prediction || {};
+    $("wkv").innerHTML = [["TTFT p95", fmt(p.ttft_p95_s,2," s")], ["Upper bound", fmt(p.ttft_upper_s,2," s")], ["Group SLO", r.slo_s==null?"—":r.slo_s+" s"],
+      ["KV load", p.c_over_kv==null?"—":(p.c_over_kv*100).toFixed(1)+"%"], ["Throughput", fmt(p.throughput_tok_s,0," tok/s")]].map(([a,b])=>`<div><span>${a}</span><span>${b}</span></div>`).join("");
+    $("wreason").textContent = r.reason;
+  }, 180);
+}
+
+async function initTwin() {
+  CURVES = await (await fetch("/api/twin/curves")).json();
+  $("shapeseg").innerHTML = CURVES.curves.map((c,i)=>`<button data-i="${i}" class="${i===SHAPE?"on":""}">${c.shape}</button>`).join("");
+  $("shapeseg").onclick = e => { const b = e.target.closest("button"); if (!b) return; SHAPE = +b.dataset.i;
+    [...$("shapeseg").children].forEach(x=>x.classList.toggle("on", x===b));
+    const cv = CURVES.curves[SHAPE]; const lo = Math.min(...cv.measured.map(p=>p.c)), hi = Math.max(...cv.measured.map(p=>p.c));
+    $("wc").min = 1; $("wc").max = Math.max(hi*2, 64); if (+$("wc").value > +$("wc").max) $("wc").value = hi; whatif(); };
+  drawCurve(); whatif();
+  try {
+    const b = await (await fetch("/api/twin/blame")).json();
+    const shares = b.shares_s || {}, total = b.excess_s || 0;
+    $("blame").className = "";
+    $("blame").innerHTML = `<div class="kv"><div><span>Predicted excess TTFT</span><span>${fmt(b.excess_s,3," s")}</span></div>
+      <div><span>Not explained by load</span><span>${fmt(b.non_load_excess_s,3," s")}</span></div>
+      <div><span>Confidence</span><span>${esc(b.confidence||"—")}</span></div></div>
+      ${Object.entries(shares).map(([k,v])=>`<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${esc(k)}</span><span style="font-family:var(--mono)">${(v).toFixed(3)} s · ${total?Math.round(v/total*100):0}%</span></div>
+      <div class="bar" style="margin-top:5px"><i style="width:${total?v/total*100:0}%;background:${C.amber}"></i></div></div>`).join("")}`;
+  } catch { $("blame").textContent = "unavailable"; }
+}
+
+async function tick() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    window.__slos = s.slos;
+    if (!$("wgroup").options.length) $("wgroup").innerHTML = Object.keys(s.slos).map(g=>`<option>${esc(g)}</option>`).join("");
+    render(s);
+  } catch (e) { $("src").textContent = "console server not reachable"; }
+}
+
+/* nav highlight */
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) document.querySelectorAll("nav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + e.target.id)); }), {rootMargin: "-40% 0px -55% 0px"});
+document.querySelectorAll("section").forEach(s => io.observe(s));
+$("wc").addEventListener("input", whatif);
+$("wgroup").addEventListener("change", whatif);
+tick().then(initTwin); setInterval(tick, 15000);
+window.addEventListener("resize", () => { if (CURVES) drawCurve(); if (window.__live) render(window.__live); });
+</script>
+</body>
+</html>
