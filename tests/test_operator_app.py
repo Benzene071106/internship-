@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = (ROOT / "app" / "core.js").as_posix()
 FIXTURE = ROOT / "tests" / "fixtures" / "sample_metrics.jsonl"
 LABEL = "REPLAY \u2014 not live GPU traffic"
+LIVE = "LIVE \u2014 gateway and vLLM scrape"
+STALE = "LIVE \u2014 STALE: gateway or vLLM not ready"
 NA = "not available yet"
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node.js not installed")
@@ -56,13 +58,38 @@ def test_missing_metrics_show_not_available_yet():
     assert "NaN" not in html and "undefined" not in html
 
 
-def test_replay_label_always_present():
-    records = ["null", "{}", "{groups:{}}", "{sample:true}", "{source:'live'}"]
+def test_non_live_frames_keep_replay_label():
+    # Replay, missing, unknown or malformed sources never claim live traffic.
+    records = ["null", "{}", "{groups:{}}", "{sample:true}", "{source:'replay'}",
+               "{source:'imported'}", "{source:'LIVE'}", "{source:5}", "[1]"]
     for rec in records:
         for fn in ("renderLive", "renderPreflight", "renderBlame"):
-            assert LABEL in js(f"C.{fn}({rec})"), (fn, rec)
+            html = js(f"C.{fn}({rec})")
+            assert LABEL in html and LIVE not in html, (fn, rec)
+    # Before any data loads, the page shows the replay label.
     assert LABEL in (ROOT / "app" / "index.html").read_text(encoding="utf-8")
     assert js("C.REPLAY_LABEL") == LABEL
+
+
+def test_live_frame_shows_live_label():
+    for rec in ("{source:'live'}", "{source:'live',stale:false}"):
+        for fn in ("renderLive", "renderPreflight", "renderBlame"):
+            html = js(f"C.{fn}({rec})")
+            assert LIVE in html and LABEL not in html and STALE not in html, (fn, rec)
+    assert js("C.sourceLabel({source:'live'})") == {"kind": "live", "text": LIVE}
+
+
+def test_stale_live_frame_says_stale():
+    for fn in ("renderLive", "renderPreflight", "renderBlame"):
+        html = js(f"C.{fn}({{source:'live',stale:true}})")
+        assert STALE in html and LABEL not in html, fn
+    # Only an explicit true marks a frame stale.
+    assert js("C.sourceLabel({source:'live',stale:'yes'})")["kind"] == "live"
+
+
+def test_live_sample_frame_keeps_sample_warning():
+    html = js("C.renderLive({source:'live',sample:true})")
+    assert LIVE in html and "SAMPLE DATA" in html
 
 
 def test_fixture_is_labelled_sample_and_renders_values():

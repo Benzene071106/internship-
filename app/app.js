@@ -13,7 +13,14 @@
     return screens.indexOf(h) >= 0 ? h : 'live';
   }
 
+  function updateGlobalLabel() {
+    var label = C.sourceLabel(state.record), el = document.getElementById('global-replay-label');
+    el.textContent = label.text;
+    el.className = label.kind + '-label';
+  }
+
   function render() {
+    updateGlobalLabel();
     var s = current();
     screens.forEach(function (n) {
       document.getElementById('tab-' + n).classList.toggle('active', n === s);
@@ -27,6 +34,7 @@
   /* Refresh without destroying the pre-flight file picker. */
   function softRender() {
     var box = document.getElementById('preflight-stream');
+    updateGlobalLabel();
     if (current() === 'preflight' && box) box.innerHTML = C.renderPreflightStream(state.record);
     else render();
   }

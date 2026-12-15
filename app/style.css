@@ -13,6 +13,10 @@ nav a { padding:6px 14px; border:1px solid var(--line); border-radius:6px; color
 nav a.active { border-color:var(--accent); color:var(--accent); font-weight:600; }
 .replay-label { display:inline-block; margin:4px 0 8px; padding:3px 10px; border:2px solid var(--warn);
   color:var(--warn); font-weight:700; letter-spacing:.03em; border-radius:4px; }
+.live-label { display:inline-block; margin:4px 0 8px; padding:3px 10px; border:2px solid var(--ok);
+  color:var(--ok); font-weight:700; letter-spacing:.03em; border-radius:4px; }
+.stale-label { display:inline-block; margin:4px 0 8px; padding:3px 10px; border:2px solid var(--bad);
+  color:var(--bad); font-weight:700; letter-spacing:.03em; border-radius:4px; }
 .sample-label { margin:4px 0 8px; padding:3px 10px; background:var(--bad); color:#fff; font-weight:700; border-radius:4px; display:inline-block; }
 .status { font-size:12px; color:var(--muted); } .status.bad { color:var(--bad); }
 .meta { color:var(--muted); font-size:13px; margin:2px 0 10px; }

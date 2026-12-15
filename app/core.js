@@ -8,6 +8,8 @@
 
   var NA = 'not available yet';
   var REPLAY_LABEL = 'REPLAY \u2014 not live GPU traffic';
+  var LIVE_LABEL = 'LIVE \u2014 gateway and vLLM scrape';
+  var STALE_LABEL = 'LIVE \u2014 STALE: gateway or vLLM not ready';
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -53,7 +55,19 @@
     return m + ' min ' + Math.round(s - m * 60) + ' s';
   }
 
-  function replayLabel() { return '<div class="replay-label">' + esc(REPLAY_LABEL) + '</div>'; }
+  /* Banner follows the frame's source. Anything not explicitly live (replay,
+   * missing, unknown) keeps the REPLAY label, so the app never claims live
+   * traffic without a live frame. A live frame marked stale says so. */
+  function sourceLabel(record) {
+    if (isObj(record) && record.source === 'live') {
+      return record.stale === true ? { kind: 'stale', text: STALE_LABEL } : { kind: 'live', text: LIVE_LABEL };
+    }
+    return { kind: 'replay', text: REPLAY_LABEL };
+  }
+  function sourceBanner(record) {
+    var l = sourceLabel(record);
+    return '<div class="' + l.kind + '-label">' + esc(l.text) + '</div>';
+  }
   function sampleBanner(record) {
     return record && record.sample === true
       ? '<div class="sample-label">SAMPLE DATA \u2014 fixture, not measured</div>' : '';
@@ -70,7 +84,7 @@
 
   /* ---------- Screen 1: live ---------- */
   function renderLive(record) {
-    var h = replayLabel() + sampleBanner(record) + '<h2>Live \u2014 per-group metrics</h2>' + header(record);
+    var h = sourceBanner(record) + sampleBanner(record) + '<h2>Live \u2014 per-group metrics</h2>' + header(record);
     var groups = record && isObj(record.groups) ? record.groups : null;
     if (!groups || Object.keys(groups).length === 0) {
       h += '<p>' + na() + '</p>';
@@ -138,13 +152,13 @@
       '</p><p>Reason: ' + (typeof gate.reason === 'string' && gate.reason ? esc(gate.reason) : na()) + '</p></div>';
   }
   function renderPreflight(record, changeResult, changeName) {
-    return replayLabel() + '<h2>Pre-flight \u2014 F2 verdict</h2><div id="preflight-stream">' + renderPreflightStream(record) + '</div>' +
+    return sourceBanner(record) + '<h2>Pre-flight \u2014 F2 verdict</h2><div id="preflight-stream">' + renderPreflightStream(record) + '</div>' +
       '<h3>Load a change.json</h3><div id="change-form"></div><div id="change-result">' + renderChange(changeResult, changeName) + '</div>';
   }
 
   /* ---------- Screen 3: blame + forecast ---------- */
   function renderBlame(record) {
-    var h = replayLabel() + sampleBanner(record) + '<h2>Blame + forecast</h2>' + header(record);
+    var h = sourceBanner(record) + sampleBanner(record) + '<h2>Blame + forecast</h2>' + header(record);
     h += '<h3>F3 blame per group</h3>';
     var blame = record && isObj(record.blame) ? record.blame : null;
     if (!blame || Object.keys(blame).length === 0) h += '<p>' + na() + '</p>';
@@ -180,7 +194,8 @@
   }
 
   return {
-    NA: NA, REPLAY_LABEL: REPLAY_LABEL,
+    NA: NA, REPLAY_LABEL: REPLAY_LABEL, LIVE_LABEL: LIVE_LABEL, STALE_LABEL: STALE_LABEL,
+    sourceLabel: sourceLabel,
     parseJsonl: parseJsonl, latest: latest, evaluateChange: evaluateChange,
     fmtMs: fmtMs, fmtRate: fmtRate, fmtPct: fmtPct, fmtDuration: fmtDuration,
     renderLive: renderLive, renderPreflight: renderPreflight, renderPreflightStream: renderPreflightStream, renderBlame: renderBlame,
