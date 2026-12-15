@@ -235,6 +235,27 @@ async def drill(name, folder, prometheus, alertmanager):
                 "mttr_s": resolved - injected}
 
 
+def report(results):
+    """Markdown table: every time is measured from fault injection."""
+    lines = ["# Drills (mock backend, CPU)", "",
+             "All times are seconds after fault injection. **Condition true** is when the alert expression first "
+             "held (Prometheus `activeAt`); **paged** is when the incident notification was delivered, which includes "
+             "the rule's `for` hold; **resolved** is incident resolution.", "",
+             "Scrape and evaluation intervals are both **15 s**. Backend-down, errors and hang are detected by the "
+             "**production** rules in `monitoring/rules/availability.yml`, unchanged (2 min windows, `for: 1m`); "
+             "the hang drill runs the gateway with its production 600 s timeout and 30 s client timeouts. "
+             "Latency uses the TTFT burn page expression with drill-scaled 60 s / 30 s windows and no `for`; "
+             "tenant-flood and exporter-down use drill rules without `for`. A drill that does not fire within its "
+             "detection timeout is MISSED.", "",
+             "| Fault | Rules | Result | Alert | Condition true | Paged | Resolved |", "|---|---|---|---|---:|---:|---:|"]
+    for row in results:
+        times = [row["alert_fired"], row["notified"], row["resolved"]]
+        cells = ["—" if t is None else f"{t - row['fault_injected']:.1f}" for t in times]
+        lines.append(f"| {row['scenario']} | {row['rules'].split()[0]} | {row['status']} | "
+                     f"{row.get('fired_alert') or '—'} | " + " | ".join(cells) + " |")
+    return lines
+
+
 async def run(args):
     results = []
     args.out.mkdir(parents=True, exist_ok=True)
@@ -243,19 +264,7 @@ async def run(args):
         results.append(await drill(name, args.out / name, args.prometheus, args.alertmanager))
         (args.out / "results.json").write_text(json.dumps({"label": "mock backend, CPU", "scrape_interval_s": 15, "evaluation_interval_s": 15, "drills": results},
                                                         indent=2) + "\n", encoding="utf-8")
-        lines = ["# Drills (mock backend, CPU)", "",
-                 "MTTD is injection to firing. Notify is firing to FileChannel. MTTR is injection to incident resolution.",
-                 "", "Scrape and evaluation intervals are both **15 s**. Backend-down, errors and hang are detected by the "
-                 "**production** rules in `monitoring/rules/availability.yml`, unchanged (2 min windows, `for: 1m`); "
-                 "the hang drill runs the gateway with its production 600 s timeout and 30 s client timeouts. "
-                 "Latency uses the TTFT burn page expression with drill-scaled 60 s / 30 s windows; tenant-flood and "
-                 "exporter-down use drill rules. A drill that does not fire within its detection timeout is MISSED.",
-                 "", "| Fault | Rules | Result | Alert | MTTD (s) | Time to notify (s) | MTTR (s) |",
-                 "|---|---|---|---|---:|---:|---:|"]
-        for row in results:
-            metrics = ["—" if row[key] is None else f"{row[key]:.3f}" for key in ("mttd_s", "notify_s", "mttr_s")]
-            lines.append(f"| {row['scenario']} | {row['rules'].split()[0]} | {row['status']} | "
-                         f"{row['fired_alert'] or '—'} | " + " | ".join(metrics) + " |")
+        lines = report(results)
         (args.out / "results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

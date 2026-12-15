@@ -6,92 +6,140 @@
     {
       "scenario": "backend-down",
       "label": "mock backend, CPU",
-      "fault_injected": 1797321225.6871676,
-      "alert": "DrillFault",
-      "expression": "sum(rate(gateway_requests_total{status=\"error\",group=\"drill\"}[60s])) > 0",
-      "detection_timeout_s": 65,
+      "fault_injected": 1797323111.9235804,
+      "rules": "production monitoring/rules/availability.yml",
+      "alerts": [
+        "GatewayServerErrors",
+        "GatewayStalled"
+      ],
+      "expressions": [
+        "(sum by (group) (rate(gateway_server_errors_total{probe=\"0\"}[2m]))\n  / sum by (group) (rate(gateway_requests_total{probe=\"0\"}[2m]))) > 0.05\n",
+        "(sum by (group) (gateway_inflight) > 0) unless (sum by (group) (rate(gateway_completed_requests_total{probe=\"0\"}[2m])) > 0)\n"
+      ],
+      "gateway_timeout_s": 2.8,
+      "detection_timeout_s": 240,
       "status": "FIRED",
-      "alert_fired": 1797321264.049891,
-      "notified": 1797321264.061391,
-      "resolved": 1797321324.0760975,
-      "mttd_s": 38.3627233505249,
-      "notify_s": 0.011500120162963867,
-      "mttr_s": 98.38892984390259
+      "fired_alert": "GatewayServerErrors",
+      "alert_fired": 1797323131.550641,
+      "notified": 1797323191.5581243,
+      "resolved": 1797323296.6016288,
+      "mttd_s": 19.627060651779175,
+      "notify_s": 60.00748324394226,
+      "mttr_s": 184.67804837226868
     },
     {
       "scenario": "latency",
       "label": "mock backend, CPU",
-      "fault_injected": 1797321336.3842618,
-      "alert": "GatewayTTFTBurn",
-      "expression": "(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=\"drill\",le=\"1.0\"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe=\"0\",group=\"drill\"}[60s]))) > 0.720\nand\n(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=\"drill\",le=\"1.0\"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe=\"0\",group=\"drill\"}[30s]))) > 0.720",
+      "fault_injected": 1797323307.8982801,
+      "rules": "drill",
+      "alerts": [
+        "GatewayTTFTBurn"
+      ],
+      "expressions": [
+        "(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=\"drill\",le=\"1.0\"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe=\"0\",group=\"drill\"}[60s]))) > 0.720\nand\n(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=\"drill\",le=\"1.0\"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe=\"0\",group=\"drill\"}[30s]))) > 0.720"
+      ],
+      "gateway_timeout_s": 2.8,
       "detection_timeout_s": 65,
       "status": "FIRED",
-      "alert_fired": 1797321364.920828,
-      "notified": 1797321364.9290314,
-      "resolved": 1797321379.92913,
-      "mttd_s": 28.536566257476807,
-      "notify_s": 0.008203268051147461,
-      "mttr_s": 43.5448682308197
+      "fired_alert": "GatewayTTFTBurn",
+      "alert_fired": 1797323324.259636,
+      "notified": 1797323324.2658246,
+      "resolved": 1797323339.2718031,
+      "mttd_s": 16.361355781555176,
+      "notify_s": 0.006188631057739258,
+      "mttr_s": 31.373522996902466
     },
     {
       "scenario": "errors",
       "label": "mock backend, CPU",
-      "fault_injected": 1797321398.2125041,
-      "alert": "DrillFault",
-      "expression": "sum(rate(gateway_requests_total{status=\"error\",group=\"drill\"}[60s])) > 0",
-      "detection_timeout_s": 65,
+      "fault_injected": 1797323359.370263,
+      "rules": "production monitoring/rules/availability.yml",
+      "alerts": [
+        "GatewayServerErrors",
+        "GatewayStalled"
+      ],
+      "expressions": [
+        "(sum by (group) (rate(gateway_server_errors_total{probe=\"0\"}[2m]))\n  / sum by (group) (rate(gateway_requests_total{probe=\"0\"}[2m]))) > 0.05\n",
+        "(sum by (group) (gateway_inflight) > 0) unless (sum by (group) (rate(gateway_completed_requests_total{probe=\"0\"}[2m])) > 0)\n"
+      ],
+      "gateway_timeout_s": 2.8,
+      "detection_timeout_s": 240,
       "status": "FIRED",
-      "alert_fired": 1797321431.324756,
-      "notified": 1797321431.3332045,
-      "resolved": 1797321491.3455212,
-      "mttd_s": 33.11225175857544,
-      "notify_s": 0.008448600769042969,
-      "mttr_s": 93.13301706314087
+      "fired_alert": "GatewayServerErrors",
+      "alert_fired": 1797323392.246932,
+      "notified": 1797323452.2530696,
+      "resolved": 1797323542.2890053,
+      "mttd_s": 32.87666893005371,
+      "notify_s": 60.00613760948181,
+      "mttr_s": 182.9187421798706
     },
     {
       "scenario": "hang",
       "label": "mock backend, CPU",
-      "fault_injected": 1797321510.9314115,
-      "alert": "GatewayTTFTBurn",
-      "expression": "(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=\"drill\",le=\"1.0\"}[60s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe=\"0\",group=\"drill\"}[60s]))) > 0.720\nand\n(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe=\"0\",group=\"drill\",le=\"1.0\"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe=\"0\",group=\"drill\"}[30s]))) > 0.720",
-      "detection_timeout_s": 65,
-      "status": "MISSED",
-      "alert_fired": null,
-      "notified": null,
-      "resolved": null,
-      "mttd_s": null,
-      "notify_s": null,
-      "mttr_s": null
+      "fault_injected": 1797323560.5216453,
+      "rules": "production monitoring/rules/availability.yml",
+      "alerts": [
+        "GatewayStalled",
+        "GatewayServerErrors"
+      ],
+      "expressions": [
+        "(sum by (group) (gateway_inflight) > 0) unless (sum by (group) (rate(gateway_completed_requests_total{probe=\"0\"}[2m])) > 0)\n",
+        "(sum by (group) (rate(gateway_server_errors_total{probe=\"0\"}[2m]))\n  / sum by (group) (rate(gateway_requests_total{probe=\"0\"}[2m]))) > 0.05\n"
+      ],
+      "gateway_timeout_s": 600,
+      "detection_timeout_s": 240,
+      "status": "FIRED",
+      "fired_alert": "GatewayStalled",
+      "alert_fired": 1797323579.554389,
+      "notified": 1797323639.5623136,
+      "resolved": 1797323654.5707026,
+      "mttd_s": 19.03274369239807,
+      "notify_s": 60.00792455673218,
+      "mttr_s": 94.04905724525452
     },
     {
       "scenario": "tenant-flood",
       "label": "mock backend, CPU",
-      "fault_injected": 1797321596.6093886,
-      "alert": "DrillFault",
-      "expression": "gateway_inflight{group=\"flood\"} >= 8",
+      "fault_injected": 1797323670.5398533,
+      "rules": "drill",
+      "alerts": [
+        "DrillFault"
+      ],
+      "expressions": [
+        "gateway_inflight{group=\"flood\"} >= 8"
+      ],
+      "gateway_timeout_s": 2.8,
       "detection_timeout_s": 65,
       "status": "FIRED",
-      "alert_fired": 1797321603.2736,
-      "notified": 1797321603.280563,
-      "resolved": 1797321618.282179,
-      "mttd_s": 6.6642115116119385,
-      "notify_s": 0.006963014602661133,
-      "mttr_s": 21.67279052734375
+      "fired_alert": "DrillFault",
+      "alert_fired": 1797323690.605589,
+      "notified": 1797323690.6114,
+      "resolved": 1797323705.6186438,
+      "mttd_s": 20.065735578536987,
+      "notify_s": 0.005810976028442383,
+      "mttr_s": 35.07879042625427
     },
     {
       "scenario": "exporter-down",
       "label": "mock backend, CPU",
-      "fault_injected": 1797321638.5969486,
-      "alert": "DrillFault",
-      "expression": "up{job=\"exporter\"} == 0",
+      "fault_injected": 1797323719.8513088,
+      "rules": "drill",
+      "alerts": [
+        "DrillFault"
+      ],
+      "expressions": [
+        "up{job=\"exporter\"} == 0"
+      ],
+      "gateway_timeout_s": 2.8,
       "detection_timeout_s": 65,
       "status": "FIRED",
-      "alert_fired": 1797321656.025533,
-      "notified": 1797321656.0385253,
-      "resolved": 1797321671.0324695,
-      "mttd_s": 17.428584337234497,
-      "notify_s": 0.012992382049560547,
-      "mttr_s": 32.43552088737488
+      "fired_alert": "DrillFault",
+      "alert_fired": 1797323742.401025,
+      "notified": 1797323742.412603,
+      "resolved": 1797323757.4187484,
+      "mttd_s": 22.549716234207153,
+      "notify_s": 0.011577844619750977,
+      "mttr_s": 37.567439556121826
     }
   ]
 }
