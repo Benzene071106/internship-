@@ -15,6 +15,21 @@ def test_committed_json_matches_generator():
         "run: python monitoring/dashboards/build_fleet.py > monitoring/demo/dashboards/fleet.json"
 
 
+def test_dgx_dashboard_uses_only_host_and_nvml_sources():
+    generated = subprocess.run([sys.executable, str(BUILD), "--dgx"],
+                               capture_output=True, encoding="utf-8", check=True).stdout
+    path = ROOT / "monitoring" / "dgx" / "dashboards" / "fleet.json"
+    dashboard = json.loads(path.read_text(encoding="utf-8"))
+    assert dashboard == json.loads(generated)
+    assert dashboard["uid"] == "ops-fleet-dgx"
+    assert {p["title"] for p in dashboard["panels"] if p["type"] == "row"} == {"Hosts", "GPU tier"}
+    assert [var["name"] for var in dashboard["templating"]["list"]] == ["datasource", "host"]
+    assert "not connected" not in generated.lower()
+    queries = [target["expr"] for p in dashboard["panels"] for target in p.get("targets", [])]
+    assert all("node_" in q or "nvml_" in q or 'up{job="' in q for q in queries)
+    assert 'min(up{job="nvml"})' in queries
+
+
 def test_layout_and_targets():
     dashboard = json.loads(JSON.read_text(encoding="utf-8"))
     panels = dashboard["panels"]
