@@ -15,10 +15,11 @@
 | Attribution | MODELED | Shapley counterfactuals distribute predicted excess. [Attribution](docs/f3_blame.md) |
 | Forecast evaluation | MODELED | Onset scoring uses formula-generated latency on BurstGPT FIT arrivals. [Forecast evidence](docs/f4_v2_results.md) |
 
-This is the part of the Track 5 platform that lets you say, **before** changing
-anything: *"if we cap CSE's batch jobs at 16 requests during peak hours, the AI
-Tutor's p95 time-to-first-token drops from ~14 s to ~0.6 s, and CSE's run finishes
-~14 s later"* — and then compare the prediction with measurements from the CPU mock in the quickstart.
+Track 5 lets operators compare admission policies before applying them. The quickstart compares model predictions with CPU-mock measurements.
+
+On the real-vLLM T4 runs (**MEASURED**), the burst cap cut AIML TTFT p95 from a baseline range of 0.501–0.671 s to a capped range of 0.065–0.069 s. Inter-token and end-to-end latency rose. End-to-end p95 rose by 10.6% and 34.0% at the two lower floods and by 77.9% at the highest flood. The cause is unknown. B200 fairness remains unmeasured. [T4 fairness evidence](docs/evidence/t4_fairness.md)
+
+Submission deadline: Friday, 18 December 2026, 8:00 a.m. [Final checklist](docs/submission/final_checklist.md)
 
 ```
  ┌────────────┐   ┌──────────┐   ┌───────────────┐   ┌────────────┐   ┌──────────┐   ┌──────────┐

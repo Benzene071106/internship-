@@ -12,9 +12,9 @@
 
 ## Before submission
 
-20 Dec 2026 is a Sunday. Harshit needs to confirm the actual submission deadline.
+Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 
-- [ ] **Harshit only** · Confirm the actual deadline, time, and timezone.
+- [x] Record the confirmed submission deadline.
 - [ ] **Harshit only** · Run the Grafana Cloud export privately and review the offline evaluation. [Export runbook](../evidence/grafana_export_runbook.md)
 - [ ] **Harshit only** · Decide the project LICENSE and distribution scope. [Hygiene audit](../reviews/repo-hygiene.md#decisions-needed)
 - [ ] Review the final proposal, spoken version, and presentation against the evidence. [Proposal](proposal.md) · [Spoken version](spoken_5min.md) · [Presentation outline](slides_outline.md)
