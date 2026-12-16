@@ -22,6 +22,10 @@ Predictive alerts use Prometheus trends with current-level guards. The lead time
 | KV-cache saturation | Approximately [7.5 min](proactive_ops.md) of lead time |
 | Growing request queue | Silent at [4 min](proactive_ops.md), firing by [12 min](proactive_ops.md) |
 
+| Replay evidence | Verdict |
+|---|---|
+| **MODELED-on-MEASURED.** Predictive rules replayed over [26.0 h](evidence/predictive_real.md) of DGX host and NVML telemetry. | **INCONCLUSIVE.** No firings, no lead-time claim, and no vLLM scrape to verify the KV rule. [Replay record](evidence/predictive_real.md) |
+
 The F2 CI gate failed the [deliberately risky proposal](https://github.com/Benzene071106/internship-/pull/73). Its modeled upper bound was [5.054 s](evidence/submission_checks.md) against the [3.0 s](../configs/slos.yaml) TTFT p95 SLO. [Reproduction and CI run](evidence/submission_checks.md) · [Gate policy](f2_preflight.md)
 
 ## Incident management
