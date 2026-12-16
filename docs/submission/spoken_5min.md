@@ -6,7 +6,7 @@ For this submission, there is no new B200 serving run. The gateway and incident 
 
 We start by collecting the signals an operator actually needs. The Fleet view puts host and accelerator activity alongside gateway latency, traffic and incidents. At the gateway, a request can be linked to its trace, including the point where the upstream sends the first token. In the laptop demo, that trace follows synthetic traffic through the gateway to the mock server. The DGX telemetry record shows real host and accelerator readings sent by Prometheus to Grafana Cloud. [docs/console.md] [docs/tracing.md] [docs/evidence/submission_checks.md] [docs/evidence/real_telemetry.md]
 
-Next, predictive alerts combine the trend with the current level. A disk that is filling quickly warrants more attention when it is already close to full. Prometheus rule tests use synthetic resource trends. Live warning time depends on the workload and scrape coverage. [docs/proactive_ops.md]
+Next, predictive alerts combine the trend with the current level. A disk that is filling quickly warrants more attention when it is already close to full. Prometheus rule tests use synthetic resource trends. Live warning time depends on the workload and scrape coverage. On a real vLLM metric from a T4 with the cache capped, the cache rule fired once ahead of saturation, with a 90 second lead and no false alarms, which is one observation and not a rate. [docs/proactive_ops.md] [docs/evidence/t4_kv_scrape.md]
 
 When an alert fires, the incident view gives the operator a place to acknowledge it, assign an owner and record how it resolved. In the original hang drill, the latency rule missed the failure because a hung backend produced no successful first-token samples. The availability rules picked up the hang in the re-drill. That example shows how the drill exposed a gap in the signal we were watching. [docs/incident_lifecycle.md] [docs/evidence/drills.md]
 
@@ -43,6 +43,10 @@ This test did not establish that. In the synthetic breach case, F3 identified th
 ### Why is F4 a negative result?
 
 The validation procedure found no alarm rule under its stated false-positive budget. The onset evaluation used formula-generated latency, so a measured serving trace would be needed for a hardware conclusion. [docs/f4_v2_results.md]
+
+### Can a tenant fake its identity?
+
+Yes in this build. The gateway reads the tenant from a request header that is not authenticated, so the caps, budgets and fairness results assume trusted callers. The hardening roadmap puts authenticated identity first. [docs/known_limits.md] [docs/roadmap_hardening.md]
 
 ### What telemetry is live?
 

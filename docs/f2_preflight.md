@@ -19,3 +19,7 @@ every file against `configs/serving_b200.json` and fails the pull request on
 CANDIDATE; `--strict` makes it fail. Each verdict is written to the job summary
 and to the audit store. The predictions are model estimates from the historical
 B200 sweep, not measurements.
+
+## Validity domain: concurrency above KV capacity
+
+The response-curve estimate is trusted only where concurrency is at or below the KV capacity of the shape. Above it, the pre-flight returns RISKY and does not use the point estimate (`twinloop/f2_preflight.py`: `c_over_kv > 1` gives "proposed concurrency exceeds the KV capacity"). The reason is measured: on the KV-capped T4 sweep the leave-one-shape-out median TTFT p95 error was 97.85% (FAIL), against 7.60% on the unsaturated T4 sweep. At the 3 s SLO the RISKY rule still caught 11 of 11 breaches on that sweep, with 3 false alarms and 2 correct clears. [KV-capped evidence](evidence/t4_kvpressure/README.md) · [T4 breach backtest](evidence/t4_backtest.md) · [Roadmap for hardware coverage](roadmap_hardening.md)

@@ -9,3 +9,4 @@
 - The replay operator stream plays back captured traffic. It is not a live GPU feed.
 - The operator app reads frames from its configured browser data source. [Operator app](app.md)
 - The ITL targets are provisional.
+- Tenant identity is the unauthenticated `X-Group` header, so a client can claim another tenant. The caps, budgets and fairness results assume trusted callers. [Hardening roadmap](roadmap_hardening.md)
