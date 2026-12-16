@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 from collections import Counter
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from statistics import median
@@ -33,11 +34,11 @@ def workload():
                    for tenant, batch, rate in specs for i in range(rate * 2)), key=lambda a: a.arrival_t)
 
 
-async def trial(policy, log):
-    arrivals = workload()
-    gate = PolicyGate(policy, "12:00")
-    limits = {item.req.tenant: cap for item in arrivals
-              if (cap := gate.cap(gate.rule_index(item.req, item.arrival_t))) is not None}
+@asynccontextmanager
+async def backend_for(upstream):
+    if upstream:
+        yield upstream
+        return
     capacity = asyncio.Semaphore(32)
 
     @web.middleware
@@ -48,6 +49,15 @@ async def trial(policy, log):
     mock = app(Knobs(latency=0.12))
     mock.middlewares.append(limit_backend)
     async with serve(mock) as backend:
+        yield backend
+
+
+async def trial(policy, log, upstream=None, model=None):
+    arrivals = workload()
+    gate = PolicyGate(policy, "12:00")
+    limits = {item.req.tenant: cap for item in arrivals
+              if (cap := gate.cap(gate.rule_index(item.req, item.arrival_t))) is not None}
+    async with backend_for(upstream) as backend:
         config = replace(load_config(ROOT / "configs/gateway.yaml"), upstream_url=backend,
                          log_path=log, group_limits=limits)
         async with serve(create_app(config)) as gateway, aiohttp.ClientSession(
@@ -57,7 +67,7 @@ async def trial(policy, log):
             async def send(item):
                 await asyncio.sleep(max(0, start + item.arrival_t - perf_counter()))
                 async with client.post(gateway + "/v1/completions", headers={"X-Group": item.req.tenant},
-                                       json={"prompt": "fixture", "max_tokens": 4}) as response:
+                                       json={"prompt": "fixture", "max_tokens": 4, **({"model": model} if model else {})}) as response:
                     await response.read()
                     return item.req.tenant, response.status, perf_counter() - start - item.arrival_t
 
@@ -70,13 +80,15 @@ async def trial(policy, log):
             flood_429, served["AIML"] / offered["AIML"], served["CSE"] / offered["CSE"]], limits
 
 
-async def run(out):
+async def run(out, upstream=None, model=None, label="mock backend, CPU"):
     path = ROOT / "configs/policies/burst_cap.yaml"
     policies = [baseline_policy(), load_policy(path)]
     out.mkdir(parents=True, exist_ok=True)
-    lines = ["# Fairness results (mock backend, CPU)", "",
+    backend_text = (f"The backend is a real vLLM server ({label}) at {upstream}. " if upstream
+                    else "The mock has 120 ms latency and 32 backend slots. ")
+    lines = [f"# Fairness results ({label})", "",
              "Offered load 60 req/s per tenant before the flood. CSE offers 300 req/s for both seconds. "
-             "The mock has 120 ms latency and 32 backend slots. Requests traverse the real gateway. "
+             f"{backend_text}Requests traverse the real gateway. "
              "The policy clock starts at 12:00. The gateway enforces the configured group cap and has no "
              "priority scheduler. Demand-normalised share is successful completions through drain divided "
              "by offered requests (120 AIML, 600 CSE per repeat). Latency is for successful AIML requests.",
@@ -87,7 +99,7 @@ async def run(out):
     if log.exists():
         raise ValueError("Choose a fresh fairness output directory")
     for policy in policies:
-        trials = [await trial(policy, log) for _ in range(3)]
+        trials = [await trial(policy, log, upstream, model) for _ in range(3)]
         rows = [row for row, _ in trials]
         applied[policy.name] = trials[0][1]
         for i, row in enumerate(rows, 1):
@@ -102,4 +114,10 @@ async def run(out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "out/fairness")
-    asyncio.run(run(parser.parse_args().out))
+    parser.add_argument("--upstream", help="base URL of a real vLLM server; default is the CPU mock")
+    parser.add_argument("--model", help="model name sent to the real server")
+    parser.add_argument("--label", default="real vLLM", help="report label when --upstream is used")
+    args = parser.parse_args()
+    if args.upstream and not args.model:
+        parser.error("--upstream needs --model")
+    asyncio.run(run(args.out, args.upstream, args.model, args.label if args.upstream else "mock backend, CPU"))
