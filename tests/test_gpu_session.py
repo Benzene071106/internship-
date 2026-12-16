@@ -269,11 +269,21 @@ def test_dry_memory_override_raises_memory_gate_only_for_dry(session, tmp_path):
     assert "GPU gate failed" in run("dry", short, TEST_GPU=busy).stderr
     assert "4096 to 24576" in run("dry", short, TEST_GPU=busy, DRY_GPU_MEMORY_LIMIT_MIB="99999").stderr
     assert "4096 to 24576" in run("dry", short, TEST_GPU=busy, DRY_GPU_MEMORY_LIMIT_MIB="1000").stderr
-    assert "GPU gate failed" in run("dry", short, TEST_GPU="0, GPU-a0, 18930, 10",
+    assert "GPU gate failed" in run("dry", short, TEST_GPU="0, GPU-a0, 18930, 30",
                                     DRY_GPU_MEMORY_LIMIT_MIB="24576").stderr
+    assert "GPU gate failed" in run("dry", short, TEST_GPU="0, GPU-a0, 4000, 30").stderr
     assert "only valid for the dry command" in run("real", short, DRY_GPU_MEMORY_LIMIT_MIB="24576").stderr
     assert "new-session" not in calls.read_text()
     stdout = ok(run("dry", short, TEST_GPU=busy, DRY_GPU_MEMORY_LIMIT_MIB="24576"))
     assert "dry-run memory gate raised to 24576 MiB" in stdout
     assert f"session=dry-{short}" in calls.read_text()
     assert "dry-limit=24576" in calls.read_text()  # reaches the queue's environment
+
+
+def test_real_gate_allows_29_percent_and_blocks_30(session):
+    run, calls = session
+    short = COMMIT[:7]
+    ok(run("prep", short))
+    assert "utilization < 30%" in run("dry", short, TEST_GPU="0, GPU-a0, 4000, 30").stderr
+    ok(run("dry", short, TEST_GPU="0, GPU-a0, 4000, 29"))
+    assert "session=dry-" in calls.read_text()
