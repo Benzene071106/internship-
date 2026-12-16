@@ -28,7 +28,7 @@ Set `RUNBOOK_HASH` to the reviewed script commit before the `git show` line. Ori
 | F1 Tier A | `bash gpu_session.sh f1 "$REVIEW_HASH"` | About 2 h 15 min | Confirm the exclusive allocation and the reviewed sequence limit first. Check the Tier A manifest and complete the integrity review before scoring. |
 | Queue report | `bash gpu_session.sh report ~/sweeps/night-${REVIEW_HASH:0:7}` | A few seconds, depending on the folder | Read the Markdown report and charts in `~/runs/reports`. |
 
-Both queue launches require three GPU readings five seconds apart with memory at most 4,096 MiB and utilization below 10%. The real queue additionally enforces its existing 2,048 MiB server startup limit. A passing launch check covers the observed samples. Continuous neighbour-load evidence is needed for benchmark claims.
+Both queue launches require three GPU readings five seconds apart with memory at most 4,096 MiB and utilization below 30% (loosened from 10% by the project owner on 16 Dec 2026; memory stays at 4,096 MiB, which already excludes a resident model). The readings are the only neighbour check, so any run launched above 10% is labelled shared-GPU. The real queue additionally enforces its existing 2,048 MiB server startup limit. A passing launch check covers the observed samples. Continuous neighbour-load evidence is needed for benchmark claims.
 
 Real and F1 require the matching dry run to have ended with a terminal manifest and a recorded exit. A dry run can finish with comparison failures. Tracebacks, missing dependencies, port errors, and server startup failures block the next launch. Look at the console in `~/runs/dry-<short-hash>.log`, the queue logs, and `~/runs/DGX_LOG.md`.
 

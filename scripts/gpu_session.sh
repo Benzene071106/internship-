@@ -169,7 +169,7 @@ PY
 }
 
 launch() {
-    local mode=$1 session output console samples rc dry=0 max_memory=4096 max_util=10
+    local mode=$1 session output console samples rc dry=0 max_memory=4096 max_util=30
     local name min_free='' clock utc_stamp
     local -a run_env=()
     if [[ $mode == functional ]]; then
