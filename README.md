@@ -115,7 +115,7 @@ Set `OPS_API_KEY` in the environment when the endpoint requires authentication.
 You need no root. Run it on the vLLM host or anywhere that can reach its port.
 
 ```bash
-python -m venv ~/twin-venv && source ~/twin-venv/bin/activate
+python -m venv .venv && source .venv/bin/activate
 pip install -e ".[gpu]"           # gpu extra = pynvml readings, optional
 
 # 1. Fill in the labels in configs/sweep_vllm.yaml (model, precision, vLLM version ...).
