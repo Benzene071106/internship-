@@ -44,15 +44,15 @@ Windows PowerShell:
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]" aiohttp prometheus_client
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,online,stress,tracing]" aiohttp prometheus_client
 .\.venv\Scripts\python.exe scripts/demo.py
 ```
 
-Linux:
+Linux (install Python venv support for your distribution first, such as `python3-venv` on Debian-based systems):
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]" aiohttp prometheus_client
+.venv/bin/python -m pip install -e ".[dev,online,stress,tracing]" aiohttp prometheus_client
 .venv/bin/python scripts/demo.py
 ```
 
@@ -80,8 +80,10 @@ Run these from the repository root in the `.venv` environment (with `aiohttp` an
 
 ## Quick start (no GPU needed)
 
+Use your project virtual environment and run the demo with its loopback port free. For the port option, see `python -m twinpipe demo --help`.
+
 ```bash
-pip install -e ".[dev]" aiohttp prometheus_client  # aiohttp & prometheus_client are required by several test suites
+pip install -e ".[dev,online,stress,tracing]" aiohttp prometheus_client
 python -m twinpipe demo          # ~7 min (on POSIX/Linux; use python3 if needed): sweep, fit, simulate, replay, validate, report
 python -m pytest -q tests        # full test suite (may take ~1-2 min)
 ```
@@ -92,6 +94,8 @@ but its numbers are invented. It exists to test the pipeline, **not** to say
 anything about real GPUs. Results land in `runs/demo/report.md`.
 
 ## What the demo shows (mock server, 819 requests over 60 s)
+
+This is example output from a CPU-mock run. Timings and prediction-band coverage vary between runs. Use your generated report for the current values.
 
 | | Baseline | Burst cap |
 | --- | --- | --- |
