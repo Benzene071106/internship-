@@ -1,23 +1,58 @@
-# Hardening roadmap (ROADMAP, NOT IMPLEMENTED)
+# Deployment hardening
 
-Nothing in this document is built. It lists what a production deployment still needs, based on a read of the code and compose files on `main`. Effort: S under a day, M a few days, L a week or more.
+**ROADMAP, NOT IMPLEMENTED.** The changes below are proposed for a deployment beyond the local demo. Effort is relative. S is a small configuration change, M spans a service and its tests, and L requires coordinated changes across services or clusters.
 
-| Area | Current state in this repo | Change needed | Effort |
+| Item | Current state in this repo | Specific change | Effort |
 |---|---|---|---|
-| Tenant identity | The gateway reads the tenant from the `X-Group` request header (`gateway/app.py`, `proxy`). Any client can set any value, so caps and budgets can be evaded or charged to another tenant. | Authenticate callers (API key or JWT) at the gateway and derive the group from the credential, not the header. Reject requests with a mismatching `X-Group`. | M |
-| Console and gateway access | Gateway binds `127.0.0.1`. The Ops Console binds `CONSOLE_HOST` (default `127.0.0.1`; the demo compose sets `0.0.0.0` inside the container and publishes only on `127.0.0.1:13001`). There is no login. | Put both behind an authenticating reverse proxy or add a bearer-token check. Keep loopback publishing for the demo. | M |
-| Console actions | The Console writes an audit row per verdict to SQLite (`CONSOLE_AUDIT`). Actors are not authenticated, so audit identity is self-declared. | Bind the actor to the authenticated user. | S after auth |
-| Container users | `monitoring/demo/Dockerfile` has no `USER`, so the demo containers run as root, with the repo mounted read-only. | Add a non-root `USER`, drop capabilities, set `read_only: true` and a tmpfs for `/tmp`. | S |
-| Alert delivery | Alertmanager sends to a local webhook notifier only (`monitoring/alertmanager.yml`, `monitoring/demo/alertmanager.yml`). Watchdog heartbeat is a stub unless `OPS_HC_URL` is set. | Add a Slack or email receiver using `slack_api_url_file` or an SMTP secret file, a paging route for `severity=page`, and an inhibit rule. Test with `amtool`. | S |
-| Transport security | All service traffic is plain HTTP on loopback. | Terminate TLS at a reverse proxy; use TLS for remote-write to Grafana Cloud (already HTTPS). | S |
-| Secrets | The Grafana read token is read from a file (`PROM_PASSWORD_FILE`) and is never committed. The Grafana read token created for the offline export should be deleted after use. | Keep secrets in files or a secret manager; add a CI secret scan. | S |
-| Data retention and privacy | The gateway log records `group`, token counts and latencies, not prompt text. | Define a retention period and rotation for `gateway.jsonl` and the audit database. | S |
-| Rate limiting at the edge | The burst cap rejects excess requests with HTTP 429 and cuts protected-tenant TTFT on the T4 test but raises inter-token and end-to-end latency ([evidence](evidence/t4_fairness.md)). It is not a priority scheduler. | Add per-tenant priority scheduling in the engine or a queueing layer before claiming latency fairness. | L |
-| High availability | One gateway, one Prometheus, one Alertmanager, one Console. | Run two gateway replicas behind a load balancer, Prometheus with remote-write plus a second replica or Mimir, Alertmanager in cluster mode. | L |
-| Multi-cluster | One fleet view over one datasource. | Federate per-cluster Prometheus into a global view; label every series with `cluster`; extend the twin lock per hardware type. | L |
-| Hardware coverage | The twin is fitted on one B200 sweep (CANDIDATE) and refitted on a T4; neither generalises without a refit. | Refit per hardware and model, keep the validity gate (concurrency above KV capacity returns RISKY), re-run the held-out backtest. | M |
+| Gateway API-key authentication | The gateway uses `OPS_API_KEY` for outbound vLLM authentication. Incoming gateway routes have no API-key check. [Gateway](../gateway/app.py) | Require a scoped bearer API key on inference routes. Compare key digests in constant time, support rotation, and keep health checks and metrics on a restricted monitoring listener or network. Use separate credentials for client access and vLLM. | M |
+| Tenant identity | The tenant is read from the unauthenticated `X-Group` request header (`gateway/app.py`, `proxy`). Any client can claim any group, so caps, budgets and the fairness results assume trusted callers. [Gateway](../gateway/app.py) | Derive the group from the authenticated credential, not the header; reject a mismatching `X-Group`. Do this together with the API-key row above. | M |
+| Ops Console authentication | The Console serves its UI and API without checking a viewer credential. Compose publishes its port on loopback, and its optional Prometheus credential is read server-side. [Console](../console/server.py) · [Compose](../monitoring/demo/compose.yml) | Require scoped API keys for machine clients. For browser users, use an authenticated reverse-proxy session and keep service keys server-side. Apply separate permissions to read views and mutating requests. | M |
+| Non-root containers | The demo's custom Python image has no `USER` instruction, and Compose does not set a service user for those containers. The demo and notifier write to named log volumes. [Dockerfile](../monitoring/demo/Dockerfile) · [Compose](../monitoring/demo/compose.yml) | Set a fixed unprivileged UID and GID for the custom image. Prepare writable log and audit directories for that UID, retain read-only source mounts, and exercise startup and log shipping with fresh volumes. Check vendor images separately. | M |
+| Alertmanager receivers | The Compose receiver sends to the notifier webhook. The standalone configuration also has a Watchdog route, with heartbeat configuration supplied separately. [Compose routes](../monitoring/demo/alertmanager.yml) · [Standalone routes](../monitoring/alertmanager.yml) | Keep the incident and Watchdog routes. Add a page route that sends to Slack and SMTP via mounted secrets, then continues to the notifier. Validate the configuration and test firing and resolved messages on a staging alert. | S |
+| TLS termination | Demo service-to-service URLs use HTTP. Compose publishes the Console and monitoring ports on loopback and has no TLS reverse proxy. [Compose](../monitoring/demo/compose.yml) | Put a TLS reverse proxy in front of the externally used gateway and Console routes, with automated certificate renewal. Keep the application listeners private. Use TLS or mTLS for hops that cross a trust boundary, including external metric and alert destinations. | M |
+| Secrets handling | The gateway reads the upstream key from the environment. The Console and the DGX remote-write example support credential files. [Gateway](../gateway/app.py) · [Console](../console/server.py) · [DGX Prometheus example](../monitoring/dgx/prom.example.yml) | Provision per-service secrets through the deployment secret store and mount them read-only where supported. Keep tokens out of Git, images, examples, URLs, and logs. Limit readership, rotate keys, and revoke exposed credentials before replacing them. | M |
+| HA and multiple clusters | Compose provisions single monitoring services and explicitly disables Alertmanager clustering. The DGX example forwards metrics but does not define a multi-cluster topology. [Compose](../monitoring/demo/compose.yml) · [DGX Prometheus example](../monitoring/dgx/prom.example.yml) | Run redundant gateway and Console instances with shared authoritative quota and incident state. Assign a cluster label to telemetry. Use local scrapers with remote write to a central query tier, deduplicate replicas there, and have each Prometheus send alerts to all Alertmanager peers. Test failure and recovery of a replica and a site. [Alertmanager HA](https://prometheus.io/docs/alerting/latest/high_availability/) | L |
 
-## What would be done first
+## Worked Alertmanager example
+
+This proposed routing example preserves the notifier for ordinary alerts and also sends page alerts to the on-call channels. Replace the example addresses, provision the Slack webhook for the intended channel, and mount the three files shown under `/run/secrets` read-only. Run `amtool check-config <file>` before deploying. [Alertmanager v0.28.1 configuration reference](https://github.com/prometheus/alertmanager/blob/v0.28.1/docs/configuration.md)
+
+```yaml
+route:
+  receiver: notifier
+  group_by: [alertname, group, severity]
+  routes:
+    - matchers: ['alertname="Watchdog"']
+      receiver: heartbeat
+    - matchers: ['severity="page"']
+      receiver: on-call
+      continue: true
+    - receiver: notifier
+
+receivers:
+  - name: notifier
+    webhook_configs:
+      - url: http://notifier:8010/alerts
+        send_resolved: true
+  - name: heartbeat
+    webhook_configs:
+      - url_file: /run/secrets/ops_heartbeat_url
+  - name: on-call
+    slack_configs:
+      - channel: "#ops-alerts"
+        api_url_file: /run/secrets/ops_slack_webhook
+        send_resolved: true
+    email_configs:
+      - to: oncall@example.invalid
+        from: alertmanager@example.invalid
+        smarthost: smtp.example.invalid:587
+        auth_username: alertmanager@example.invalid
+        auth_password_file: /run/secrets/ops_smtp_password
+        require_tls: true
+        send_resolved: true
+```
+
+## Order of work
 
 1. Authenticated tenant identity at the gateway (the largest gap for the governance claim).
 2. Non-root containers and a real Alertmanager receiver (both small).
