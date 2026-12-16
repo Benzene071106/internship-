@@ -1,12 +1,13 @@
 import json
+import subprocess
+import sys
 
 import pytest
 
 from scripts import summarize_gateway_log
 
 
-def test_summary_splits_before_filtering_and_keeps_nulls(tmp_path, monkeypatch):
-    monkeypatch.setattr(summarize_gateway_log, "BASELINE_ROWS", 3)
+def test_flood_100_splits_before_filtering_and_keeps_nulls(tmp_path):
     path = tmp_path / "gateway.jsonl"
     rows = [
         {"group": "AIML", "http_code": 200, "ttft_s": 1, "itl_mean_s": None, "e2e_s": 3},
@@ -15,8 +16,13 @@ def test_summary_splits_before_filtering_and_keeps_nulls(tmp_path, monkeypatch):
         {"group": "AIML", "http_code": 200, "ttft_s": 0.5, "itl_mean_s": 1, "e2e_s": 2},
         {"group": "CSE", "http_code": 200, "ttft_s": 1, "e2e_s": 4},
     ]
+    rows = [{"group": "CSE", "http_code": 429}] * 957 + rows
     path.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
-    result = summarize_gateway_log.summarize(path)
+    completed = subprocess.run(
+        [sys.executable, summarize_gateway_log.__file__, str(path), "--flood", "100"],
+        capture_output=True, text=True, check=True,
+    )
+    result = json.loads(completed.stdout)
 
     assert result["baseline"]["AIML"] == {
         "n_ok": 2, "ttft_s": {"p50": 3, "p95": 3},
