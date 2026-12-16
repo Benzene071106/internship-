@@ -16,3 +16,4 @@ local_sweep/
 
 # local notifier config (may name secret env vars)
 configs/notify.yaml
+/out/
