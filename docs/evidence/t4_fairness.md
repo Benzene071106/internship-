@@ -19,7 +19,7 @@ From `fair/fairness/results.md` in the archive. Latency columns report successfu
 
 ## Gateway-side results
 
-Run `python scripts/summarize_gateway_log.py <gateway.jsonl>` on the extracted `fair/fairness/gateway.jsonl`. The first 2160 rows are baseline, the rest burst cap. The counts and latency statistics use HTTP 200 rows. Unavailable latency observations are omitted per metric. Percentiles select zero-based index floor(q times N) from the sorted observations. Each table entry pools all 3 repeats.
+Run `python scripts/summarize_gateway_log.py <gateway.jsonl>` on the extracted `fair/fairness/gateway.jsonl`. Use `--flood` for the run's offered CSE requests per second (default 300). The first `3 * (120 + 2 * flood)` rows are baseline; the rest are burst cap. The counts and latency statistics use HTTP 200 rows. Unavailable latency observations are omitted per metric. Percentiles select zero-based index floor(q times N) from the sorted observations. Each table entry pools all 3 repeats.
 
 | Policy | Group | HTTP 200 | TTFT p50 (s) | TTFT p95 (s) | Mean ITL p50 (s) | E2E p50 (s) | E2E p95 (s) |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -28,4 +28,17 @@ Run `python scripts/summarize_gateway_log.py <gateway.jsonl>` on the extracted `
 | burst-cap | AIML | 360 | 0.052 | 0.069 | 0.418 | 1.305 | 2.186 |
 | burst-cap | CSE | 48 | 0.077 | 0.099 | 0.725 | 2.237 | 2.275 |
 
-Under the cap, AIML first-token latency fell and inter-token latency rose. End-to-end time rose in both the gateway and client measurements. Capped CSE served 48 of 1800 offered requests, and the remaining 1752 received HTTP 429. The cause of the ITL rise remains unknown. This single T4 session tests admission control with tiny requests. Model throughput and B200 serving remain unverified. [Separate CPU mock experiment](fairness.md)
+### Flood sensitivity
+
+**MEASURED on T4, one Kaggle session** for the flood-100 and flood-150 runs. The local source archive is `t4_fairness_flood.zip` (SHA-256 `e062e3d182a278abb8da08773d70a0e86f8b706e6c46c78f492b0d38c8afa398`). Run the summarizer with `--flood 100` on `fair/flood100/gateway.jsonl` and `--flood 150` on `fair/flood150/gateway.jsonl`. Values below pool three repeats for each policy.
+
+| CSE offered requests/s | Policy | AIML HTTP 200 | TTFT p50 (s) | TTFT p95 (s) | Mean ITL p50 (s) | E2E p50 (s) | E2E p95 (s) |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 100 | Baseline | 360 | 0.066 | 0.501 | 0.363 | 1.151 | 1.980 |
+| 100 | Burst cap | 360 | 0.051 | 0.065 | 0.417 | 1.309 | 2.190 |
+| 150 | Baseline | 360 | 0.071 | 0.542 | 0.254 | 0.860 | 1.623 |
+| 150 | Burst cap | 360 | 0.051 | 0.065 | 0.415 | 1.293 | 2.175 |
+
+Across floods of 100, 150 and 300 requests/s, the cap cut AIML TTFT p95 from 0.501, 0.542 and 0.671 s to 0.065, 0.065 and 0.069 s respectively. It raised inter-token and end-to-end latency at every flood. Capped median mean ITL stayed roughly flat at about 0.415 s (0.415 to 0.418 s). The cause is unknown.
+
+At flood 300, capped CSE served 48 of 1800 offered requests. The remaining 1752 received HTTP 429. These T4 runs test admission control with tiny requests. Model throughput and B200 serving remain unverified. [Separate CPU mock experiment](fairness.md)
