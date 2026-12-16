@@ -27,8 +27,8 @@ class Arrival:
     arrival_t: float
 
 
-def workload():
-    specs = [("AIML", "ai-tutor", 60), ("CSE", "batch-eval", 300)]
+def workload(flood=300):
+    specs = [("AIML", "ai-tutor", 60), ("CSE", "batch-eval", flood)]
     return sorted((Arrival(TrafficRequest(req_id=f"{tenant}-{i}", ts=i / rate, tenant=tenant,
                                          workload=batch, prompt_tokens=8, max_tokens=4), i / rate)
                    for tenant, batch, rate in specs for i in range(rate * 2)), key=lambda a: a.arrival_t)
@@ -52,8 +52,8 @@ async def backend_for(upstream):
         yield backend
 
 
-async def trial(policy, log, upstream=None, model=None):
-    arrivals = workload()
+async def trial(policy, log, upstream=None, model=None, flood=300):
+    arrivals = workload(flood)
     gate = PolicyGate(policy, "12:00")
     limits = {item.req.tenant: cap for item in arrivals
               if (cap := gate.cap(gate.rule_index(item.req, item.arrival_t))) is not None}
@@ -80,18 +80,18 @@ async def trial(policy, log, upstream=None, model=None):
             flood_429, served["AIML"] / offered["AIML"], served["CSE"] / offered["CSE"]], limits
 
 
-async def run(out, upstream=None, model=None, label="mock backend, CPU"):
+async def run(out, upstream=None, model=None, label="mock backend, CPU", flood=300):
     path = ROOT / "configs/policies/burst_cap.yaml"
     policies = [baseline_policy(), load_policy(path)]
     out.mkdir(parents=True, exist_ok=True)
     backend_text = (f"The backend is a real vLLM server ({label}) at {upstream}. " if upstream
                     else "The mock has 120 ms latency and 32 backend slots. ")
     lines = [f"# Fairness results ({label})", "",
-             "Offered load 60 req/s per tenant before the flood. CSE offers 300 req/s for both seconds. "
+             f"Offered load 60 req/s per tenant before the flood. CSE offers {flood} req/s for both seconds. "
              f"{backend_text}Requests traverse the real gateway. "
              "The policy clock starts at 12:00. The gateway enforces the configured group cap and has no "
              "priority scheduler. Demand-normalised share is successful completions through drain divided "
-             "by offered requests (120 AIML, 600 CSE per repeat). Latency is for successful AIML requests.",
+             f"by offered requests (120 AIML, {2 * flood} CSE per repeat). Latency is for successful AIML requests.",
              "", "| Policy | Repeat | AIML p50 ms | AIML p95 ms | AIML p99 ms | AIML success rate | CSE HTTP 429 | AIML served/offered | CSE served/offered |",
              "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     applied = {}
@@ -99,7 +99,7 @@ async def run(out, upstream=None, model=None, label="mock backend, CPU"):
     if log.exists():
         raise ValueError("Choose a fresh fairness output directory")
     for policy in policies:
-        trials = [await trial(policy, log, upstream, model) for _ in range(3)]
+        trials = [await trial(policy, log, upstream, model, flood) for _ in range(3)]
         rows = [row for row, _ in trials]
         applied[policy.name] = trials[0][1]
         for i, row in enumerate(rows, 1):
@@ -117,10 +117,13 @@ def main(argv=None):
     parser.add_argument("--upstream", help="base URL of a real vLLM server; default is the CPU mock")
     parser.add_argument("--model", help="model name sent to the real server")
     parser.add_argument("--label", default="real vLLM", help="report label when --upstream is used")
+    parser.add_argument("--flood", type=int, default=300, help="CSE offered req/s (default 300)")
     args = parser.parse_args(argv)
+    if args.flood < 1:
+        parser.error("--flood must be positive")
     if args.upstream and not args.model:
         parser.error("--upstream needs --model")
-    asyncio.run(run(args.out, args.upstream, args.model, args.label if args.upstream else "mock backend, CPU"))
+    asyncio.run(run(args.out, args.upstream, args.model, args.label if args.upstream else "mock backend, CPU", args.flood))
 
 
 if __name__ == "__main__":

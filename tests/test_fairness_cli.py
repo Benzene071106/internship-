@@ -74,3 +74,11 @@ def test_default_mock_report_shape(tmp_path, small_workload):
     assert sum("median [min, max]" in row[1] for row in table) == 2
     assert "## Configurations" in report
     assert (tmp_path / "gateway.jsonl").is_file()
+
+
+def test_flood_option_is_reported_and_validated(tmp_path, capsys):
+    with pytest.raises(SystemExit) as error:
+        fairness.main(["--out", str(tmp_path), "--flood", "0"])
+    assert error.value.code == 2
+    assert "--flood must be positive" in capsys.readouterr().err
+    assert len(fairness.workload(100)) == 2 * (60 + 100)
