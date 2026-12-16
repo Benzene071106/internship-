@@ -1,6 +1,6 @@
 # Clean-clone smoke test of main
 
-Date: 16 Dec 2026. Commit: `911e20c` (kaggle kv-scrape: warm-up request before reading /metrics; accept either KV gauge name (#1). Linux, Python 3.13, fresh `git clone` and fresh virtualenv, installed exactly as the README says. Docker 29.9.3 for the compose check.
+Date: 16 Dec 2026. Commit: `911e20c` (KV-scrape notebook fix, #131). Linux, Python 3.13, fresh `git clone` and fresh virtualenv, installed exactly as the README says. Docker 29.9.3 for the compose check.
 
 | Step | Command | Result |
 |---|---|---|
