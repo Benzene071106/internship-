@@ -66,6 +66,7 @@ The demo writes one overview to `out/demo/summary.md` and retains each run's log
 - [Spatial analysis](docs/spatial.md)
 - [Replay operator stream](docs/replay_stream.md)
 - [Known limits](docs/known_limits.md)
+- [Hardening roadmap (not implemented)](docs/roadmap_hardening.md)
 - [Fleet dashboard reading guide](docs/dashboard_guide.md)
 
 ## Reviewer walkthrough
