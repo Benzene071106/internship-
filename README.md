@@ -130,7 +130,7 @@ Set `OPS_API_KEY` in your environment if a remote or authenticated endpoint requ
 You need no root. Run it on the vLLM host or anywhere that can reach its port.
 
 ```bash
-python -m venv .venv && .venv/bin/activate  # POSIX; on Windows PowerShell use: .venv\Scripts\Activate.ps1
+python -m venv .venv && source .venv/bin/activate  # POSIX; on Windows PowerShell use: .\.venv\Scripts\Activate.ps1
 pip install -e ".[gpu]"           # gpu extra = pynvml readings, optional
 
 # 1. Fill in the labels in configs/sweep_vllm.yaml (model, precision, vLLM version ...).
