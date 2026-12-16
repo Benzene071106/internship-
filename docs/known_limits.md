@@ -5,7 +5,7 @@
 - The port 8001 TIME_WAIT fix landed in #23. The gateway job completed all 5 steps in dry run 4. [Run evidence and paths](crosscheck_diagnosis.md#december-12-dry-run-evidence)
 - The measured gateway dry-run arms were 30 seconds. Their verdicts are diagnostic and cannot establish acceptance. [Run evidence and paths](crosscheck_diagnosis.md#december-12-dry-run-evidence)
 - Cross-check workload matching has only been verified by CPU tests.
-- F4 backtesting uses synthetic series.
+- The F4 demo backtest uses SYNTHETIC series. The MODELED onset evaluation uses BurstGPT arrivals with formula-generated latency. [Demo backtest](f4_trend.md) · [Onset evaluation](f4_v2_results.md)
 - The replay operator stream plays back captured traffic. It is not a live GPU feed.
 - The operator app reads frames from its configured browser data source. [Operator app](app.md)
 - The ITL targets are provisional.

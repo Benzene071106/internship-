@@ -4,7 +4,7 @@ The platform combines serving observability, proactive operations, incident mana
 
 ## Unified observability
 
-- The Fleet Grafana dashboard has [27 panels](../monitoring/demo/dashboards/fleet.json#panel-count) across [6 rows](../monitoring/demo/dashboards/fleet.json#row-count) under a status strip that answers "is anything wrong right now?". It covers hosts, the GPU tier, serving SLOs, proactive alerts and incidents, tenant governance, and a Loki log view of the gateway, notifier and mock backend. Dashed projections reuse the predictive alerts' trend maths, SLO lines come from `configs/slos.yaml`, and missing exporters show as not connected rather than healthy.
+- The Fleet Grafana dashboard has [27 panels](../monitoring/demo/dashboards/fleet.json#panel-count) across [6 rows](../monitoring/demo/dashboards/fleet.json#row-count), with row entries counted separately, under a status strip that answers "is anything wrong right now?". It covers hosts, the GPU tier, serving SLOs, proactive alerts and incidents, tenant governance, and a Loki log view of the gateway, notifier and mock backend. Dashed projections reuse the predictive alerts' trend maths, SLO lines come from `configs/slos.yaml`, and missing exporters show as not connected rather than healthy.
 - **Real telemetry.** The DGX streams host metrics and read-only B200 NVML counters to Grafana Cloud with Prometheus remote_write, where the same dashboard reads them live: for example [474.926](evidence/real_telemetry.md) W, [43.0](evidence/real_telemetry.md) °C and [98.0](evidence/real_telemetry.md)% utilisation from another user's job on the shared card. After the write token was fixed, [35740](evidence/real_telemetry.md) samples were delivered in a minute with no new failures. [Real telemetry record](evidence/real_telemetry.md)
 - The **Ops Console** puts status, fleet and GPU telemetry, serving SLOs, the causal twin, alerts and tenants on one page, labelling every card live, model, synthetic or not connected. [Console](console.md)
 
@@ -73,7 +73,7 @@ The daily usage export aggregates requests, tokens and rejections by tenant acro
 
 ## Limits
 
-- Serving experiments in this submission used a mock backend on CPU. The historical B200 sweep is separate evidence used for model fitting. The submission has no new measured B200 serving run.
+- The gateway, fairness and incident drill experiments used a mock backend on CPU. The separate Kaggle form check used measured T4 inputs. The historical B200 sweep is separate evidence used for model fitting. The submission has no new measured B200 serving run.
 - The shared GPU stayed occupied by another user's process ([14820](evidence/gpu_access.md) to [47878](evidence/gpu_access.md) MiB in use), so the idle-gated watcher was refused [169](evidence/gpu_access.md) times by mid-afternoon of the first day and then exited without launching. The gate was never weakened. [GPU access record](evidence/gpu_access.md)
 - The sealed BurstGPT held-out partition was never used. [Split and scoring protocol](f4_v2_results.md)
 

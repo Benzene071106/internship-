@@ -2,7 +2,7 @@
 
 When several teams share a language model server, a slow answer tells you very little about what went wrong. The host might be busy, the model might be waiting for capacity, or another tenant might be sending a burst of requests. Ops Pre-flight brings those observations together so an operator can investigate the problem and check a proposed change before applying it. [docs/RESULTS.md]
 
-For this submission, there is no new B200 serving run. The serving tests ran on a CPU mock. We do have a historical B200 sweep and a separate record of read-only telemetry from the shared machine. That gives us hardware observations and a way to exercise the workflow on a laptop. [docs/RESULTS.md] [docs/evidence/gpu_access.md] [docs/evidence/real_telemetry.md]
+For this submission, there is no new B200 serving run. The gateway, fairness and incident drill tests ran on a CPU mock. We do have a historical B200 sweep and a separate record of read-only telemetry from the shared machine. That gives us hardware observations and a way to exercise the workflow on a laptop. [docs/RESULTS.md] [docs/evidence/gpu_access.md] [docs/evidence/real_telemetry.md]
 
 We start by collecting the signals an operator actually needs. The Fleet view puts host and accelerator activity alongside gateway latency, traffic and incidents. At the gateway, a request can be linked to its trace, including the point where the upstream sends the first token. In the laptop demo, that trace follows synthetic traffic through the gateway to the mock server. The DGX telemetry record shows real host and accelerator readings sent by Prometheus to Grafana Cloud. [docs/console.md] [docs/tracing.md] [docs/evidence/submission_checks.md] [docs/evidence/real_telemetry.md]
 
