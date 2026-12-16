@@ -26,7 +26,7 @@ Shared accelerator demand can degrade serving latency. The historical sweep reco
 
 [Evidence index](../evidence/INDEX.md)
 
-- **MEASURED** The submission records remote-written read-only host and accelerator telemetry. The mock hang initially escaped the TTFT alert and was detected in a re-drill using the availability rules. The tested gateway cap reduced protected-tenant tail latency under CPU mock load. [Telemetry](../evidence/real_telemetry.md) · [Drill history](../evidence/drills.md) · [Fairness](../evidence/fairness.md)
+- **MEASURED** The submission records remote-written read-only host and accelerator telemetry. The mock hang initially escaped the TTFT alert and was detected in a re-drill using the availability rules. The tested gateway cap reduced protected-tenant tail latency under CPU mock load. On the real-vLLM T4 run, the cap reduced protected-tenant TTFT while ITL and end-to-end latency rose. [T4 fairness evidence](../evidence/t4_fairness.md) [Telemetry](../evidence/real_telemetry.md) · [Drill history](../evidence/drills.md) · [Fairness](../evidence/fairness.md)
 - **MODELED** The response-curve gate remains CANDIDATE. The CI gate rejected the deliberately risky proposal. Its historical backtest reported false alarms and zero approval verdicts. [Candidate gate](../../configs/f1_gate_state.json) · [CI evidence](../evidence/submission_checks.md) · [Backtest](../evidence/f2_backtest.md)
 - The T4 leave-one-shape-out form check was MODELED on MEASURED TTFT p95. It reached PASS at 7.60% median APE on 16/16 valid points and FAIL at 97.85% in the stress regime with KV forced to 1024 blocks. B200 serving accuracy remains open. [Reference validation](../evidence/t4_validation.md) · [KV stress check](../evidence/t4_review_findings.md#kv-capped-form-check)
 - At the 3 s SLO, the reference and KV-capped backtests each scored 16 held-out points. The reference run caught 6, missed 0, gave 0 false alarms and cleared 10 correctly. The KV-capped run caught 11, missed 0, gave 3 false alarms and cleared 2 correctly. The B200 backtest still had 25 false alarms. [Reference backtest](../evidence/t4_backtest.md) · [KV stress backtest](../evidence/t4_review_findings.md#kv-capped-form-check) · [B200 backtest](../evidence/f2_backtest.md)
@@ -35,7 +35,7 @@ Shared accelerator demand can degrade serving latency. The historical sweep reco
 
 ## Limitations
 
-The historical fit uses provisional shared-GPU measurements. The controlled serving drills and fairness measurements describe a CPU mock. The forecast outcome uses formula-generated TTFT and keeps the sealed BurstGPT holdout outside the reported evaluation. [Fit report](../f1_fit_report.md) · [Drills](../evidence/drills.md) · [Fairness](../evidence/fairness.md) · [Forecast protocol](../f4_v2_results.md)
+The historical fit uses provisional shared-GPU measurements. The controlled serving drills used a CPU mock. Fairness measurements cover the CPU mock and a separate T4 admission-control experiment. B200 fairness remains unmeasured. The forecast outcome uses formula-generated TTFT and keeps the sealed BurstGPT holdout outside the reported evaluation. [Fit report](../f1_fit_report.md) · [Drills](../evidence/drills.md) · [Fairness](../evidence/fairness.md) · [Forecast protocol](../f4_v2_results.md)
 
 ## Conclusion
 

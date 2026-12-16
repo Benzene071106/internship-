@@ -30,10 +30,10 @@
 
 ## Replay with a tenant cap
 
-- **Claim** — The CPU mock experiment measured lower protected-tenant tail latency when the gateway capped the flooding tenant.
-- **Evidence** — [Fairness results](../evidence/fairness.md)
+- **Claim** — The real-vLLM T4 burst cap reduced protected-tenant TTFT while ITL and end-to-end latency rose.
+- **Evidence** — [T4 fairness](../evidence/t4_fairness.md) · [Separate CPU mock results](../evidence/fairness.md)
 - **Evidence label** — MEASURED
-- **Speaker notes** — Show the baseline and cap medians alongside rejected requests.
+- **Speaker notes** — Show the TTFT and end-to-end trade-off alongside rejections. The older tail-latency improvement was measured on the CPU mock only.
 
 ## Validate a failure path
 
@@ -58,7 +58,7 @@
 
 ## Limits and unresolved questions
 
-- **Claim** — The submission supports advisory use with explicit validation limits. There was no new B200 serving run, and the gateway, fairness and incident experiments used a CPU mock. F1 is a CANDIDATE. F2 had [0](../evidence/f2_backtest.md) missed breaches out of [35](../evidence/f2_backtest.md), with [25](../evidence/f2_backtest.md) false alarms and no PASS verdicts. F3 is inconclusive on the original known-answer check. F4 is a negative result.
+- **Claim** — The submission supports advisory use with explicit validation limits. There was no new B200 serving run, and the gateway and incident experiments used a CPU mock. Fairness was measured on the CPU mock and T4. B200 fairness remains unmeasured. F1 is a CANDIDATE. F2 had [0](../evidence/f2_backtest.md) missed breaches out of [35](../evidence/f2_backtest.md), with [25](../evidence/f2_backtest.md) false alarms and no PASS verdicts. F3 is inconclusive on the original known-answer check. F4 is a negative result.
 - **Evidence** — [Submission limits](../RESULTS.md#limits) · [F1 gate](../../configs/f1_gate_state.json) · [F2 backtest](../evidence/f2_backtest.md) · [F3 evidence](../evidence/f3_known_answer.md) · [F4 evaluation](../f4_v2_results.md)
 - **Evidence label** — MODELED
 - **Speaker notes** — The twin verdicts are MODELED and the drill timings are MEASURED on a CPU mock. End with the need for clean independent confirmation.

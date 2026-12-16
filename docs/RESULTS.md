@@ -68,6 +68,8 @@ The gateway enforces a daily token budget per group. Exhausted budgets return [H
 | Real vLLM, T4: AIML gateway inter-token latency p50 (s) | [0.194](evidence/t4_fairness.md) | [0.418](evidence/t4_fairness.md) |
 | Real vLLM, T4: AIML gateway end-to-end p95 (s) | [1.229](evidence/t4_fairness.md) | [2.186](evidence/t4_fairness.md) |
 
+On the real-vLLM T4 runs (**MEASURED**), the burst cap cut AIML TTFT p95 from a baseline range of [0.501](evidence/t4_fairness.md)–[0.671](evidence/t4_fairness.md) s to a capped range of [0.065](evidence/t4_fairness.md)–[0.069](evidence/t4_fairness.md) s. Inter-token and end-to-end latency rose. End-to-end p95 rose by [10.6%](evidence/t4_fairness.md) and [34.0%](evidence/t4_fairness.md) at the two lower floods and by [77.9%](evidence/t4_fairness.md) at the highest flood. The cause is unknown. B200 fairness remains unmeasured. [T4 fairness evidence](evidence/t4_fairness.md)
+
 The daily usage export aggregates requests, tokens and rejections by tenant across both experiment arms. [Committed mock usage report](evidence/usage.md)
 
 ## Twin features
@@ -85,7 +87,7 @@ The daily usage export aggregates requests, tokens and rejections by tenant acro
 
 ## Limits
 
-- The gateway, fairness and incident drill experiments used a mock backend on CPU. The separate Kaggle form check used measured T4 inputs. The historical B200 sweep is separate evidence used for model fitting. The submission has no new measured B200 serving run.
+- The gateway and incident drills used a CPU mock. Fairness evidence includes separate CPU mock and measured Kaggle T4 runs. The Kaggle form check also used measured T4 inputs. The historical B200 sweep is separate evidence used for model fitting. The submission has no new measured B200 serving run.
 - The shared GPU stayed occupied by another user's process ([14820](evidence/gpu_access.md) to [47878](evidence/gpu_access.md) MiB in use), so the idle-gated watcher was refused [169](evidence/gpu_access.md) times by mid-afternoon of the first day and then exited without launching. The gate was never weakened. [GPU access record](evidence/gpu_access.md)
 - The sealed BurstGPT held-out partition was never used. [Split and scoring protocol](f4_v2_results.md)
 

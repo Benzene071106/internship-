@@ -39,6 +39,6 @@ Run `python scripts/summarize_gateway_log.py <gateway.jsonl>` on the extracted `
 | 150 | Baseline | 360 | 0.071 | 0.542 | 0.254 | 0.860 | 1.623 |
 | 150 | Burst cap | 360 | 0.051 | 0.065 | 0.415 | 1.293 | 2.175 |
 
-Across floods of 100, 150 and 300 requests/s, the cap cut AIML TTFT p95 from 0.501, 0.542 and 0.671 s to 0.065, 0.065 and 0.069 s respectively. It raised inter-token and end-to-end latency at every flood. Capped median mean ITL stayed roughly flat at about 0.415 s (0.415 to 0.418 s). The cause is unknown.
+Across floods of 100, 150 and 300 requests/s, the cap cut AIML TTFT p95 from 0.501, 0.542 and 0.671 s to 0.065, 0.065 and 0.069 s respectively. It raised inter-token and end-to-end latency at every flood. Capped median mean ITL stayed roughly flat at about 0.415 s (0.415 to 0.418 s). The cause is unknown. Relative to baseline, gateway E2E p95 rose by 10.6%, 34.0%, and 77.9% at flood 100, 150, and 300, respectively (computed from the displayed values).
 
 At flood 300, capped CSE served 48 of 1800 offered requests. The remaining 1752 received HTTP 429. These T4 runs test admission control with tiny requests. Model throughput and B200 serving remain unverified. [Separate CPU mock experiment](fairness.md)
