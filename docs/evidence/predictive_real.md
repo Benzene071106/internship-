@@ -1,20 +1,49 @@
 # Predictive alert replay on DGX telemetry
 
-**Verdict: INCONCLUSIVE.** No alert fired, so this replay establishes no warning lead time.
+**Verdict: INCONCLUSIVE.** No rule fired, so this replay establishes no warning lead time.
 
-**Input: MEASURED.** DGX host and read-only NVML telemetry exported from Grafana Cloud from `2026-12-15T11:24:00Z` through `2026-12-16T13:24:00Z` at a 60 s query step. The UTC bounds and step come from the exported CSV. [Telemetry scope](real_telemetry.md) ? [Export and replay procedure](grafana_export_runbook.md)
+## Input | MEASURED
 
-**Replay: MODELED.** Summary from `predictive_replay.json`, with series-hours rounded to one decimal place.
+Read-only DGX host (node) and NVML telemetry was sent by Prometheus remote write to Grafana Cloud and exported with [`scripts/export_gc_metrics.py`](../../scripts/export_gc_metrics.py). [Telemetry scope](real_telemetry.md) and [export procedure](grafana_export_runbook.md).
 
-```text
-hours_covered: 26.0
-eligible_series_hours:
-  disk: 1375.9
-  memory: 25.5
-  KV: 0.0
-fired: []
-false_alarms: 0
-unknown_outcomes: 0
+- UTC range: `2026-12-15T11:24:00Z` to `2026-12-16T13:24:00Z`
+- Query step: 60 s
+- Rows: 2,989,315
+
+Metrics present:
+
+- `node_cpu_seconds_total`
+- `node_filesystem_avail_bytes`
+- `node_filesystem_size_bytes`
+- `node_memory_MemAvailable_bytes`
+- `node_memory_MemTotal_bytes`
+- `node_network_receive_bytes_total`
+- `node_network_transmit_bytes_total`
+- `nvml_gpu_utilization_percent`
+- `nvml_memory_total_bytes`
+- `nvml_memory_used_bytes`
+
+The export contains no `vllm:` metrics. The export CSV remains local.
+
+## Replay | MODELED
+
+Exact output from [`scripts/eval_predictive_alerts.py`](../../scripts/eval_predictive_alerts.py):
+
+```json
+{
+  "label": "MODELED",
+  "hours_covered": 26.0,
+  "eligible_series_hours": {
+    "HostDiskWillFillIn4h": 1375.9166666666667,
+    "HostMemoryWillExhaustIn1h": 25.516666666666666,
+    "KVCacheWillSaturateIn10m": 0.0
+  },
+  "fired": [],
+  "false_alarms": 0,
+  "unknown_outcomes": 0
+}
 ```
 
-The export covers a quiet host interval for these guarded rules, with roughly 1 eligible memory series across the window. There was no vLLM scrape, so the KV rule remains unverified. With no firings, the false-alarm and unknown-outcome counts say nothing about alert quality under pressure. This replay does not offset the separate [B200 backtest](f2_backtest.md). The [synthetic lead-time tests](../proactive_ops.md) remain separate evidence.
+## Limits
+
+`KVCacheWillSaturateIn10m` remains unverified because there was no vLLM scrape. Memory coverage amounts to about one series over the window, at 25.5 eligible series-hours. With no firings to adjudicate, zero false alarms is weak negative-control evidence from a quiet host. The B200 backtest's 25 false alarms still stand. [B200 backtest](f2_backtest.md) ? [Separate SYNTHETIC lead-time tests](../proactive_ops.md)
