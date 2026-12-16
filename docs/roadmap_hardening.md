@@ -56,4 +56,4 @@ receivers:
 
 1. Authenticated tenant identity at the gateway (the largest gap for the governance claim).
 2. Non-root containers and a real Alertmanager receiver (both small).
-3. Retention rules and a CI secret scan.
+3. TLS termination and a CI secret scan.
