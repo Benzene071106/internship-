@@ -5,6 +5,7 @@ from hashlib import file_digest
 from io import StringIO
 import json
 import math
+import re
 from pathlib import Path, PurePosixPath
 from statistics import median
 from zipfile import ZipFile
@@ -30,6 +31,12 @@ def read_archive(path):
         if (manifest.get("hardware") not in {"T4", "T4 (Kaggle)"} or manifest.get("model") != MODEL
                 or "T4" not in manifest.get("gpu", "") or excluded(manifest)):
             raise ValueError("expected a valid T4 Kaggle sweep of the pinned Qwen model")
+        logs = [name for name in names if PurePosixPath(name).name == "vllm.log"]
+        found = re.findall(r"Maximum concurrency for (\d+) tokens per request: ([\d.]+)x",
+                           archive.read(logs[0]).decode("utf-8", "replace")) if logs else []
+        # vLLM V0 (Kaggle T4) logs KV capacity only as max concurrency; loadtest left kv_capacity_seqs empty.
+        kv_tokens = int(found[-1][0]) * float(found[-1][1]) if found else None
+        manifest["kv_capacity_source"] = "derived from vllm.log" if kv_tokens else "csv"
         for name in sorted(names):
             member = PurePosixPath(name)
             if member.parent != PurePosixPath(manifests[0]).parent or not member.match("points_*.csv"):
@@ -37,7 +44,7 @@ def read_archive(path):
             content = archive.read(name).decode("utf-8-sig")
             for line, row in enumerate(csv.DictReader(StringIO(content)), 2):
                 try:
-                    point = point_from_row(member.stem.removeprefix("points_"), row)
+                    point = point_from_row(member.stem.removeprefix("points_"), row, kv_tokens)
                 except (ValueError, KeyError, TypeError) as exc:
                     exclusions.append({"file": name, "line": line, "reason": str(exc)})
                     continue
@@ -52,7 +59,7 @@ def read_archive(path):
     return tuple(points), exclusions, manifest
 
 
-def point_from_row(shape, row):
+def point_from_row(shape, row, kv_tokens=None):
     if (row.get("model") != MODEL or excluded(row)
             or row.get("part", "").strip().lower() == "heldout"
             or row.get("valid", "").strip().lower() != "true"
@@ -60,7 +67,7 @@ def point_from_row(shape, row):
             or row.get("load_mode") != "closed-loop"):
         raise ValueError("invalid or out-of-protocol T4 measurement")
     c, prompt, output = (int(row[key]) for key in ("concurrency", "prompt_len", "max_tokens"))
-    cap = float(row["kv_capacity_seqs"])
+    cap = float(row["kv_capacity_seqs"]) if row.get("kv_capacity_seqs") else (kv_tokens or 0) / (prompt + output)
     ttft = float(row["ttft_p95_s_client"])
     tput = optional_measurement(row, "out_tok_per_s_server")
     if not tput:

@@ -1,0 +1,1 @@
+INFO 12-16 10:32:23 [executor_base.py:119] Maximum concurrency for 3072 tokens per request: 284.56x

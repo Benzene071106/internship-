@@ -1,0 +1,29 @@
+{
+  "hardware": "T4 (Kaggle)",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "dtype": "float16",
+  "vllm": "0.10.2",
+  "levels": "16,32,64,128",
+  "shapes": [
+    [
+      256,
+      64
+    ],
+    [
+      256,
+      512
+    ],
+    [
+      2048,
+      64
+    ],
+    [
+      2048,
+      512
+    ]
+  ],
+  "repo_commit": "41e14f2224d1806ecfeaf53ca8fe69154af7c12d",
+  "gpu": "Tesla T4",
+  "loadtest_patch": "cache_salt field removed (V0 engine rejects it)",
+  "note": "Not B200. Validates the F1 model form on different hardware only."
+}
