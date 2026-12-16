@@ -25,6 +25,7 @@ Each entry maps a claim in [RESULTS.md](../RESULTS.md) to the underlying evidenc
 | Protected-tenant percentiles, success and served share, flooding-tenant rejections and served share | [Fairness repeats](fairness.md) | MEASURED | Results apply to the tested CPU mock workload and cap. |
 | Tenant request, token and rejection aggregates | [Usage report](usage.md) | MEASURED | The counts cover the mock experiment arms. |
 | Locked response-curve candidate and historical inner TTFT selection error | [Fit report](../f1_fit_report.md) · [Lock](../../configs/f1_deployment_lock.json) | MODELED | The inner selection error is not independent confirmation. |
+| Kaggle T4 response-curve form check | [Validation](t4_validation.md) · [Sweep provenance](t4_sweep/README.md) | MODELED on MEASURED input | The refit covers the Kaggle hardware and tested shapes, without KV saturation or evidence of B200 accuracy. |
 | Pre-flight verdicts, audit, CI failure rules and Console what-if | [Gate policy](../f2_preflight.md) · [Console](../console.md) | MODELED | The advisory decision depends on model coverage and validation state. |
 | Held-out-shape backtest missed-breach and false-alarm counts, and lack of PASS decisions | [Backtest](f2_backtest.md) · [Raw backtest](f2_backtest.json) | MODELED | Held-out shapes are from the historical sweep, distinct from the sealed trace partition. |
 | Attribution shares, sensitivity and non-load-cause handling | [Attribution](../f3_blame.md) | MODELED | Shapley shares depend on the simulator's counterfactuals. |

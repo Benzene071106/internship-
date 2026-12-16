@@ -18,7 +18,7 @@
 This is the part of the Track 5 platform that lets you say, **before** changing
 anything: *"if we cap CSE's batch jobs at 16 requests during peak hours, the AI
 Tutor's p95 time-to-first-token drops from ~14 s to ~0.6 s, and CSE's run finishes
-~14 s later"* — and then prove the prediction against a real measurement.
+~14 s later"* — and then compare the prediction with measurements from the CPU mock in the quickstart.
 
 ```
  ┌────────────┐   ┌──────────┐   ┌───────────────┐   ┌────────────┐   ┌──────────┐   ┌──────────┐
