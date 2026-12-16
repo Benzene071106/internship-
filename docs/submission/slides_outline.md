@@ -12,7 +12,7 @@
 - **Claim** — The locked chunk-log-queue response curve remains a CANDIDATE.
 - **Evidence** — [Gate state](../../configs/f1_gate_state.json) · [Confirmation protocol](../f1_clean_confirmation_protocol.md)
 - **Evidence label** — MODELED
-- **Speaker notes** — Explain that candidate selection uses the historical sweep and clean independent confirmation remains open.
+- **Speaker notes** — Explain that candidate selection uses the historical sweep and clean independent confirmation remains open. The T4 leave-one-shape-out form check was MODELED on MEASURED TTFT p95. It reached PASS at 7.60% median APE on 16/16 valid points and FAIL at 97.85% in the stress regime with KV forced to 1024 blocks. B200 serving accuracy remains open. [Reference validation](../evidence/t4_validation.md) · [KV stress check](../evidence/t4_review_findings.md#kv-capped-form-check)
 
 ## Describe the workload
 
@@ -26,7 +26,7 @@
 - **Claim** — The pre-flight gate rejected a risky proposal when the upper latency estimate exceeded its objective.
 - **Evidence** — [Gate reproduction and CI record](../evidence/submission_checks.md)
 - **Evidence label** — MODELED
-- **Speaker notes** — Show the proposal and explain what pushed the verdict to RISKY.
+- **Speaker notes** — Show the proposal and explain what pushed the verdict to RISKY. At the 3 s SLO, the reference and KV-capped backtests each scored 16 held-out points. The reference run caught 6, missed 0, gave 0 false alarms and cleared 10 correctly. The KV-capped run caught 11, missed 0, gave 3 false alarms and cleared 2 correctly. The B200 backtest still had 25 false alarms. [Reference backtest](../evidence/t4_backtest.md) · [KV stress backtest](../evidence/t4_review_findings.md#kv-capped-form-check) · [B200 backtest](../evidence/f2_backtest.md)
 
 ## Replay with a tenant cap
 

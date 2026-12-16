@@ -2,21 +2,23 @@
 
 When several teams share a language model server, a slow answer tells you very little about what went wrong. The host might be busy, the model might be waiting for capacity, or another tenant might be sending a burst of requests. Ops Pre-flight brings those observations together so an operator can investigate the problem and check a proposed change before applying it. [docs/RESULTS.md]
 
-For this submission, there is no new B200 serving run. The gateway, fairness and incident drill tests ran on a CPU mock. We do have a historical B200 sweep and a separate record of read-only telemetry from the shared machine. That gives us hardware observations and a way to exercise the workflow on a laptop. [docs/RESULTS.md] [docs/evidence/gpu_access.md] [docs/evidence/real_telemetry.md]
+For this submission, there is no new B200 serving run. The gateway, fairness and incident drill tests ran on a CPU mock. We do have a historical B200 sweep and a separate record of read-only telemetry from the shared machine. [docs/RESULTS.md] [docs/evidence/gpu_access.md] [docs/evidence/real_telemetry.md]
 
 We start by collecting the signals an operator actually needs. The Fleet view puts host and accelerator activity alongside gateway latency, traffic and incidents. At the gateway, a request can be linked to its trace, including the point where the upstream sends the first token. In the laptop demo, that trace follows synthetic traffic through the gateway to the mock server. The DGX telemetry record shows real host and accelerator readings sent by Prometheus to Grafana Cloud. [docs/console.md] [docs/tracing.md] [docs/evidence/submission_checks.md] [docs/evidence/real_telemetry.md]
 
-Next is proactive operations. The alert rules combine a trend with the current level. For example, a disk filling quickly matters more when it is already close to full. The rule tests feed synthetic trends to Prometheus and check whether the alerts fire when expected. The tests exercise the warning logic. The warning time on a live machine still depends on the workload and the data available to Prometheus. [docs/proactive_ops.md]
+Next, predictive alerts combine the trend with the current level. A disk that is filling quickly warrants more attention when it is already close to full. Prometheus rule tests use synthetic resource trends. Live warning time depends on the workload and scrape coverage. [docs/proactive_ops.md]
 
 When an alert fires, the incident view gives the operator a place to acknowledge it, assign an owner and record how it resolved. In the original hang drill, the latency rule missed the failure because a hung backend produced no successful first-token samples. The availability rules picked up the hang in the re-drill. That example shows how the drill exposed a gap in the signal we were watching. [docs/incident_lifecycle.md] [docs/evidence/drills.md]
 
-Governance is where we test an action. We sent the same offered traffic through the gateway with and without a cap on the flooding tenant. Under the cap, the protected tenant's tail latency fell and the flooding tenant received rejections. The usage report lets the operator see requests, tokens and rejections by tenant. Those measurements describe the CPU mock experiment. [docs/evidence/fairness.md] [docs/evidence/usage.md]
+The cap lowered protected-tenant tail latency on the CPU mock only. [docs/evidence/fairness.md] A real-vLLM rerun on T4 did not reproduce the improvement. Across 3 repeats, AIML p95 went from 1256.450 ms at baseline to 2179.449 ms with the cap. CSE received 584 HTTP 429s and its served-to-offered share was 0.027. Tiny requests configured for 4-token replies tested admission control. Model throughput remains unverified. [docs/evidence/t4_review_findings.md]
 
 Now for the causal twin. F1 is a CANDIDATE. It fits response curves to the historical sweep, and it still needs confirmation on an independent clean run. F2 uses those curves to advise on a proposed change. Its MODELED backtest had 0 [docs/evidence/f2_backtest.md] missed breaches out of 35 [docs/evidence/f2_backtest.md], with 25 [docs/evidence/f2_backtest.md] false alarms and no PASS verdicts. I would use it to flag changes for review. [docs/f1_fit_report.md] [docs/f1_clean_confirmation_protocol.md] [docs/f2_preflight.md]
 
+The T4 leave-one-shape-out form check was MODELED on MEASURED TTFT p95. It reached PASS at 7.60% median APE on 16/16 valid points and FAIL at 97.85% in the stress regime with KV forced to 1024 blocks. B200 serving accuracy remains open. [docs/evidence/t4_validation.md] [docs/evidence/t4_review_findings.md] At the 3 s SLO, the reference and KV-capped backtests each scored 16 held-out points. The reference run caught 6, missed 0, gave 0 false alarms and cleared 10 correctly. The KV-capped run caught 11, missed 0, gave 3 false alarms and cleared 2 correctly. [docs/evidence/t4_backtest.md] [docs/evidence/t4_review_findings.md]
+
 F3's known-answer check is INCONCLUSIVE: the first modeled replay had no excess latency above the target to assign to either tenant. The preregistered synthetic breach case ranked the flooding tenant first, with a split close to simply counting requests. F4 is a negative result. Its validation procedure found no alarm rule for the onset task, which used formula-generated latency on the fitting portion of the traffic trace. [docs/evidence/f3_known_answer.md] [docs/f4_v2_results.md]
 
-Here is how to read the evidence. MEASURED means something was observed, whether it was the DGX exporter or a timer in a CPU mock drill. SYNTHETIC means we supplied traffic, signals or faults for a controlled test. MODELED means the twin estimated an outcome from its inputs. The distinction matters when someone asks whether a demo result predicts their server's behaviour under real load. It also tells the operator what to verify before applying the policy to a live tenant. [docs/evidence/INDEX.md] [docs/RESULTS.md]
+MEASURED means observed. SYNTHETIC describes controlled inputs and faults. MODELED describes the twin's estimates. Those labels tell you which claims still need live validation. [docs/evidence/INDEX.md] [docs/RESULTS.md]
 
 The main limit is independent confirmation under real serving load. The historical sweep is provisional, and the final BurstGPT holdout remained sealed for the forecasting work. The next check is a clean sweep followed by a controlled replay, with the model and evaluation rules fixed in advance. That would tell us which conclusions carry over from the demo to shared serving. [docs/f1_clean_confirmation_protocol.md] [docs/f4_v2_results.md] [docs/RESULTS.md]
 
@@ -29,6 +31,10 @@ The shared accelerator was occupied during the documented access window, and the
 ### Why trust F2?
 
 Use it as an advisory alarm. Its historical backtest caught the breaches in that cohort, but it also produced false alarms and never issued an approval, so a clean independent run is still needed. [docs/evidence/f2_backtest.md] [docs/f1_clean_confirmation_protocol.md]
+
+### Why T4?
+
+The T4 runs test the same curve form in two regimes. The reference sweep had a 7.60% median APE and PASS. With KV forced to 1024 blocks, median APE rose to 97.85% and the verdict was FAIL. At the 3 s SLO the stress test caught 11, missed 0, raised 3 false alarms and cleared 2 across 16 held-out points. B200 serving behaviour still needs independent confirmation. [docs/evidence/t4_validation.md] [docs/evidence/t4_review_findings.md]
 
 ### Does F3 beat request counting?
 
