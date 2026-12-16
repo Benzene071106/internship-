@@ -49,7 +49,7 @@ Operators can acknowledge, assign and resolve incidents. Unacknowledged incident
 
 The gateway enforces a daily token budget per group. Exhausted budgets return [HTTP 429](../gateway/app.py) with `Retry-After`. The fairness experiment used a separate CSE inflight cap derived from the burst-cap policy. The gateway has no priority scheduler. [Gateway implementation](../gateway/app.py) · [Fairness method](evidence/fairness.md)
 
-**Mock backend, CPU.** The table shows repeat medians through the real gateway. Demand-normalised share is successful completions divided by offered requests.
+**MEASURED.** The CPU-mock rows show repeat medians through the real gateway. The separate real-vLLM T4 rows use client repeat medians and pooled gateway percentiles. Demand-normalised share is successful completions divided by offered requests.
 
 | Metric | Baseline | Burst cap |
 |---|---:|---:|
@@ -59,6 +59,14 @@ The gateway enforces a daily token budget per group. Exhausted budgets return [H
 | Protected AIML success / served-to-offered | [1.000](evidence/fairness.md) | [1.000](evidence/fairness.md) |
 | Flooding CSE rejections | [0](evidence/fairness.md) | [342](evidence/fairness.md) |
 | Flooding CSE served-to-offered | [1.000](evidence/fairness.md) | [0.430](evidence/fairness.md) |
+| Real vLLM, T4: AIML client p50 latency (ms) | [963.943](evidence/t4_fairness.md) | [1315.203](evidence/t4_fairness.md) |
+| Real vLLM, T4: AIML client p95 latency (ms) | [1256.450](evidence/t4_fairness.md) | [2179.449](evidence/t4_fairness.md) |
+| Real vLLM, T4: AIML client p99 latency (ms) | [1288.876](evidence/t4_fairness.md) | [2249.918](evidence/t4_fairness.md) |
+| Real vLLM, T4: CSE rejections per repeat (median) | [0](evidence/t4_fairness.md) | [584](evidence/t4_fairness.md) |
+| Real vLLM, T4: CSE served-to-offered | [1.000](evidence/t4_fairness.md) | [0.027](evidence/t4_fairness.md) |
+| Real vLLM, T4: AIML gateway TTFT p95 (s) | [0.671](evidence/t4_fairness.md) | [0.069](evidence/t4_fairness.md) |
+| Real vLLM, T4: AIML gateway inter-token latency p50 (s) | [0.194](evidence/t4_fairness.md) | [0.418](evidence/t4_fairness.md) |
+| Real vLLM, T4: AIML gateway end-to-end p95 (s) | [1.229](evidence/t4_fairness.md) | [2.186](evidence/t4_fairness.md) |
 
 The daily usage export aggregates requests, tokens and rejections by tenant across both experiment arms. [Committed mock usage report](evidence/usage.md)
 
