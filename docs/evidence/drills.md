@@ -27,4 +27,4 @@ production timeout and pages at 79 s.
 
 Time to page for the production rules includes their 1-minute `for` hold, which trades about 60 s of
 detection time for fewer pages on brief blips. The drill rules for latency, tenant-flood and exporter-down have
-no hold, so their paged time equals their condition time.
+no configured hold. Delivery can still follow the time when the condition became true.
