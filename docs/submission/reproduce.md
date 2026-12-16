@@ -1,6 +1,6 @@
 # Reproduce the submission results
 
-Run from the repo root with the reviewer Python environment and full Git history. Use a fresh `out/repro` directory. These commands either recompute existing results or exercise the implementation behind recorded measurements. Mock timings can vary across laptop runs. For the fairness run, a low process file-descriptor limit can interrupt the test. Raise the soft limit within the system's existing hard limit if needed.
+Run from the repo root with the [reviewer Python environment](../../README.md#reviewer-demo) on PATH and full Git history. The shell commands below use a POSIX shell. Use a fresh `out/repro` directory. These commands either recompute existing results or exercise the implementation behind recorded measurements. Mock timings can vary across laptop runs. For the fairness run, a low process file-descriptor limit can interrupt the test. Raise the soft limit within the system's existing hard limit if needed.
 
 ```sh
 mkdir -p out/repro
@@ -9,7 +9,7 @@ rules() { (cd monitoring/rules && promtool test rules predictive_test.yml availa
 fairness() { python scripts/fairness.py --out out/repro/fairness; }
 ```
 
-Run the shared rule or fairness command once and compare the corresponding rows. The F4 command also requires the trace and analysis environment documented in its evidence file. The drill function takes the scenario name shown below and uses the installed Prometheus and Alertmanager on PATH. For a combined run use `python scripts/drills.py --out out/repro/drills`.
+Run the shared rule or fairness command once and compare the corresponding rows. Before running F4, follow the [recorded trace and analysis setup](../f4_v2_results.md). A clean clone contains neither the trace nor the analysis extra. The drill function takes the scenario name shown below and uses the installed Prometheus and Alertmanager on PATH. For a combined run use `python scripts/drills.py --out out/repro/drills`.
 
 | Headline claim | Command | Expected output or record | Compare with | Rough runtime | External tools or hardware | Label |
 |---|---|---|---|---|---|---|
