@@ -85,7 +85,14 @@ Use the Scenario 1 reproduction with exactly two substitutions. Set the mechanis
 
 **Pass criterion.** PASS requires a MODELED result with positive baseline TTFT SLO excess, confidence `OK`, and CSE's share strictly greater than AIML's at nominal load and at both the −10% and +10% load settings. A tie, a different top tenant, no modeled breach, or an unstable ranking is FAIL. The settings and criterion are fixed before execution.
 
-**Verdict: PASS.** The single synthetic, MODELED run exceeded the TTFT SLO and ranked CSE strictly above AIML at nominal load and at both preregistered perturbations.
+**Verdict: PASS.** Synthetic sanity check passed; F3's split is close to load-share blame, so this test does not show F3 adds anything beyond request counting.
+
+| Tenant | Baseline share of offered requests | F3 share of total modeled TTFT SLO excess at nominal load |
+|---|---:|---:|
+| CSE | 300/360 (83.33%) | 81.05% |
+| AIML | 60/360 (16.67%) | 18.95% |
+
+The preregistration commit `315af4d` and result commit `b95338f` are 3 s apart and were pushed together. Their order is recorded in Git history only.
 
 ### Raw F3 output
 
