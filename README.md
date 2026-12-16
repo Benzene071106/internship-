@@ -1,5 +1,20 @@
 # twinpipe — response curves + policy sandbox for the Causal Twin
 
+## Real vs synthetic evidence
+
+| Component | Evidence type | Scope |
+|---|---|---|
+| Host and accelerator telemetry | MEASURED | Read-only DGX metrics sent to Grafana Cloud. [Telemetry](docs/evidence/real_telemetry.md) |
+| Historical serving sweep | MEASURED | Provisional shared B200 measurements. [Fit report](docs/f1_fit_report.md) |
+| Gateway demo | SYNTHETIC | Laptop traffic sent through the gateway to a CPU mock. [Demo](monitoring/demo/README.md) |
+| Gateway tracing | MEASURED | OTLP export verified on laptop with the mock backend. [Verification](docs/evidence/submission_checks.md) |
+| Predictive alert tests | SYNTHETIC | Resource trends evaluated in Prometheus tests. [Rules and lead times](docs/proactive_ops.md) |
+| Incident drills | MEASURED | Detection and resolution timings from CPU mock faults. [Drills](docs/evidence/drills.md) |
+| Tenant fairness and usage | MEASURED | Gateway admissions, latencies and accounting under CPU mock load. [Fairness](docs/evidence/fairness.md) · [Usage](docs/evidence/usage.md) |
+| Response curves and pre-flight | MODELED | Candidate model and verdicts derived from historical measurements. [Pre-flight](docs/f2_preflight.md) |
+| Attribution | MODELED | Shapley counterfactuals distribute predicted excess. [Attribution](docs/f3_blame.md) |
+| Forecast evaluation | MODELED | Onset scoring uses formula-generated latency on BurstGPT FIT arrivals. [Forecast evidence](docs/f4_v2_results.md) |
+
 This is the part of the Track 5 platform that lets you say, **before** changing
 anything: *"if we cap CSE's batch jobs at 16 requests during peak hours, the AI
 Tutor's p95 time-to-first-token drops from ~14 s to ~0.6 s, and CSE's run finishes
