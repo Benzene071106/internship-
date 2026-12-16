@@ -1,0 +1,34 @@
+# Submission evidence index
+
+Each entry maps a claim in [RESULTS.md](../RESULTS.md) to the underlying evidence. MEASURED describes observed data, including timings from mock workloads. SYNTHETIC describes fixture inputs or demonstrations. MODELED describes inferred outputs.
+
+| Claim in the submission | Evidence | Label | Evidence boundary |
+|---|---|---|---|
+| Fleet dashboard panel and row inventory, status strip, host, accelerator, serving, alerts, incident, governance and log views | [Dashboard JSON](../../monitoring/demo/dashboards/fleet.json) | SYNTHETIC | Layout and queries do not establish live availability on every source. |
+| Fleet trend projections, SLO lines and disconnected-source display | [Fleet generator](../../monitoring/dashboards/build_fleet.py) | MODELED | Trend projections do not establish real exhaustion lead time. |
+| DGX host and read-only accelerator telemetry, observed shared-card activity and remote-write sample delivery | [Telemetry record](real_telemetry.md) | MEASURED | The operator excerpt does not contain a full scrape history or a serving benchmark. |
+| Ops Console combines status, fleet, serving, twin, alerts and tenant views with source labels | [Console](../console.md) | SYNTHETIC | A local demonstration does not establish coverage for every live source. |
+| Gateway tracing, trace-context forwarding, first-token event and verified local OTLP export | [Tracing](../tracing.md) · [Export verification](submission_checks.md) | MEASURED | Export verification uses a local receiver and CPU mock. |
+| NVML resource and health metrics, node exporter and mock serving scrapes | [Exporter](../../exporter/nvml_exporter.py) · [Demo scrape configuration](../../monitoring/demo/prometheus.yml) | SYNTHETIC | The laptop Compose demonstration supplies no physical accelerator metrics. |
+| Predictive rule guards and disk, memory, cache and request-queue lead-time examples | [Promtool protocol and results](../proactive_ops.md) | SYNTHETIC | Lead times are from generated test series. |
+| CI rejected the risky proposal when the predicted upper bound exceeded the configured SLO | [Gate reproduction and CI record](submission_checks.md) · [Pre-flight gate](../f2_preflight.md) | MODELED | The predicted bound is not a serving latency reading. |
+| Acknowledge, assign, escalate, resolve, postmortem and incident metrics | [Incident lifecycle](../incident_lifecycle.md) · [Notifier code](../../incidents/notify.py) | SYNTHETIC | Implementation and tests do not establish incident response times in production. |
+| Drill scrape cadence, hold periods, production timeout and reported timing definitions | [Drill protocol](drills.md) | MEASURED | These timings apply to the controlled CPU mock run. |
+| Backend-down condition, notification and resolution | [Drill table](drills.md) · [Raw incidents](drills.json) | MEASURED | CPU mock fault. |
+| Upstream-error condition, notification and resolution | [Drill table](drills.md) · [Raw incidents](drills.json) | MEASURED | CPU mock fault. |
+| Hang condition, notification and resolution | [Drill table](drills.md) · [Raw incidents](drills.json) | MEASURED | CPU mock fault. |
+| Latency condition, notification and resolution | [Drill table](drills.md) · [Raw incidents](drills.json) | MEASURED | Drill rule and CPU mock fault. |
+| Tenant-flood condition, notification and resolution | [Drill table](drills.md) · [Raw incidents](drills.json) | MEASURED | Drill rule and CPU mock fault. |
+| Exporter-down condition, notification and resolution | [Drill table](drills.md) · [Raw incidents](drills.json) | MEASURED | Drill rule and exporter fixture. |
+| Original hang miss, observed gateway timeouts, availability-rule fix and successful re-drill | [Drill history](drills.md) · [Production availability rules](../../monitoring/rules/availability.yml) | MEASURED | The post-fix result is controlled fault-injection evidence. |
+| Daily token budget, retry guidance on rejection and cap without priority scheduling | [Gateway accounting](../tenant_quotas.md) · [Fairness method](fairness.md) | SYNTHETIC | The gateway behavior was exercised with mock traffic. |
+| Protected-tenant percentiles, success and served share, flooding-tenant rejections and served share | [Fairness repeats](fairness.md) | MEASURED | Results apply to the tested CPU mock workload and cap. |
+| Tenant request, token and rejection aggregates | [Usage report](usage.md) | MEASURED | The counts cover the mock experiment arms. |
+| Locked response-curve candidate and historical inner TTFT selection error | [Fit report](../f1_fit_report.md) · [Lock](../../configs/f1_deployment_lock.json) | MODELED | The inner selection error is not independent confirmation. |
+| Pre-flight verdicts, audit, CI failure rules and Console what-if | [Gate policy](../f2_preflight.md) · [Console](../console.md) | MODELED | The advisory decision depends on model coverage and validation state. |
+| Held-out-shape backtest missed-breach and false-alarm counts, and lack of PASS decisions | [Backtest](f2_backtest.md) · [Raw backtest](f2_backtest.json) | MODELED | Held-out shapes are from the historical sweep, distinct from the sealed trace partition. |
+| Attribution shares, sensitivity and non-load-cause handling | [Attribution](../f3_blame.md) | MODELED | Shapley shares depend on the simulator's counterfactuals. |
+| Forecast ROC-AUC, validation alarm finding and onset-only scoring protocol | [Evaluation](../f4_v2_results.md) | MODELED | Formula-generated TTFT is not measured serving latency. |
+| Submission serving experiments are CPU mock measurements and the historical B200 sweep is separate | [Results limits](../RESULTS.md#limits) · [Historical fit](../f1_fit_report.md) | MEASURED | The submission cites no completed new measured B200 serving run. |
+| Shared-GPU occupancy, repeated refusals and queue launcher behavior in the dated access record | [GPU access record](gpu_access.md) | MEASURED | Observations are limited to the documented session. |
+| Forecast evaluation used FIT and kept the final BurstGPT holdout sealed | [Forecast split protocol](../f4_v2_results.md) | MODELED | The recorded protocol covers the reported evaluation. |

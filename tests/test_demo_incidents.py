@@ -26,7 +26,7 @@ def test_demo_routes_alerts_and_scrapes_incidents():
     assert notifier["static_configs"] == [{"targets": ["notifier:8010"]}]
     assert notifier.get("metrics_path", "/metrics") == "/metrics"
     assert [item["type"] for item in config("notifier.yml")["channels"]] == ["file"]
-    assert "incidents.notify" in services["notifier"]["command"]
+    assert "incidents.notify" in " ".join(services["notifier"]["command"])
     for name in ("alertmanager", "notifier"):
         assert all(port.startswith("127.0.0.1:") for port in services[name].get("ports", []))
 

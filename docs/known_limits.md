@@ -7,5 +7,5 @@
 - Cross-check workload matching has only been verified by CPU tests.
 - F4 backtesting uses synthetic series.
 - The replay operator stream plays back captured traffic. It is not a live GPU feed.
-- The operator app has not merged.
+- The operator app reads frames from its configured browser data source. [Operator app](app.md)
 - The ITL targets are provisional.

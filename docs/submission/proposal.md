@@ -1,0 +1,48 @@
+# Title
+
+Ops Pre-flight for shared large language model serving
+
+## Abstract
+
+Ops Pre-flight combines an observability demo, proactive rules, incident handling, tenant governance and an advisory causal twin. The submission includes **MEASURED** historical accelerator data and CPU mock results, **SYNTHETIC** rule fixtures, and **MODELED** predictions. [Submission results](../RESULTS.md)
+
+## Problem
+
+Shared accelerator demand can degrade serving latency. The historical sweep records provisional load curves, while the controlled CPU mock fairness experiment shows how a flooding workload can affect a protected tenant. [Historical fit report](../f1_fit_report.md) · [Fairness experiment](../evidence/fairness.md)
+
+## Objectives
+
+- Expose host, accelerator and gateway signals and connect requests to traces. [Telemetry](../evidence/real_telemetry.md) · [Trace verification](../evidence/submission_checks.md)
+- Exercise early warning, alert delivery, incident resolution and tenant limits. [Rule evaluation](../proactive_ops.md) · [Drill evidence](../evidence/drills.md) · [Fairness evidence](../evidence/fairness.md)
+- Assess advisory pre-flight verdicts, modeled attribution and onset forecasts. [Backtest](../evidence/f2_backtest.md) · [Attribution method](../f3_blame.md) · [Forecast evaluation](../f4_v2_results.md)
+
+## Method
+
+- **MEASURED** Read-only host and accelerator metrics were sent through Prometheus remote write. The historical sweep supplied measured client TTFT to the response-curve fit. [Telemetry evidence](../evidence/real_telemetry.md) · [Historical curve fit](../f1_fit_report.md)
+- **SYNTHETIC** Promtool evaluated generated resource trends. The CPU mock exercised the gateway, notifier and tenancy controls on generated traffic and injected faults. The recorded delays and usage values from those mock runs are **MEASURED**. [Rule tests](../proactive_ops.md) · [Drills](../evidence/drills.md) · [Tenant usage](../evidence/usage.md)
+- **MODELED** The pre-flight gate uses the locked candidate model to estimate SLO risk. Attribution uses Shapley coalition predictions. Forecast scoring uses formula-generated TTFT on chronological BurstGPT FIT data. [Gate policy](../f2_preflight.md) · [Attribution](../f3_blame.md) · [Forecast protocol](../f4_v2_results.md)
+
+## Results
+
+- **MEASURED** The submission records remote-written read-only host and accelerator telemetry. The mock hang initially escaped the TTFT alert and was detected in a re-drill using the availability rules. The tested gateway cap reduced protected-tenant tail latency under CPU mock load. [Telemetry](../evidence/real_telemetry.md) · [Drill history](../evidence/drills.md) · [Fairness](../evidence/fairness.md)
+- **MODELED** The response-curve gate remains CANDIDATE. The CI gate rejected the deliberately risky proposal. Its historical backtest reported false alarms and zero approval verdicts. [Candidate gate](../../configs/f1_gate_state.json) · [CI evidence](../evidence/submission_checks.md) · [Backtest](../evidence/f2_backtest.md)
+- **MODELED** The synthetic attribution sanity check ranked the known flood source first when the scenario modeled excess. The shares were close to a request-count baseline. The forecast evaluation found no validation alarm rule. [Reviewed attribution evidence](https://github.com/Benzene071106/internship-/blob/d77663fa60aefe4389a0d3af649417ac97b0e545/docs/evidence/f3_known_answer.md) · [Forecast evidence](../f4_v2_results.md)
+- **Current B200 serving run status: not completed in the submission record.** No committed completion STATUS was available for this draft. The submission cites a separate historical sweep. [Submission limits](../RESULTS.md#limits) · [Historical fit report](../f1_fit_report.md)
+
+## Limitations
+
+The historical fit uses provisional shared-GPU measurements. The controlled serving drills and fairness measurements describe a CPU mock. The forecast outcome uses formula-generated TTFT and keeps the sealed BurstGPT holdout outside the reported evaluation. [Fit report](../f1_fit_report.md) · [Drills](../evidence/drills.md) · [Fairness](../evidence/fairness.md) · [Forecast protocol](../f4_v2_results.md)
+
+## Conclusion
+
+The evidence supports the integrated observability and incident workflows and an advisory pre-flight workflow. The response curves still need independent clean confirmation. Forecasting remains a negative result under the reported protocol. [Submission results](../RESULTS.md) · [Clean confirmation protocol](../f1_clean_confirmation_protocol.md) · [Forecast results](../f4_v2_results.md)
+
+## References
+
+- [Submission results and evidence links](../RESULTS.md)
+- [Historical F1 fit](../f1_fit_report.md)
+- [Predictive alert evidence](../proactive_ops.md)
+- [Incident drill evidence](../evidence/drills.md)
+- [Pre-flight backtest](../evidence/f2_backtest.md)
+- [Tenant fairness and usage](../evidence/fairness.md)
+- [Forecast evaluation](../f4_v2_results.md)

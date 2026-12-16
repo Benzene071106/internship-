@@ -1,15 +1,35 @@
 services:
   demo:
     build: .
-    command: ["python", "-u", "monitoring/demo/workload.py"]
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        touch /var/log/fleet/gateway/gateway.log
+        tail -n 0 -F /var/log/fleet/gateway/gateway.log &
+        exec python -u monitoring/demo/workload.py
+    working_dir: /repo
+    volumes:
+      - ../..:/repo:ro
+      - fleet-logs-gateway:/var/log/fleet/gateway:rw
+      - fleet-logs-mock-backend:/var/log/fleet/mock-backend:rw
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      DEMO_GATEWAY_LOG: /var/log/fleet/gateway/gateway.log
+      DEMO_MOCK_LOG: /var/log/fleet/mock-backend/mock-backend.log
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: ops-gateway
+    depends_on: [jaeger]
+  demo-traffic:
+    profiles: [traffic]
+    build: .
+    command: ["python", "-u", "-m", "monitoring.demo.traffic"]
     working_dir: /repo
     volumes:
       - ../..:/repo:ro
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
-      OTEL_SERVICE_NAME: ops-gateway
-    depends_on: [jaeger]
+    depends_on: [demo, notifier]
   jaeger:
     image: jaegertracing/all-in-one:1.76.0
     ports:
@@ -42,12 +62,19 @@ services:
     depends_on: [notifier]
   notifier:
     build: .
-    command: ["python", "-m", "incidents.notify", "--config", "monitoring/demo/notifier.yml", "--host", "0.0.0.0"]
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        touch /var/log/fleet/notifier/notifier.log
+        tail -n 0 -F /var/log/fleet/notifier/notifier.log &
+        exec python -u -m incidents.notify --config monitoring/demo/notifier.yml --host 0.0.0.0
     working_dir: /repo
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
       - ../..:/repo:ro
+      - fleet-logs-notifier:/var/log/fleet/notifier:rw
     ports:
       - "127.0.0.1:18010:8010"
   prometheus:
@@ -72,9 +99,10 @@ services:
     command: ["-config.file=/etc/promtail/config.yml"]
     volumes:
       - ./promtail-config.yml:/etc/promtail/config.yml:ro
-      - fleet-logs-gateway:/var/log/fleet/gateway
-      - fleet-logs-notifier:/var/log/fleet/notifier
-      - fleet-logs-mock-backend:/var/log/fleet/mock-backend
+      - fleet-logs-gateway:/var/log/fleet/gateway:ro
+      - fleet-logs-notifier:/var/log/fleet/notifier:ro
+      - fleet-logs-mock-backend:/var/log/fleet/mock-backend:ro
+      - promtail-positions:/var/lib/promtail:rw
     depends_on: [loki]
   grafana:
     image: grafana/grafana:12.2.0
@@ -99,3 +127,4 @@ volumes:
   fleet-logs-gateway:
   fleet-logs-notifier:
   fleet-logs-mock-backend:
+  promtail-positions:

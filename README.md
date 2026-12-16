@@ -1,5 +1,20 @@
 # twinpipe — response curves + policy sandbox for the Causal Twin
 
+## Real vs synthetic evidence
+
+| Component | Evidence type | Scope |
+|---|---|---|
+| Host and accelerator telemetry | MEASURED | Read-only DGX metrics sent to Grafana Cloud. [Telemetry](docs/evidence/real_telemetry.md) |
+| Historical serving sweep | MEASURED | Provisional shared B200 measurements. [Fit report](docs/f1_fit_report.md) |
+| Gateway demo | SYNTHETIC | Laptop traffic sent through the gateway to a CPU mock. [Demo](monitoring/demo/README.md) |
+| Gateway tracing | MEASURED | OTLP export verified on laptop with the mock backend. [Verification](docs/evidence/submission_checks.md) |
+| Predictive alert tests | SYNTHETIC | Resource trends evaluated in Prometheus tests. [Rules and lead times](docs/proactive_ops.md) |
+| Incident drills | MEASURED | Detection and resolution timings from CPU mock faults. [Drills](docs/evidence/drills.md) |
+| Tenant fairness and usage | MEASURED | Gateway admissions, latencies and accounting under CPU mock load. [Fairness](docs/evidence/fairness.md) · [Usage](docs/evidence/usage.md) |
+| Response curves and pre-flight | MODELED | Candidate model and verdicts derived from historical measurements. [Pre-flight](docs/f2_preflight.md) |
+| Attribution | MODELED | Shapley counterfactuals distribute predicted excess. [Attribution](docs/f3_blame.md) |
+| Forecast evaluation | MODELED | Onset scoring uses formula-generated latency on BurstGPT FIT arrivals. [Forecast evidence](docs/f4_v2_results.md) |
+
 This is the part of the Track 5 platform that lets you say, **before** changing
 anything: *"if we cap CSE's batch jobs at 16 requests during peak hours, the AI
 Tutor's p95 time-to-first-token drops from ~14 s to ~0.6 s, and CSE's run finishes
@@ -53,7 +68,7 @@ The demo writes one overview to `out/demo/summary.md` and retains each run's log
 
 ## Reviewer walkthrough
 
-Run these from the repository root in the Python environment above. See the [submission results](docs/RESULTS.md) for evidence and limitations.
+Run these from the repository root in the `.venv` environment (with `aiohttp` and `prometheus_client` installed) from the Reviewer demo section above. See the [submission results](docs/RESULTS.md) for evidence and limitations.
 
 | Area | Command | Output and evidence type |
 |---|---|---|
@@ -66,9 +81,9 @@ Run these from the repository root in the Python environment above. See the [sub
 ## Quick start (no GPU needed)
 
 ```bash
-pip install -e ".[dev]"
-python -m twinpipe demo          # ~7 min: sweep, fit, simulate, replay, validate, report
-python -m pytest -q tests        # unit tests
+pip install -e ".[dev]" aiohttp prometheus_client  # aiohttp & prometheus_client are required by several test suites
+python -m twinpipe demo          # ~7 min (on POSIX/Linux; use python3 if needed): sweep, fit, simulate, replay, validate, report
+python -m pytest -q tests        # full test suite (may take ~1-2 min)
 ```
 
 The demo runs against a **mock server** (`twinpipe/mock_server.py`). It imitates
@@ -108,19 +123,20 @@ CSV and are excluded by the conversion. When an export lacks ITL p50, the
 importer uses its ITL mean as a proxy and marks that row with
 `itl_p50_source=mean_fallback`.
 
-Set `OPS_API_KEY` in the environment when the endpoint requires authentication.
+Set `OPS_API_KEY` in your environment if a remote or authenticated endpoint requires a bearer/API key (not needed for local files).
 
 ## Running against vLLM
 
 You need no root. Run it on the vLLM host or anywhere that can reach its port.
 
 ```bash
-python -m venv ~/twin-venv && source ~/twin-venv/bin/activate
+python -m venv .venv && .venv/bin/activate  # POSIX; on Windows PowerShell use: .venv\Scripts\Activate.ps1
 pip install -e ".[gpu]"           # gpu extra = pynvml readings, optional
 
 # 1. Fill in the labels in configs/sweep_vllm.yaml (model, precision, vLLM version ...).
 # 2. Sweep ONLY inside an approved idle window. `nice` keeps the client polite.
-nice -n 10 python -m twinpipe sweep --config configs/sweep_vllm.yaml --out runs/vllm-run
+# On Linux/macOS you can prefix `nice -n 10` to keep load polite.
+python -m twinpipe sweep --config configs/sweep_vllm.yaml --out runs/vllm-run
 python -m twinpipe fit --run runs/vllm-run
 
 # 3. Traffic: import a real gateway log, or start with the synthetic burst day
