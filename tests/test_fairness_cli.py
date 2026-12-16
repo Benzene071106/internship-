@@ -20,7 +20,7 @@ def small_workload(monkeypatch):
     arrivals = fairness.workload()
     selected = [next(item for item in arrivals if item.req.tenant == tenant)
                 for tenant in ("AIML", "CSE")]
-    monkeypatch.setattr(fairness, "workload", lambda: selected)
+    monkeypatch.setattr(fairness, "workload", lambda *a, **k: selected)
 
 
 def test_upstream_receives_model_and_report_uses_label(tmp_path, small_workload):
