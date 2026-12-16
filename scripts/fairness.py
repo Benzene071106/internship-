@@ -111,13 +111,17 @@ async def run(out, upstream=None, model=None, label="mock backend, CPU"):
     (out / "results.md").write_text("\n".join(lines), encoding="utf-8")
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "out/fairness")
     parser.add_argument("--upstream", help="base URL of a real vLLM server; default is the CPU mock")
     parser.add_argument("--model", help="model name sent to the real server")
     parser.add_argument("--label", default="real vLLM", help="report label when --upstream is used")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.upstream and not args.model:
         parser.error("--upstream needs --model")
     asyncio.run(run(args.out, args.upstream, args.model, args.label if args.upstream else "mock backend, CPU"))
+
+
+if __name__ == "__main__":
+    main()
