@@ -1,0 +1,64 @@
+# Industry presentation outline
+
+## Collect serving signals
+
+- **Claim** — The historical sweep provides client latency measurements for later model fitting.
+- **Evidence** — [Historical fit report](../f1_fit_report.md)
+- **Evidence label** — MEASURED
+- **Speaker notes** — Call the shared-GPU sweep provisional. Show the separate [read-only telemetry record](../evidence/real_telemetry.md) if asked about live host and accelerator data.
+
+## Fit a response curve
+
+- **Claim** — The locked chunk-log-queue response curve remains a CANDIDATE.
+- **Evidence** — [Gate state](../../configs/f1_gate_state.json) · [Confirmation protocol](../f1_clean_confirmation_protocol.md)
+- **Evidence label** — MODELED
+- **Speaker notes** — Explain that candidate selection uses the historical sweep and clean independent confirmation remains open.
+
+## Describe the workload
+
+- **Claim** — The repeatable fairness workload sends a synthetic tenant flood through the demo gateway.
+- **Evidence** — [Fairness methodology](../evidence/fairness.md)
+- **Evidence label** — SYNTHETIC
+- **Speaker notes** — Identify the protected tenant and the competing workload. The backend is a CPU mock.
+
+## Simulate a proposed change
+
+- **Claim** — The pre-flight gate rejected a risky proposal when the upper latency estimate exceeded its objective.
+- **Evidence** — [Gate reproduction and CI record](../evidence/submission_checks.md)
+- **Evidence label** — MODELED
+- **Speaker notes** — Show the proposal and explain what pushed the verdict to RISKY.
+
+## Replay with a tenant cap
+
+- **Claim** — The CPU mock experiment measured lower protected-tenant tail latency when the gateway capped the flooding tenant.
+- **Evidence** — [Fairness results](../evidence/fairness.md)
+- **Evidence label** — MEASURED
+- **Speaker notes** — Show the baseline and cap medians alongside rejected requests.
+
+## Validate a failure path
+
+- **Claim** — The availability rules detected the mock backend hang during the re-drill.
+- **Evidence** — [Incident drill report](../evidence/drills.md) · [Raw timestamps](../evidence/drills.json)
+- **Evidence label** — MEASURED
+- **Speaker notes** — Trace the path from the fault signal to notification and resolution. Explain why the original latency rule missed the hang.
+
+## Report tenant usage
+
+- **Claim** — The usage report groups requests, tokens and rejections by tenant across the mock experiments.
+- **Evidence** — [Usage evidence](../evidence/usage.md)
+- **Evidence label** — MEASURED
+- **Speaker notes** — Use the report to show the effect of admission limits on each tenant.
+
+## Report telemetry and alert evidence
+
+- **Claim** — Prometheus rule tests demonstrate predictive warning behavior on generated resource trends.
+- **Evidence** — [Predictive alert tests and lead times](../proactive_ops.md)
+- **Evidence label** — SYNTHETIC
+- **Speaker notes** — Separate the test lead times from the [MEASURED host and accelerator counters](../evidence/real_telemetry.md).
+
+## Limits and unresolved questions
+
+- **Claim** — The submission supports advisory use with explicit validation limits. There was no new B200 serving run, and the gateway, fairness and incident experiments used a CPU mock. F1 is a CANDIDATE. F2 had [0](../evidence/f2_backtest.md) missed breaches out of [35](../evidence/f2_backtest.md), with [25](../evidence/f2_backtest.md) false alarms and no PASS verdicts. F3 is inconclusive on the original known-answer check. F4 is a negative result.
+- **Evidence** — [Submission limits](../RESULTS.md#limits) · [F1 gate](../../configs/f1_gate_state.json) · [F2 backtest](../evidence/f2_backtest.md) · [F3 evidence](../evidence/f3_known_answer.md) · [F4 evaluation](../f4_v2_results.md)
+- **Evidence label** — MODELED
+- **Speaker notes** — The twin verdicts are MODELED and the drill timings are MEASURED on a CPU mock. End with the need for clean independent confirmation.
