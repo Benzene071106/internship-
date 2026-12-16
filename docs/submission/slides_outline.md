@@ -33,7 +33,7 @@
 - **Claim** — The real-vLLM T4 burst cap reduced protected-tenant TTFT while ITL and end-to-end latency rose.
 - **Evidence** — [T4 fairness](../evidence/t4_fairness.md) · [Separate CPU mock results](../evidence/fairness.md)
 - **Evidence label** — MEASURED
-- **Speaker notes** — Show the TTFT and end-to-end trade-off alongside rejections. The older tail-latency improvement was measured on the CPU mock only.
+- **Speaker notes** — Show the TTFT and end-to-end trade-off alongside rejections. Use the MEASURED T4 numbers: AIML TTFT p95 fell to about 65 ms, while end-to-end p95 rose 10.6%, 34.0% and 77.9% at floods 100, 150 and 300. The cause of the rise is unknown and B200 fairness is not measured. The older tail-latency improvement was measured on the CPU mock only.
 
 ## Validate a failure path
 
@@ -54,7 +54,7 @@
 - **Claim** — Prometheus rule tests demonstrate predictive warning behavior on generated resource trends.
 - **Evidence** — [Predictive alert tests and lead times](../proactive_ops.md)
 - **Evidence label** — SYNTHETIC
-- **Speaker notes** — Separate the test lead times from the [MEASURED host and accelerator counters](../evidence/real_telemetry.md).
+- **Speaker notes** — Separate the test lead times from the [MEASURED host and accelerator counters](../evidence/real_telemetry.md). One MODELED replay on a MEASURED T4 KV-cache metric fired ahead of saturation with a 90 s lead and no false alarms; it is one observation, not a rate ([KV scrape replay](../evidence/t4_kv_scrape.md)).
 
 ## Limits and unresolved questions
 
