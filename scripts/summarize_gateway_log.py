@@ -4,20 +4,20 @@ import json
 from pathlib import Path
 
 
-BASELINE_ROWS = 2160
-
-
-def summarize(path):
+def summarize(path, flood=300):
+    if flood < 1:
+        raise ValueError("flood must be positive")
+    baseline_rows = 3 * (120 + 2 * flood)
     blocks = {policy: defaultdict(list) for policy in ("baseline", "burst-cap")}
     count = 0
     with path.open(encoding="utf-8") as stream:
         for count, line in enumerate(stream, 1):
             row = json.loads(line)
-            policy = "baseline" if count <= BASELINE_ROWS else "burst-cap"
+            policy = "baseline" if count <= baseline_rows else "burst-cap"
             successful = blocks[policy][row["group"]]
             if row["http_code"] == 200:
                 successful.append(row)
-    if count <= BASELINE_ROWS:
+    if count <= baseline_rows:
         raise ValueError("gateway log has no burst-cap block")
 
     summary = {}
@@ -39,8 +39,9 @@ def summarize(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("log", type=Path)
+    parser.add_argument("--flood", type=int, default=300, help="CSE offered requests/s (default: 300)")
     args = parser.parse_args()
     try:
-        print(json.dumps(summarize(args.log), indent=2, allow_nan=False))
+        print(json.dumps(summarize(args.log, args.flood), indent=2, allow_nan=False))
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"{error}\n")
