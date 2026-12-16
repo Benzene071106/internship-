@@ -28,7 +28,7 @@ Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 ## Not measured (state these plainly in the submission)
 
 - Fairness on the B200 with a real model. Only a T4 with a 0.5B model has been run. The burst cap cut protected-tenant TTFT p95 but raised inter-token and end-to-end latency at every tested flood (end-to-end p95 +10.6%, +34.0%, +77.9% at floods 100, 150, 300). The cause is unknown. [Evidence](../evidence/t4_fairness.md)
-- Predictive-alert lead time on real data. The Grafana replay was INCONCLUSIVE (no firings). The T4 KV-cap scrape fired and was confirmed once, which shows the rule runs on a real vLLM metric but is not a rate. [Replay](../evidence/predictive_real.md)
+- Predictive-alert lead time on real data. The Grafana replay was INCONCLUSIVE (no firings). The T4 KV-cap scrape fired and was confirmed once (90 s lead, 0 false alarms, 1 unknown), which shows the rule runs on a real vLLM metric but is not a rate. [Grafana replay](../evidence/predictive_real.md) · [T4 KV scrape](../evidence/t4_kv_scrape.md)
 - vLLM metrics on the DGX. Prometheus scrapes only host and GPU exporters there.
 - Tenant identity is an unauthenticated header. [Known limits](../known_limits.md) · [Hardening roadmap](../roadmap_hardening.md)
 - The twin beyond the KV cap: median TTFT p95 error was 97.85% on the T4 KV-capped sweep (FAIL) versus 7.60% unsaturated, so F2 treats concurrency above KV capacity as RISKY rather than trusting the estimate. [T4 validation](../evidence/t4_kvpressure/README.md)
