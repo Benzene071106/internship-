@@ -1,5 +1,6 @@
 """The Fleet dashboard JSON matches its generator and is well formed."""
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -17,16 +18,19 @@ def test_committed_json_matches_generator():
 
 def test_dgx_dashboard_uses_only_host_and_nvml_sources():
     generated = subprocess.run([sys.executable, str(BUILD), "--dgx"],
-                               capture_output=True, encoding="utf-8", check=True).stdout
+                               capture_output=True, check=True).stdout
     path = ROOT / "monitoring" / "dgx" / "dashboards" / "fleet.json"
-    dashboard = json.loads(path.read_text(encoding="utf-8"))
-    assert dashboard == json.loads(generated)
+    assert path.read_bytes() == generated
+    dashboard = json.loads(generated)
     assert dashboard["uid"] == "ops-fleet-dgx"
     assert {p["title"] for p in dashboard["panels"] if p["type"] == "row"} == {"Hosts", "GPU tier"}
     assert [var["name"] for var in dashboard["templating"]["list"]] == ["datasource", "host"]
-    assert "not connected" not in generated.lower()
+    assert b"not connected" not in generated.lower()
     queries = [target["expr"] for p in dashboard["panels"] for target in p.get("targets", [])]
-    assert all("node_" in q or "nvml_" in q or 'up{job="' in q for q in queries)
+    for query in queries:
+        assert 'job="node"' in query or 'job="nvml"' in query
+        for job, labels in re.findall(r"\b(node|nvml)_\w+(?:\{([^{}]*)\})?", query):
+            assert f'job="{job}"' in labels.split(","), query
     assert 'min(up{job="nvml"})' in queries
 
 
