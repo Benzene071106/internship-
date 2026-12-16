@@ -84,3 +84,33 @@ This is a synthetic, MODELED known-answer scenario. Keep the same fairness reque
 Use the Scenario 1 reproduction with exactly two substitutions. Set the mechanism ID to `fairness-mock-wave-proxy-breach` and assign `aiml_slo = 0.18` in place of the historical target lookup. Keep the built-in seed and all other inputs. Invoke `explain_replay` once, including its built-in sensitivity runs.
 
 **Pass criterion.** PASS requires a MODELED result with positive baseline TTFT SLO excess, confidence `OK`, and CSE's share strictly greater than AIML's at nominal load and at both the −10% and +10% load settings. A tie, a different top tenant, no modeled breach, or an unstable ranking is FAIL. The settings and criterion are fixed before execution.
+
+**Verdict: PASS.** The single synthetic, MODELED run exceeded the TTFT SLO and ranked CSE strictly above AIML at nominal load and at both preregistered perturbations.
+
+### Raw F3 output
+
+```json
+{
+  "source": "synthetic",
+  "mechanism_id": "fairness-mock-wave-proxy-breach",
+  "status": "MODELED",
+  "excess_s": 0.9381525366047272,
+  "non_load_excess_s": 0.0,
+  "shares_s": {
+    "AIML": 0.17777552409046848,
+    "CSE": 0.7603770125142587
+  },
+  "confidence": "OK",
+  "sensitivity_shares_s": {
+    "minus_10_pct": {
+      "AIML": 0.1714377198030933,
+      "CSE": 0.7276936627265814
+    },
+    "plus_10_pct": {
+      "AIML": 0.22595911910229693,
+      "CSE": 0.9322127853525306
+    }
+  },
+  "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. Rankings agree under the load perturbations."
+}
+```
