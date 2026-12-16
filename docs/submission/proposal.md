@@ -4,7 +4,7 @@ Ops Pre-flight for shared large language model serving
 
 ## Abstract
 
-Ops Pre-flight combines an observability demo, proactive rules, incident handling, tenant governance and an advisory causal twin. The submission includes **MEASURED** historical accelerator data and CPU mock results, **SYNTHETIC** rule fixtures, and **MODELED** predictions. [Submission results](../RESULTS.md)
+Ops Pre-flight combines an observability demo, proactive rules, incident handling, tenant governance and an advisory causal twin. The submission includes **MEASURED** historical accelerator data and CPU mock results, **SYNTHETIC** rule fixtures, and **MODELED** predictions. [Submission results](../RESULTS.md) · [Evidence index](../evidence/INDEX.md)
 
 ## Problem
 
@@ -23,6 +23,8 @@ Shared accelerator demand can degrade serving latency. The historical sweep reco
 - **MODELED** The pre-flight gate uses the locked candidate model to estimate SLO risk. Attribution uses Shapley coalition predictions. Forecast scoring uses formula-generated TTFT on chronological BurstGPT FIT data. [Gate policy](../f2_preflight.md) · [Attribution](../f3_blame.md) · [Forecast protocol](../f4_v2_results.md)
 
 ## Results
+
+[Evidence index](../evidence/INDEX.md)
 
 - **MEASURED** The submission records remote-written read-only host and accelerator telemetry. The mock hang initially escaped the TTFT alert and was detected in a re-drill using the availability rules. The tested gateway cap reduced protected-tenant tail latency under CPU mock load. [Telemetry](../evidence/real_telemetry.md) · [Drill history](../evidence/drills.md) · [Fairness](../evidence/fairness.md)
 - **MODELED** The response-curve gate remains CANDIDATE. The CI gate rejected the deliberately risky proposal. Its historical backtest reported false alarms and zero approval verdicts. [Candidate gate](../../configs/f1_gate_state.json) · [CI evidence](../evidence/submission_checks.md) · [Backtest](../evidence/f2_backtest.md)
