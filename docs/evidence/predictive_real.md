@@ -46,4 +46,4 @@ Exact output from [`scripts/eval_predictive_alerts.py`](../../scripts/eval_predi
 
 ## Limits
 
-`KVCacheWillSaturateIn10m` remains unverified because there was no vLLM scrape. Memory coverage amounts to about one series over the window, at 25.5 eligible series-hours. With no firings to adjudicate, zero false alarms is weak negative-control evidence from a quiet host. The B200 backtest's 25 false alarms still stand. [B200 backtest](f2_backtest.md) ? [Separate SYNTHETIC lead-time tests](../proactive_ops.md)
+`KVCacheWillSaturateIn10m` remains unverified because there was no vLLM scrape. Memory coverage amounts to about one series over the window, at 25.5 eligible series-hours. With no firings to adjudicate, zero false alarms is weak negative-control evidence from a quiet host. The B200 backtest's 25 false alarms still stand. [B200 backtest](f2_backtest.md) · [Separate SYNTHETIC lead-time tests](../proactive_ops.md)
