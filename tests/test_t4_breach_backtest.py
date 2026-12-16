@@ -2,6 +2,7 @@ import io
 import json
 from contextlib import redirect_stdout
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -29,21 +30,20 @@ class TestT4BreachBacktest(unittest.TestCase):
                 {"observed": 1.0, "predicted": 0.9},
             ]
         }
-        tmp_file = Path("/tmp/test_t4_validation.json")
-        tmp_file.write_text(json.dumps(sample), encoding="utf-8")
         buf = io.StringIO()
         real_open = open
 
-        def fake_open(file, *args, **kwargs):
-            if str(file) == "docs/evidence/t4_validation.json":
-                return real_open(tmp_file, *args, **kwargs)
-            return real_open(file, *args, **kwargs)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_file = Path(tmpdir) / "test_t4_validation.json"
+            tmp_file.write_text(json.dumps(sample), encoding="utf-8")
 
-        try:
+            def fake_open(file, *args, **kwargs):
+                if str(file) == "docs/evidence/t4_validation.json":
+                    return real_open(tmp_file, *args, **kwargs)
+                return real_open(file, *args, **kwargs)
+
             with patch("builtins.open", side_effect=fake_open), redirect_stdout(buf):
                 rc = main(["2.0"])
-        finally:
-            tmp_file.unlink(missing_ok=True)
 
         self.assertEqual(rc, 0)
         self.assertEqual(
