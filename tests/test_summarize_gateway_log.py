@@ -1,0 +1,36 @@
+import json
+
+import pytest
+
+from scripts import summarize_gateway_log
+
+
+def test_summary_splits_before_filtering_and_keeps_nulls(tmp_path, monkeypatch):
+    monkeypatch.setattr(summarize_gateway_log, "BASELINE_ROWS", 3)
+    path = tmp_path / "gateway.jsonl"
+    rows = [
+        {"group": "AIML", "http_code": 200, "ttft_s": 1, "itl_mean_s": None, "e2e_s": 3},
+        {"group": "CSE", "http_code": 429},
+        {"group": "AIML", "http_code": 200, "ttft_s": 3, "itl_mean_s": 2, "e2e_s": 5},
+        {"group": "AIML", "http_code": 200, "ttft_s": 0.5, "itl_mean_s": 1, "e2e_s": 2},
+        {"group": "CSE", "http_code": 200, "ttft_s": 1, "e2e_s": 4},
+    ]
+    path.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    result = summarize_gateway_log.summarize(path)
+
+    assert result["baseline"]["AIML"] == {
+        "n_ok": 2, "ttft_s": {"p50": 3, "p95": 3},
+        "itl_mean_s": {"p50": 2}, "e2e_s": {"p50": 5, "p95": 5},
+    }
+    assert result["baseline"]["CSE"]["n_ok"] == 0
+    assert result["baseline"]["CSE"]["ttft_s"] == {"p50": None, "p95": None}
+    assert result["burst-cap"]["AIML"]["n_ok"] == 1
+    assert result["burst-cap"]["AIML"]["ttft_s"] == {"p50": 0.5, "p95": 0.5}
+    assert result["burst-cap"]["CSE"]["itl_mean_s"] == {"p50": None}
+
+
+def test_incomplete_log_is_rejected(tmp_path):
+    path = tmp_path / "gateway.jsonl"
+    path.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="no burst-cap block"):
+        summarize_gateway_log.summarize(path)
