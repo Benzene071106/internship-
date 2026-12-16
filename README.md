@@ -53,7 +53,7 @@ The demo writes one overview to `out/demo/summary.md` and retains each run's log
 
 ## Reviewer walkthrough
 
-Run these from the repository root in the Python environment above. See the [submission results](docs/RESULTS.md) for evidence and limitations.
+Run these from the repository root in the `.venv` environment (with `aiohttp` and `prometheus_client` installed) from the Reviewer demo section above. See the [submission results](docs/RESULTS.md) for evidence and limitations.
 
 | Area | Command | Output and evidence type |
 |---|---|---|
@@ -66,9 +66,9 @@ Run these from the repository root in the Python environment above. See the [sub
 ## Quick start (no GPU needed)
 
 ```bash
-pip install -e ".[dev]"
-python -m twinpipe demo          # ~7 min: sweep, fit, simulate, replay, validate, report
-python -m pytest -q tests        # unit tests
+pip install -e ".[dev]" aiohttp prometheus_client  # aiohttp & prometheus_client are required by several test suites
+python -m twinpipe demo          # ~7 min (on POSIX/Linux; use python3 if needed): sweep, fit, simulate, replay, validate, report
+python -m pytest -q tests        # full test suite (may take ~1-2 min)
 ```
 
 The demo runs against a **mock server** (`twinpipe/mock_server.py`). It imitates
@@ -108,19 +108,20 @@ CSV and are excluded by the conversion. When an export lacks ITL p50, the
 importer uses its ITL mean as a proxy and marks that row with
 `itl_p50_source=mean_fallback`.
 
-Set `OPS_API_KEY` in the environment when the endpoint requires authentication.
+Set `OPS_API_KEY` in your environment if a remote or authenticated endpoint requires a bearer/API key (not needed for local files).
 
 ## Running against vLLM
 
 You need no root. Run it on the vLLM host or anywhere that can reach its port.
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && .venv/bin/activate  # POSIX; on Windows PowerShell use: .venv\Scripts\Activate.ps1
 pip install -e ".[gpu]"           # gpu extra = pynvml readings, optional
 
 # 1. Fill in the labels in configs/sweep_vllm.yaml (model, precision, vLLM version ...).
 # 2. Sweep ONLY inside an approved idle window. `nice` keeps the client polite.
-nice -n 10 python -m twinpipe sweep --config configs/sweep_vllm.yaml --out runs/vllm-run
+# On Linux/macOS you can prefix `nice -n 10` to keep load polite.
+python -m twinpipe sweep --config configs/sweep_vllm.yaml --out runs/vllm-run
 python -m twinpipe fit --run runs/vllm-run
 
 # 3. Traffic: import a real gateway log, or start with the synthetic burst day
