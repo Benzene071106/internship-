@@ -9,8 +9,8 @@
 - [x] Clean-clone smoke test of `main` (README install, full tests, compose config, quickstart demo). [Record](../reviews/clean-clone-main.md)
 - [ ] Keep remaining changes scoped to documentation, tests, and verified fixes.
 - [ ] On the reviewed submission head, run `python scripts/check_results_numbers.py` and `python -m pytest -q tests`. Retain raw output with each review.
-- [ ] Verify the evidence labels and cross-links in the submission and reviewer material. [Results](../RESULTS.md) · [Evidence index](../evidence/INDEX.md) · [Reproduction commands](reproduce.md)
-- [ ] Rehearse the demonstration with the CPU mock and keep the historical accelerator evidence distinct. [Walkthrough](../demo_script.md)
+- [x] Verify the evidence labels and cross-links in the submission and reviewer material. [Results](../RESULTS.md) · [Evidence index](../evidence/INDEX.md) · [Reproduction commands](reproduce.md)
+- [x] Rehearse the demonstration with the CPU mock and keep the historical accelerator evidence distinct. [Walkthrough](../demo_script.md)
 
 ## Before submission
 
@@ -21,7 +21,7 @@ Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 - [ ] **Harshit only** · Decide the project LICENSE and distribution scope. [Hygiene audit](../reviews/repo-hygiene.md#decisions-needed)
 - [ ] **Harshit only** · Thursday at college, if the GPU preflight passes (memory at most 4,096 MiB, utilization below 30%, three samples): run `bash scripts/dgx_fairness.sh` and attach the zip. If any reading exceeds 10% the run is labelled shared-GPU. If the preflight fails, there is no run and the submission says B200 fairness is not measured.
 - [ ] **Harshit only** · Delete the Grafana Cloud read token used for the offline export.
-- [ ] Review the final proposal, spoken version, and presentation against the evidence. [Proposal](proposal.md) · [Spoken version](spoken_5min.md) · [Presentation outline](slides_outline.md)
+- [x] Review the final proposal, spoken version, and presentation against the evidence. [Proposal](proposal.md) · [Spoken version](spoken_5min.md) · [Presentation outline](slides_outline.md)
 - [ ] Record the release commit and test output. [Hygiene audit](../reviews/repo-hygiene.md)
 - [ ] Verify that all draft changes needed for delivery have explicit owner approval. Record outstanding limitations in the submission.
 
