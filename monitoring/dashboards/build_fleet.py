@@ -11,6 +11,7 @@ Design rules:
 - SLO targets come from configs/slos.yaml, not from numbers typed here.
 - A panel with no exporter says which exporter is missing instead of "No data".
 """
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -345,6 +346,38 @@ def build():
     }
 
 
+def build_dgx():
+    dashboard = build()
+    panels = {panel["title"]: panel for panel in dashboard["panels"]}
+    hosts = panels["Hosts down"]
+    hosts["gridPos"]["w"] = 12
+    gpu = stat("GPU telemetry", 'min(up{job="nvml"})', 12, 0, 12,
+               thresholds=steps((RED, None), (GREEN, 1)), no_value="No NVML samples",
+               mappings=[{"type": "value", "options": {
+                   "0": {"text": "Exporter down", "color": RED},
+                   "1": {"text": "Connected", "color": GREEN},
+               }}])
+    utilisation = "GPU utilisation"
+    memory = "GPU memory used (dashed: projected 30 min)"
+    panels[utilisation]["gridPos"].update(x=0, w=12)
+    panels[memory]["gridPos"].update(x=12, w=12)
+    dashboard.update(
+        title="Ops | Fleet (DGX host and GPU)",
+        uid="ops-fleet-dgx",
+        description=("Read-only DGX host and NVML telemetry. Dashed resource trends are projections. "
+                     "Use the Compose Fleet dashboard for serving, incidents, governance and logs."),
+        panels=[hosts, gpu, *(panels[name] for name in (
+            "Hosts", "CPU busy", "Memory available (dashed: projected 1 h)",
+            "Lowest disk free (dashed: projected 4 h)", "Network", "GPU tier", utilisation, memory,
+        ))],
+    )
+    dashboard["templating"]["list"] = [var for var in dashboard["templating"]["list"] if var["name"] != "loki"]
+    return dashboard
+
+
 if __name__ == "__main__":
-    json.dump(build(), sys.stdout, indent=2, ensure_ascii=False)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dgx", action="store_true")
+    args = parser.parse_args()
+    json.dump(build_dgx() if args.dgx else build(), sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
