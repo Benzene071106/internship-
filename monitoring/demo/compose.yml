@@ -20,6 +20,16 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
       OTEL_SERVICE_NAME: ops-gateway
     depends_on: [jaeger]
+  demo-traffic:
+    profiles: [traffic]
+    build: .
+    command: ["python", "-u", "-m", "monitoring.demo.traffic"]
+    working_dir: /repo
+    volumes:
+      - ../..:/repo:ro
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    depends_on: [demo, notifier]
   jaeger:
     image: jaegertracing/all-in-one:1.76.0
     ports:

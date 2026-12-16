@@ -6,6 +6,17 @@ Requires Docker Compose on the laptop. From the repository root, run:
 docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml up --build -d
 ```
 
+For extra synthetic tenant traffic, enable the optional `traffic` profile:
+
+```sh
+docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml --profile traffic up --build -d
+```
+
+The profile sends the fairness workload through the demo gateway at one tenth
+of the original arrival rate. The console reads the gateway request rate and
+notifier incident gauge from Prometheus. An open demo incident can turn the
+incident tile amber.
+
 Open [Grafana](http://127.0.0.1:13000/) (it opens on the Fleet dashboard), [Jaeger traces](http://127.0.0.1:16686/) (service `ops-gateway`), the
 [Fleet dashboard](http://127.0.0.1:13000/d/ops-fleet/ops-fleet) (hosts, GPU tier, SLOs, proactive alerts,
 incidents, tenant usage), or the
