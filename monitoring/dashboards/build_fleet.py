@@ -143,9 +143,12 @@ def build():
     panels += [
         stat("Hosts down", 'count(up{job="node"}) - sum(up{job="node"})', 0, y, 3,
              thresholds=steps((GREEN, None), (RED, 1)), no_value="No hosts scraped",
+             mappings=[{"type": "value", "options": {"0": {"text": "All up", "color": GREEN}}}],
              description="node_exporter targets not answering"),
         stat("Paging alerts", 'count(ALERTS{alertstate="firing",severity="page"}) or vector(0)', 3, y, 3,
-             thresholds=steps((GREEN, None), (RED, 1)), description="Alerts with severity=page firing now"),
+             thresholds=steps((GREEN, None), (RED, 1)),
+             mappings=[{"type": "value", "options": {"0": {"text": "None firing", "color": GREEN}}}],
+             description="Alerts with severity=page firing now"),
         stat("Open incidents", or_not_connected("incidents_open", "incidents_open"), 6, y, 3,
              thresholds=steps((GREY, None), (GREEN, 0), (AMBER, 1), (RED, 3)),
              mappings=not_connected_mapping("Notifier"), description="From the incident notifier"),
@@ -217,10 +220,12 @@ def build():
             t("vllm:kv_cache_usage_perc", "KV cache used", "A"),
             t("clamp(predict_linear(vllm:kv_cache_usage_perc[5m], 600), 0, 1)", "projected +10 min", "B")],
                14, y, 5, 6, overrides=PROJECTION,
-               unit="percentunit", minimum=0, maximum=1, no_value="vLLM KV metric not exported (mock backend)",
-               thresholds=steps((GREEN, None), (AMBER, 0.8), (RED, 0.95)), threshold_style="dashed"),
+               unit="percentunit", minimum=0, maximum=1, no_value="No vLLM scrape on this GPU (see docs/evidence/real_telemetry.md)",
+               thresholds=steps((GREEN, None), (AMBER, 0.8), (RED, 0.95)), threshold_style="dashed",
+               description="Needs a vLLM /metrics scrape. The shared DGX Prometheus scrapes only host and NVML exporters."),
         series("vLLM queue", [t("vllm:num_requests_waiting", "waiting", "A"),
-                              t("vllm:num_requests_running", "running", "B")], 19, y, 5, 6, no_value="No vLLM scrape"),
+                              t("vllm:num_requests_running", "running", "B")], 19, y, 5, 6, no_value="No vLLM scrape on this GPU (see docs/evidence/real_telemetry.md)",
+               description="Needs a vLLM /metrics scrape. The shared DGX Prometheus scrapes only host and NVML exporters."),
     ]
     panels[-5]["gridPos"]["h"] = 6
     y += 6
@@ -319,9 +324,14 @@ def build():
     y += 8
     return {
         "schemaVersion": 41, "title": "Ops | Fleet", "uid": "ops-fleet",
-        "description": "Is anything wrong right now? Hosts, GPU tier, serving SLOs, alerts, incidents and tenants",
+        "description": ("Is anything wrong right now? Hosts, GPU tier, serving SLOs, alerts, incidents and tenants. "
+                        "Grey = exporter not connected, never healthy. Dashed = projection. Host and GPU rows show "
+                        "MEASURED telemetry on the DGX; the Docker demo drives them with SYNTHETIC mock traffic. "
+                        "Serving rows need a vLLM scrape."),
         "tags": ["ops", "fleet"], "timezone": "browser", "refresh": "15s", "graphTooltip": 1,
-        "time": {"from": "now-1h", "to": "now"},
+        "time": {"from": "now-24h", "to": "now"},
+        "links": [{"title": "Evidence index", "type": "link", "targetBlank": True,
+                   "url": "https://github.com/Benzene071106/internship-/blob/main/docs/evidence/INDEX.md"}],
         "templating": {"list": [
             {"name": "datasource", "label": "Prometheus", "type": "datasource", "query": "prometheus",
              "current": {}, "hide": 0},

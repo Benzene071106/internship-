@@ -2,7 +2,7 @@
   "schemaVersion": 41,
   "title": "Ops | Fleet",
   "uid": "ops-fleet",
-  "description": "Is anything wrong right now? Hosts, GPU tier, serving SLOs, alerts, incidents and tenants",
+  "description": "Is anything wrong right now? Hosts, GPU tier, serving SLOs, alerts, incidents and tenants. Grey = exporter not connected, never healthy. Dashed = projection. Host and GPU rows show MEASURED telemetry on the DGX; the Docker demo drives them with SYNTHETIC mock traffic. Serving rows need a vLLM scrape.",
   "tags": [
     "ops",
     "fleet"
@@ -11,9 +11,17 @@
   "refresh": "15s",
   "graphTooltip": 1,
   "time": {
-    "from": "now-1h",
+    "from": "now-24h",
     "to": "now"
   },
+  "links": [
+    {
+      "title": "Evidence index",
+      "type": "link",
+      "targetBlank": true,
+      "url": "https://github.com/Benzene071106/internship-/blob/main/docs/evidence/INDEX.md"
+    }
+  ],
   "templating": {
     "list": [
       {
@@ -89,6 +97,17 @@
             ]
           },
           "noValue": "No hosts scraped",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "All up",
+                  "color": "green"
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           }
@@ -155,6 +174,17 @@
             ]
           },
           "noValue": "—",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "None firing",
+                  "color": "green"
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           }
@@ -1278,7 +1308,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "",
+      "description": "Needs a vLLM /metrics scrape. The shared DGX Prometheus scrapes only host and NVML exporters.",
       "gridPos": {
         "x": 14,
         "y": 13,
@@ -1305,7 +1335,7 @@
               }
             ]
           },
-          "noValue": "vLLM KV metric not exported (mock backend)",
+          "noValue": "No vLLM scrape on this GPU (see docs/evidence/real_telemetry.md)",
           "color": {
             "mode": "palette-classic"
           },
@@ -1390,7 +1420,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "",
+      "description": "Needs a vLLM /metrics scrape. The shared DGX Prometheus scrapes only host and NVML exporters.",
       "gridPos": {
         "x": 19,
         "y": 13,
@@ -1399,7 +1429,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "noValue": "No vLLM scrape",
+          "noValue": "No vLLM scrape on this GPU (see docs/evidence/real_telemetry.md)",
           "color": {
             "mode": "palette-classic"
           },
