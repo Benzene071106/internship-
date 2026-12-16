@@ -1,0 +1,31 @@
+{
+  "hardware": "T4 (Kaggle)",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "dtype": "float16",
+  "vllm": "0.10.2",
+  "levels": "16,32,64,128",
+  "shapes": [
+    [
+      256,
+      64
+    ],
+    [
+      256,
+      512
+    ],
+    [
+      2048,
+      64
+    ],
+    [
+      2048,
+      512
+    ]
+  ],
+  "repo_commit": "ccffa9c3e91aeda3923d5eb8f9d2dcc69fc83c2f",
+  "gpu": "Tesla T4",
+  "kv_blocks_override": 1024,
+  "kv_note": "KV cache capped to 1024 blocks (16384 tokens) so concurrency 16-128 crosses KV capacity for the long shapes",
+  "loadtest_patch": "cache_salt field removed (V0 engine rejects it)",
+  "note": "Not B200. Validates the F1 model form on different hardware only."
+}
