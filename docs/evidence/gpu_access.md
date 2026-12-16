@@ -20,6 +20,6 @@ The measured B200 serving run did not take place. This record lists what the DGX
 
 Our only process touching the GPU devices was a read-only `nvidia-smi` monitoring loop; the leftover `vllm` entries were defunct zombies holding no memory. The memory in use belonged to a process outside our container, which `nvidia-smi` in our container could not list.
 
-**The 16 Dec dry run is a plumbing check, not a measurement.** Its arms were 30 s long. Its gateway controls did not meet their own expectations (A/A and delay controls INCONCLUSIVE), so none of its numbers are cited anywhere in this repository.
+**The 16 Dec dry run is a plumbing check, not a measurement.** Its arms were 30 s long. Its gateway controls did not meet their own expectations (A/A and delay controls INCONCLUSIVE), so none of its numbers are used as results.
 
-**Decision.** On 16 Dec the team decided to submit without the measured B200 run rather than keep waiting on a shared, busy GPU. Every B200 figure in `docs/RESULTS.md` comes from the earlier sweep `13158109`; nothing in this submission was measured on the B200 after 14 Dec.
+**Decision.** On 16 Dec the team decided to submit without the measured B200 run rather than keep waiting on a shared, busy GPU. Every B200 serving-latency and throughput figure in `docs/RESULTS.md` comes from the earlier sweep `13158109`. The only later B200 data is the host telemetry in [real_telemetry.md](real_telemetry.md).
