@@ -52,7 +52,7 @@ async def backend_for(upstream):
         yield backend
 
 
-async def trial(policy, log, upstream=None, model=None, flood=300):
+async def trial(policy, log, upstream=None, model=None, flood=300, max_tokens=4, prompt_words=1):
     arrivals = workload(flood)
     gate = PolicyGate(policy, "12:00")
     limits = {item.req.tenant: cap for item in arrivals
@@ -67,7 +67,8 @@ async def trial(policy, log, upstream=None, model=None, flood=300):
             async def send(item):
                 await asyncio.sleep(max(0, start + item.arrival_t - perf_counter()))
                 async with client.post(gateway + "/v1/completions", headers={"X-Group": item.req.tenant},
-                                       json={"prompt": "fixture", "max_tokens": 4, **({"model": model} if model else {})}) as response:
+                                       json={"prompt": " ".join(["fixture"] * prompt_words), "max_tokens": max_tokens,
+                                             **({"ignore_eos": True} if max_tokens != 4 else {}), **({"model": model} if model else {})}) as response:
                     await response.read()
                     return item.req.tenant, response.status, perf_counter() - start - item.arrival_t
 
@@ -80,7 +81,7 @@ async def trial(policy, log, upstream=None, model=None, flood=300):
             flood_429, served["AIML"] / offered["AIML"], served["CSE"] / offered["CSE"]], limits
 
 
-async def run(out, upstream=None, model=None, label="mock backend, CPU", flood=300):
+async def run(out, upstream=None, model=None, label="mock backend, CPU", flood=300, max_tokens=4, prompt_words=1):
     path = ROOT / "configs/policies/burst_cap.yaml"
     policies = [baseline_policy(), load_policy(path)]
     out.mkdir(parents=True, exist_ok=True)
@@ -91,7 +92,9 @@ async def run(out, upstream=None, model=None, label="mock backend, CPU", flood=3
              f"{backend_text}Requests traverse the real gateway. "
              "The policy clock starts at 12:00. The gateway enforces the configured group cap and has no "
              "priority scheduler. Demand-normalised share is successful completions through drain divided "
-             f"by offered requests (120 AIML, {2 * flood} CSE per repeat). Latency is for successful AIML requests.",
+             f"by offered requests (120 AIML, {2 * flood} CSE per repeat). Latency is for successful AIML requests."
+             + ("" if (max_tokens, prompt_words) == (4, 1) else f" Every request asks for {max_tokens} output tokens (EOS ignored) "
+                f"with a prompt of {prompt_words} repeated words (about {prompt_words}-{2 * prompt_words} tokens)."),
              "", "| Policy | Repeat | AIML p50 ms | AIML p95 ms | AIML p99 ms | AIML success rate | CSE HTTP 429 | AIML served/offered | CSE served/offered |",
              "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     applied = {}
@@ -99,7 +102,7 @@ async def run(out, upstream=None, model=None, label="mock backend, CPU", flood=3
     if log.exists():
         raise ValueError("Choose a fresh fairness output directory")
     for policy in policies:
-        trials = [await trial(policy, log, upstream, model, flood) for _ in range(3)]
+        trials = [await trial(policy, log, upstream, model, flood, max_tokens, prompt_words) for _ in range(3)]
         rows = [row for row, _ in trials]
         applied[policy.name] = trials[0][1]
         for i, row in enumerate(rows, 1):
@@ -118,12 +121,15 @@ def main(argv=None):
     parser.add_argument("--model", help="model name sent to the real server")
     parser.add_argument("--label", default="real vLLM", help="report label when --upstream is used")
     parser.add_argument("--flood", type=int, default=300, help="CSE offered req/s (default 300)")
+    parser.add_argument("--max-tokens", type=int, default=4, help="output tokens per request (default 4)")
+    parser.add_argument("--prompt-words", type=int, default=1, help="repeated words in each prompt (default 1)")
     args = parser.parse_args(argv)
-    if args.flood < 1:
-        parser.error("--flood must be positive")
+    if min(args.flood, args.max_tokens, args.prompt_words) < 1:
+        parser.error("--flood, --max-tokens and --prompt-words must be positive")
     if args.upstream and not args.model:
         parser.error("--upstream needs --model")
-    asyncio.run(run(args.out, args.upstream, args.model, args.label if args.upstream else "mock backend, CPU", args.flood))
+    asyncio.run(run(args.out, args.upstream, args.model, args.label if args.upstream else "mock backend, CPU", args.flood,
+                    args.max_tokens, args.prompt_words))
 
 
 if __name__ == "__main__":

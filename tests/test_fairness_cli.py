@@ -80,5 +80,13 @@ def test_flood_option_is_reported_and_validated(tmp_path, capsys):
     with pytest.raises(SystemExit) as error:
         fairness.main(["--out", str(tmp_path), "--flood", "0"])
     assert error.value.code == 2
-    assert "--flood must be positive" in capsys.readouterr().err
+    assert "--flood, --max-tokens and --prompt-words must be positive" in capsys.readouterr().err
     assert len(fairness.workload(100)) == 2 * (60 + 100)
+
+
+def test_request_size_options_are_reported(tmp_path, small_workload):
+    fairness.main(["--out", str(tmp_path), "--max-tokens", "64", "--prompt-words", "32"])
+    report = (tmp_path / "results.md").read_text(encoding="utf-8")
+    assert "64 output tokens (EOS ignored)" in report and "32 repeated words" in report
+    with pytest.raises(SystemExit):
+        fairness.main(["--out", str(tmp_path / "x"), "--max-tokens", "0"])
