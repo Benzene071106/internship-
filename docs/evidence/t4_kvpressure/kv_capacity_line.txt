@@ -1,0 +1,1 @@
+Maximum concurrency for 3072 tokens per request: 5.33x
