@@ -1,6 +1,6 @@
 # F3 known-answer check on the fairness flood
 
-**Verdict: FAIL.** CSE was the known flood source. F3 returned equal shares for AIML and CSE, so it did not identify a unique top-blamed tenant. The result stayed tied under both built-in load perturbations. The returned confidence of `OK` means the ranking stayed stable, including ties.
+**Verdict: INCONCLUSIVE.** The synthetic, MODELED scenario had zero TTFT SLO excess, so F3 had nothing to apportion. CSE was the known flood source. F3 returned equal shares for AIML and CSE, so it did not identify a unique top-blamed tenant. The result stayed tied under both built-in load perturbations. The returned confidence of `OK` means the ranking stayed stable, including ties.
 
 ## Inputs and protocol
 
@@ -8,7 +8,7 @@
 - The CPU mock proxy assigned TTFT equal to `ceil(concurrency / 32) * 0.12 s`, using the fairness mock's 32 backend slots and 120 ms delay. It used the same proxy for p50 and p95, a 10 ms ITL as a positive simulator-step proxy for the mock's immediate token emission, and no injected fit error. These are model assumptions, not fitted curves or measured TTFT.
 - Both groups used the historical campus AIML TTFT p95 target of 1.5 s. CSE has no committed TTFT target for this workload, so the experiment applied that same target symmetrically. The execution used the unchanged `explain_replay` baseline and sensitivity runs. [Historical campus targets](https://github.com/Benzene071106/internship-/blob/c999da3ad8e2a8ec4796f8d2e614f8f3969f7696/configs/slos.yaml) · [F3 implementation](../../twinloop/f3_blame.py)
 
-The modeled scenario had zero TTFT SLO excess. F3 apportions that excess, so it cannot distinguish the flood source in this case. This result documents a known-answer miss under the stated mock assumptions. It is not evidence of a wrong rank on a measured GPU incident.
+The modeled scenario had zero TTFT SLO excess. F3 apportions that excess, so it cannot distinguish the flood source in this case. The known-answer ranking therefore remains untested under these mock assumptions.
 
 ## Raw F3 output
 
@@ -76,3 +76,11 @@ meta = TrafficMeta(name="fairness-flood", source="synthetic", n_requests=len(req
                    start_clock="12:00", duration_s=2)
 print(json.dumps(explain_replay(mechanism, meta, requests, slos), indent=2, allow_nan=False))
 ```
+
+## Scenario 2 (pre-registered)
+
+This is a synthetic, MODELED known-answer scenario. Keep the same fairness requests, arrival times, and baseline policy. The modeled backend has exactly 32 slots, a TTFT p50 and p95 curve of `ceil(concurrency / 32) * 0.12 s`, constant ITL of 0.01 s, and zero injected fit error. Use a TTFT p95 SLO of 0.18 s for both AIML and CSE with a 10 s window. This puts the target halfway between the proxy's first wave at 0.12 s and second wave at 0.24 s. CSE's offered flood is expected to drive the model above the first wave even at the lower arrival rate, while AIML alone is expected to remain in the first wave. The SLO is specific to this synthetic scenario.
+
+Use the Scenario 1 reproduction with exactly two substitutions. Set the mechanism ID to `fairness-mock-wave-proxy-breach` and assign `aiml_slo = 0.18` in place of the historical target lookup. Keep the built-in seed and all other inputs. Invoke `explain_replay` once, including its built-in sensitivity runs.
+
+**Pass criterion.** PASS requires a MODELED result with positive baseline TTFT SLO excess, confidence `OK`, and CSE's share strictly greater than AIML's at nominal load and at both the −10% and +10% load settings. A tie, a different top tenant, no modeled breach, or an unstable ranking is FAIL. The settings and criterion are fixed before execution.
