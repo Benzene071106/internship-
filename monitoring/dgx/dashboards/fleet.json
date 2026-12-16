@@ -289,7 +289,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * (1 - avg by (host) (rate(node_cpu_seconds_total{mode=\"idle\", host=~\"$host\"}[$__rate_interval])))",
+          "expr": "100 * (1 - avg by (host) (rate(node_cpu_seconds_total{job=\"node\", mode=\"idle\", host=~\"$host\"}[$__rate_interval])))",
           "legendFormat": "{{host}}"
         }
       ],
@@ -392,7 +392,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * node_memory_MemAvailable_bytes{host=~\"$host\"} / node_memory_MemTotal_bytes{host=~\"$host\"}",
+          "expr": "100 * node_memory_MemAvailable_bytes{job=\"node\", host=~\"$host\"} / node_memory_MemTotal_bytes{job=\"node\", host=~\"$host\"}",
           "legendFormat": "{{host}}"
         },
         {
@@ -401,7 +401,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "clamp(100 * predict_linear(node_memory_MemAvailable_bytes{host=~\"$host\"}[30m], 3600) / node_memory_MemTotal_bytes{host=~\"$host\"}, 0, 100)",
+          "expr": "clamp(100 * predict_linear(node_memory_MemAvailable_bytes{job=\"node\", host=~\"$host\"}[30m], 3600) / node_memory_MemTotal_bytes{job=\"node\", host=~\"$host\"}, 0, 100)",
           "legendFormat": "{{host}} projected +1 h"
         }
       ],
@@ -504,7 +504,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "min by (host) (100 * node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"})",
+          "expr": "min by (host) (100 * node_filesystem_avail_bytes{job=\"node\", fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"} / node_filesystem_size_bytes{job=\"node\", fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"})",
           "legendFormat": "{{host}}"
         },
         {
@@ -513,7 +513,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "clamp(min by (host) (100 * predict_linear(node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"}[1h], 4 * 3600) / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"}), 0, 100)",
+          "expr": "clamp(min by (host) (100 * predict_linear(node_filesystem_avail_bytes{job=\"node\", fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"}[1h], 4 * 3600) / node_filesystem_size_bytes{job=\"node\", fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs\", host=~\"$host\"}), 0, 100)",
           "legendFormat": "{{host}} projected +4 h"
         }
       ],
@@ -570,7 +570,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (host) (rate(node_network_receive_bytes_total{device!=\"lo\", host=~\"$host\"}[$__rate_interval]))",
+          "expr": "sum by (host) (rate(node_network_receive_bytes_total{job=\"node\", device!=\"lo\", host=~\"$host\"}[$__rate_interval]))",
           "legendFormat": "{{host}} in"
         },
         {
@@ -579,7 +579,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "-sum by (host) (rate(node_network_transmit_bytes_total{device!=\"lo\", host=~\"$host\"}[$__rate_interval]))",
+          "expr": "-sum by (host) (rate(node_network_transmit_bytes_total{job=\"node\", device!=\"lo\", host=~\"$host\"}[$__rate_interval]))",
           "legendFormat": "{{host}} out"
         }
       ],
@@ -651,7 +651,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "nvml_gpu_utilization_percent",
+          "expr": "nvml_gpu_utilization_percent{job=\"nvml\"}",
           "legendFormat": "{{host}}"
         }
       ],
@@ -754,7 +754,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "nvml_memory_used_bytes / nvml_memory_total_bytes",
+          "expr": "nvml_memory_used_bytes{job=\"nvml\"} / nvml_memory_total_bytes{job=\"nvml\"}",
           "legendFormat": "{{host}}"
         },
         {
@@ -763,7 +763,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "clamp(predict_linear(nvml_memory_used_bytes[15m], 1800) / nvml_memory_total_bytes, 0, 1)",
+          "expr": "clamp(predict_linear(nvml_memory_used_bytes{job=\"nvml\"}[15m], 1800) / nvml_memory_total_bytes{job=\"nvml\"}, 0, 1)",
           "legendFormat": "{{host}} projected +30 min"
         }
       ],
