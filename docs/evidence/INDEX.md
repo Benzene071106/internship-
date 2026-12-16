@@ -1,5 +1,7 @@
 # Submission evidence index
 
+The [deployment hardening roadmap](../roadmap_hardening.md) describes proposed work.
+
 Each entry maps a claim in [RESULTS.md](../RESULTS.md) to the underlying evidence. MEASURED describes observed data, including timings from mock workloads. SYNTHETIC describes fixture inputs or demonstrations. MODELED describes inferred outputs.
 
 | Claim in the submission | Evidence | Label | Evidence boundary |
