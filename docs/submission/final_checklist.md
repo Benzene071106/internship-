@@ -10,7 +10,7 @@
 - [ ] Keep remaining changes scoped to documentation, tests, and verified fixes.
 - [ ] On the reviewed submission head, run `python scripts/check_results_numbers.py` and `python -m pytest -q tests`. Retain raw output with each review.
 - [ ] Verify the evidence labels and cross-links in the submission and reviewer material. [Results](../RESULTS.md) · [Evidence index](../evidence/INDEX.md) · [Reproduction commands](reproduce.md)
-- [ ] Rehearse the demonstration with the CPU mock and keep the historical accelerator evidence distinct. [Walkthrough](demo_script.md)
+- [ ] Rehearse the demonstration with the CPU mock and keep the historical accelerator evidence distinct. [Walkthrough](../demo_script.md)
 
 ## Before submission
 
