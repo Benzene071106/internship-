@@ -22,12 +22,12 @@ Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 - [x] DGX fairness run done on 17 Dec 2026 (gate passed, three readings of 936 MiB and 0% before and after, label B200 (DGX)). [DGX fairness evidence](../evidence/dgx_fairness.md)
 - [ ] **Harshit only** · Delete the Grafana Cloud read token used for the offline export.
 - [x] Review the final proposal, spoken version, and presentation against the evidence. [Proposal](proposal.md) · [Spoken version](spoken_5min.md) · [Presentation outline](slides_outline.md)
-- [ ] Record the release commit and test output. [Hygiene audit](../reviews/repo-hygiene.md)
+- [x] Record the release commit and test output. [Release record](../reviews/release-record.md)
 - [ ] Verify that all draft changes needed for delivery have explicit owner approval. Record outstanding limitations in the submission.
 
 ## Not measured (state these plainly in the submission)
 
-- Fairness on the B200 beyond one session: one launch, floods 100 and 150 only, no flood 300, nothing measured during the run itself. [DGX fairness evidence](../evidence/dgx_fairness.md) · [T4 fairness](../evidence/t4_fairness.md)
+- Fairness on the B200 beyond one session: one launch, floods 100 and 150 only, no flood 300, identical prompts (high prefix-cache hit rate), nothing measured during the run itself. A second launch on 17 Dec was refused by the GPU gate. [DGX fairness evidence](../evidence/dgx_fairness.md) · [T4 fairness](../evidence/t4_fairness.md)
 - Predictive-alert lead time on real data. The Grafana replay was INCONCLUSIVE (no firings). The T4 KV-cap scrape fired and was confirmed once (90 s lead, 0 false alarms, 1 unknown), which shows the rule runs on a real vLLM metric but is not a rate. [Grafana replay](../evidence/predictive_real.md) · [T4 KV scrape](../evidence/t4_kv_scrape.md)
 - vLLM metrics on the DGX. Prometheus scrapes only host and GPU exporters there.
 - Tenant identity is an unauthenticated header. [Known limits](../known_limits.md) · [Hardening roadmap](../roadmap_hardening.md)
