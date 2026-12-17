@@ -1,0 +1,47 @@
+# DGX B200 fairness run (MEASURED, one session)
+
+Label: **MEASURED**. One launch of `scripts/dgx_fairness.sh` on the DGX B200 on 17 Dec 2026, run by Ranveer (B) from the shared `labuser-AI-31` account. The server was real vLLM 0.11.1 serving Qwen/Qwen3-32B-FP8 on one B200 (`max_model_len` 4096, `max_num_seqs` 512, GPU memory utilisation 0.85). Requests went through the real gateway. The raw archive is [dgx-fairness-20261217T050129Z-EoYjVY.zip](dgx_fairness/dgx-fairness-20261217T050129Z-EoYjVY.zip), with the checksum in [SHA256SUMS](dgx_fairness/SHA256SUMS). The repository commit on the server was fb98986.
+
+## Gate and label
+
+The manifest status is `completed`. All three GPU readings before the run and all three after it were 936 MiB memory and 0% utilisation ([manifest](dgx_fairness/manifest.json)). The gate (memory at most 4096 MiB, utilisation below 30%) passed and no reading exceeded 10%, so the run carries the plain label "B200 (DGX)" and not "shared-GPU". The after-run samples bracket the run only. They are not continuous evidence about neighbouring load during the run.
+
+## Workload
+
+Each request asked for 128 output tokens (EOS ignored) with a prompt of 256 repeated words, about 256 to 512 tokens. AIML offered 60 req/s for 2 s (120 requests per repeat). CSE flooded at 100 and 150 req/s for 2 s (200 and 300 requests per repeat). Each policy ran 3 repeats. The burst cap limits CSE to 16 in-flight requests. The gateway has no priority scheduler.
+
+## Results (median of 3 repeats, successful AIML requests)
+
+| Flood | Policy | AIML e2e p50 (ms) | AIML e2e p95 (ms) | CSE HTTP 429 per repeat | CSE served / offered |
+|---|---|---:|---:|---:|---:|
+| 100 | baseline | 5300.662 | 5508.467 | 0 | 1.000 |
+| 100 | burst-cap | 3281.323 | 3458.902 | 184 | 0.080 |
+| 150 | baseline | 6731.381 | 6955.883 | 0 | 1.000 |
+| 150 | burst-cap | 3278.150 | 3453.778 | 284 | 0.053 |
+
+AIML success rate was 1.000 in every repeat. The burst cap lowered AIML end-to-end p95 by 37.2% at flood 100 and by 50.3% at flood 150. Full tables: [flood 100](dgx_fairness/flood100_results.md), [flood 150](dgx_fairness/flood150_results.md).
+
+## TTFT and inter-token latency
+
+Recomputed from the raw `gateway.jsonl` files with `scripts/summarize_gateway_log.py --flood N`. These values pool the 3 repeats, so they differ slightly from the per-repeat medians above.
+
+| Flood | Policy | AIML TTFT p95 (s) | AIML inter-token p50 (s) |
+|---|---|---:|---:|
+| 100 | baseline | 0.185 | 0.0410 |
+| 100 | burst-cap | 0.087 | 0.0254 |
+| 150 | baseline | 0.396 | 0.0521 |
+| 150 | burst-cap | 0.086 | 0.0254 |
+
+## What this does and does not show
+
+- The cap protected the AIML tenant on a real B200: lower TTFT, lower inter-token latency and lower end-to-end latency at both floods. The capped AIML latency was nearly the same at both floods.
+- The protection came from rejecting most of the flooding tenant's requests: CSE served-to-offered was 0.080 and 0.053. This is a trade of CSE throughput for AIML latency, not a free gain.
+- This differs from the T4 result, where end-to-end latency rose under the cap. The T4 run used a 0.5B model with 4-token requests. This run used a 32B model with 128-token requests. The cause of the difference was not tested. A guess is that with long decodes, rejecting the flood removes enough concurrent decoding to outweigh the cap's own cost. [Guessing]
+
+## Limits
+
+- One session, one launch, two floods (100 and 150). Flood 300 was not run on the B200.
+- The GPU was idle during the three readings on each side. Nothing was measured during the run itself.
+- The run used the shared lab account, and nothing recorded whether another job shared the GPU during the run.
+- Tenant identity is the unauthenticated `X-Group` header, so the results assume trusted callers. [Known limits](../known_limits.md)
+- Per-repeat spread is small (see the full tables), but three repeats from one launch are not independent sessions.

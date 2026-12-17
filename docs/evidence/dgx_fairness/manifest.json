@@ -1,0 +1,25 @@
+{
+  "label": "B200 (DGX)",
+  "model": "Qwen/Qwen3-32B-FP8",
+  "status": "completed",
+  "floods": [
+    100,
+    150
+  ],
+  "prompt_words": 256,
+  "max_tokens": 128,
+  "gpu_columns": [
+    "memory_used_mib",
+    "utilization_percent"
+  ],
+  "gpu_before_raw": [
+    "936, 0",
+    "936, 0",
+    "936, 0"
+  ],
+  "gpu_after_raw": [
+    "936, 0",
+    "936, 0",
+    "936, 0"
+  ]
+}
