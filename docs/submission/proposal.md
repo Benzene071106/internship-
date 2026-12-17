@@ -4,7 +4,7 @@ Ops Pre-flight for shared large language model serving
 
 ## Abstract
 
-Ops Pre-flight combines an observability demo, proactive rules, incident handling, tenant governance and an advisory causal twin. The submission includes **MEASURED** historical accelerator data and CPU mock results, **SYNTHETIC** rule fixtures, and **MODELED** predictions. [Submission results](../RESULTS.md) · [Evidence index](../evidence/INDEX.md)
+Ops Pre-flight combines an observability demo, proactive rules, incident handling, tenant governance and an advisory causal twin. The submission includes **MEASURED** historical accelerator data, CPU mock results, real-vLLM T4 experiments and one live DGX B200 fairness session, **SYNTHETIC** rule fixtures, and **MODELED** predictions. [Submission results](../RESULTS.md) · [Evidence index](../evidence/INDEX.md)
 
 ## Problem
 
