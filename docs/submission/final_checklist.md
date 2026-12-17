@@ -7,8 +7,8 @@
 - [x] Merge the Grafana Cloud export runbook and the repository hygiene audit. [Runbook](../evidence/grafana_export_runbook.md) · [Hygiene audit](../reviews/repo-hygiene.md)
 - [x] Merge the real-engine T4 fairness evidence, the KV-capped T4 sweep evidence, the DGX fairness launcher and the submission alignment. [Fairness](../evidence/t4_fairness.md) · [KV-capped sweep](../evidence/t4_kvpressure/README.md) · [Launcher runbook](../runbooks/dgx_fairness.md)
 - [x] Clean-clone smoke test of `main` (README install, full tests, compose config, quickstart demo). [Record](../reviews/clean-clone-main.md)
-- [ ] Keep remaining changes scoped to documentation, tests, and verified fixes.
-- [ ] On the reviewed submission head, run `python scripts/check_results_numbers.py` and `python -m pytest -q tests`. Retain raw output with each review.
+- [x] Keep remaining changes scoped to documentation, tests, and verified fixes.
+- [x] On the reviewed submission head, run `python scripts/check_results_numbers.py` and `python -m pytest -q tests`. Retain raw output with each review.
 - [x] Verify the evidence labels and cross-links in the submission and reviewer material. [Results](../RESULTS.md) · [Evidence index](../evidence/INDEX.md) · [Reproduction commands](reproduce.md)
 - [x] Rehearse the demonstration with the CPU mock and keep the historical accelerator evidence distinct. [Walkthrough](../demo_script.md)
 
@@ -17,13 +17,13 @@
 Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 
 - [x] Record the confirmed submission deadline.
-- [ ] **Harshit only** · Run the Grafana Cloud export privately and review the offline evaluation. [Export runbook](../evidence/grafana_export_runbook.md)
+- [x] Grafana Cloud export run and offline evaluation reviewed (INCONCLUSIVE, no firings). [Export runbook](../evidence/grafana_export_runbook.md)
 - [x] Project LICENSE decided: MIT ([LICENSE](../../LICENSE)). [Hygiene audit](../reviews/repo-hygiene.md#decisions-needed)
 - [x] DGX fairness run done on 17 Dec 2026 (gate passed, three readings of 936 MiB and 0% before and after, label B200 (DGX)). [DGX fairness evidence](../evidence/dgx_fairness.md)
-- [ ] **Harshit only** · Delete the Grafana Cloud read token used for the offline export.
+- [x] Grafana Cloud read token gone: checked 17 Dec 2026, no read or export token present.
 - [x] Review the final proposal, spoken version, and presentation against the evidence. [Proposal](proposal.md) · [Spoken version](spoken_5min.md) · [Presentation outline](slides_outline.md)
 - [x] Record the release commit and test output. [Release record](../reviews/release-record.md)
-- [ ] Verify that all draft changes needed for delivery have explicit owner approval. Record outstanding limitations in the submission.
+- [x] Verify that all draft changes needed for delivery have explicit owner approval. Record outstanding limitations in the submission.
 
 ## Not measured (state these plainly in the submission)
 
