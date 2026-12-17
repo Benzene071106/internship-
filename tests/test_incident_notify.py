@@ -188,3 +188,38 @@ def test_end_to_end_alertmanager_webhook_to_slack_style_receiver(tmp_path, monke
     assert state["open"][0]["group"] == "ChatGPT-API log" and bad == 400
     line = json.loads((tmp_path / "n.jsonl").read_text().splitlines()[0])
     assert line["incident"]["severity"] == "page"
+
+
+def test_malformed_alert_does_not_drop_the_rest_of_the_batch():
+    book = notify.IncidentBook(clock=lambda: 100.0)
+    events = book.ingest({"alerts": [
+        1, "x", None,
+        {"status": "firing", "labels": {"alertname": "A", "group": "g"}, "annotations": "not a mapping"},
+        {"status": "firing", "labels": {"alertname": "B", "group": "g"},
+         "annotations": {"summary": "kept", "runbook_url": "http://r"}},
+    ]})
+    names = {incident.alertname: incident for _, incident in events}
+    assert set(names) == {"A", "B"}
+    assert names["B"].summary == "kept" and names["B"].runbook_url == "http://r"
+    assert book.ingest([1, 2]) == [] and book.ingest({"alerts": "x"}) == []
+
+
+def test_alerts_endpoint_rejects_non_object_payloads(tmp_path):
+    async def exercise():
+        notifier = notify.Notifier([notify.FileChannel(tmp_path / "n.jsonl")],
+                                   notify.IncidentBook(postmortems=tmp_path / "pm"))
+        runner = web.AppRunner(notify.create_app(notifier))
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = runner.addresses[0][1]
+        try:
+            async with aiohttp.ClientSession() as session:
+                for body, status in (([1, 2], 400), ({"alerts": "x"}, 400), ({"alerts": [1, {}]}, 200)):
+                    async with session.post(f"http://127.0.0.1:{port}/alerts", json=body) as response:
+                        assert response.status == status
+                        if status == 200:
+                            assert (await response.json())["accepted"] == 1
+        finally:
+            await runner.cleanup()
+    asyncio.run(exercise())

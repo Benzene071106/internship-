@@ -149,15 +149,20 @@ class IncidentBook:
         """Apply one Alertmanager webhook payload; return (event, incident) pairs to notify."""
         now = self.clock()
         events = []
-        for alert in payload.get("alerts") or []:
-            labels = alert.get("labels") or {}
+        alerts = payload.get("alerts") if isinstance(payload, dict) else None
+        for alert in alerts if isinstance(alerts, list) else []:
+            # One malformed alert must not drop the rest of the batch.
+            if not isinstance(alert, dict):
+                continue
+            labels = alert.get("labels") if isinstance(alert.get("labels"), dict) else {}
+            annotations = alert.get("annotations") if isinstance(alert.get("annotations"), dict) else {}
             name = labels.get("alertname", "unknown")
             if name in IGNORED_ALERTS:
                 continue
             key = (name, labels.get("group", "-"))
             fingerprint = alert.get("fingerprint") or json.dumps(labels, sort_keys=True)
             severity = labels.get("severity", "warning")
-            summary = (alert.get("annotations") or {}).get("summary", "")
+            summary = str(annotations.get("summary", ""))
             incident = self.incidents.get(key)
             if alert.get("status") == "resolved":
                 if incident:
@@ -174,7 +179,7 @@ class IncidentBook:
                 self.by_id[incident.id] = incident
                 incident.timeline.append(dict(event="opened", ts=now, who="Alertmanager"))
                 incident.seen_alerts.add(fingerprint)
-                incident.runbook_url = (alert.get("annotations") or {}).get("runbook_url", "")
+                incident.runbook_url = str(annotations.get("runbook_url", ""))
                 events.append(("opened", incident))
                 continue
             incident.fingerprints.add(fingerprint)
@@ -391,8 +396,10 @@ def create_app(notifier):
             payload = await request.json()
         except (json.JSONDecodeError, UnicodeDecodeError):
             return web.json_response({"error": "invalid JSON"}, status=400)
+        if not isinstance(payload, dict) or not isinstance(payload.get("alerts", []), list):
+            return web.json_response({"error": "expected an object with an alerts list"}, status=400)
         background(notifier.handle(payload))
-        return web.json_response({"accepted": len(payload.get("alerts") or [])})
+        return web.json_response({"accepted": sum(isinstance(a, dict) for a in payload.get("alerts") or [])})
 
     async def incidents(request):
         return web.json_response({"open": [i.as_dict() for i in notifier.book.open_incidents()],

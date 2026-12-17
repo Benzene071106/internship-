@@ -40,3 +40,17 @@ def test_incomplete_log_is_rejected(tmp_path):
     path.write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="no burst-cap block"):
         summarize_gateway_log.summarize(path)
+
+
+def _write(path, rows, tail=""):
+    path.write_text("\n".join(map(json.dumps, rows)) + tail, encoding="utf-8")
+
+
+def test_truncated_last_line_is_ignored_but_damage_before_the_end_fails(tmp_path):
+    rows = [{"group": "CSE", "http_code": 429}] * 961 + [{"group": "AIML", "http_code": 200, "e2e_s": 1}]
+    path = tmp_path / "gateway.jsonl"
+    _write(path, rows, '\n{"group": "AI')
+    assert summarize_gateway_log.summarize(path, 100)["burst-cap"]["AIML"]["n_ok"] == 1
+    _write(path, rows[:500] + [{"group": 1}] + rows[500:])
+    with pytest.raises(ValueError, match="before the end"):
+        summarize_gateway_log.summarize(path, 100)

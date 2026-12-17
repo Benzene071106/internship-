@@ -11,6 +11,25 @@ def day(ts):
     return floor(ts / DAY)
 
 
+def load_rows(path, *, require_ts=True):
+    """Read a gateway JSONL log. Return (rows, bad) where bad lists 1-based numbers of unreadable lines:
+    not JSON, not an object, without a string group, or (if require_ts) without a numeric ts_start."""
+    rows, bad = [], []
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        for number, line in enumerate(stream, 1):
+            try:
+                row = json.loads(line)
+                if not isinstance(row, dict) or not isinstance(row.get("group"), str):
+                    raise ValueError
+                if require_ts:
+                    float(row["ts_start"])
+            except (ValueError, TypeError, KeyError):
+                bad.append(number)
+                continue
+            rows.append(row)
+    return rows, bad
+
+
 def tokens(row):
     return sum(row.get(key) or 0 for key in ("prompt_tokens", "output_tokens"))
 
@@ -31,20 +50,12 @@ class Quotas:
     def restore(self, path, now):
         self.reset(now)
         if self.budgets and path.is_file():
-            skipped = 0
-            with path.open(encoding="utf-8", errors="replace") as stream:
-                for line in stream:
-                    try:
-                        row = json.loads(line)
-                        if not isinstance(row, dict) or not isinstance(row.get("group"), str):
-                            raise ValueError
-                        float(row["ts_start"])
-                        self.record(row, now)
-                    except (ValueError, TypeError, KeyError):
-                        skipped += 1
-            if skipped:
+            rows, bad = load_rows(path)
+            for row in rows:
+                self.record(row, now)
+            if bad:
                 # A crash mid-write can leave a partial last line (stress finding GW-ST-05).
-                logging.getLogger(__name__).warning("Skipped %d unreadable gateway log lines", skipped)
+                logging.getLogger(__name__).warning("Skipped %d unreadable gateway log lines", len(bad))
 
     def retry_after(self, group, now):
         self.reset(now)

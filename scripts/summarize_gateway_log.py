@@ -2,6 +2,10 @@ import argparse
 from collections import defaultdict
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from gateway.quota import load_rows
 
 
 def summarize(path, flood=300):
@@ -9,14 +13,19 @@ def summarize(path, flood=300):
         raise ValueError("flood must be positive")
     baseline_rows = 3 * (120 + 2 * flood)
     blocks = {policy: defaultdict(list) for policy in ("baseline", "burst-cap")}
-    count = 0
-    with path.open(encoding="utf-8") as stream:
-        for count, line in enumerate(stream, 1):
-            row = json.loads(line)
-            policy = "baseline" if count <= baseline_rows else "burst-cap"
-            successful = blocks[policy][row["group"]]
-            if row["http_code"] == 200:
-                successful.append(row)
+    rows, bad = load_rows(path, require_ts=False)
+    total = len(rows) + len(bad)
+    if bad and bad != [total]:
+        # Rows are split into policies by position, so a damaged line in the middle would shift them.
+        raise ValueError(f"unreadable gateway log lines before the end: {bad[:10]}")
+    if bad:
+        print(f"summarize_gateway_log: ignored a truncated last line ({total})", file=sys.stderr)
+    count = len(rows)
+    for number, row in enumerate(rows, 1):
+        policy = "baseline" if number <= baseline_rows else "burst-cap"
+        successful = blocks[policy][row["group"]]
+        if row.get("http_code") == 200:
+            successful.append(row)
     if count <= baseline_rows:
         raise ValueError("gateway log has no burst-cap block")
 
