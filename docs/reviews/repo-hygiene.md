@@ -24,7 +24,7 @@ All returned locations are in test files. A pattern scan cannot establish creden
 ## Size, licensing and links
 
 - The tracked tree and reachable Git blobs had no files over the requested size cutoff. Generated laptop artifacts are outside the repository inventory.
-- The repository root has no project LICENSE. The vendored dashboard license is present. [Vendored license](../../monitoring/demo/LICENSE-vLLM)
+- The project is licensed under MIT ([LICENSE](../../LICENSE)), decided by the owner on 17 Dec 2026. The vendored dashboard keeps its own license. [Vendored license](../../monitoring/demo/LICENSE-vLLM)
 - The root ignore rules now exclude the generated `out/` directory. [Ignore rules](../../.gitignore)
 - The README relative file-link scan found no missing files. External destinations and anchors were outside this check. [README](../../README.md)
 
@@ -110,6 +110,6 @@ origin/task9-monitoring
 
 ## Decisions needed
 
-- Assign a project license before external distribution. The dashboard vendor license covers the vendored dashboard.
+- Resolved 17 Dec 2026: project license is MIT. The vendored dashboard license still covers the vendored dashboard.
 - Review the redacted test-fixture matches before deciding whether any credential investigation is needed.
 - Confirm branch retention with the owners. This scan did not delete branches or rewrite history.
