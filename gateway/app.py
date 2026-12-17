@@ -72,6 +72,7 @@ def load_config(path):
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
 SHAPE_SERIES_LIMIT = 64
+GROUP_SERIES_LIMIT = 64
 
 
 class Gateway:
@@ -107,6 +108,7 @@ class Gateway:
         self.shapes = Counter("gateway_request_shapes_total", "Completed requests by exact observed prompt and requested cap",
                               ("group", "probe", "shape"), registry=self.registry)
         self.known_shapes = set()
+        self.known_groups = set(config.group_limits) | set(config.daily_token_budget)
         self.inflight_by_probe = Gauge("gateway_inflight_by_probe", "In-flight requests by group and probe",
                                        ("group", "probe"), registry=self.registry)
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
@@ -139,6 +141,13 @@ class Gateway:
         return web.Response(body=generate_latest(self.registry),
                             headers={"Content-Type": CONTENT_TYPE_LATEST})
 
+    def metric_group(self, group):
+        """Unauthenticated X-Group values must not create unbounded series (stress finding GW-ST-04)."""
+        if group in self.known_groups or len(self.known_groups) < GROUP_SERIES_LIMIT:
+            self.known_groups.add(group)
+            return group
+        return "other"
+
     def record_shape(self, group, probe, prompt, output, maximum):
         self.completed.labels(group, probe).inc()
         if prompt is not None:
@@ -155,7 +164,7 @@ class Gateway:
         self.shapes.labels(group, probe, label).inc()
 
     def record(self, record, requested_max=None, server_error=None):
-        group, probe = record["group"], record["probe"]
+        group, probe = self.metric_group(record["group"]), record["probe"]
         status = record["status"]
         self.requests.labels(group, probe, status).inc()
         code = server_error or record["http_code"]
@@ -187,9 +196,9 @@ class Gateway:
         spans = RequestTrace(request.headers, request.path, group, probe, self.tracer_provider)
         if spans.otel_trace_id:
             record["otel_trace_id"] = spans.otel_trace_id
-        inflight = self.inflight.labels(group)
+        inflight = self.inflight.labels(self.metric_group(group))
         inflight.inc()
-        group_inflight = self.inflight_by_probe.labels(group, probe)
+        group_inflight = self.inflight_by_probe.labels(self.metric_group(group), probe)
         group_inflight.inc()
         requested_max = None
         downstream = None
@@ -209,6 +218,7 @@ class Gateway:
 
         limit = self.config.group_limits.get(group)
         admitted = False
+        held = 0
         try:
             retry = self.quotas.retry_after(group, time())
             if retry is not None:
@@ -233,6 +243,11 @@ class Gateway:
 
             record["model"] = body.get("model") if isinstance(body.get("model"), str) else None
             requested_max = body.get("max_completion_tokens", body.get("max_tokens"))
+            retry = self.quotas.retry_after(group, time())
+            if retry is not None:
+                headers["Retry-After"] = str(retry)
+                return error(429, "Daily token budget exhausted")
+            held = self.quotas.reserve(group, requested_max if type(requested_max) is int and requested_max > 0 else 1)
             streaming = body.get("stream", False)
             body.update(stream=True, stream_options=dict(options or {}, include_usage=True))
             completion = None if streaming else Completion(request.path.endswith("/chat/completions"))
@@ -310,6 +325,7 @@ class Gateway:
                 record["e2e_s"] = perf_counter() - start
             if record["ttft_s"] is not None and record["output_tokens"] is not None:
                 record["itl_mean_s"] = (record["e2e_s"] - record["ttft_s"]) / max(record["output_tokens"] - 1, 1)
+            self.quotas.release(group, held)
             if admitted:
                 self.group_active[group] -= 1
             inflight.dec()

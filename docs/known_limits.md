@@ -9,4 +9,5 @@
 - The replay operator stream plays back captured traffic. It is not a live GPU feed.
 - The operator app reads frames from its configured browser data source. [Operator app](app.md)
 - The ITL targets are provisional.
+- Daily token budgets reserve each running request's output cap, but prompt tokens are counted only after the upstream reports them, so simultaneous requests can exceed a budget by their prompt tokens. [Stress review](reviews/stress-2026-12-17.md)
 - Tenant identity is the unauthenticated `X-Group` header, so a client can claim another tenant. The caps, budgets and fairness results assume trusted callers. [Hardening roadmap](roadmap_hardening.md)
