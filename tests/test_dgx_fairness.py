@@ -66,17 +66,18 @@ out.mkdir()
 (out / "args.json").write_text(json.dumps(args), encoding="utf-8")
 ''', encoding="utf-8")
 
-    def run(*readings):
+    def run(*readings, env=None):
         (tmp_path / "readings").write_text("\n".join(readings) + "\n", encoding="utf-8")
+        import os
         result = subprocess.run(["bash", str(scripts / SCRIPT.name)], capture_output=True,
-                                text=True, timeout=15)
+                                text=True, timeout=15, env={**os.environ, **(env or {})})
         out, = (tmp_path / "sweeps").glob("dgx-fairness-*-??????")
         return result, out
 
     return run
 
 
-@pytest.mark.parametrize("unsafe", ["4097, 0", "0, 30"])
+@pytest.mark.parametrize("unsafe", ["2049, 0", "4096, 0", "0, 30"])
 def test_gate_checks_every_reading_before_launch(fake_dgx, tmp_path, unsafe):
     result, _ = fake_dgx("0, 0", unsafe, "0, 0")
     assert result.returncode != 0
@@ -88,7 +89,7 @@ def test_gate_checks_every_reading_before_launch(fake_dgx, tmp_path, unsafe):
 
 @pytest.mark.parametrize(("last_util", "label"), [(10, "B200 (DGX)"), (11, "B200 (DGX) shared-GPU")])
 def test_gate_boundaries_post_samples_and_archive(fake_dgx, tmp_path, last_util, label):
-    before = ["4096, 10", "0, 0", "32, 5"]
+    before = ["2048, 10", "0, 0", "32, 5"]
     after = ["100, 0", "100, 3", f"100, {last_util}"]
     result, out = fake_dgx(*before, *after)
     assert result.returncode == 0, result.stderr
@@ -106,3 +107,31 @@ def test_gate_boundaries_post_samples_and_archive(fake_dgx, tmp_path, last_util,
         }
     with ZipFile(out.with_name(out.name + ".zip")) as archive:
         assert json.loads(archive.read(f"{out.name}/manifest.json")) == manifest
+
+
+def test_floods_and_distinct_prompts_are_passed_and_recorded(fake_dgx, tmp_path):
+    result, out = fake_dgx(*["0, 0"] * 6, env={"FLOODS": "100 150 300", "DISTINCT_PROMPTS": "1"})
+    assert result.returncode == 0, result.stderr
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["floods"] == [100, 150, 300] and manifest["distinct_prompts"] is True
+    for flood in (100, 150, 300):
+        args = json.loads((out / f"flood{flood}" / "args.json").read_text())
+        assert "--distinct-prompts" in args and args[args.index("--flood") + 1] == str(flood)
+
+
+def test_default_run_records_no_distinct_prompts(fake_dgx, tmp_path):
+    result, out = fake_dgx(*["0, 0"] * 6)
+    assert result.returncode == 0, result.stderr
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["floods"] == [100, 150] and manifest["distinct_prompts"] is False
+
+
+@pytest.mark.parametrize("env", [{"FLOODS": "100 abc"}, {"FLOODS": "0"}, {"FLOODS": "100  150"}, {"DISTINCT_PROMPTS": "2"}])
+def test_bad_options_fail_before_any_gpu_sample(tmp_path, env, fake_dgx):
+    import os, subprocess
+    (tmp_path / "readings").write_text("0, 0\n" * 6, encoding="utf-8")
+    script = tmp_path / "scripts" / "dgx_fairness.sh"
+    result = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=15,
+                            env={**os.environ, **env})
+    assert result.returncode != 0
+    assert not (tmp_path / "sample-count").exists() and not (tmp_path / "launched").exists()

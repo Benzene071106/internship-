@@ -10,6 +10,12 @@ selector=${CUDA_VISIBLE_DEVICES:-0}
 [[ ${FORCE:-0} != 1 && ${FUNCTIONAL:-0} != 1 && ${DRY_RUN:-0} != 1 ]] ||
   fail "Use the measured B200 launcher settings"
 model=Qwen/Qwen3-32B-FP8
+floods=${FLOODS:-100 150}
+[[ $floods =~ ^[1-9][0-9]{0,3}( [1-9][0-9]{0,3})*$ ]] || fail "FLOODS must be space-separated positive whole numbers"
+distinct=${DISTINCT_PROMPTS:-0}
+[[ $distinct == 0 || $distinct == 1 ]] || fail "DISTINCT_PROMPTS must be 0 or 1"
+extra=()
+(( distinct )) && extra=(--distinct-prompts)
 
 mkdir -p "$HOME/sweeps"
 out=$(mktemp -d "$HOME/sweeps/dgx-fairness-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
@@ -33,7 +39,7 @@ sample_gpu > "$out/gpu-before.csv"
 while IFS=, read -r memory utilization; do
   memory=${memory//[[:space:]]/}
   utilization=${utilization//[[:space:]]/}
-  (( 10#$memory <= 4096 && 10#$utilization < 30 )) ||
+  (( 10#$memory <= 2048 && 10#$utilization < 30 )) ||
     fail "GPU preflight refused: $memory MiB, $utilization% utilization"
 done < "$out/gpu-before.csv"
 
@@ -64,14 +70,14 @@ read -r upstream < "$ready"
 [[ $upstream == "http://127.0.0.1:${PORT:-8000}" ]] || fail "Unexpected vLLM URL in $ready"
 
 status=0
-for flood in 100 150; do
+for flood in $floods; do
   python3 scripts/fairness.py --upstream "$upstream" --model "$model" --flood "$flood" \
-    --prompt-words 256 --max-tokens 128 --label "B200 (DGX)" --out "$out/flood$flood" || status=1
+    --prompt-words 256 --max-tokens 128 ${extra[@]+"${extra[@]}"} --label "B200 (DGX)" --out "$out/flood$flood" || status=1
 done
 
 stop_server
 sample_gpu > "$out/gpu-after.csv"
-python3 - "$out" "$model" "$status" <<'PY'
+python3 - "$out" "$model" "$status" "$floods" "$distinct" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -85,7 +91,8 @@ manifest = {
     "label": "B200 (DGX) shared-GPU" if shared else "B200 (DGX)",
     "model": sys.argv[2],
     "status": "completed" if sys.argv[3] == "0" else "failed",
-    "floods": [100, 150],
+    "floods": [int(f) for f in sys.argv[4].split()],
+    "distinct_prompts": sys.argv[5] == "1",
     "prompt_words": 256,
     "max_tokens": 128,
     "gpu_columns": ["memory_used_mib", "utilization_percent"],

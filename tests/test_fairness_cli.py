@@ -90,3 +90,19 @@ def test_request_size_options_are_reported(tmp_path, small_workload):
     assert "64 output tokens (EOS ignored)" in report and "32 repeated words" in report
     with pytest.raises(SystemExit):
         fairness.main(["--out", str(tmp_path / "x"), "--max-tokens", "0"])
+
+
+def test_distinct_prompts_are_unique_and_reported(tmp_path, small_workload, monkeypatch):
+    seen = []
+    real_post = fairness.aiohttp.ClientSession.post
+
+    def spy(self, url, **kwargs):
+        if "X-Group" in (kwargs.get("headers") or {}):
+            seen.append(kwargs["json"]["prompt"])
+        return real_post(self, url, **kwargs)
+
+    monkeypatch.setattr(fairness.aiohttp.ClientSession, "post", spy)
+    fairness.main(["--out", str(tmp_path), "--prompt-words", "3", "--distinct-prompts"])
+    assert seen and all(p.startswith("request ") and p.endswith("fixture fixture fixture") for p in seen)
+    assert len(set(seen)) == len(seen)
+    assert "share no cached prefix" in (tmp_path / "results.md").read_text(encoding="utf-8")
