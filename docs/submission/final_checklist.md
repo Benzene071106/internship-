@@ -18,7 +18,7 @@ Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 
 - [x] Record the confirmed submission deadline.
 - [ ] **Harshit only** · Run the Grafana Cloud export privately and review the offline evaluation. [Export runbook](../evidence/grafana_export_runbook.md)
-- [ ] **Harshit only** · Decide the project LICENSE and distribution scope. [Hygiene audit](../reviews/repo-hygiene.md#decisions-needed)
+- [x] Project LICENSE decided: MIT ([LICENSE](../../LICENSE)). [Hygiene audit](../reviews/repo-hygiene.md#decisions-needed)
 - [x] DGX fairness run done on 17 Dec 2026 (gate passed, three readings of 936 MiB and 0% before and after, label B200 (DGX)). [DGX fairness evidence](../evidence/dgx_fairness.md)
 - [ ] **Harshit only** · Delete the Grafana Cloud read token used for the offline export.
 - [x] Review the final proposal, spoken version, and presentation against the evidence. [Proposal](proposal.md) · [Spoken version](spoken_5min.md) · [Presentation outline](slides_outline.md)
@@ -43,4 +43,4 @@ Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 
 - **Go** once evidence links resolve, the checker and tests are recorded, and each result retains its MEASURED, SYNTHETIC or MODELED label. [Evidence index](../evidence/INDEX.md)
 - **Hold** a claim if its artifact, environment label, or original source cannot be confirmed. Keep the serving-run status and candidate-model limitations as documented. [Submission limits](../RESULTS.md#limits)
-- **Hold** external distribution if the license or publication scope is unresolved. [Hygiene decisions](../reviews/repo-hygiene.md#decisions-needed)
+- License resolved (MIT). Hold external distribution only if the publication scope is unresolved. [Hygiene decisions](../reviews/repo-hygiene.md#decisions-needed)

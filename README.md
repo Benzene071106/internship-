@@ -248,3 +248,7 @@ One JSON object per line. Field names are configurable in code; defaults:
 - `validate` results feed the twin health score.
 - The same `PolicyGate` logic is meant to run in the real gateway, so what was tested
   is exactly what gets enforced.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The vendored dashboard under `monitoring/demo/` keeps its own license.
