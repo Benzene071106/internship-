@@ -32,6 +32,15 @@ Recomputed from the raw `gateway.jsonl` files with `scripts/summarize_gateway_lo
 | 150 | baseline | 0.396 | 0.0521 |
 | 150 | burst-cap | 0.086 | 0.0254 |
 
+## Server state during the run (from the vLLM log)
+
+The vLLM log has eight 10-second engine lines covering both floods ([archive](dgx_fairness/dgx-fairness-20261217T050129Z-EoYjVY.zip), `server/vllm_*.log`). Across them the server showed at most 420 running requests, 0 waiting requests in every line, GPU KV cache usage of at most 6.6%, and a prefix-cache hit rate of 93.5% to 93.8%.
+
+- **No queueing, no KV pressure.** With 0 waiting requests and KV usage far below capacity, the baseline slowdown was not a queue or a full cache. It tracks the number of concurrent decodes: inter-token p50 was 0.0410 s and 0.0521 s at the two baseline floods, and 0.0254 s under the cap at both. [Likely]
+- **The F2 KV validity gate does not apply here.** KV usage never came close to capacity, so this run is outside the regime where the twin is known to fail.
+- **TTFT is optimistic.** The prompts are 256 repeated words, so about 93.8% of prompt tokens were prefix-cache hits. Prefill cost is understated. A workload with distinct prompts would show higher TTFT and may show a different size of effect.
+- **Accepted flood requests also got faster.** The 48 CSE requests the cap admitted (16 per repeat, 3 repeats) had end-to-end p95 of 3.462 s at flood 100 and 3.455 s at flood 150, close to AIML under the cap.
+
 ## What this does and does not show
 
 - The cap protected the AIML tenant on a real B200: lower TTFT, lower inter-token latency and lower end-to-end latency at both floods. The capped AIML latency was nearly the same at both floods.
@@ -40,6 +49,7 @@ Recomputed from the raw `gateway.jsonl` files with `scripts/summarize_gateway_lo
 
 ## Limits
 
+- The prompts are identical repeated words, so the prefix cache hit rate was about 93.8%. The results do not say how the cap behaves with distinct prompts.
 - One session, one launch, two floods (100 and 150). Flood 300 was not run on the B200.
 - The GPU was idle during the three readings on each side. Nothing was measured during the run itself.
 - The run used the shared lab account, and nothing recorded whether another job shared the GPU during the run.
