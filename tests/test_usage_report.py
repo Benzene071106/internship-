@@ -33,3 +33,14 @@ class TestUsageReport(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_partial_and_malformed_lines_are_skipped(tmp_path=None):
+    with tempfile.TemporaryDirectory() as directory:
+        log = Path(directory) / "gateway.jsonl"
+        good = {"group": "a", "ts_start": 0, "prompt_tokens": 2, "output_tokens": 3, "http_code": 429}
+        log.write_text("\n".join([json.dumps(good), "[]", '{"group": "a"}', json.dumps(good), '{"group": "a", "ts'])
+                       , encoding="utf-8")
+        report(log, Path(directory) / "out")
+        rows = list(csv.DictReader((Path(directory) / "out" / "usage.csv").open(encoding="utf-8")))
+        assert [(r["tenant"], r["requests"], r["tokens"], r["http_429"]) for r in rows] == [("a", "2", "10", "2")]
