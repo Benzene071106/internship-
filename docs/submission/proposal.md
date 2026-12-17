@@ -35,7 +35,7 @@ Shared accelerator demand can degrade serving latency. The historical sweep reco
 
 ## Limitations
 
-The historical fit uses provisional shared-GPU measurements. The controlled serving drills used a CPU mock. Fairness measurements cover the CPU mock and a separate T4 admission-control experiment. B200 fairness remains unmeasured. The forecast outcome uses formula-generated TTFT and keeps the sealed BurstGPT holdout outside the reported evaluation. [Fit report](../f1_fit_report.md) · [Drills](../evidence/drills.md) · [Fairness](../evidence/fairness.md) · [Forecast protocol](../f4_v2_results.md)
+The historical fit uses provisional shared-GPU measurements. The controlled serving drills used a CPU mock. Fairness measurements cover the CPU mock, a separate T4 admission-control experiment, and one DGX B200 session at two flood levels (MEASURED). On the B200 the cap lowered protected-tenant end-to-end p95 by 37.2% and 50.3%, at the cost of serving the flooding tenant only 8.0% and 5.3% of its offered requests. The B200 run is one session and did not cover flood 300. The forecast outcome uses formula-generated TTFT and keeps the sealed BurstGPT holdout outside the reported evaluation. [Fit report](../f1_fit_report.md) · [Drills](../evidence/drills.md) · [Fairness](../evidence/fairness.md) · [Forecast protocol](../f4_v2_results.md)
 
 ## Conclusion
 

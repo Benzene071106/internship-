@@ -2,7 +2,7 @@
 
 When several teams share a language model server, a slow answer tells you very little about what went wrong. The host might be busy, the model might be waiting for capacity, or another tenant might be sending a burst of requests. Ops Pre-flight brings those observations together so an operator can investigate the problem and check a proposed change before applying it. [docs/RESULTS.md]
 
-For this submission, there is no new B200 serving run. The gateway and incident drill tests ran on a CPU mock. We do have a historical B200 sweep and a separate record of read-only telemetry from the shared machine. [docs/RESULTS.md] [docs/evidence/gpu_access.md] [docs/evidence/real_telemetry.md]
+For this submission, the only new B200 serving run is one fairness session. The gateway and incident drill tests ran on a CPU mock. We do have a historical B200 sweep and a separate record of read-only telemetry from the shared machine. [docs/RESULTS.md] [docs/evidence/gpu_access.md] [docs/evidence/real_telemetry.md]
 
 We start by collecting the signals an operator actually needs. The Fleet view puts host and accelerator activity alongside gateway latency, traffic and incidents. At the gateway, a request can be linked to its trace, including the point where the upstream sends the first token. In the laptop demo, that trace follows synthetic traffic through the gateway to the mock server. The DGX telemetry record shows real host and accelerator readings sent by Prometheus to Grafana Cloud. [docs/console.md] [docs/tracing.md] [docs/evidence/submission_checks.md] [docs/evidence/real_telemetry.md]
 
@@ -10,7 +10,7 @@ Next, predictive alerts combine the trend with the current level. A disk that is
 
 When an alert fires, the incident view gives the operator a place to acknowledge it, assign an owner and record how it resolved. In the original hang drill, the latency rule missed the failure because a hung backend produced no successful first-token samples. The availability rules picked up the hang in the re-drill. That example shows how the drill exposed a gap in the signal we were watching. [docs/incident_lifecycle.md] [docs/evidence/drills.md]
 
-The CPU mock showed lower protected-tenant tail latency. [docs/evidence/fairness.md] On real vLLM, MEASURED T4 results showed AIML p95 time to first token fall from about half to two-thirds of a second at baseline to about sixty-five milliseconds with the cap. Inter-token and end-to-end latency rose. End-to-end p95 rose by 10.6% and 34.0% at the lower floods and 77.9% at the highest flood. The cause is unknown. B200 fairness remains unmeasured. [docs/evidence/t4_fairness.md]
+The CPU mock showed lower protected-tenant tail latency. [docs/evidence/fairness.md] On real vLLM, MEASURED T4 results showed AIML p95 time to first token fall from about half to two-thirds of a second at baseline to about sixty-five milliseconds with the cap. Inter-token and end-to-end latency rose. End-to-end p95 rose by 10.6% and 34.0% at the lower floods and 77.9% at the highest flood. The cause is unknown. On the DGX B200, one MEASURED session with longer requests, the cap lowered protected-tenant end-to-end p95 by 37.2% and 50.3% at two flood levels. The flooding tenant was served only 8.0% and 5.3% of what it offered, so this is a trade and not a free gain. [docs/evidence/t4_fairness.md] [docs/evidence/dgx_fairness.md]
 
 Now for the causal twin. F1 is a CANDIDATE. It fits response curves to the historical sweep, and it still needs confirmation on an independent clean run. F2 uses those curves to advise on a proposed change. Its MODELED backtest had 0 [docs/evidence/f2_backtest.md] missed breaches out of 35 [docs/evidence/f2_backtest.md], with 25 [docs/evidence/f2_backtest.md] false alarms and no PASS verdicts. I would use it to flag changes for review. [docs/f1_fit_report.md] [docs/f1_clean_confirmation_protocol.md] [docs/f2_preflight.md]
 
@@ -24,9 +24,9 @@ The main limit is independent confirmation under real serving load. The historic
 
 ## Likely expert questions
 
-### Why is there no new real B200 run?
+### Why only one new real B200 run?
 
-The shared accelerator was occupied during the documented access window, and the idle gate refused to start the queue. The historical sweep and read-only telemetry are available as separate evidence. [docs/evidence/gpu_access.md] [docs/evidence/real_telemetry.md]
+The shared accelerator was occupied during the earlier documented access window, and the idle gate refused to start the queue. When it was idle on 17 December, the gate passed and the fairness session ran. The historical sweep and read-only telemetry are separate evidence. [docs/evidence/gpu_access.md] [docs/evidence/real_telemetry.md]
 
 ### Why trust F2?
 

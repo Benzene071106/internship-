@@ -19,7 +19,7 @@ Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 - [x] Record the confirmed submission deadline.
 - [ ] **Harshit only** · Run the Grafana Cloud export privately and review the offline evaluation. [Export runbook](../evidence/grafana_export_runbook.md)
 - [ ] **Harshit only** · Decide the project LICENSE and distribution scope. [Hygiene audit](../reviews/repo-hygiene.md#decisions-needed)
-- [ ] **Harshit only** · Thursday at college, if the GPU preflight passes (memory at most 4,096 MiB, utilization below 30%, three samples): run `bash scripts/dgx_fairness.sh` and attach the zip. If any reading exceeds 10% the run is labelled shared-GPU. If the preflight fails, there is no run and the submission says B200 fairness is not measured.
+- [x] DGX fairness run done on 17 Dec 2026 (gate passed, three readings of 936 MiB and 0% before and after, label B200 (DGX)). [DGX fairness evidence](../evidence/dgx_fairness.md)
 - [ ] **Harshit only** · Delete the Grafana Cloud read token used for the offline export.
 - [x] Review the final proposal, spoken version, and presentation against the evidence. [Proposal](proposal.md) · [Spoken version](spoken_5min.md) · [Presentation outline](slides_outline.md)
 - [ ] Record the release commit and test output. [Hygiene audit](../reviews/repo-hygiene.md)
@@ -27,7 +27,7 @@ Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 
 ## Not measured (state these plainly in the submission)
 
-- Fairness on the B200 with a real model. Only a T4 with a 0.5B model has been run. The burst cap cut protected-tenant TTFT p95 but raised inter-token and end-to-end latency at every tested flood (end-to-end p95 +10.6%, +34.0%, +77.9% at floods 100, 150, 300). The cause is unknown. [Evidence](../evidence/t4_fairness.md)
+- Fairness on the B200 beyond one session: one launch, floods 100 and 150 only, no flood 300, nothing measured during the run itself. [DGX fairness evidence](../evidence/dgx_fairness.md) · [T4 fairness](../evidence/t4_fairness.md)
 - Predictive-alert lead time on real data. The Grafana replay was INCONCLUSIVE (no firings). The T4 KV-cap scrape fired and was confirmed once (90 s lead, 0 false alarms, 1 unknown), which shows the rule runs on a real vLLM metric but is not a rate. [Grafana replay](../evidence/predictive_real.md) · [T4 KV scrape](../evidence/t4_kv_scrape.md)
 - vLLM metrics on the DGX. Prometheus scrapes only host and GPU exporters there.
 - Tenant identity is an unauthenticated header. [Known limits](../known_limits.md) · [Hardening roadmap](../roadmap_hardening.md)
