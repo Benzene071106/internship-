@@ -40,6 +40,7 @@ echo "$n" > "$HOME/sample-count"
 if (( n > 3 )); then [[ -e $HOME/stopped ]]; fi
 sed -n "${n}p" "$HOME/readings"
 ''')
+    executable(bin_dir / "vllm", "exit 0\n")
     executable(bin_dir / "sleep", '''
 if [[ $1 == 5 ]]; then
   echo "$1" >> "$HOME/sample-delays"
@@ -135,3 +136,14 @@ def test_bad_options_fail_before_any_gpu_sample(tmp_path, env, fake_dgx):
                             env={**os.environ, **env})
     assert result.returncode != 0
     assert not (tmp_path / "sample-count").exists() and not (tmp_path / "launched").exists()
+
+
+def test_missing_vllm_fails_before_gpu_sample_or_output(fake_dgx, tmp_path):
+    import subprocess
+    (tmp_path / "bin" / "vllm").unlink()
+    (tmp_path / "readings").write_text("0, 0\n" * 6, encoding="utf-8")
+    result = subprocess.run(["bash", str(tmp_path / "scripts" / "dgx_fairness.sh")], capture_output=True,
+                            text=True, timeout=15)
+    assert result.returncode != 0 and "vllm is not on PATH" in result.stderr
+    assert not (tmp_path / "sample-count").exists() and not (tmp_path / "launched").exists()
+    assert not (tmp_path / "sweeps").exists()

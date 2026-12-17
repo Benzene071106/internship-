@@ -17,6 +17,9 @@ distinct=${DISTINCT_PROMPTS:-0}
 extra=()
 (( distinct )) && extra=(--distinct-prompts)
 
+command -v vllm >/dev/null ||
+  fail "vllm is not on PATH; run: source ~/venvs/ops/bin/activate (or activate the venv that has vLLM), then retry"
+
 mkdir -p "$HOME/sweeps"
 out=$(mktemp -d "$HOME/sweeps/dgx-fairness-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
 echo "Output: $out"
