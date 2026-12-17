@@ -4,7 +4,7 @@ Label: **MEASURED**. One launch of `scripts/dgx_fairness.sh` on the DGX B200 on 
 
 ## Gate and label
 
-The manifest status is `completed`. All three GPU readings before the run and all three after it were 936 MiB memory and 0% utilisation ([manifest](dgx_fairness/manifest.json)). The gate (memory at most 4096 MiB, utilisation below 30%) passed and no reading exceeded 10%, so the run carries the plain label "B200 (DGX)" and not "shared-GPU". The after-run samples bracket the run only. They are not continuous evidence about neighbouring load during the run.
+The manifest status is `completed`. All three GPU readings before the run and all three after it were 936 MiB memory and 0% utilisation ([manifest](dgx_fairness/manifest.json)). The gate passed: the outer check then allowed at most 4096 MiB and below 30% utilisation, and the launcher's own check allowed at most 2048 MiB, so the binding limit was 2048 MiB and no reading exceeded 10%, so the run carries the plain label "B200 (DGX)" and not "shared-GPU". The after-run samples bracket the run only. They are not continuous evidence about neighbouring load during the run.
 
 ## Workload
 
