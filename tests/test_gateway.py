@@ -414,3 +414,40 @@ def test_sse_events_mixed_line_endings():
     payload = b'data: one\r\ndata: two\r\n\rdata: three\r\r'
     out = list(ev.feed(payload))
     assert out == [b'one\ntwo', b'three']
+
+
+def test_work_conserving_cap_applies_only_while_protected_group_is_recent(tmp_path):
+    async def run():
+        first = asyncio.Event()
+
+        def gateway_with_yield(config):
+            return create_app(replace(config, group_limits={"batch": 1},
+                                      cap_yield={"batch": (("tutor",), 60.0)}))
+
+        async with setup(tmp_path, delay=False, release_first=first,
+                         gateway_builder=gateway_with_yield) as (_, gateway, _log):
+            async with aiohttp.ClientSession() as client:
+                async def complete(group):
+                    return await client.post(gateway + "/v1/completions", json={"stream": True},
+                                             headers={"X-Group": group})
+
+                async with await complete("batch") as held, await complete("batch") as idle:
+                    assert held.status == 200
+                    assert idle.status == 200  # no tutor traffic: the cap yields
+                    async with await complete("tutor") as tutor:
+                        assert tutor.status == 200
+                        async with await complete("batch") as capped:
+                            assert capped.status == 429  # tutor in flight: the cap applies
+                    first.set()
+
+    asyncio.run(run())
+
+
+def test_cap_only_when_active_config_is_validated(tmp_path):
+    text = CONFIG.read_text(encoding="utf-8")
+    bad = tmp_path / "gateway.yaml"
+    for path in CONFIG.parent.glob("*.yaml"):
+        (tmp_path / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    bad.write_text(text + "\ncap_only_when_active:\n  nobody: {protect: [AIML], hold_s: 30}\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_config(bad)

@@ -5,7 +5,7 @@ import logging
 import math
 import os
 from pathlib import Path
-from time import perf_counter, time
+from time import monotonic, perf_counter, time
 from uuid import uuid4
 
 import aiohttp
@@ -34,6 +34,9 @@ class Config:
     buckets: dict[str, tuple[float, ...]]
     group_limits: dict[str, int] = field(default_factory=dict)
     daily_token_budget: dict[str, int] = field(default_factory=dict)
+    # Work-conserving caps: group -> (protected groups, hold seconds). The group's limit applies
+    # only while a protected group has started or finished a request within the hold window.
+    cap_yield: dict[str, tuple[tuple[str, ...], float]] = field(default_factory=dict)
 
 
 def load_config(path):
@@ -66,8 +69,17 @@ def load_config(path):
     if not isinstance(budgets, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0
                                             for k, v in budgets.items()):
         raise ValueError("daily_token_budget must map tenant names to non-negative token counts")
+    cap_yield = {}
+    for group, spec in (data.get("cap_only_when_active") or {}).items():
+        protected, hold = spec.get("protect") if isinstance(spec, dict) else None, spec.get("hold_s", 30) \
+            if isinstance(spec, dict) else None
+        if (group not in group_limits or not isinstance(protected, list) or not protected
+                or not all(isinstance(g, str) for g in protected) or not isinstance(hold, (int, float))
+                or not math.isfinite(hold) or hold < 0):
+            raise ValueError("cap_only_when_active needs a capped group, a protect list and hold_s >= 0")
+        cap_yield[group] = (tuple(protected), float(hold))
     return Config(data["upstream_url"].rstrip("/"), int(data.get("port", 8001)),
-                  timeout, Path(data["log_path"]), buckets, group_limits, budgets)
+                  timeout, Path(data["log_path"]), buckets, group_limits, budgets, cap_yield)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -81,6 +93,8 @@ class Gateway:
         self.tracer_provider = tracer_provider
         self.quotas = Quotas(config.daily_token_budget)
         self.group_active = dict.fromkeys(config.group_limits, 0)
+        self.protected_seen = {g: -math.inf for spec in config.cap_yield.values() for g in spec[0]}
+        self.protected_active = dict.fromkeys(self.protected_seen, 0)
         self.functional = os.environ.get("FUNCTIONAL") == "1"
         self.test_delay_s = float(os.environ.get("OPS_GATEWAY_TEST_DELAY_MS", "0")) / 1000
         if not math.isfinite(self.test_delay_s) or self.test_delay_s < 0:
@@ -218,14 +232,26 @@ class Gateway:
 
         limit = self.config.group_limits.get(group)
         admitted = False
+        protected_counted = False
         held = 0
         try:
             retry = self.quotas.retry_after(group, time())
             if retry is not None:
                 headers["Retry-After"] = str(retry)
                 return error(429, "Daily token budget exhausted")
+            if group in self.protected_active:
+                self.protected_active[group] += 1
+                self.protected_seen[group] = monotonic()
+                protected_counted = True
             if limit is not None:
-                if self.group_active[group] >= limit:
+                enforce = True
+                if group in self.config.cap_yield:
+                    protected, hold = self.config.cap_yield[group]
+                    now = monotonic()
+                    # Nobody to protect: let the group use the idle capacity.
+                    enforce = any(self.protected_active[g] or now - self.protected_seen[g] <= hold
+                                  for g in protected)
+                if enforce and self.group_active[group] >= limit:
                     return error(429, "Group in-flight limit reached")
                 self.group_active[group] += 1
                 admitted = True
@@ -328,6 +354,9 @@ class Gateway:
             self.quotas.release(group, held)
             if admitted:
                 self.group_active[group] -= 1
+            if protected_counted:
+                self.protected_active[group] -= 1
+                self.protected_seen[group] = monotonic()
             inflight.dec()
             group_inflight.dec()
             self.record(record, requested_max, server_error)
