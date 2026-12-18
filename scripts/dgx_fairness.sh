@@ -14,8 +14,11 @@ floods=${FLOODS:-100 150}
 [[ $floods =~ ^[1-9][0-9]{0,3}( [1-9][0-9]{0,3})*$ ]] || fail "FLOODS must be space-separated positive whole numbers"
 distinct=${DISTINCT_PROMPTS:-0}
 [[ $distinct == 0 || $distinct == 1 ]] || fail "DISTINCT_PROMPTS must be 0 or 1"
+retry=${CSE_RETRY:-0}
+[[ $retry == 0 || $retry == 1 ]] || fail "CSE_RETRY must be 0 or 1"
 extra=()
 (( distinct )) && extra=(--distinct-prompts)
+(( retry )) && extra+=(--cse-retry)
 
 command -v vllm >/dev/null ||
   fail "vllm is not on PATH; run: source ~/venvs/ops/bin/activate (or activate the venv that has vLLM), then retry"
@@ -80,7 +83,7 @@ done
 
 stop_server
 sample_gpu > "$out/gpu-after.csv"
-python3 - "$out" "$model" "$status" "$floods" "$distinct" <<'PY'
+python3 - "$out" "$model" "$status" "$floods" "$distinct" "$retry" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -96,6 +99,7 @@ manifest = {
     "status": "completed" if sys.argv[3] == "0" else "failed",
     "floods": [int(f) for f in sys.argv[4].split()],
     "distinct_prompts": sys.argv[5] == "1",
+    "cse_retry": sys.argv[6] == "1",
     "prompt_words": 256,
     "max_tokens": 128,
     "gpu_columns": ["memory_used_mib", "utilization_percent"],

@@ -1,6 +1,7 @@
 """Replay the same offered load under two policies against the CPU mock."""
 import argparse
 import asyncio
+import random
 from collections import Counter
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
@@ -28,6 +29,9 @@ class Arrival:
     arrival_t: float
 
 
+RETRY_DEADLINE_S = 900
+
+
 def workload(flood=300):
     specs = [("AIML", "ai-tutor", 60), ("CSE", "batch-eval", flood)]
     return sorted((Arrival(TrafficRequest(req_id=f"{tenant}-{i}", ts=i / rate, tenant=tenant,
@@ -53,7 +57,8 @@ async def backend_for(upstream):
         yield backend
 
 
-async def trial(policy, log, upstream=None, model=None, flood=300, max_tokens=4, prompt_words=1, distinct=False):
+async def trial(policy, log, upstream=None, model=None, flood=300, max_tokens=4, prompt_words=1, distinct=False,
+                retry=False):
     arrivals = workload(flood)
     gate = PolicyGate(policy, "12:00")
     limits = {item.req.tenant: cap for item in arrivals
@@ -68,23 +73,35 @@ async def trial(policy, log, upstream=None, model=None, flood=300, max_tokens=4,
             async def send(item):
                 await asyncio.sleep(max(0, start + item.arrival_t - perf_counter()))
                 words = " ".join(["fixture"] * prompt_words)
-                async with client.post(gateway + "/v1/completions", headers={"X-Group": item.req.tenant},
-                                       json={"prompt": f"request {uuid4().hex} {words}" if distinct else words, "max_tokens": max_tokens,
-                                             **({"ignore_eos": True} if max_tokens != 4 else {}), **({"model": model} if model else {})}) as response:
-                    await response.read()
-                    return item.req.tenant, response.status, perf_counter() - start - item.arrival_t
+                attempts = 0
+                while True:
+                    attempts += 1
+                    async with client.post(gateway + "/v1/completions", headers={"X-Group": item.req.tenant},
+                                           json={"prompt": f"request {uuid4().hex} {words}" if distinct else words, "max_tokens": max_tokens,
+                                                 **({"ignore_eos": True} if max_tokens != 4 else {}), **({"model": model} if model else {})}) as response:
+                        await response.read()
+                    elapsed = perf_counter() - start
+                    # CSE honours the 429 with capped exponential backoff and jitter; the cap sends no Retry-After.
+                    if not (retry and item.req.tenant == "CSE" and response.status == 429 and elapsed < RETRY_DEADLINE_S):
+                        return item.req.tenant, response.status, elapsed - item.arrival_t, attempts, elapsed
+                    await asyncio.sleep(min(4.0, 0.25 * 2 ** min(attempts - 1, 4)) * random.uniform(0.5, 1.0))
 
             completed = await asyncio.gather(*(send(item) for item in arrivals))
     offered = Counter(item.req.tenant for item in arrivals)
-    served = Counter(tenant for tenant, status, _ in completed if status == 200)
-    protected = [t for tenant, status, t in completed if tenant == "AIML" and status == 200]
-    flood_429 = sum(tenant == "CSE" and status == 429 for tenant, status, _ in completed)
-    return [*np.percentile(protected, [50, 95, 99]) * 1000, served["AIML"] / offered["AIML"],
-            flood_429, served["AIML"] / offered["AIML"], served["CSE"] / offered["CSE"]], limits
+    served = Counter(tenant for tenant, status, *_ in completed if status == 200)
+    protected = [t for tenant, status, t, *_ in completed if tenant == "AIML" and status == 200]
+    flood_429 = sum(tenant == "CSE" and status == 429 for tenant, status, *_ in completed)
+    row = [*np.percentile(protected, [50, 95, 99]) * 1000, served["AIML"] / offered["AIML"],
+           flood_429, served["AIML"] / offered["AIML"], served["CSE"] / offered["CSE"]]
+    if retry:
+        cse = [(t, n, end) for tenant, status, t, n, end in completed if tenant == "CSE" and status == 200]
+        row += [sum(n - 1 for _, n, _ in cse), max(end for *_, end in cse) if cse else float("nan"),
+                np.percentile([t for t, *_ in cse], 95) if cse else float("nan")]
+    return row, limits
 
 
 async def run(out, upstream=None, model=None, label="mock backend, CPU", flood=300, max_tokens=4, prompt_words=1,
-              distinct=False):
+              distinct=False, retry=False):
     path = ROOT / "configs/policies/burst_cap.yaml"
     policies = [baseline_policy(), load_policy(path)]
     out.mkdir(parents=True, exist_ok=True)
@@ -98,15 +115,19 @@ async def run(out, upstream=None, model=None, label="mock backend, CPU", flood=3
              f"by offered requests (120 AIML, {2 * flood} CSE per repeat). Latency is for successful AIML requests."
              + ("" if (max_tokens, prompt_words) == (4, 1) else f" Every request asks for {max_tokens} output tokens (EOS ignored) "
                 f"with a prompt of {prompt_words} repeated words (about {prompt_words}-{2 * prompt_words} tokens).")
-             + (" Each prompt starts with a unique random request id, so prompts share no cached prefix." if distinct else ""),
-             "", "| Policy | Repeat | AIML p50 ms | AIML p95 ms | AIML p99 ms | AIML success rate | CSE HTTP 429 | AIML served/offered | CSE served/offered |",
-             "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
+             + (" Each prompt starts with a unique random request id, so prompts share no cached prefix." if distinct else "")
+             + (f" CSE retries every HTTP 429 with capped exponential backoff (0.25-4 s, jitter) for up to {RETRY_DEADLINE_S} s; "
+                "CSE job s is when the last CSE request succeeded, from trial start; CSE p95 s includes retry waits." if retry else ""),
+             "", "| Policy | Repeat | AIML p50 ms | AIML p95 ms | AIML p99 ms | AIML success rate | CSE HTTP 429 | AIML served/offered | CSE served/offered |"
+             + (" CSE retries | CSE job s | CSE p95 s |" if retry else ""),
+             "|---|---|---:|---:|---:|---:|---:|---:|---:|" + ("---:|---:|---:|" if retry else "")]
     applied = {}
     log = out / "gateway.jsonl"
     if log.exists():
         raise ValueError("Choose a fresh fairness output directory")
     for policy in policies:
-        trials = [await trial(policy, log, upstream, model, flood, max_tokens, prompt_words, distinct) for _ in range(3)]
+        trials = [await trial(policy, log, upstream, model, flood, max_tokens, prompt_words, distinct, retry)
+                  for _ in range(3)]
         rows = [row for row, _ in trials]
         applied[policy.name] = trials[0][1]
         for i, row in enumerate(rows, 1):
@@ -129,13 +150,15 @@ def main(argv=None):
     parser.add_argument("--prompt-words", type=int, default=1, help="repeated words in each prompt (default 1)")
     parser.add_argument("--distinct-prompts", action="store_true",
                         help="start each prompt with a unique request number to defeat prefix caching")
+    parser.add_argument("--cse-retry", action="store_true",
+                        help="CSE retries HTTP 429 with backoff; reports retries and CSE job completion time")
     args = parser.parse_args(argv)
     if min(args.flood, args.max_tokens, args.prompt_words) < 1:
         parser.error("--flood, --max-tokens and --prompt-words must be positive")
     if args.upstream and not args.model:
         parser.error("--upstream needs --model")
     asyncio.run(run(args.out, args.upstream, args.model, args.label if args.upstream else "mock backend, CPU", args.flood,
-                    args.max_tokens, args.prompt_words, args.distinct_prompts))
+                    args.max_tokens, args.prompt_words, args.distinct_prompts, args.cse_retry))
 
 
 if __name__ == "__main__":
