@@ -10,7 +10,8 @@ Every launch has manifest status `completed` and `distinct_prompts` true. Each l
 
 - Run5 and run6: the median rows of each flood's `results.md`, copied verbatim, in [run5_run6_median_rows.txt](dgx_fairness_distinct/run5_run6_median_rows.txt). Run6's flood 300 `results.md` and manifest were also recovered whole: [results](dgx_fairness_distinct/run6_flood300_results.md), [manifest](dgx_fairness_distinct/run6_manifest.json).
 - Run7: the median rows, in [run7_median_rows.txt](dgx_fairness_distinct/run7_median_rows.txt), read from the terminal buffer.
-- **Not in this repository:** the raw `gateway.jsonl` files and the zips for all three runs. They stay on the DGX. These tables could not be recomputed from raw logs, and were read from the `results.md` files the harness wrote. Each zip is reproducible by rerunning the launcher.
+- **Raw archives:** the three zips, with [SHA256SUMS](dgx_fairness_distinct/raw/SHA256SUMS), are committed under [raw/](dgx_fairness_distinct/raw/). They were pushed from the DGX itself, so no copy step could alter them. Each zip has manifest status `completed`, the three `gateway.jsonl` files and the vLLM log.
+- **Cross-check:** all 18 median rows copied into the text files above match the `results.md` files inside the committed zips exactly. A pooled recompute of run7 flood 100 from `gateway.jsonl` with `scripts/summarize_gateway_log.py --flood 100` gave a baseline AIML end-to-end p95 of 10.54 s, consistent with the 10563.454 ms median of the three repeats.
 
 ## AIML end-to-end p95 (ms), median of 3 repeats within each launch
 
@@ -41,7 +42,7 @@ At the burst cap the CSE tenant had 184, 284 and 584 HTTP 429 responses per repe
 ## Limits
 
 - Three launches on one day, one account, one model. They are repeats, not independent environments.
-- No raw logs committed for these runs (see above). The tables are read from `results.md`.
+- The tables are the harness's per-launch medians. They were not re-derived from the raw logs beyond the spot check above.
 - The GPU was idle for the six readings of each launch. Nothing was measured during the run itself, and nothing recorded whether another job shared the GPU.
 - Tenant identity is the unauthenticated `X-Group` header, so results assume trusted callers. [Known limits](../known_limits.md)
-- TTFT, inter-token and server-side figures for these runs were not collected. The detailed breakdown is in the [first session](dgx_fairness.md) only.
+- TTFT, inter-token and server-side figures for these runs are in the raw archives but are not tabulated here. The tabulated breakdown is in the [first session](dgx_fairness.md) only.
