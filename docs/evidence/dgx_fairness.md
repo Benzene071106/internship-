@@ -49,8 +49,8 @@ The vLLM log has eight 10-second engine lines covering both floods ([archive](dg
 
 ## Limits
 
-- The prompts are identical repeated words, so the prefix cache hit rate was about 93.8%. The results do not say how the cap behaves with distinct prompts.
-- One session, one launch, two floods (100 and 150). Flood 300 was not run on the B200.
+- The prompts are identical repeated words, so the prefix cache hit rate was about 93.8%. A later set of three launches with distinct prompts and a third flood level is in [distinct-prompt evidence](dgx_fairness_distinct.md); its baselines are about twice as slow and the relative gain is larger.
+- One session, one launch, two floods (100 and 150). Flood 300 is covered only in the distinct-prompt launches.
 - The GPU was idle during the three readings on each side. Nothing was measured during the run itself.
 - The run used the shared lab account, and nothing recorded whether another job shared the GPU during the run.
 - Tenant identity is the unauthenticated `X-Group` header, so the results assume trusted callers. [Known limits](../known_limits.md)
