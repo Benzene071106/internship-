@@ -33,7 +33,7 @@
 - **Claim** — The real-vLLM T4 burst cap reduced protected-tenant TTFT while ITL and end-to-end latency rose.
 - **Evidence** — [T4 fairness](../evidence/t4_fairness.md) · [Separate CPU mock results](../evidence/fairness.md)
 - **Evidence label** — MEASURED
-- **Speaker notes** — Show the TTFT and end-to-end trade-off alongside rejections. Use the MEASURED T4 numbers: AIML TTFT p95 fell to about 65 ms, while end-to-end p95 rose 10.6%, 34.0% and 77.9% at floods 100, 150 and 300. The cause of the rise is unknown. On the DGX B200 (one MEASURED session, 128-token requests) the cap lowered AIML end-to-end p95 by 37.2% and 50.3% at floods 100 and 150, while serving the flooding tenant only 8.0% and 5.3% of its requests ([DGX fairness](../evidence/dgx_fairness.md)). The older tail-latency improvement was measured on the CPU mock only.
+- **Speaker notes** — Show the TTFT and end-to-end trade-off alongside rejections. Use the MEASURED T4 numbers: AIML TTFT p95 fell to about 65 ms, while end-to-end p95 rose 10.6%, 34.0% and 77.9% at floods 100, 150 and 300. The cause of the rise is unknown. On the DGX B200 (one MEASURED session, 128-token requests) the cap lowered AIML end-to-end p95 by 37.2% and 50.3% at floods 100 and 150, while serving the flooding tenant only 8.0% and 5.3% of its requests ([DGX fairness](../evidence/dgx_fairness.md)). With distinct prompts, over three launches, the fall was 39.6% to 48.5%, 44.4% to 56.1% and 67.9% to 75.2% at floods 100, 150 and 300 ([distinct prompts](../evidence/dgx_fairness_distinct.md)). The older tail-latency improvement was measured on the CPU mock only.
 
 ## Validate a failure path
 

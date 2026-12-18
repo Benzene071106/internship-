@@ -70,6 +70,8 @@ The gateway enforces a daily token budget per group. Exhausted budgets return [H
 
 On the real-vLLM T4 runs (**MEASURED**), the burst cap cut AIML TTFT p95 from a baseline range of [0.501](evidence/t4_fairness.md)–[0.671](evidence/t4_fairness.md) s to a capped range of [0.065](evidence/t4_fairness.md)–[0.069](evidence/t4_fairness.md) s. Inter-token and end-to-end latency rose. End-to-end p95 rose by [10.6%](evidence/t4_fairness.md) and [34.0%](evidence/t4_fairness.md) at the two lower floods and by [77.9%](evidence/t4_fairness.md) at the highest flood. The cause is unknown. On the DGX B200 (**MEASURED**, one session, Qwen3-32B-FP8, long decodes), the burst cap lowered AIML end-to-end p95 from [5508.467](evidence/dgx_fairness.md) to [3458.902](evidence/dgx_fairness.md) ms at the lower flood and from [6955.883](evidence/dgx_fairness.md) to [3453.778](evidence/dgx_fairness.md) ms at the higher flood, a fall of [37.2%](evidence/dgx_fairness.md) and [50.3%](evidence/dgx_fairness.md). The flooding tenant was served only [0.080](evidence/dgx_fairness.md) and [0.053](evidence/dgx_fairness.md) of its offered requests. [T4 fairness evidence](evidence/t4_fairness.md) · [DGX B200 fairness evidence](evidence/dgx_fairness.md)
 
+Repeating the B200 fairness run with distinct prompts (**MEASURED**, three launches, three flood levels) lowered AIML end-to-end p95 by [39.6%](evidence/dgx_fairness_distinct.md) to [48.5%](evidence/dgx_fairness_distinct.md) at the lowest flood, by [44.4%](evidence/dgx_fairness_distinct.md) to [56.1%](evidence/dgx_fairness_distinct.md) at the middle flood and by [67.9%](evidence/dgx_fairness_distinct.md) to [75.2%](evidence/dgx_fairness_distinct.md) at the highest flood. The flooding tenant was served only [0.080](evidence/dgx_fairness_distinct.md), [0.053](evidence/dgx_fairness_distinct.md) and [0.027](evidence/dgx_fairness_distinct.md) of its offered requests. Raw logs for these launches stay on the DGX; the tables are read from the harness's `results.md` files. [Distinct-prompt evidence](evidence/dgx_fairness_distinct.md)
+
 The daily usage export aggregates requests, tokens and rejections by tenant across both experiment arms. [Committed mock usage report](evidence/usage.md)
 
 ## Twin features
@@ -87,7 +89,7 @@ The daily usage export aggregates requests, tokens and rejections by tenant acro
 
 ## Limits
 
-- The gateway and incident drills used a CPU mock. Fairness evidence includes separate CPU mock and measured Kaggle T4 runs. The Kaggle form check also used measured T4 inputs. The historical B200 sweep is separate evidence used for model fitting. The submission has no new measured B200 serving run.
+- The gateway and incident drills used a CPU mock. Fairness evidence includes separate CPU mock and measured Kaggle T4 runs. The Kaggle form check also used measured T4 inputs. The historical B200 sweep is separate evidence used for model fitting. The only new B200 serving runs are the fairness launches, whose raw logs are partly not committed.
 - The shared GPU stayed occupied by another user's process ([14820](evidence/gpu_access.md) to [47878](evidence/gpu_access.md) MiB in use), so the idle-gated watcher was refused [169](evidence/gpu_access.md) times by mid-afternoon of the first day and then exited without launching. The gate was never weakened. [GPU access record](evidence/gpu_access.md)
 - The sealed BurstGPT held-out partition was never used. [Split and scoring protocol](f4_v2_results.md)
 
