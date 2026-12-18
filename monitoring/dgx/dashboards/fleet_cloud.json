@@ -2032,7 +2032,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Per-tenant controls in the gateway:** in-flight burst cap (16 for the flooding tenant), daily token budgets with HTTP 429 and Retry-After, per-tenant usage reports.\n\n**Measured on this B200 (17 Dec 2026, one session, Qwen3-32B-FP8):** the cap lowered the protected tenant's end-to-end p95 by **37.2%** (flood 100) and **50.3%** (flood 150); the flooding tenant was served **8.0%** and **5.3%** of its requests. [Evidence](https://github.com/Benzene071106/internship-/blob/main/docs/evidence/dgx_fairness.md)"
+        "content": "**Per-tenant controls in the gateway:** in-flight burst cap (16 for the flooding tenant), daily token budgets with HTTP 429 and Retry-After, per-tenant usage reports.\n\n**Measured on this B200 (18 Dec 2026, three launches, distinct prompts, Qwen3-32B-FP8):** the cap lowered the protected tenant's end-to-end p95 by **39.6% to 48.5%** (flood 100), **44.4% to 56.1%** (flood 150) and **67.9% to 75.2%** (flood 300); the flooding tenant was served only **8.0%**, **5.3%** and **2.7%** of its requests. [Evidence](https://github.com/Benzene071106/internship-/blob/main/docs/evidence/dgx_fairness_distinct.md)"
       }
     }
   ]
