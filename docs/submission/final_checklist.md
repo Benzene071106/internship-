@@ -27,7 +27,7 @@ Submission deadline: Friday, 18 December 2026, 8:00 a.m.
 
 ## Not measured (state these plainly in the submission)
 
-- Fairness on the B200 beyond one session: one launch, floods 100 and 150 only, no flood 300, identical prompts (high prefix-cache hit rate), nothing measured during the run itself. A second launch on 17 Dec was refused by the GPU gate. [DGX fairness evidence](../evidence/dgx_fairness.md) · [T4 fairness](../evidence/t4_fairness.md)
+- Fairness on the B200: the first session used identical prompts (high prefix-cache hit rate) and floods 100 and 150 only. Three later launches used distinct prompts and floods 100, 150 and 300, but their raw logs and zips are not committed. Nothing was measured during the runs themselves. A second launch on 17 Dec was refused by the GPU gate. [DGX fairness evidence](../evidence/dgx_fairness.md) · [Distinct prompts](../evidence/dgx_fairness_distinct.md) · [T4 fairness](../evidence/t4_fairness.md)
 - Predictive-alert lead time on real data. The Grafana replay was INCONCLUSIVE (no firings). The T4 KV-cap scrape fired and was confirmed once (90 s lead, 0 false alarms, 1 unknown), which shows the rule runs on a real vLLM metric but is not a rate. [Grafana replay](../evidence/predictive_real.md) · [T4 KV scrape](../evidence/t4_kv_scrape.md)
 - vLLM metrics on the DGX. Prometheus scrapes only host and GPU exporters there.
 - Tenant identity is an unauthenticated header. [Known limits](../known_limits.md) · [Hardening roadmap](../roadmap_hardening.md)
