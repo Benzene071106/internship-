@@ -86,15 +86,77 @@ def explain_replay(mechanism, meta, requests, slos):
             **attribute(slos.targets, excess)}
 
 
+def interference(groups: Iterable[str], ttft: Callable[[frozenset[str]], dict[str, float]],
+                 targets: dict[str, float]) -> dict:
+    """Directed blame: how much each tenant's load raises each victim's TTFT p95 above its solo level.
+
+    For a victim v, the value of a coalition S of other tenants is ttft(S | {v})[v] - ttft({v})[v].
+    Exact Shapley shares over the other tenants split that rise among aggressors. The victim's
+    own solo excess over its target is reported separately as self-inflicted."""
+    players = tuple(sorted(groups))
+    if len(set(players)) != len(players) or len(players) < 2:
+        raise ValueError("Need at least two unique groups")
+    cache = {}
+
+    def p95(coalition):
+        key = frozenset(coalition)
+        if key not in cache:
+            cache[key] = ttft(key)
+            if any(not isfinite(cache[key].get(g, float("nan"))) for g in key):
+                raise ValueError("TTFT must be finite for every group in a coalition")
+        return cache[key]
+
+    matrix, self_inflicted, solo = {}, {}, {}
+    for victim in players:
+        others = [g for g in players if g != victim]
+        solo[victim] = p95({victim})[victim]
+        self_inflicted[victim] = max(0.0, solo[victim] - targets[victim])
+        n = len(others)
+        matrix[victim] = {
+            aggressor: fsum(
+                (p95(set(c) | {aggressor, victim})[victim] - p95(set(c) | {victim})[victim])
+                / (n * comb(n - 1, len(c)))
+                for size in range(n) for c in combinations([g for g in others if g != aggressor], size))
+            for aggressor in others
+        }
+    return {"status": "MODELED", "solo_ttft_p95_s": solo, "self_inflicted_s": self_inflicted,
+            "rise_s": matrix,
+            "explanation": "rise_s[victim][aggressor] is the modeled rise in the victim's TTFT p95 caused by "
+                           "the aggressor's load. Self-inflicted is the victim's excess with no other tenant."}
+
+
+def interference_replay(mechanism, meta, requests, slos, seed=7):
+    targets = dict(slos.targets)
+    if not targets or any(not isfinite(value) or value <= 0 for value in targets.values()):
+        raise ValueError("Positive finite TTFT SLOs are required")
+    mapped = [r.model_copy(update={"tenant": r.tenant if r.tenant in targets else f"{r.tenant}-{r.workload}",
+                                   "workload": ""}) for r in requests]
+    if any(r.tenant not in targets for r in mapped):
+        raise ValueError("Replay request has an unknown group")
+    coalition_slos = SLOs(slos.window_s, {f"{g}/": t for g, t in targets.items()})
+
+    def ttft(coalition):
+        selected = sorted((r for r in mapped if r.tenant in coalition), key=lambda r: r.ts)
+        cohort = meta.model_copy(update={"n_requests": len(selected)})
+        result = simulate(mechanism, cohort, selected, Policy(name="baseline"), coalition_slos, runs=1,
+                          seed=seed, max_c=min(1024, len(selected)))
+        return {g.group.split("/")[0]: g.ttft_p95_s for g in result.groups}
+
+    return {"source": meta.source, "mechanism_id": mechanism.mechanism_id, **interference(targets, ttft, targets)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mechanism", type=Path, required=True)
     parser.add_argument("--traffic", type=Path, required=True)
     parser.add_argument("--slos", type=Path, default=Path("configs/slos.yaml"))
+    parser.add_argument("--interference", action="store_true",
+                        help="report directed victim-by-aggressor TTFT rise instead of Shapley excess shares")
     args = parser.parse_args()
     mechanism = Mechanism.model_validate_json(args.mechanism.read_text(encoding="utf-8"))
     meta, requests = load_traffic(args.traffic)
-    print(json.dumps(explain_replay(mechanism, meta, requests, SLOs.load(args.slos)), indent=2, allow_nan=False))
+    explain = interference_replay if args.interference else explain_replay
+    print(json.dumps(explain(mechanism, meta, requests, SLOs.load(args.slos)), indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":
