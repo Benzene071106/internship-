@@ -100,6 +100,9 @@ class GridManifest:
         self.current = None
         self.save()
 
+    # CleanServer.stop() (from night_queue) reads manifest.functional; F1 sweeps are never functional runs.
+    functional = False
+
     def save(self):
         self.data["updated_at"] = stamp()
         write_state_file(self.out / "f1_grid_manifest.json",
