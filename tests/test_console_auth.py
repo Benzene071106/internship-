@@ -21,7 +21,7 @@ ROUTES = {
     ("GET", "/static"): "/static/index.html",
 }
 ROUTES.update({("HEAD", path): url for (_, path), url in list(ROUTES.items())})
-ROUTES.update({("GET", "/healthz"): "/healthz", ("POST", "/login"): "/login"})
+ROUTES.update({("GET", "/healthz"): "/healthz", ("GET", "/login"): "/login", ("POST", "/login"): "/login"})
 
 
 def authorization(key):
@@ -51,7 +51,7 @@ def test_router_authentication_coverage(config):
         async with serve(app) as url, aiohttp.ClientSession() as client:
             for (method, path), target in ROUTES.items():
                 async with client.request(method, url + target) as reply:
-                    if (method, path) == ("GET", "/healthz"):
+                    if method == "GET" and path in {"/healthz", "/login"}:
                         assert reply.status == 200
                     else:
                         assert reply.status == 401
@@ -173,7 +173,7 @@ def test_prometheus_credential_stays_server_side(config, tmp_path, monkeypatch):
                     verb, path = method
                     if target.endswith("/whatif"):
                         target += "?prompt=1&output=2&concurrency=3"
-                    kwargs = {"json": {"key": keys["admin"]}} if path == "/login" else {}
+                    kwargs = {"json": {"key": keys["admin"]}} if verb == "POST" and path == "/login" else {}
                     async with client.request(verb, url + target, headers=headers, **kwargs) as reply:
                         assert reply.status == 200
                         output = str(reply.headers) + await reply.text()
