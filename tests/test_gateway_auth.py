@@ -192,16 +192,25 @@ def test_key_validity_and_scope(tmp_path, keys, fields, scopes, status):
 def test_reload_keeps_last_valid_keys_and_revokes_without_restart(tmp_path, keys, caplog, monkeypatch):
     import gateway.app as gateway_app
 
+    async def reload_failures(client, url):
+        async with client.get(url + "/metrics") as reply:
+            metrics = await reply.text()
+        line = next(line for line in metrics.splitlines()
+                    if line.startswith("gateway_auth_reload_failures_total "))
+        return float(line.split()[1])
+
     async def run():
         monkeypatch.setattr(gateway_app, "AUTH_RELOAD_SECONDS", 0.03, raising=False)
         async with gateway(tmp_path, keys) as (client, url, path, data):
-            assert (await post(client, url, keys["alpha"]))[0] == 200
-            path.write_text("tenants: [", encoding="utf-8")
-            async with asyncio.timeout(3):
-                while "Gateway tenant reload failed" not in caplog.text:
-                    await asyncio.sleep(0.01)
+            assert await reload_failures(client, url) == 0
             assert (await post(client, url, keys["alpha"]))[0] == 200
             data["tenants"][0]["keys"][0]["revoked_at"] = "2000-01-01T00:00:00Z"
+            path.write_text(yaml.safe_dump(data) + "invalid_yaml: [", encoding="utf-8")
+            async with asyncio.timeout(3):
+                while await reload_failures(client, url) < 1:
+                    await asyncio.sleep(0.01)
+            assert "Gateway tenant reload failed; keeping previous configuration" in caplog.text
+            assert (await post(client, url, keys["alpha"]))[0] == 200
             replacement = path.with_suffix(".new")
             replacement.write_text(yaml.safe_dump(data), encoding="utf-8")
             replacement.replace(path)
