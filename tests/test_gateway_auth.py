@@ -243,3 +243,58 @@ def test_key_command_emits_only_digest_in_configuration():
     assert record["name"] == "alpha"
     assert record["keys"][0]["sha256"] == sha256(key.encode()).hexdigest()
     assert key not in config
+
+
+
+def test_revocation_retries_a_transient_read_failure(tmp_path, keys, monkeypatch):
+    import gateway.app as gateway_app
+
+    async def run():
+        monkeypatch.setattr(gateway_app, "AUTH_RELOAD_SECONDS", 0.03)
+        async with gateway(tmp_path, keys) as (client, url, path, data):
+            read = gateway_app.config_data
+            failed = False
+
+            def fail_once(config_path):
+                nonlocal failed
+                if not failed:
+                    failed = True
+                    raise OSError("temporarily unreadable")
+                return read(config_path)
+
+            monkeypatch.setattr(gateway_app, "config_data", fail_once)
+            data["tenants"][0]["keys"][0]["revoked_at"] = "2000-01-01T00:00:00Z"
+            replacement = path.with_suffix(".new")
+            replacement.write_text(yaml.safe_dump(data), encoding="utf-8")
+            replacement.replace(path)
+            async with asyncio.timeout(2):
+                while (await post(client, url, keys["alpha"]))[0] != 401:
+                    await asyncio.sleep(0.01)
+            assert failed
+            assert (await post(client, url, keys["beta"]))[0] == 200
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("content", [
+    'auth: required\nauth: "off"\n',
+    "tenants:\n  - name: alpha\n    name: beta\n",
+])
+def test_gateway_config_refuses_duplicate_keys(tmp_path, content):
+    from gateway.app import config_data
+
+    path = tmp_path / "gateway.yaml"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match="Duplicate gateway configuration keys"):
+        config_data(path)
+
+
+def test_unquoted_off_is_explicit_and_false_is_not_an_auth_mode(tmp_path):
+    from gateway.app import config_data
+
+    path = tmp_path / "gateway.yaml"
+    path.write_text("auth: off\n", encoding="utf-8")
+    assert config_data(path)["auth"] == "off"
+    path.write_text("auth: false\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="auth must be required or off"):
+        load_config(path)
