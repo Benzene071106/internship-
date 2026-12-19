@@ -57,3 +57,12 @@ def test_modeled_replay_passes_the_server_cap_to_the_simulator(monkeypatch):
     meta = chk.TrafficMeta(name="x", duration_s=2.0, source="synthetic", n_requests=3)
     f3_blame.interference_replay(SimpleNamespace(mechanism_id="m"), meta, reqs, chk.SLOs(10, dict(chk.TARGETS)), server_cap=512)
     assert seen and set(seen) == {512}
+
+
+def test_predict_only_needs_no_measurements_and_honours_server_cap(capsys, monkeypatch):
+    seen = []
+    monkeypatch.setattr(chk, "mechanism", lambda: SimpleNamespace(mechanism_id="m"))
+    monkeypatch.setattr(chk, "modeled", lambda mech, flood, cap: seen.append((flood, cap)) or {"rise_s": {}})
+    assert chk.main(["--predict-only", "--floods", "150", "350", "--server-cap", "2048"]) == 0
+    assert seen == [(150, 2048), (350, 2048)]
+    assert '"status": "MODELED"' in capsys.readouterr().out

@@ -34,12 +34,12 @@ def summarize(pairs):
                        "predicted_p95_s": pred, "ape": ape} for p, pred, ape in rows]}
 
 
-def load_clean(sweep):
+def load_clean(sweep, tier="A", expected=CELLS):
     manifest = json.loads((sweep / "f1_grid_manifest.json").read_text(encoding="utf-8"))
     cells = manifest["cells"]
-    if (manifest["status"] != "COMPLETE" or "reason" in manifest or manifest["settings"]["tier"] != "A"
-            or len(cells) != CELLS or any(c["status"] != "complete" for c in cells.values())):
-        raise ValueError("Tier A sweep is not COMPLETE with 30 complete cells: INCOMPLETE, nothing is scored")
+    if (manifest["status"] != "COMPLETE" or "reason" in manifest or manifest["settings"]["tier"] != tier
+            or len(cells) != expected or any(c["status"] != "complete" for c in cells.values())):
+        raise ValueError(f"Tier {tier} sweep is not COMPLETE with {expected} complete cells: INCOMPLETE, nothing is scored")
     raw = defaultdict(list)
     for cell in cells.values():
         with (sweep / cell["point"]).open(encoding="utf-8-sig", newline="") as handle:
@@ -48,7 +48,7 @@ def load_clean(sweep):
             raise ValueError(f"{cell['point']}: expected exactly one row")
         raw[f"p{rows[0]['prompt_len']}_o{rows[0]['max_tokens']}"].append(rows[0])
     points, excluded, _ = audit.screen(raw)
-    if excluded or len(points) != CELLS:
+    if excluded or len(points) != expected:
         raise ValueError(f"clean rows failed screening ({len(excluded)} excluded): nothing is scored")
     return points
 
