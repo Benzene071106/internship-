@@ -134,3 +134,55 @@ def test_mech_phases_run_both_helpers_with_the_server_pid_and_record_failures(tm
     manifest2 = job.GridManifest(tmp_path / "b", {"tier": "D"}) if (tmp_path / "b").mkdir() is None else None
     job.mech_phases(manifest2, None, server)
     assert manifest2.data["stall"]["status"] == "failed"
+
+
+def fake_sweep(tmp_path, ttft=2.0):
+    """A synthetic tier D result directory shaped like a real one, to run the scorer end to end."""
+    import csv
+    plan = job.schedule(TOKENS, "D")
+    manifest = job.GridManifest(tmp_path, {"tier": "D"})
+    manifest.plan(TOKENS, plan, 2048)
+    for c in plan:
+        folder = tmp_path / "cells" / c.key
+        folder.mkdir(parents=True)
+        with (folder / "point.csv").open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, ["ttft_p95_s_client"])
+            writer.writeheader()
+            writer.writerow({"ttft_p95_s_client": ttft})
+        manifest.record(c, status="complete", point=f"cells/{c.key}/point.csv")
+    manifest.data["status"] = "COMPLETE"
+    manifest.save()
+    (tmp_path / "interference").mkdir()
+    levels = [row(0, 0.5, 0.020), row(4, 0.6, 0.024), row(16, 0.9, 0.030), row(64, 1.5, 0.045)]
+    (tmp_path / "interference" / "interference.json").write_text(json.dumps({"levels": levels}))
+    (tmp_path / "stall").mkdir()
+    (tmp_path / "stall" / "stall.json").write_text(json.dumps(
+        {"stalls": [{"flagged": True}] * 3, "control": {"flagged": False}}))
+    return tmp_path
+
+
+def test_scorer_runs_end_to_end_on_a_synthetic_sweep_and_reports_everything(tmp_path, capsys):
+    sweep = fake_sweep(tmp_path)
+    out = tmp_path / "score.json"
+    assert score.main([str(sweep), "--json-out", str(out)]) == 0
+    data = json.loads(out.read_text())
+    assert data["j1a_refusal"]["verdict"] == "PASS" and len(data["j1a_refusal"]["justification"]) == 10
+    assert data["j1b_interference"]["verdict"] == "SUPPORTED" and data["j2_stall"]["verdict"] == "PASS"
+    printed = capsys.readouterr().out
+    assert "J1a refusal: PASS" in printed and "J2 stall: PASS" in printed
+
+
+def test_scorer_survives_an_incomplete_cell_and_missing_helper_outputs(tmp_path):
+    sweep = fake_sweep(tmp_path)
+    manifest = json.loads((sweep / "f1_grid_manifest.json").read_text())
+    key = next(iter(manifest["cells"]))
+    manifest["cells"][key]["status"] = "incomplete"
+    (sweep / "f1_grid_manifest.json").write_text(json.dumps(manifest))
+    (sweep / "interference" / "interference.json").unlink()
+    (sweep / "stall" / "stall.json").unlink()
+    out = sweep / "score.json"
+    assert score.main([str(sweep), "--json-out", str(out)]) == 0
+    data = json.loads(out.read_text())
+    assert data["j1a_refusal"]["verdict"] == "PASS" and "j2_stall" not in data
+    unmeasured = [r for r in data["j1a_refusal"]["justification"] if r["actual_p95_s"] is None]
+    assert len(unmeasured) == 1 and unmeasured[0]["refusal_justified"] is None

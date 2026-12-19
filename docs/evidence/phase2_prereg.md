@@ -47,6 +47,32 @@ While about 64 streaming requests run, the helper pauses the server process (SIG
 
 Known limits: a 20 s stall against a 5 s rule is an easy detection. This shows the rule separates a total stall from heavy contention. It does not show the rule works for partial failures such as a slow GPU, a single hung stream or network loss.
 
+## Frozen predictions (MODELED, written before the run)
+
+Frozen F1 point predictions of client TTFT p95 in seconds, computed from the committed lock and the historical sweep with `capacity` from a startup KV count of 443,536 tokens (the value of the earlier one-run job). The scorer recomputes with the actual startup count of the J1 server. These are informational for the unsupported cells and are not part of any pass bar.
+
+| Shape (prompt:output) | Load (c/KV) | Concurrency | Role | Predicted TTFT p95 (s) |
+|---|---:|---:|---|---:|
+| 64:512 | 1 | 770 | unsupported | 5.64 |
+| 128:128 | 1 | 1733 | unsupported | 14.53 |
+| 256:512 | 0.5 | 289 | control | 6.40 |
+| 512:2048 | 1 | 173 | unsupported | 7.41 |
+| 768:384 | 3 | 1155 | unsupported | 131.71 |
+| 1024:64 | 3 | 1223 | unsupported | 113.37 |
+| 2048:64 | 0.5 | 105 | control | 7.86 |
+| 2048:1536 | 1 | 124 | unsupported | 13.60 |
+| 3072:256 | 1 | 133 | unsupported | 14.71 |
+| 3584:128 | 1 | 119 | unsupported | 13.41 |
+
+Expectation stated up front: the two controls are predicted at about 6 to 8 s although a light load normally gives small TTFT. F1 is known to over-predict at c/KV 0.5 (APE +32% to +137% in the first confirmation). The controls are gated only on staying in region, not on error, so a large error there fails nothing and must not be read as a refusal failure.
+
+## Operational notes (design checks made before the run)
+
+- Victim and aggressor are two `b200.loadtest` processes on one server. Each waits for global server idle after its warmup, so the two re-align on the same idle event before measuring. A level whose victim row is not valid is dropped; fewer than 3 valid levels is INCONCLUSIVE.
+- The stall helper signals only the PID in the launcher's ready file. That PID is the `vllm serve` process (the launcher kills its process group by it). A SIGTERM handler and a `finally` block resume the server before exit.
+- Tier D continues after one invalid cell (recorded as incomplete); any other error stops the run. Incomplete cells keep their refusal verdict and are listed as unmeasured.
+- Estimated duration: about 55 min for the 10 cells, 20 min interference, 7 min stall, plus about 8 min server start. [Guessing]
+
 ## Scoring
 
 After the manifest status is COMPLETE and the `interference` and `stall` phases are `complete`:
