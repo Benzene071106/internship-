@@ -1,7 +1,9 @@
 """Grafana-managed alert rules for the DGX host and GPU, in Grafana's provisioning format.
 
-The DGX Prometheus sends only node_exporter and NVML metrics to Grafana Cloud, so these rules use
-nothing else. HostDiskWillFillIn4h and HostMemoryWillExhaustIn1h mirror monitoring/rules/predictive.yml.
+The first seven rules use only node_exporter and NVML metrics. The three VLLM rules need the DGX Prometheus
+to scrape vLLM (job="vllm", see monitoring/dgx/prom.example.yml); vLLM exists only while a run is serving, so
+missing data means "no server" and is treated as OK, never as an alert. HostDiskWillFillIn4h,
+HostMemoryWillExhaustIn1h, VLLMKVCacheWillSaturate and VLLMQueueBuilding mirror monitoring/rules/predictive.yml.
 Each expression yields one 0/1 (or numeric) series; the threshold step fires on it.
 """
 import json
@@ -34,6 +36,16 @@ RULES = [
     ("HostCPUSaturated",
      '100 * (1 - avg(rate(node_cpu_seconds_total{job="node",mode="idle"}[5m])))',
      "gt", 90, "15m", "ticket", "OK", "Host CPU has been above 90% busy for 15 minutes."),
+    ("VLLMKVCacheWillSaturate",
+     'max((vllm:kv_cache_usage_perc{job="vllm"} > bool 0.60)'
+     ' * (predict_linear(vllm:kv_cache_usage_perc{job="vllm"}[5m], 600) > bool 0.95))',
+     "gt", 0, "2m", "page", "OK", "The vLLM KV cache is on track to saturate within 10 minutes; preemptions and TTFT spikes follow."),
+    ("VLLMQueueBuilding",
+     'max((vllm:num_requests_waiting{job="vllm"} > bool 8) * (deriv(vllm:num_requests_waiting{job="vllm"}[5m]) > bool 0))',
+     "gt", 0, "5m", "ticket", "OK", "The vLLM waiting queue has grown for 5 minutes; a latency SLO burn is likely next."),
+    ("VLLMTTFTp95High",
+     'histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{job="vllm"}[5m])))',
+     "gt", 5, "5m", "warning", "OK", "Time to first token p95 has been above 5 s (the loosest group SLO) for 5 minutes."),
 ]
 
 
