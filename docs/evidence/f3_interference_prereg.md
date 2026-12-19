@@ -32,3 +32,7 @@ The [first B200 known-answer check](f3_b200_known_answer.md) failed. Shapley sha
 ## Limitation
 
 Aggressor identity is easy when one tenant floods. Condition 2 is the harder part: it needs the magnitude right within a factor of two.
+
+## Implementation, fixed before the run
+
+Launcher `scripts/dgx_f3_coalitions.sh` (same idle gate as the fairness launcher: 3 samples, at most 2048 MiB and under 30% utilization), runner `scripts/f3_coalitions.py`, scorer `scripts/f3_interference_check.py` (tests in `tests/test_f3_interference_check.py`). Targets AIML 3.0 s, CSE 5.0 s, OPS 3.0 s. If the run's manifest status is not `completed` or any tenant in any coalition cell has under 95% of requests served, the verdict is INVALID and the run is not scored. One scoring run only.
