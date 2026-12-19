@@ -25,12 +25,19 @@ NEW = ((384, 96), (896, 192), (1536, 320))
 ANCHORS = ((256, 64), (256, 512), (2048, 64), (2048, 512))
 FRESH = ((512, 128), (768, 384), (1024, 64), (1280, 640), (1792, 384))  # tier C: shapes never measured before
 FRESH_SEED = 31
+# Tier D (docs/evidence/phase2_prereg.md): conditions outside the validated region, plus two in-region controls.
+OOD_SHAPES = ((3072, 256), (3584, 128), (2048, 1536), (512, 2048), (128, 128), (64, 512))  # prompt or output outside 256..2048 / 64..640
+OOD_LOADS = (((1024, 64), 3.0), ((768, 384), 3.0))  # in-region shapes at 3x the KV capacity
+CONTROLS = (((2048, 64), 0.5), ((256, 512), 0.5))  # historical shapes, well inside the region
+D_SEED = 47
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 WARMUP = 30
 MEASUREMENT = 240
 BATCH_TOKENS = "8192"
 SHUTDOWN_WAIT = 120
 F3_TIMEOUT = 2400
+INTERFERENCE_TIMEOUT = 3600
+STALL_TIMEOUT = 900
 
 
 @dataclass(frozen=True)
@@ -50,8 +57,17 @@ class Cell:
 def schedule(tokens, tier):
     if type(tokens) is not int or tokens <= 0:
         raise ValueError("startup KV token count must be a positive integer")
-    if tier not in ("A", "B", "C"):
+    if tier not in ("A", "B", "C", "D"):
         raise ValueError("unknown tier")
+    if tier == "D":
+        plan = [(shape, Fraction(1)) for shape in OOD_SHAPES] + [(s_, Fraction(str(r))) for s_, r in OOD_LOADS + CONTROLS]
+        cells = []
+        for shape, ratio in plan:
+            capacity = Fraction(tokens, sum(shape))
+            level = max(1, math.floor(ratio * capacity + Fraction(1, 2)))
+            cells.append(Cell(shape, D_SEED, float(ratio), level, float(capacity)))
+        random.Random(D_SEED).shuffle(cells)
+        return cells
     if tier == "C":
         cells = []
         for shape in FRESH:
@@ -311,6 +327,42 @@ def verify_tier_a(path, max_seqs, gpu_uuid, commit):
     return data["kv_cache_tokens"]
 
 
+def script_phase(manifest, manager, server, name, command, timeout, result_file):
+    """Run one helper script on the running server. A failure is recorded under manifest.data[name], never raised."""
+    record = manifest.data[name] = {"status": "running", "started_at": stamp(), "command": command}
+    manifest.save()
+    try:
+        if not wait_idle(manager, server):
+            raise RuntimeError(f"pre-{name} drain timed out")
+        with (manifest.out / f"{name}.log").open("xb") as log:
+            child = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                                     env=dict(os.environ, PIP_USER="0"))
+            deadline = monotonic() + timeout
+            while child.poll() is None and monotonic() < deadline:
+                manifest.tick()
+                sleep(1)
+            if child.poll() is None:
+                child.terminate()
+                raise RuntimeError(f"{name} timed out")
+        record["exit_code"] = child.returncode
+        record["status"] = "complete" if child.returncode == 0 and (manifest.out / result_file).is_file() else "failed"
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        record.update(status="failed", reason=str(exc))
+    record["finished_at"] = stamp()
+    manifest.save()
+
+
+def mech_phases(manifest, manager, server):
+    """Tier D extras on the same server: prefill/decode interference, then the controlled stall (J1 group 2 and J2)."""
+    common = ["--base", server["base"], "--model", MODEL, "--pid", str(server["pid"]), "--log", server["log"]]
+    script_phase(manifest, manager, server, "interference", [
+        sys.executable, "scripts/phase2_interference.py", *common, "--out", str(manifest.out / "interference")],
+        INTERFERENCE_TIMEOUT, "interference/interference.json")
+    script_phase(manifest, manager, server, "stall", [
+        sys.executable, "scripts/stall_probe.py", *common, "--out", str(manifest.out / "stall")],
+        STALL_TIMEOUT, "stall/stall.json")
+
+
 def collect(args):
     if sys.platform != "linux":
         raise ValueError("execution requires the authorized Linux serving host; use --plan on the laptop")
@@ -337,7 +389,14 @@ def collect(args):
         cells = schedule(tokens, args.tier)
         manifest.plan(tokens, cells, args.max_seqs)
         for cell in cells:
-            collect_cell(manifest, manager, server, cell)
+            try:
+                collect_cell(manifest, manager, server, cell)
+            except ValueError:
+                # Tier D probes conditions outside the validated region: one invalid cell must not discard the rest.
+                if args.tier != "D":
+                    raise
+        if args.mech:
+            mech_phases(manifest, manager, server)
         if args.f3_floods:
             f3_phase(manifest, manager, server, args.f3_floods)
         manifest.sample()
@@ -355,7 +414,7 @@ def collect(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tier", choices=("A", "B", "C"), default="A")
+    parser.add_argument("--tier", choices=("A", "B", "C", "D"), default="A")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--kv-cache-tokens", type=int)
     parser.add_argument("--max-seqs", type=int)
@@ -364,6 +423,7 @@ def main(argv=None):
     parser.add_argument("--out", type=Path)
     parser.add_argument("--allocation", help="approved clean-slot evidence identifier")
     parser.add_argument("--tier-a-manifest", type=Path)
+    parser.add_argument("--mech", action="store_true", help="tier D: run the interference and stall helpers on the same server")
     parser.add_argument("--f3-floods", type=int, nargs="*", default=[], help="run F3 coalition trials on the same server")
     args = parser.parse_args(argv)
     if args.plan:

@@ -159,7 +159,7 @@ def test_slow_vllm_shutdown_escalates_and_run_still_reaches_complete(tmp_path, m
     monkeypatch.setattr(job.os, "kill", fake_kill)
     monkeypatch.setattr(job, "collect_cell", lambda manifest, manager, server, cell: manifest.record(cell, status="complete"))
     monkeypatch.setattr(job.GridManifest, "sample", lambda self: None)
-    args = SimpleNamespace(tier="A", out=tmp_path / "out", gpu_index=0, allocation="x", max_seqs=2048, port=8000, f3_floods=[])
+    args = SimpleNamespace(tier="A", out=tmp_path / "out", gpu_index=0, allocation="x", max_seqs=2048, port=8000, f3_floods=[], mech=False)
     job.collect(args)
     data = json.loads((tmp_path / "out" / "f1_grid_manifest.json").read_text())
     assert sent == ["SIGTERM", "worker", "SIGKILL"]
