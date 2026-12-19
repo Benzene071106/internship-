@@ -37,12 +37,12 @@ def measured(data, flood):
     return interference(TARGETS, lambda c: med[frozenset(c)], TARGETS)
 
 
-def modeled(mech, flood):
+def modeled(mech, flood, server_cap=SERVER_CAP):
     rates = {**RATES, "CSE": flood}
     reqs = [TrafficRequest(req_id=f"{t}-{i}", ts=i / r, tenant=t, workload=t.lower(), prompt_tokens=280, max_tokens=128)
             for t, r in rates.items() for i in range(2 * r)]
     meta = TrafficMeta(name=f"coalitions-flood{flood}", duration_s=2.0, source="synthetic", n_requests=len(reqs))
-    return interference_replay(mech, meta, reqs, SLOs(10, dict(TARGETS)), server_cap=SERVER_CAP)
+    return interference_replay(mech, meta, reqs, SLOs(10, dict(TARGETS)), server_cap=server_cap)
 
 
 def top(matrix, victim):
@@ -71,15 +71,21 @@ def judge(meas, model):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("coalitions", type=Path, help="coalitions.json from scripts/f3_coalitions.py")
+    parser.add_argument("coalitions", type=Path, nargs="?", help="coalitions.json from scripts/f3_coalitions.py")
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--floods", type=int, nargs="+", default=list(FLOODS))
+    parser.add_argument("--server-cap", type=int, default=SERVER_CAP, help="vLLM max_num_seqs of the measured run")
+    parser.add_argument("--predict-only", action="store_true", help="print MODELED matrices; needs no measurements")
     args = parser.parse_args(argv)
-    data = json.loads(args.coalitions.read_text(encoding="utf-8"))
     floods = tuple(args.floods)
-    meas = {f: measured(data, f) for f in floods}
     mech = mechanism()
-    model = {f: modeled(mech, f) for f in floods}
+    model = {f: modeled(mech, f, args.server_cap) for f in floods}
+    if args.predict_only:
+        print(json.dumps({"mechanism_id": mech.mechanism_id, "server_cap": args.server_cap, "status": "MODELED",
+                          "modeled": model}, indent=2, allow_nan=False))
+        return 0
+    data = json.loads(args.coalitions.read_text(encoding="utf-8"))
+    meas = {f: measured(data, f) for f in floods}
     verdict, detail = judge(meas, model)
     out = {"verdict": verdict, "mechanism_id": mech.mechanism_id, "detail": detail, "measured": meas, "modeled": model}
     if args.json_out:
