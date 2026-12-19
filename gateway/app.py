@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
-from asyncio import sleep
+from asyncio import CancelledError, create_task, sleep, to_thread
+from contextlib import suppress
 import json
 import logging
 import math
@@ -16,6 +17,7 @@ import yaml
 
 from b200.functional_mode import MARKERS
 
+from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
 from .quota import Quotas
 from .sse import Completion, Events, decode_event, has_text
 from .tracing import RequestTrace
@@ -23,6 +25,7 @@ from .tracing import RequestTrace
 
 LATENCIES = ("ttft", "itl", "e2e")
 TRACE_HEADER = "X-Trace-Id"
+AUTH_RELOAD_SECONDS = 5
 
 
 @dataclass(frozen=True)
@@ -34,11 +37,47 @@ class Config:
     buckets: dict[str, tuple[float, ...]]
     group_limits: dict[str, int] = field(default_factory=dict)
     daily_token_budget: dict[str, int] = field(default_factory=dict)
+    auth: str = "required"
+    credentials: tuple[Credential, ...] = field(default=(), repr=False)
+    source: Path | None = None
+    source_version: tuple[int, int, int] | None = None
+
+
+class GatewayConfigLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            raise ValueError("Duplicate gateway configuration keys")
+        # PyYAML treats bare 'off' as a boolean. Only that spelling opts out.
+        if mapping.get("auth") is False and any(key.value == "auth" and value.value == "off"
+                                               for key, value in node.value):
+            mapping["auth"] = "off"
+        return mapping
+
+
+def config_data(path):
+    try:
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=GatewayConfigLoader)
+    except (UnicodeError, yaml.YAMLError):
+        raise ValueError("Invalid gateway configuration YAML") from None
+    if not isinstance(data, dict):
+        raise ValueError("Gateway configuration must be a mapping")
+    return data
+
+
+def config_version(path):
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
 
 
 def load_config(path):
-    path = Path(path)
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    path = Path(path).absolute()
+    version = config_version(path)
+    data = config_data(path)
+    auth = data.get("auth", "required")
+    if auth not in ("required", "off"):
+        raise ValueError("auth must be required or off")
+    credentials = parse_tenants(data.get("tenants", []))
     slos = path.parent / data.get("slos_path", "slos.yaml")
     targets = yaml.safe_load(slos.read_text(encoding="utf-8"))["targets"]
     buckets = {}
@@ -67,7 +106,8 @@ def load_config(path):
                                             for k, v in budgets.items()):
         raise ValueError("daily_token_budget must map tenant names to non-negative token counts")
     return Config(data["upstream_url"].rstrip("/"), int(data.get("port", 8001)),
-                  timeout, Path(data["log_path"]), buckets, group_limits, budgets)
+                  timeout, Path(data["log_path"]), buckets, group_limits, budgets,
+                  auth, credentials, path, version)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -86,6 +126,16 @@ class Gateway:
         if not math.isfinite(self.test_delay_s) or self.test_delay_s < 0:
             raise ValueError("OPS_GATEWAY_TEST_DELAY_MS must be finite and nonnegative")
         self.registry = CollectorRegistry()
+        self.credentials = config.credentials
+        self.auth_rejected = Counter("gateway_auth_rejected_total", "Rejected gateway authentication",
+                                     ("reason",), registry=self.registry)
+        self.auth_reload_failures = Counter(
+            "gateway_auth_reload_failures_total",
+            "Tenant configuration reload failures that kept the previous configuration",
+            registry=self.registry,
+        )
+        for reason in REASONS:
+            self.auth_rejected.labels(reason)
         self.latency = {
             metric: Histogram(f"gateway_{metric}_seconds", f"Gateway {metric.upper()} in seconds",
                               ("group", "probe"), buckets=edges, registry=self.registry)
@@ -114,20 +164,50 @@ class Gateway:
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
                               registry=self.registry)
 
+    async def reload_tenants(self):
+        path = self.config.source
+        version = self.config.source_version
+        logger = logging.getLogger(__name__)
+        while True:
+            await sleep(AUTH_RELOAD_SECONDS)
+            try:
+                current = await to_thread(config_version, path)
+                if current == version:
+                    continue
+                data = await to_thread(config_data, path)
+                if data.get("auth", "required") != "required":
+                    raise ValueError("Changing authentication mode requires a restart")
+                self.credentials = parse_tenants(data.get("tenants", []))
+                version = current
+            except (OSError, ValueError):
+                self.auth_reload_failures.inc()
+                logger.error("Gateway tenant reload failed; keeping previous configuration")
+
     async def resources(self, app):
+        if self.config.auth == "off":
+            logging.getLogger(__name__).warning("Gateway authentication is off")
         if self.test_delay_s:
             logging.getLogger(__name__).warning("TEST DELAY ACTIVE")
         key = os.environ.get("OPS_API_KEY")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         headers["Accept-Encoding"] = "identity"
         self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
-        self.quotas.restore(self.config.log_path, time())
+        self.quotas.restore(self.config.log_path, time(), authenticated_only=self.config.auth == "required")
         with self.config.log_path.open("a", encoding="utf-8") as self.log:
             async with aiohttp.ClientSession(
                 headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s),
                 connector=aiohttp.TCPConnector(limit=0),
             ) as self.session:
-                yield
+                task = None
+                if self.config.auth == "required" and self.config.source is not None:
+                    task = create_task(self.reload_tenants())
+                try:
+                    yield
+                finally:
+                    if task is not None:
+                        task.cancel()
+                        with suppress(CancelledError):
+                            await task
 
     async def health(self, request):
         try:
@@ -186,14 +266,45 @@ class Gateway:
 
     async def proxy(self, request):
         start = perf_counter()
-        group = request.headers.get("X-Group") or "default"
-        probe = "1" if request.headers.get("X-Probe") == "1" else "0"
-        trace = request.headers.get(TRACE_HEADER) or str(uuid4())
+        request_headers = request.headers
+        token = None
+        digest_hex = None
+        if self.config.auth == "off":
+            group = request_headers.get("X-Group") or "default"
+        else:
+            supplied = request_headers.getall("Authorization", [])
+            token = bearer(supplied)
+            if token is None:
+                reason = "unknown" if supplied else "missing"
+            else:
+                group, reason, digest = authenticate(
+                    self.credentials, token, request_headers.getall("X-Group", []), time())
+                digest_hex = digest.hex()
+            if reason is not None:
+                self.auth_rejected.labels(reason).inc()
+                if reason in {"scope", "group_mismatch"}:
+                    return web.json_response({"error": {"message": "Forbidden"}}, status=403)
+                return web.json_response({"error": {"message": "Authentication required"}}, status=401,
+                                         headers={"WWW-Authenticate": "Bearer"})
+
+        def loggable(value):
+            if isinstance(value, str) and (token is None or
+                                          (token not in value and digest_hex not in value.lower())):
+                return value
+            return None
+
+        probe = "1" if request_headers.get("X-Probe") == "1" else "0"
+        trace = loggable(request_headers.get(TRACE_HEADER)) or str(uuid4())
         headers = {TRACE_HEADER: trace}
         record = dict(schema_version="1", trace_id=trace, ts_start=time(), group=group, probe=probe,
                       model=None, prompt_tokens=None, output_tokens=None, ttft_s=None, itl_mean_s=None,
                       e2e_s=None, status="error", http_code=None)
-        spans = RequestTrace(request.headers, request.path, group, probe, self.tracer_provider)
+        trace_headers = request_headers
+        if token is not None:
+            record["authenticated"] = True
+            trace_headers = {name.lower(): value for name, value in request_headers.items()
+                             if name.lower() in {"traceparent", "tracestate", "baggage"} and loggable(value)}
+        spans = RequestTrace(trace_headers, request.path, group, probe, self.tracer_provider)
         if spans.otel_trace_id:
             record["otel_trace_id"] = spans.otel_trace_id
         inflight = self.inflight.labels(self.metric_group(group))
@@ -241,7 +352,7 @@ class Gateway:
             except web.HTTPRequestEntityTooLarge:
                 return error(413, "Request body too large")
 
-            record["model"] = body.get("model") if isinstance(body.get("model"), str) else None
+            record["model"] = loggable(body.get("model"))
             requested_max = body.get("max_completion_tokens", body.get("max_tokens"))
             retry = self.quotas.retry_after(group, time())
             if retry is not None:

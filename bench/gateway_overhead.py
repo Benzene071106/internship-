@@ -289,7 +289,7 @@ async def benchmark(load):
             port = free_port()
             config = tmp / "gateway.json"
             config.write_text(json.dumps({
-                "upstream_url": mock, "port": port, "timeout_s": timeout,
+                "auth": "off", "upstream_url": mock, "port": port, "timeout_s": timeout,
                 "slos_path": (ROOT / "configs" / "slos.yaml").as_posix(),
                 "log_path": (tmp / "requests.jsonl").as_posix(),
                 "buckets": {"ttft": [0.05, 0.1, 1.5, 3.0], "itl": [0.02, 0.05], "e2e": [1.5, 3.0]},
