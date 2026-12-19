@@ -130,3 +130,38 @@ def test_each_planned_cell_commands_a_distinct_run_scoped_salt(tmp_path, tier):
             assert cell.key in salt
             salts.add(salt)
     assert len(salts) == 2 * len(cells)
+
+
+def test_slow_vllm_shutdown_escalates_and_run_still_reaches_complete(tmp_path, monkeypatch):
+    """Both 18 Dec attempts crashed in stop(): the launcher outlived SIGTERM, and COMPLETE was never written."""
+    sent = []
+    alive = {"up": True}
+    monkeypatch.setattr(job.sys, "platform", "linux")
+    # Windows CI has no signal.SIGKILL; the sweep itself only runs on Linux.
+    monkeypatch.setattr(job, "signal", SimpleNamespace(
+        SIGTERM=SimpleNamespace(name="SIGTERM"), SIGKILL=SimpleNamespace(name="SIGKILL")))
+    monkeypatch.setattr(job, "git_preflight", lambda *a: ("c" * 40, None))
+    monkeypatch.setattr(job, "gpu_plane", lambda index: ("GPU-x", 900, 0))
+    monkeypatch.setattr(job, "require_idle", lambda manifest: None)
+    monkeypatch.setattr(job, "parse_kv_cache_tokens", lambda log: 443536)
+    monkeypatch.setattr(job, "sleep", lambda s: None)
+    monkeypatch.setattr(job, "SHUTDOWN_WAIT", 0, raising=False)
+    monkeypatch.setattr(job.CleanServer, "start", lambda self: self.attempts.append(
+        {"directory": "server", "wrapper_pid": 4242}) or {"log": "x", "gpu_index": "0"})
+    monkeypatch.setattr(job.CleanServer, "owned", lambda self, attempt: alive["up"])
+    monkeypatch.setattr(job.CleanServer, "stop_functional_worker", lambda self, attempt: sent.append("worker"))
+
+    def fake_kill(pid, sig):
+        sent.append(sig.name)
+        if sig == job.signal.SIGKILL:
+            alive["up"] = False
+
+    monkeypatch.setattr(job.os, "kill", fake_kill)
+    monkeypatch.setattr(job, "collect_cell", lambda manifest, manager, server, cell: manifest.record(cell, status="complete"))
+    monkeypatch.setattr(job.GridManifest, "sample", lambda self: None)
+    args = SimpleNamespace(tier="A", out=tmp_path / "out", gpu_index=0, allocation="x", max_seqs=2048, port=8000)
+    job.collect(args)
+    data = json.loads((tmp_path / "out" / "f1_grid_manifest.json").read_text())
+    assert sent == ["SIGTERM", "worker", "SIGKILL"]
+    assert data["status"] == "COMPLETE" and len(data["cells"]) == 30
+    assert all(row["status"] == "complete" for row in data["cells"].values())
