@@ -1,11 +1,11 @@
 # Deployment hardening
 
-**ROADMAP, NOT IMPLEMENTED.** The changes below are proposed for a deployment beyond the local demo. Effort is relative. S is a small configuration change, M spans a service and its tests, and L requires coordinated changes across services or clusters.
+**ROADMAP, NOT IMPLEMENTED.** The proposed deployment changes are listed alongside capabilities already available in the repo. Effort is relative. S is a small configuration change, M spans a service and its tests, and L requires coordinated changes across services or clusters.
 
 | Item | Current state in this repo | Specific change | Effort |
 |---|---|---|---|
-| Gateway API-key authentication | The gateway uses `OPS_API_KEY` for outbound vLLM authentication. Incoming gateway routes have no API-key check. [Gateway](../gateway/app.py) | Require a scoped bearer API key on inference routes. Compare key digests in constant time, support rotation, and keep health checks and metrics on a restricted monitoring listener or network. Use separate credentials for client access and vLLM. | M |
-| Tenant identity | The tenant is read from the unauthenticated `X-Group` request header (`gateway/app.py`, `proxy`). Any client can claim any group, so caps, budgets and the fairness results assume trusted callers. [Gateway](../gateway/app.py) | Derive the group from the authenticated credential, not the header; reject a mismatching `X-Group`. Do this together with the API-key row above. | M |
+| Gateway API-key authentication | Scoped bearer-key authentication and key rotation are available. The checked-in [demo config](../configs/gateway.yaml) sets `auth: "off"`. `OPS_API_KEY` is the separate outbound vLLM credential. [Gateway](../gateway/app.py) | Enable authentication in the deployment config and keep health checks and metrics on a restricted monitoring network. | M |
+| Tenant identity | Credential-bound tenant identity is available and is off in the checked-in [demo config](../configs/gateway.yaml). With auth off, clients supply `X-Group`, so demo caps and budgets assume trusted callers. [Gateway](../gateway/app.py) | Enable auth and configure tenant keys before relying on tenant isolation in a deployment. | M |
 | Ops Console authentication | The Console serves its UI and API without checking a viewer credential. Compose publishes its port on loopback, and its optional Prometheus credential is read server-side. [Console](../console/server.py) · [Compose](../monitoring/demo/compose.yml) | Require scoped API keys for machine clients. For browser users, use an authenticated reverse-proxy session and keep service keys server-side. Apply separate permissions to read views and mutating requests. | M |
 | Non-root containers | The demo's custom Python image has no `USER` instruction, and Compose does not set a service user for those containers. The demo and notifier write to named log volumes. [Dockerfile](../monitoring/demo/Dockerfile) · [Compose](../monitoring/demo/compose.yml) | Set a fixed unprivileged UID and GID for the custom image. Prepare writable log and audit directories for that UID, retain read-only source mounts, and exercise startup and log shipping with fresh volumes. Check vendor images separately. | M |
 | Alertmanager receivers | The Compose receiver sends to the notifier webhook. The standalone configuration also has a Watchdog route, with heartbeat configuration supplied separately. [Compose routes](../monitoring/demo/alertmanager.yml) · [Standalone routes](../monitoring/alertmanager.yml) | Keep the incident and Watchdog routes. Add a page route that sends to Slack and SMTP via mounted secrets, then continues to the notifier. Validate the configuration and test firing and resolved messages on a staging alert. | S |
@@ -54,6 +54,6 @@ receivers:
 
 ## Order of work
 
-1. Authenticated tenant identity at the gateway (the largest gap for the governance claim).
+1. Enable authenticated tenant identity in the deployment config.
 2. Non-root containers and a real Alertmanager receiver (both small).
 3. TLS termination and a CI secret scan.
