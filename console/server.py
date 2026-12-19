@@ -252,6 +252,13 @@ async def index(request):
     return web.FileResponse(STATIC / "index.html")
 
 
+async def sign_in(request):
+    page = (STATIC / "login.html").read_text(encoding="utf-8")
+    script = (STATIC / "session.js").read_text(encoding="utf-8")
+    return web.Response(text=page.replace("/* CONSOLE_SESSION_SCRIPT */", script),
+                        content_type="text/html", headers={"Cache-Control": "no-store"})
+
+
 async def lifecycle(app):
     async with aiohttp.ClientSession() as session:
         app["session"] = session
@@ -282,6 +289,7 @@ def create_app(prom=None):
     app.router.add_get("/api/twin/blame", twin_blame, name="blame")
     app.router.add_static("/static", STATIC, name="static")
     app.router.add_get("/healthz", auth.health, name="healthz", allow_head=False)
+    app.router.add_get("/login", sign_in, name="sign_in", allow_head=False)
     app.router.add_post("/login", auth.login, name="login")
     return app
 
