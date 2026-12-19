@@ -137,6 +137,9 @@ def test_slow_vllm_shutdown_escalates_and_run_still_reaches_complete(tmp_path, m
     sent = []
     alive = {"up": True}
     monkeypatch.setattr(job.sys, "platform", "linux")
+    # Windows CI has no signal.SIGKILL; the sweep itself only runs on Linux.
+    monkeypatch.setattr(job, "signal", SimpleNamespace(
+        SIGTERM=SimpleNamespace(name="SIGTERM"), SIGKILL=SimpleNamespace(name="SIGKILL")))
     monkeypatch.setattr(job, "git_preflight", lambda *a: ("c" * 40, None))
     monkeypatch.setattr(job, "gpu_plane", lambda index: ("GPU-x", 900, 0))
     monkeypatch.setattr(job, "require_idle", lambda manifest: None)
