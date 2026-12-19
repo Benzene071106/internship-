@@ -1,0 +1,251 @@
+import asyncio
+import base64
+from hashlib import sha256
+from secrets import token_urlsafe
+
+import aiohttp
+from aiohttp import web
+from prometheus_client.parser import text_string_to_metric_families
+import pytest
+
+import console.server as console
+from tests.test_gateway import serve
+
+
+ROUTES = {
+    ("GET", "/"): "/",
+    ("GET", "/api/state"): "/api/state",
+    ("GET", "/api/twin/curves"): "/api/twin/curves",
+    ("GET", "/api/twin/whatif"): "/api/twin/whatif",
+    ("GET", "/api/twin/blame"): "/api/twin/blame",
+    ("GET", "/static"): "/static/index.html",
+}
+ROUTES.update({("HEAD", path): url for (_, path), url in list(ROUTES.items())})
+ROUTES.update({("GET", "/healthz"): "/healthz", ("GET", "/login"): "/login", ("POST", "/login"): "/login"})
+
+
+def authorization(key):
+    return {"Authorization": f"Bearer {key}"}
+
+
+def key_line(role, tenant, key):
+    return f"{role} {tenant} {sha256(key.encode()).hexdigest()}\n"
+
+
+@pytest.fixture
+def config(tmp_path, monkeypatch):
+    keys = {role: token_urlsafe() for role in ("viewer", "operator", "admin", "tenant", "other")}
+    path = tmp_path / "keys"
+    path.write_text("".join(key_line(role, "-", keys[role]) for role in ("viewer", "operator", "admin"))
+                    + key_line("operator", "alpha", keys["tenant"])
+                    + key_line("operator", "beta", keys["other"]), encoding="utf-8")
+    monkeypatch.setenv("OPS_CONSOLE_KEYS_FILE", str(path))
+    return keys, path
+
+
+def test_router_authentication_coverage(config):
+    async def run():
+        app = console.create_app()
+        routes = {(r.method, r.resource.canonical) for r in app.router.routes()}
+        assert routes == ROUTES.keys()
+        async with serve(app) as url, aiohttp.ClientSession() as client:
+            for (method, path), target in ROUTES.items():
+                async with client.request(method, url + target) as reply:
+                    if method == "GET" and path in {"/healthz", "/login"}:
+                        assert reply.status == 200
+                    else:
+                        assert reply.status == 401
+                        assert reply.headers["WWW-Authenticate"] == "Bearer"
+    asyncio.run(run())
+
+
+def test_roles_cookie_and_csrf(config, monkeypatch):
+    keys, _ = config
+    monkeypatch.setattr(console, "whatif", lambda *args: {"verdict": "UNKNOWN"})
+    monkeypatch.setattr(console, "blame_example", lambda: {"source": "synthetic"})
+    async def run():
+        app = console.create_app()
+        async def mutate(request):
+            return web.json_response({"ok": True})
+        app.router.add_post("/future", mutate)
+        async with serve(app) as url, aiohttp.ClientSession() as client:
+            for role in ("viewer", "operator", "admin"):
+                headers = authorization(keys[role])
+                for path in ("/", "/static/index.html"):
+                    async with client.get(url + path, headers=headers) as reply:
+                        assert reply.status == 200
+                for path in ("/api/twin/whatif?prompt=1&output=2&concurrency=3", "/api/twin/blame"):
+                    async with client.get(url + path, headers=headers) as reply:
+                        assert reply.status == (403 if role == "viewer" else 200)
+                async with client.post(url + "/future", headers=headers) as reply:
+                    assert reply.status == (200 if role == "admin" else 403)
+            async with client.head(url + "/", headers=authorization(keys["viewer"])) as reply:
+                assert reply.status == 403
+            async with client.post(url + "/login", json={"key": "wrong"}) as reply:
+                assert reply.status == 401 and reply.headers["WWW-Authenticate"] == "Bearer"
+            async with client.post(url + "/login", json={"key": keys["admin"]}) as reply:
+                assert reply.status == 200
+                session = reply.cookies["__Host-console_session"]
+                assert session["secure"] and session["httponly"] and session["samesite"] == "Strict"
+                assert session["path"] == "/" and not session["domain"]
+                csrf = (await reply.json())["csrf_token"]
+                assert keys["admin"] not in str(reply.headers)
+            cookie = {"__Host-console_session": session.value}
+            async with client.get(url + "/", cookies=cookie) as reply:
+                assert reply.status == 200
+            async with client.get(url + "/", cookies=cookie, headers=authorization("wrong")) as reply:
+                assert reply.status == 401
+            for headers, status in [({}, 403), ({"X-CSRF-Token": "wrong"}, 403),
+                                    ({"X-CSRF-Token": csrf}, 200)]:
+                async with client.post(url + "/future", cookies=cookie, headers=headers) as reply:
+                    assert reply.status == status
+    asyncio.run(run())
+
+
+def test_tenant_responses_do_not_leak_other_tenant(config, monkeypatch):
+    keys, _ = config
+    monkeypatch.setattr(console, "slo_targets", lambda: {"alpha": 4, "beta": 987654})
+    monkeypatch.setattr(console, "curves", lambda: {"curves": []})
+    monkeypatch.setattr(console, "whatif", lambda p, o, c, group: {"group": group})
+    monkeypatch.setattr(console, "blame_example", lambda: {"beta": 78123})
+    class Prom:
+        label = "test"
+        async def instant(self, session, expr):
+            if expr == console.VECTORS["predictive"]:
+                return [{"metric": {"alertname": "PrivateAlert", "group": "beta"}}]
+            return [{"metric": {"group": "alpha"}, "value": [0, "7"]},
+                    {"metric": {"group": "beta"}, "value": [0, "78123"]}]
+        async def range(self, session, expr):
+            return [{"values": [[0, "88051"]]}]
+
+    async def run():
+        async with serve(console.create_app(Prom())) as url, aiohttp.ClientSession() as client:
+            headers = authorization(keys["tenant"])
+            for path, status in [
+                ("/", 200), ("/static/index.html", 200),
+                ("/api/state", 200), ("/api/twin/curves", 200),
+                ("/api/twin/whatif?prompt=1&output=2&concurrency=3", 200),
+                ("/api/twin/whatif?prompt=1&output=2&concurrency=3&group=beta", 403),
+                ("/api/twin/blame", 403),
+            ]:
+                async with client.get(url + path, headers=headers) as reply:
+                    assert reply.status == status
+                    if path != "/" and not path.startswith("/static"):
+                        body = await reply.text()
+                        assert all(marker not in body for marker in ("beta", "78123", "88051", "987654"))
+                    if path == "/api/state":
+                        state = await reply.json()
+                        assert state["groups"] == {"alpha": dict.fromkeys(
+                            ("ttft_p95", "group_rate", "group_inflight", "group_tokens", "group_rejected"), 7)}
+                        assert state["slos"] == {"alpha": 4}
+                    if path.endswith("concurrency=3"):
+                        assert await reply.json() == {"group": "alpha"}
+            async with client.get(url + "/api/state", headers=authorization(keys["other"])) as reply:
+                state = await reply.json()
+                assert reply.status == 200 and set(state["groups"]) == {"beta"}
+                assert state["groups"]["beta"]["group_tokens"] == 78123
+                assert state["slos"] == {"beta": 987654}
+    asyncio.run(run())
+
+
+def test_prometheus_credential_stays_server_side(config, tmp_path, monkeypatch):
+    keys, _ = config
+    secret = token_urlsafe()
+    user = token_urlsafe()
+    password_file = tmp_path / "pass"
+    password_file.write_text(secret, encoding="utf-8")
+    encoded = base64.b64encode(f"{user}:{secret}".encode()).decode()
+    monkeypatch.setattr(console, "curves", lambda: {})
+    monkeypatch.setattr(console, "whatif", lambda *args: {})
+    monkeypatch.setattr(console, "blame_example", lambda: {})
+    async def run():
+        seen = []
+        async def query(request):
+            seen.append(request.headers.get("Authorization"))
+            return web.json_response({"status": "success", "data": {"result": []}})
+        fake = web.Application()
+        fake.router.add_get("/api/v1/{api}", query)
+        async with serve(fake) as prom_url:
+            prom = console.Prometheus(prom_url, user, password_file)
+            async with serve(console.create_app(prom)) as url, aiohttp.ClientSession() as client:
+                headers = authorization(keys["admin"])
+                for method, target in ROUTES.items():
+                    verb, path = method
+                    if target.endswith("/whatif"):
+                        target += "?prompt=1&output=2&concurrency=3"
+                    kwargs = {"json": {"key": keys["admin"]}} if verb == "POST" and path == "/login" else {}
+                    async with client.request(verb, url + target, headers=headers, **kwargs) as reply:
+                        assert reply.status == 200
+                        output = str(reply.headers) + await reply.text()
+                        assert all(value not in output for value in (user, secret, encoded))
+                assert seen and set(seen) == {f"Basic {encoded}"}
+    asyncio.run(run())
+
+
+async def metric(client, url, name):
+    async with client.get(url + "/healthz") as reply:
+        assert reply.status == 200
+        return {sample.labels.get("reason"): sample.value
+                for family in text_string_to_metric_families(await reply.text())
+                for sample in family.samples if sample.name == name}
+
+
+def test_rejection_metrics_are_bounded(config):
+    keys, _ = config
+    async def run():
+        async with serve(console.create_app()) as url, aiohttp.ClientSession() as client:
+            for path, headers, status in [
+                ("/", {}, 401), ("/", authorization("wrong"), 401),
+                ("/api/twin/blame", authorization(keys["viewer"]), 403),
+            ]:
+                async with client.get(url + path, headers=headers) as reply:
+                    assert reply.status == status
+            assert await metric(client, url, "console_auth_rejections_total") == {
+                "missing": 1, "invalid": 1, "role": 1, "tenant": 0, "csrf": 0,
+            }
+    asyncio.run(run())
+
+
+def test_malformed_reload_keeps_keys_and_counts_failure(config, caplog, monkeypatch):
+    keys, path = config
+    monkeypatch.setattr(console, "AUTH_RELOAD_SECONDS", 0.03, raising=False)
+    async def run():
+        async with serve(console.create_app()) as url, aiohttp.ClientSession() as client:
+            async with client.post(url + "/login", json={"key": keys["viewer"]}) as reply:
+                assert reply.status == 200
+                cookie = {"__Host-console_session": reply.cookies["__Host-console_session"].value}
+            previous = await metric(client, url, "console_auth_reload_failures_total")
+            assert previous == {None: 0}
+            invalid_edit = token_urlsafe()
+            path.write_text(invalid_edit, encoding="utf-8")
+            async with asyncio.timeout(3):
+                while (await metric(client, url, "console_auth_reload_failures_total"))[None] == 0:
+                    await asyncio.sleep(0.01)
+            async with client.get(url + "/", cookies=cookie) as reply:
+                assert reply.status == 200
+            assert "Console key reload failed; keeping previous keys" in caplog.text
+            assert invalid_edit not in caplog.text
+            new_key = token_urlsafe()
+            replacement = path.with_suffix(".new")
+            replacement.write_text(key_line("viewer", "-", new_key), encoding="utf-8")
+            replacement.replace(path)
+            async with asyncio.timeout(3):
+                while True:
+                    async with client.get(url + "/", headers=authorization(new_key)) as reply:
+                        if reply.status == 200:
+                            break
+                    await asyncio.sleep(0.01)
+            async with client.get(url + "/", cookies=cookie) as reply:
+                assert reply.status == 401
+            async with client.get(url + "/", headers=authorization(keys["viewer"])) as reply:
+                assert reply.status == 401
+    asyncio.run(run())
+
+
+def test_missing_key_file_setting_fails_closed(monkeypatch):
+    monkeypatch.delenv("OPS_CONSOLE_KEYS_FILE", raising=False)
+    async def run():
+        async with serve(console.create_app()) as url, aiohttp.ClientSession() as client:
+            async with client.get(url + "/", headers=authorization("arbitrary")) as reply:
+                assert reply.status == 401
+    asyncio.run(run())
