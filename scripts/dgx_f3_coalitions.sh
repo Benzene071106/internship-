@@ -10,7 +10,7 @@ selector=${CUDA_VISIBLE_DEVICES:-0}
 [[ ${FORCE:-0} != 1 && ${FUNCTIONAL:-0} != 1 && ${DRY_RUN:-0} != 1 ]] ||
   fail "Use the measured B200 launcher settings"
 model=Qwen/Qwen3-32B-FP8
-floods=${FLOODS:-100 300}
+floods=${FLOODS:-200 400}
 [[ $floods =~ ^[1-9][0-9]{0,3}( [1-9][0-9]{0,3})*$ ]] || fail "FLOODS must be space-separated positive whole numbers"
 
 command -v vllm >/dev/null ||

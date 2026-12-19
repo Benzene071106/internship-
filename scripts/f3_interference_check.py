@@ -15,7 +15,8 @@ from twinpipe.outcomes import SLOs
 
 TARGETS = {"AIML": 3.0, "CSE": 5.0, "OPS": 3.0}
 RATES = {"AIML": 60, "OPS": 10}
-FLOODS = (100, 300)
+FLOODS = (200, 400)  # v2; v1 used 100 and 300
+SERVER_CAP = 512  # vLLM max_num_seqs: b200/full_sweep.sh default, used by the DGX launcher
 MIN_SERVED = 0.95
 
 
@@ -41,7 +42,7 @@ def modeled(mech, flood):
     reqs = [TrafficRequest(req_id=f"{t}-{i}", ts=i / r, tenant=t, workload=t.lower(), prompt_tokens=280, max_tokens=128)
             for t, r in rates.items() for i in range(2 * r)]
     meta = TrafficMeta(name=f"coalitions-flood{flood}", duration_s=2.0, source="synthetic", n_requests=len(reqs))
-    return interference_replay(mech, meta, reqs, SLOs(10, dict(TARGETS)))
+    return interference_replay(mech, meta, reqs, SLOs(10, dict(TARGETS)), server_cap=SERVER_CAP)
 
 
 def top(matrix, victim):
@@ -50,10 +51,10 @@ def top(matrix, victim):
 
 def judge(meas, model):
     """Preregistered rule. meas: {flood: matrix or None}. PASS needs all three conditions at both floods."""
-    if any(meas[f] is None for f in FLOODS):
+    if any(m is None for m in meas.values()):
         return "INVALID", {}
     detail = {}
-    for f in FLOODS:
+    for f in sorted(meas):
         a_meas, a_model = top(meas[f], "AIML"), top(model[f], "AIML")
         m, p = meas[f]["rise_s"]["AIML"][a_meas], model[f]["rise_s"]["AIML"][a_model]
         ratio = model[f]["rise_s"]["AIML"][a_meas] / m if m > 0 else None
@@ -72,11 +73,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coalitions", type=Path, help="coalitions.json from scripts/f3_coalitions.py")
     parser.add_argument("--json-out", type=Path)
+    parser.add_argument("--floods", type=int, nargs="+", default=list(FLOODS))
     args = parser.parse_args(argv)
     data = json.loads(args.coalitions.read_text(encoding="utf-8"))
-    meas = {f: measured(data, f) for f in FLOODS}
+    floods = tuple(args.floods)
+    meas = {f: measured(data, f) for f in floods}
     mech = mechanism()
-    model = {f: modeled(mech, f) for f in FLOODS}
+    model = {f: modeled(mech, f) for f in floods}
     verdict, detail = judge(meas, model)
     out = {"verdict": verdict, "mechanism_id": mech.mechanism_id, "detail": detail, "measured": meas, "modeled": model}
     if args.json_out:

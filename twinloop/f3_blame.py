@@ -125,7 +125,8 @@ def interference(groups: Iterable[str], ttft: Callable[[frozenset[str]], dict[st
                            "the aggressor's load. Self-inflicted is the victim's excess with no other tenant."}
 
 
-def interference_replay(mechanism, meta, requests, slos, seed=7):
+def interference_replay(mechanism, meta, requests, slos, seed=7, server_cap=None):
+    """server_cap: the serving engine's concurrent-sequence limit (vLLM max_num_seqs). Requests beyond it wait."""
     targets = dict(slos.targets)
     if not targets or any(not isfinite(value) or value <= 0 for value in targets.values()):
         raise ValueError("Positive finite TTFT SLOs are required")
@@ -138,7 +139,7 @@ def interference_replay(mechanism, meta, requests, slos, seed=7):
     def ttft(coalition):
         selected = sorted((r for r in mapped if r.tenant in coalition), key=lambda r: r.ts)
         cohort = meta.model_copy(update={"n_requests": len(selected)})
-        result = simulate(mechanism, cohort, selected, Policy(name="baseline"), coalition_slos, runs=1,
+        result = simulate(mechanism, cohort, selected, Policy(name="baseline", global_max_inflight=server_cap), coalition_slos, runs=1,
                           seed=seed, max_c=min(1024, len(selected)))
         return {g.group.split("/")[0]: g.ttft_p95_s for g in result.groups}
 
