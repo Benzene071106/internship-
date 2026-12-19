@@ -43,9 +43,21 @@ class Config:
     source_version: tuple[int, int, int] | None = None
 
 
+class GatewayConfigLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            raise ValueError("Duplicate gateway configuration keys")
+        # PyYAML treats bare 'off' as a boolean. Only that spelling opts out.
+        if mapping.get("auth") is False and any(key.value == "auth" and value.value == "off"
+                                               for key, value in node.value):
+            mapping["auth"] = "off"
+        return mapping
+
+
 def config_data(path):
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=GatewayConfigLoader)
     except (UnicodeError, yaml.YAMLError):
         raise ValueError("Invalid gateway configuration YAML") from None
     if not isinstance(data, dict):
@@ -157,11 +169,11 @@ class Gateway:
                 current = await to_thread(config_version, path)
                 if current == version:
                     continue
-                version = current
                 data = await to_thread(config_data, path)
                 if data.get("auth", "required") != "required":
                     raise ValueError("Changing authentication mode requires a restart")
                 self.credentials = parse_tenants(data.get("tenants", []))
+                version = current
             except (OSError, ValueError):
                 logger.error("Gateway tenant reload failed; keeping previous configuration")
 
