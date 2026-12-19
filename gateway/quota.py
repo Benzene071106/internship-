@@ -47,12 +47,13 @@ class Quotas:
             self.day = date
             self.used.clear()
 
-    def restore(self, path, now):
+    def restore(self, path, now, *, authenticated_only=False):
         self.reset(now)
         if self.budgets and path.is_file():
             rows, bad = load_rows(path)
             for row in rows:
-                self.record(row, now)
+                if not authenticated_only or row.get("authenticated") is True:
+                    self.record(row, now)
             if bad:
                 # A crash mid-write can leave a partial last line (stress finding GW-ST-05).
                 logging.getLogger(__name__).warning("Skipped %d unreadable gateway log lines", len(bad))
