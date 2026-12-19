@@ -129,6 +129,11 @@ class Gateway:
         self.credentials = config.credentials
         self.auth_rejected = Counter("gateway_auth_rejected_total", "Rejected gateway authentication",
                                      ("reason",), registry=self.registry)
+        self.auth_reload_failures = Counter(
+            "gateway_auth_reload_failures_total",
+            "Tenant configuration reload failures that kept the previous configuration",
+            registry=self.registry,
+        )
         for reason in REASONS:
             self.auth_rejected.labels(reason)
         self.latency = {
@@ -175,6 +180,7 @@ class Gateway:
                 self.credentials = parse_tenants(data.get("tenants", []))
                 version = current
             except (OSError, ValueError):
+                self.auth_reload_failures.inc()
                 logger.error("Gateway tenant reload failed; keeping previous configuration")
 
     async def resources(self, app):
