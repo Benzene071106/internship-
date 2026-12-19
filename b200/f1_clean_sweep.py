@@ -27,6 +27,7 @@ RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 WARMUP = 30
 MEASUREMENT = 240
 BATCH_TOKENS = "8192"
+SHUTDOWN_WAIT = 120
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,9 @@ class GridManifest:
         self.current = None
         self.save()
 
+    # Shared server code reads manifest.functional; F1 sweeps are never functional runs.
+    functional = False
+
     def save(self):
         self.data["updated_at"] = stamp()
         write_state_file(self.out / "f1_grid_manifest.json",
@@ -169,6 +173,21 @@ class CleanServer(SharedServer):
         if not ready:
             raise RuntimeError("reviewed F1 server did not become ready")
         return ready
+
+    def stop(self, attempt):
+        # vLLM often needs more than 25 s to exit after SIGTERM. Escalate instead of raising,
+        # so a slow shutdown after valid data cannot stop the run from reaching COMPLETE.
+        if self.owned(attempt):
+            os.kill(attempt["wrapper_pid"], signal.SIGTERM)
+            deadline = monotonic() + SHUTDOWN_WAIT
+            while self.owned(attempt) and monotonic() < deadline:
+                sleep(0.25)
+            if self.owned(attempt):
+                self.stop_functional_worker(attempt)
+                if self.owned(attempt):
+                    os.kill(attempt["wrapper_pid"], signal.SIGKILL)
+        if self.process is not None:
+            self.process.poll()
 
 
 def cell_cache_salt(cell, point_path):
