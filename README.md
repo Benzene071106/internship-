@@ -180,13 +180,13 @@ rate passes `abort_error_rate` or TTFT p95 passes `abort_ttft_p95_s`.
 
 ## Gateway API-key authentication
 
-For an authenticated gateway, copy the local compatibility config next to `configs/gateway.yaml`, set `auth: required` or omit the auth field, and add the tenant entries. The checked-in local config explicitly uses `auth: "off"` for the existing demos and benchmark clients. Startup warns in off mode.
+For an authenticated gateway, copy the local compatibility config next to `configs/gateway.yaml`, set `auth: required` or omit the auth field, and add the tenant entries. The checked-in `configs/gateway.yaml` explicitly uses `auth: "off"` for the existing demos and benchmark clients. Startup warns in off mode.
 
 Generate a key with `python -m gateway.keys new <tenant>` from a private terminal. Supply the displayed bearer key to the client without saving or logging the plaintext. Add only the YAML digest entry to the gateway configuration. For an existing tenant, append the generated key item under its existing `keys` list. Tenant scopes default to `infer`. Clients send an Authorization bearer header. A supplied `X-Group` must match the authenticated tenant exactly.
 
-Add a replacement key before retiring the old one. Lifecycle timestamps use an explicit timezone. To revoke a key, set `revoked_at` or remove its item, then atomically replace the configuration file. The gateway checks for tenant changes every five seconds. Invalid reloads retain the previous configuration, log a generic error, and retry at the next check. Revocation applies to subsequent requests. Changing auth mode requires a restart.
+Add a replacement key before retiring the old one. Lifecycle timestamps use an explicit timezone. To revoke a key, set `revoked_at` or remove its item, then atomically replace the configuration file. The gateway checks for tenant changes every five seconds. Failed reloads retain the previous configuration, increment `gateway_auth_reload_failures_total`, log a generic error, and retry at the next check. Revocation applies to subsequent requests. Changing auth mode requires a restart.
 
-Keep `/metrics` and `/health` on a private network. These endpoints do not require a tenant key. Authenticated quota recovery uses only request records written in authenticated mode. `OPS_API_KEY` remains the separate upstream vLLM credential.
+Keep `/metrics` and `/health` on a private network. These endpoints do not require a tenant key. Authenticated quota recovery uses only request records written in authenticated mode. When switching from `auth: off` to `auth: required`, the gateway ignores earlier unauthenticated usage rows. That day's budgets reset once for tenants with only unauthenticated usage. `OPS_API_KEY` remains the separate upstream vLLM credential.
 
 ## Terms
 
