@@ -23,11 +23,14 @@ from b200.night_queue import (
 
 NEW = ((384, 96), (896, 192), (1536, 320))
 ANCHORS = ((256, 64), (256, 512), (2048, 64), (2048, 512))
+FRESH = ((512, 128), (768, 384), (1024, 64), (1280, 640), (1792, 384))  # tier C: shapes never measured before
+FRESH_SEED = 31
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 WARMUP = 30
 MEASUREMENT = 240
 BATCH_TOKENS = "8192"
 SHUTDOWN_WAIT = 120
+F3_TIMEOUT = 2400
 
 
 @dataclass(frozen=True)
@@ -47,8 +50,22 @@ class Cell:
 def schedule(tokens, tier):
     if type(tokens) is not int or tokens <= 0:
         raise ValueError("startup KV token count must be a positive integer")
-    if tier not in ("A", "B"):
+    if tier not in ("A", "B", "C"):
         raise ValueError("unknown tier")
+    if tier == "C":
+        cells = []
+        for shape in FRESH:
+            capacity = Fraction(tokens, sum(shape))
+            levels = []
+            for ratio in RATIOS:
+                target = ratio * capacity
+                c = math.ceil(target) if ratio == 2 else math.floor(target + Fraction(1, 2))
+                levels.append(max(1, c))
+            if len(set(levels)) != len(RATIOS):
+                raise ValueError(f"KV rounding collapses levels for {shape}")
+            cells.extend(Cell(shape, FRESH_SEED, float(r), c, float(capacity)) for r, c in zip(RATIOS, levels))
+        random.Random(FRESH_SEED).shuffle(cells)
+        return cells
     cells = []
     for seed in ((7, 19) if tier == "A" else (7, 19, 43)):
         shapes = NEW if tier == "A" else (*ANCHORS, *NEW) if seed == 43 else ANCHORS
@@ -251,6 +268,36 @@ def collect_cell(manifest, manager, server, cell):
         manifest.current = None
 
 
+def f3_phase(manifest, manager, server, floods):
+    """F3 coalition trials on the already running server. A failure here is recorded, never fatal to the F1 data."""
+    record = manifest.data["f3"] = {"status": "running", "floods": list(floods), "started_at": stamp()}
+    manifest.save()
+    try:
+        if not wait_idle(manager, server):
+            raise RuntimeError("pre-F3 drain timed out")
+        out = manifest.out / "f3_coalitions"
+        command = [sys.executable, "scripts/f3_coalitions.py", "--upstream", server["base"], "--model", MODEL,
+                   "--floods", *map(str, floods), "--repeats", "3", "--max-tokens", "128",
+                   "--prompt-words", "256", "--out", str(out)]
+        record["command"] = command
+        with (manifest.out / "f3_coalitions.log").open("xb") as log:
+            child = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                                     env=dict(os.environ, PIP_USER="0"))
+            deadline = monotonic() + F3_TIMEOUT
+            while child.poll() is None and monotonic() < deadline:
+                manifest.tick()
+                sleep(1)
+            if child.poll() is None:
+                child.terminate()
+                raise RuntimeError("F3 phase timed out")
+        record["exit_code"] = child.returncode
+        record["status"] = "complete" if child.returncode == 0 and (out / "coalitions.json").is_file() else "failed"
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        record.update(status="failed", reason=str(exc))
+    record["finished_at"] = stamp()
+    manifest.save()
+
+
 def verify_tier_a(path, max_seqs, gpu_uuid, commit):
     data = json.loads(path.read_text(encoding="utf-8"))
     settings = data["settings"]
@@ -291,6 +338,8 @@ def collect(args):
         manifest.plan(tokens, cells, args.max_seqs)
         for cell in cells:
             collect_cell(manifest, manager, server, cell)
+        if args.f3_floods:
+            f3_phase(manifest, manager, server, args.f3_floods)
         manifest.sample()
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
         manifest.data["reason"] = str(exc) or "interrupted"
@@ -306,7 +355,7 @@ def collect(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tier", choices=("A", "B"), default="A")
+    parser.add_argument("--tier", choices=("A", "B", "C"), default="A")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--kv-cache-tokens", type=int)
     parser.add_argument("--max-seqs", type=int)
@@ -315,6 +364,7 @@ def main(argv=None):
     parser.add_argument("--out", type=Path)
     parser.add_argument("--allocation", help="approved clean-slot evidence identifier")
     parser.add_argument("--tier-a-manifest", type=Path)
+    parser.add_argument("--f3-floods", type=int, nargs="*", default=[], help="run F3 coalition trials on the same server")
     args = parser.parse_args(argv)
     if args.plan:
         try:

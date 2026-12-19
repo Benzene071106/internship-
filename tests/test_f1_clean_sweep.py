@@ -159,9 +159,50 @@ def test_slow_vllm_shutdown_escalates_and_run_still_reaches_complete(tmp_path, m
     monkeypatch.setattr(job.os, "kill", fake_kill)
     monkeypatch.setattr(job, "collect_cell", lambda manifest, manager, server, cell: manifest.record(cell, status="complete"))
     monkeypatch.setattr(job.GridManifest, "sample", lambda self: None)
-    args = SimpleNamespace(tier="A", out=tmp_path / "out", gpu_index=0, allocation="x", max_seqs=2048, port=8000)
+    args = SimpleNamespace(tier="A", out=tmp_path / "out", gpu_index=0, allocation="x", max_seqs=2048, port=8000, f3_floods=[])
     job.collect(args)
     data = json.loads((tmp_path / "out" / "f1_grid_manifest.json").read_text())
     assert sent == ["SIGTERM", "worker", "SIGKILL"]
     assert data["status"] == "COMPLETE" and len(data["cells"]) == 30
     assert all(row["status"] == "complete" for row in data["cells"].values())
+
+
+def test_tier_c_uses_only_unseen_shapes_one_seed_and_fits_the_cap():
+    rows = job.schedule(443_536, "C")
+    assert len(rows) == 25 and len({r.key for r in rows}) == 25
+    assert {r.shape for r in rows} == set(job.FRESH)
+    assert not set(job.FRESH) & {*job.NEW, *job.ANCHORS}
+    assert {r.seed for r in rows} == {job.FRESH_SEED}
+    assert max(r.concurrency for r in rows) <= 2048
+    assert rows == job.schedule(443_536, "C")
+
+
+def test_f3_phase_failure_is_recorded_and_not_raised(tmp_path, monkeypatch):
+    manifest = job.GridManifest(tmp_path, {"tier": "C"})
+    monkeypatch.setattr(job, "wait_idle", lambda *_: False)
+    job.f3_phase(manifest, None, {"base": "http://127.0.0.1:8000"}, [150])
+    assert manifest.data["f3"]["status"] == "failed" and "drain" in manifest.data["f3"]["reason"]
+
+
+def test_f3_phase_runs_command_on_the_running_server(tmp_path, monkeypatch):
+    manifest = job.GridManifest(tmp_path, {"tier": "C"})
+    monkeypatch.setattr(job, "wait_idle", lambda *_: True)
+    seen = {}
+
+    class Child:
+        returncode = 0
+        def poll(self):
+            return 0
+
+    def popen(command, **kw):
+        seen["command"] = command
+        out = Path(command[command.index("--out") + 1])
+        out.mkdir()
+        (out / "coalitions.json").write_text("{}", encoding="utf-8")
+        return Child()
+
+    monkeypatch.setattr(job.subprocess, "Popen", popen)
+    job.f3_phase(manifest, None, {"base": "http://127.0.0.1:8000"}, [150, 350])
+    assert manifest.data["f3"]["status"] == "complete"
+    assert seen["command"][seen["command"].index("--upstream") + 1] == "http://127.0.0.1:8000"
+    assert seen["command"][seen["command"].index("--floods") + 1:seen["command"].index("--floods") + 3] == ["150", "350"]
