@@ -194,7 +194,7 @@ Set `OPS_CONSOLE_KEYS_FILE` to a private, read-only file provisioned outside the
 
 Use an `Authorization: Bearer` header for API clients. Viewers can use GET, while operators can also use What-if and Blame. Admins can use all methods. Tenant-scoped keys see only their tenant's metrics, alerts and SLOs. Their What-if calls use their own tenant. Fleet-wide aggregates and the cross-tenant synthetic Blame fixture are restricted to unscoped keys. Curves contain shared model evidence.
 
-For a browser session, send the key as JSON to `POST /login` over HTTPS on the Console origin. The response sets a Secure, HttpOnly, Strict SameSite cookie and returns a CSRF token. Send it as `X-CSRF-Token` when making mutating requests with the cookie. Sessions expire after one hour. This change leaves TLS and Compose setup to the deployment.
+For browser access, open `/login` on the Console origin and enter your key. Browser sign-in requires HTTPS (or a browser that treats localhost as secure) because the session cookie is Secure and `__Host-` prefixed. `POST /login` returns a CSRF token for cookie-authenticated mutations via `X-CSRF-Token`. The dashboard only reads data. Sign out returns to the sign-in page. The server session expires after one hour. TLS and Compose setup remain deployment tasks.
 
 Replace the key file atomically to rotate or revoke keys. The Console checks it every five seconds. It retains the last good keys on reload errors and invalidates sessions for removed or changed keys after a successful reload. The public `GET /healthz` exposes `console_auth_rejections_total` and `console_auth_reload_failures_total` in Prometheus text format. The Prometheus credential stays server-side.
 
