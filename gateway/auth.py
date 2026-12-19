@@ -81,12 +81,17 @@ def bearer(values):
     return token
 
 
-def authenticate(credentials, token, claimed_groups, now):
+def match_credential(credentials, token):
     digest = sha256(token.encode("ascii")).digest()
     matched = None
     for credential in credentials:
         if hmac.compare_digest(digest, credential.digest):
             matched = credential
+    return matched, digest
+
+
+def authenticate(credentials, token, claimed_groups, now):
+    matched, digest = match_credential(credentials, token)
     if matched is None:
         return None, "unknown", digest
     if matched.revoked:
