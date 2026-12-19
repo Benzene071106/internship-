@@ -2,9 +2,10 @@
 
     python monitoring/dashboards/build_cloud.py [ALERT_FOLDER_UID] > monitoring/dgx/dashboards/fleet_cloud.json
 
-The DGX Prometheus sends only node_exporter (job="node") and NVML (job="nvml") metrics to Grafana Cloud,
-so every query here uses those two jobs. Gateway, vLLM and notifier panels live in the Docker demo
-dashboard (build_fleet.py), where those services run. Alert rules come from monitoring/dgx/cloud_rules.py.
+Queries use the node (job="node"), NVML (job="nvml") and vLLM (job="vllm") scrape jobs. The vLLM panels
+fill only while a server is running on the DGX and the DGX Prometheus scrapes it (monitoring/dgx/prom.example.yml).
+Gateway and notifier panels live in the Docker demo dashboard (build_fleet.py). Alert rules come from
+monitoring/dgx/cloud_rules.py.
 """
 import json
 import sys
@@ -15,6 +16,8 @@ import build_fleet as f  # noqa: E402
 
 N = 'job="node"'
 G = 'job="nvml"'
+V = 'job="vllm"'
+IDLE = "No server running right now: panels fill while a measured run serves"
 FS = f.FS
 GATE_MIB = 2048
 GATE = (f'(nvml_memory_used_bytes{{{G}}} <= bool {GATE_MIB} * 1024 * 1024)'
@@ -59,7 +62,7 @@ def build(folder_uid=""):
     y += 4
 
     # ------------------------------------------------------------ 1. unified observability
-    p.append(f.row("1 · Unified observability: host and GPU, live", y)); y += 1
+    p.append(f.row("1 · Unified observability: host, GPU and serving, live", y)); y += 1
     p += [
         f.series("CPU busy", [f.t(f'100 * (1 - avg by (host) (rate(node_cpu_seconds_total{{{N}, mode="idle"}}[$__rate_interval])))', "{{host}}")],
                  0, y, 6, 8, unit="percent", minimum=0, maximum=100),
@@ -81,6 +84,27 @@ def build(folder_uid=""):
         f.series("GPU temperature and SM clock", [
             f.t(f'nvml_temperature_celsius{{{G}}}', "temperature °C", "A"),
             f.t(f'nvml_sm_clock_mhz{{{G}}} / 100', "SM clock (×100 MHz)", "B")], 18, y, 6, 8, minimum=0),
+    ]
+    y += 8
+    p += [
+        f.series("vLLM requests running and waiting", [
+            f.t(f'sum(vllm:num_requests_running{{{V}}})', "running", "A"),
+            f.t(f'sum(vllm:num_requests_waiting{{{V}}})', "waiting", "B")], 0, y, 6, 8, minimum=0, no_value=IDLE,
+                 description="Live from the vLLM /metrics endpoint. Alert: VLLMQueueBuilding"),
+        f.series("vLLM KV cache used (dashed: projected 10 min)", [
+            f.t(f'max(vllm:kv_cache_usage_perc{{{V}}})', "KV cache used", "A"),
+            f.t(f'clamp(max(predict_linear(vllm:kv_cache_usage_perc{{{V}}}[5m], 600)), 0, 1)', "projected +10 min", "B")],
+                 6, y, 6, 8, unit="percentunit", minimum=0, maximum=1, overrides=f.PROJECTION, no_value=IDLE,
+                 thresholds=f.steps((f.GREEN, None), (f.AMBER, 0.6), (f.RED, 0.9)), threshold_style="dashed",
+                 description="Alert: VLLMKVCacheWillSaturate"),
+        f.series("Time to first token p95", [
+            f.t(f'histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{{{V}}}[$__rate_interval])))', "p95", "A")],
+                 12, y, 6, 8, unit="s", minimum=0, no_value=IDLE,
+                 thresholds=f.steps((f.GREEN, None), (f.AMBER, 3), (f.RED, 5)), threshold_style="dashed",
+                 description="Server-side TTFT from the vLLM histogram. Group SLOs are 3 s and 5 s. Alert: VLLMTTFTp95High"),
+        f.series("Requests finished per second", [
+            f.t(f'sum(rate(vllm:request_success_total{{{V}}}[$__rate_interval]))', "finished", "A")],
+                 18, y, 6, 8, unit="reqps", minimum=0, no_value=IDLE),
     ]
     y += 8
 
@@ -172,7 +196,7 @@ def build(folder_uid=""):
     return {
         "schemaVersion": 41, "title": "Ops | Fleet", "uid": "ops-fleet",
         "description": ("Ops Pre-flight on the DGX B200: the four Track 5 pillars, live from the DGX's node and NVML "
-                        "exporters. Dashed lines are projections. Gateway and vLLM panels are in the Docker demo dashboard."),
+                        "exporters, plus vLLM serving metrics while a server runs. Dashed lines are projections. Gateway panels are in the Docker demo dashboard."),
         "tags": ["ops", "fleet", "track5"], "timezone": "browser", "refresh": "30s", "graphTooltip": 1,
         "time": {"from": "now-24h", "to": "now"},
         "links": [{"title": "Evidence index", "type": "link", "targetBlank": True,
