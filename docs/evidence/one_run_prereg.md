@@ -29,9 +29,9 @@ F2 uses the F1 point prediction and an upper bound that is a multiple of it. The
 |---|---:|---:|---:|---:|---:|
 | U | 1.000 | 1.048 | 1.261 | 1.302 | 1.020 |
 
-Outside realized c/KV 0.5 to 2.0 there is no calibrated bound and no PASS.
+Realized c/KV sits slightly off the nominal ratio (for example 0.498 or 2.002), so loads from 0.49 to 2.01 use the nearest end knot. Outside that range there is no calibrated bound and no PASS.
 
-**Verdicts.** For each SLO target (3 s and 5 s), the verdict is PASS if the upper bound is at most the target, else RISKY. Cells with realized c/KV above 1 are always RISKY, as in the existing F2 rule, so they count as alarms and are judged only on the coverage and sharpness measures below.
+**Verdicts.** For each SLO target (3 s and 5 s), the verdict is PASS if the upper bound is at most the target, else RISKY. Cells with realized c/KV above 1.01 are always RISKY, as in the existing F2 rule, so they are judged only on the coverage and sharpness measures below. The 1% allowance covers cells whose realized load is 1.00 plus rounding.
 
 **F2 PASS requires all of:**
 
@@ -40,7 +40,9 @@ Outside realized c/KV 0.5 to 2.0 there is no calibrated bound and no PASS.
 3. **Useful:** across the same cells, at most half of the non-breach judgements are RISKY, and at least one PASS is issued. If fewer than 5 non-breach judgements exist, this condition is INCONCLUSIVE.
 4. **Sharp:** median of upper bound over measured is at most 1.6 over all 25 cells.
 
-The scorer also reports the old factor on the same cells for comparison. It does not change the verdict.
+The scorer also reports the old upper bound on the same cells for comparison. It does not change the verdict.
+
+Scorer: `scripts/one_run_score.py` (F1 second confirmation and F2), `scripts/f3_interference_check.py` (F3). Both were written and tested on synthetic inputs before any cell value was read. The two edits above (load tolerance and the 1% allowance) were made before reading any new data, after writing the scorer showed the original wording left realized loads of 0.498 or 2.002 undefined.
 
 ## Test 3: F3 interference on a second server config
 
