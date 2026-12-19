@@ -81,6 +81,7 @@ def test_stall_scoring_needs_all_three_stalls_and_a_clean_control():
     assert score.stall({"stalls": [{"flagged": True}] * 2, "control": {"flagged": False}})["verdict"] == "FAIL"
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="SIGSTOP and /proc exist only on the Linux serving host")
 def test_resume_handler_continues_a_stopped_process():
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     try:
