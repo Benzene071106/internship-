@@ -19,23 +19,23 @@ TARGETS = (3.0, 5.0)
 COVERAGE_MIN, FALSE_ALARM_MAX, SHARP_MAX, MIN_NON_BREACH = 23, 0.5, 1.6, 5
 
 
-def factor(load):
-    lo, hi = KNOTS[0][0] - LOAD_TOLERANCE, KNOTS[-1][0] + LOAD_TOLERANCE
+def factor(load, knots=KNOTS):
+    lo, hi = knots[0][0] - LOAD_TOLERANCE, knots[-1][0] + LOAD_TOLERANCE
     if not lo <= load <= hi:
         return None
-    load = min(max(load, KNOTS[0][0]), KNOTS[-1][0])
-    for (x0, y0), (x1, y1) in zip(KNOTS, KNOTS[1:]):
+    load = min(max(load, knots[0][0]), knots[-1][0])
+    for (x0, y0), (x1, y1) in zip(knots, knots[1:]):
         if x0 <= load <= x1:
             return y0 + (y1 - y0) * (load - x0) / (x1 - x0)
 
 
-def f2_verdict(pairs, old_factor=None):
+def f2_verdict(pairs, old_factor=None, knots=KNOTS, targets=TARGETS):
     """pairs: (Point, F1 point prediction). Conditions 1 to 4 of the preregistration."""
     if len(pairs) != CELLS:
         raise ValueError(f"F2 scoring needs {CELLS} cells")
     rows = []
     for p, pred in pairs:
-        u = factor(p.load)
+        u = factor(p.load, knots)
         rows.append({"shape": p.shape, "c": p.c, "load": round(p.load, 3), "actual_p95_s": p.ttft,
                      "predicted_p95_s": pred, "upper_s": None if u is None else pred * u,
                      "old_upper_s": None if old_factor is None else pred * max(1.0, old_factor)})
@@ -44,7 +44,7 @@ def f2_verdict(pairs, old_factor=None):
     for r in rows:
         if r["load"] > 1 + LOAD_TOLERANCE:
             continue
-        for target in TARGETS:
+        for target in targets:
             judged += 1
             breach = r["actual_p95_s"] > target
             verdict = "PASS" if r["upper_s"] is not None and r["upper_s"] <= target else "RISKY"
