@@ -39,7 +39,8 @@ groups:
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditDropping.md
 
       - alert: GatewayAuditRotating
-        expr: increase(gateway_audit_rotations_total[24h]) > 3
+        # Counter extrapolation can turn exactly three rotations into a fractional value above three.
+        expr: round(increase(gateway_audit_rotations_total[24h])) > 3
         labels:
           severity: ticket
         annotations:

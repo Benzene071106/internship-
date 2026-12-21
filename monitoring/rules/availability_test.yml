@@ -94,8 +94,10 @@ tests:
     input_series:
       - series: 'gateway_audit_rotations_total{instance="gateway"}'
         values: '0+0x23 3 4'
+      - series: 'gateway_audit_rotations_total{instance="exactly-three"}'
+        values: '5+0x23 8 8'
     alert_rule_test:
-      - eval_time: 23h
+      - eval_time: 24h
         alertname: GatewayAuditRotating
         exp_alerts: []
       - eval_time: 25h
