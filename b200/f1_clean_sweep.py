@@ -30,6 +30,9 @@ OOD_SHAPES = ((3072, 256), (3584, 128), (2048, 1536), (512, 2048), (128, 128), (
 OOD_LOADS = (((1024, 64), 3.0), ((768, 384), 3.0))  # in-region shapes at 3x the KV capacity
 CONTROLS = (((2048, 64), 0.5), ((256, 512), 0.5))  # historical shapes, well inside the region
 D_SEED = 47
+# Tier E (docs/evidence/f2_v2_prereg.md): five shapes never measured, inside the validated region, for the F2 v2 test.
+E_SHAPES = ((384, 256), (640, 512), (1152, 128), (1536, 576), (2048, 256))
+E_SEED = 53
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 WARMUP = 30
 MEASUREMENT = 240
@@ -57,7 +60,7 @@ class Cell:
 def schedule(tokens, tier):
     if type(tokens) is not int or tokens <= 0:
         raise ValueError("startup KV token count must be a positive integer")
-    if tier not in ("A", "B", "C", "D"):
+    if tier not in ("A", "B", "C", "D", "E"):
         raise ValueError("unknown tier")
     if tier == "D":
         plan = [(shape, Fraction(1)) for shape in OOD_SHAPES] + [(s_, Fraction(str(r))) for s_, r in OOD_LOADS + CONTROLS]
@@ -68,9 +71,10 @@ def schedule(tokens, tier):
             cells.append(Cell(shape, D_SEED, float(ratio), level, float(capacity)))
         random.Random(D_SEED).shuffle(cells)
         return cells
-    if tier == "C":
+    if tier in ("C", "E"):
+        shapes, seed = (FRESH, FRESH_SEED) if tier == "C" else (E_SHAPES, E_SEED)
         cells = []
-        for shape in FRESH:
+        for shape in shapes:
             capacity = Fraction(tokens, sum(shape))
             levels = []
             for ratio in RATIOS:
@@ -79,8 +83,8 @@ def schedule(tokens, tier):
                 levels.append(max(1, c))
             if len(set(levels)) != len(RATIOS):
                 raise ValueError(f"KV rounding collapses levels for {shape}")
-            cells.extend(Cell(shape, FRESH_SEED, float(r), c, float(capacity)) for r, c in zip(RATIOS, levels))
-        random.Random(FRESH_SEED).shuffle(cells)
+            cells.extend(Cell(shape, seed, float(r), c, float(capacity)) for r, c in zip(RATIOS, levels))
+        random.Random(seed).shuffle(cells)
         return cells
     cells = []
     for seed in ((7, 19) if tier == "A" else (7, 19, 43)):
@@ -414,7 +418,7 @@ def collect(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tier", choices=("A", "B", "C", "D"), default="A")
+    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E"), default="A")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--kv-cache-tokens", type=int)
     parser.add_argument("--max-seqs", type=int)
