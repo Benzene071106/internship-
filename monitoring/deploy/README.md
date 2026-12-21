@@ -10,4 +10,6 @@ The CPU mock demo keeps its separate auth-off config. The TLS deployment expects
 
 From the repository root, validate the resolved config with `docker compose -f monitoring/deploy/compose.yml config --quiet` and start with `docker compose -f monitoring/deploy/compose.yml up --build`. Open `https://localhost:18443/`. The Python demo services run as UID 10001 with read-only roots and writable temporary or log mounts. Fresh demo log volumes inherit the image's volume-directory ownership. Existing root-owned demo log volumes need an ownership migration before reuse. Third-party observability images in the separate demo retain their vendor settings.
 
-Branch validation used Compose configuration checks and a mock upstream. Images and the TLS stack were not built or run.
+On 2026-12-21, Docker Desktop 4.65.0 (Engine 29.2.1, Compose v5.1.0) built and ran the demo and TLS stacks. The demo passed its gateway health, fixed-UID, and named log volume checks. The local TLS test verified HTTP 308, unauthenticated HTTPS 401, authenticated HTTPS 200 against a stdlib mock, five-minute HSTS, read-only roots, and refusal to start with missing or empty tenant keys. The mock used host port 18000 because port 8000 was occupied. Production TLS, existing log volumes, and real vLLM were not run.
+
+Run `bash monitoring/deploy/smoke.sh` on a laptop with Docker Compose, Bash, Python, curl, and OpenSSL. If port 8000 is in use, set `OPS_SMOKE_UPSTREAM_PORT` to a free port. The smoke test tears down only its own Compose projects and generated files.

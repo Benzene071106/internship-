@@ -2,6 +2,8 @@ import asyncio
 from dataclasses import replace
 from pathlib import Path
 from secrets import token_urlsafe
+import shutil
+import subprocess
 
 import aiohttp
 import pytest
@@ -96,3 +98,13 @@ def test_gateway_needs_external_credentials_in_deploy_only(tmp_path, monkeypatch
                         await asyncio.sleep(0.02)
                 assert (await post(client, url, first))[0] == 401
     asyncio.run(run())
+
+
+
+def test_docker_smoke_script_has_valid_shell_syntax():
+    script = DEPLOY / "smoke.sh"
+    assert script.is_file()
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("Bash required for smoke script syntax check")
+    subprocess.run([bash, "-n", str(script.relative_to(ROOT))], cwd=ROOT, check=True)
