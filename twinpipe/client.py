@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+
+from audit.secrets import read_secret
 import json
-import os
 import random
 import time
 from dataclasses import dataclass, field
@@ -43,7 +44,7 @@ async def resolve_model(client: httpx.AsyncClient, base_url: str, model: Optiona
 
 
 def auth_headers() -> dict:
-    api_key = os.environ.get("OPS_API_KEY")
+    api_key = read_secret("OPS_API_KEY")
     return {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
 

@@ -198,6 +198,14 @@ For browser access, open `/login` on the Console origin and enter your key. Brow
 
 Replace the key file atomically to rotate or revoke keys. The Console checks it every five seconds. It retains the last good keys on reload errors and invalidates sessions for removed or changed keys after a successful reload. The public `GET /healthz` exposes `console_auth_rejections_total` and `console_auth_reload_failures_total` in Prometheus text format. The Prometheus credential stays server-side.
 
+## Authentication audit and file-backed secrets
+
+Set `OPS_AUDIT_LOG` to a file in a private writable directory to record gateway authentication rejections and key reload outcomes. Entries use fixed event labels and anonymous or service actors. The gateway logs a generic message if a write fails. Use directory ACLs on Windows and a private directory on Unix, where the audit file uses mode `0600`.
+
+Run `python -m audit.verify <file>` on a finished log or a stable snapshot. Save the printed head hash and record count independently. Verify against them with `python -m audit.verify <file> --expect-head <hash> --expect-count N`. The unkeyed chain detects accidental damage and partial edits by someone who does not rewrite the whole file. Removing complete records from the end goes undetected without a saved checkpoint. Someone who can write the file can recompute the entire chain. Console authentication audit events are pending.
+
+The gateway, replay, cross-check, and Twinpipe client accept `OPS_API_KEY_FILE`. The Console accepts `PROM_PASSWORD_FILE`, and the monitoring stack accepts `OPS_HC_URL_FILE`. Notifier webhook URL and SMTP settings named in the notification configuration accept a corresponding `_FILE` variable. Set only the original setting or its file variant. Files are read without trailing newlines. Keep them outside the repository.
+
 ## Terms
 
 - **TTFT** – time to first token: how long a user waits before the answer starts.

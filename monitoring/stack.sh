@@ -49,19 +49,28 @@ case "${1:-}" in
     for service in prometheus alertmanager nvml; do
       if alive "$service"; then echo "$service already running; stop before starting" >&2; exit 1; fi
     done
+    watchdog_url=$(
+      cd "$here/.."
+      "$python" -c 'from audit.secrets import read_secret
+try:
+    print(read_secret("OPS_HC_URL") or "")
+except ValueError as exc:
+    raise SystemExit(str(exc)) from None'
+    )
+    unset OPS_HC_URL OPS_HC_URL_FILE
     cp "$here/prometheus.yml" "$run/prometheus.yml"
     cp "$here/rules/predictive.yml" "$run/predictive.yml"
     cp "$here/rules/availability.yml" "$run/availability.yml"
     "$python" "$here/render_rules.py" --compression "${2:-1}" > "$run/slo_burn.yml"
     "$bin/promtool" check config "$run/prometheus.yml"
     cp "$here/alertmanager.yml" "$run/alertmanager.yml"
-    if [[ -n "${OPS_HC_URL:-}" ]]; then
-      printf '%s' "$OPS_HC_URL" > "$run/watchdog-url"
+    if [[ -n "$watchdog_url" ]]; then
+      printf '%s' "$watchdog_url" > "$run/watchdog-url"
       printf '    webhook_configs:\n      - url_file: %s/watchdog-url\n        send_resolved: false\n' "$run" >> "$run/alertmanager.yml"
     else
       rm -f "$run/watchdog-url"
     fi
-    unset OPS_HC_URL
+    unset watchdog_url
     "$bin/amtool" check-config "$run/alertmanager.yml"
     started=()
     trap 'code=$?; if ((code)); then for service in "${started[@]}"; do stop_one "$service"; done; fi' EXIT

@@ -42,7 +42,7 @@ async def gateway(out, upstream, port=None, instrument=False):
                   slos_path=str(ROOT / "configs/slos.yaml"), log_path=str(out / "requests.jsonl"))
     target = out / "gateway.json"
     target.write_text(json.dumps(config), encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k not in ("OPS_API_KEY", "OPS_GATEWAY_TEST_DELAY_MS")}
+    env = {k: v for k, v in os.environ.items() if k not in ("OPS_API_KEY", "OPS_API_KEY_FILE", "OPS_GATEWAY_TEST_DELAY_MS")}
     env["STRESS_TASK_SAMPLES"] = str(out / "tasks.txt")
     module = "stress.gateway_child" if instrument else "gateway"
     with (out / "gateway.log").open("wb") as log:

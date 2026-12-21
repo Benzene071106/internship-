@@ -15,6 +15,8 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, gene
 from prometheus_client.exposition import CONTENT_TYPE_LATEST
 import yaml
 
+from audit.log import append
+from audit.secrets import read_secret
 from b200.functional_mode import MARKERS
 
 from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
@@ -164,6 +166,15 @@ class Gateway:
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
                               registry=self.registry)
 
+    async def auth_audit(self, actor, action, outcome):
+        if not self.audit_path:
+            return
+        try:
+            await to_thread(append, self.audit_path, actor=actor, action=action,
+                            target="gateway", outcome=outcome)
+        except (OSError, ValueError):
+            logging.getLogger(__name__).error("Gateway authentication audit write failed")
+
     async def reload_tenants(self):
         path = self.config.source
         version = self.config.source_version
@@ -182,13 +193,17 @@ class Gateway:
             except (OSError, ValueError):
                 self.auth_reload_failures.inc()
                 logger.error("Gateway tenant reload failed; keeping previous configuration")
+                await self.auth_audit("service", "key_reload", "failed")
+            else:
+                await self.auth_audit("service", "key_reload", "ok")
 
     async def resources(self, app):
         if self.config.auth == "off":
             logging.getLogger(__name__).warning("Gateway authentication is off")
         if self.test_delay_s:
             logging.getLogger(__name__).warning("TEST DELAY ACTIVE")
-        key = os.environ.get("OPS_API_KEY")
+        key = read_secret("OPS_API_KEY")
+        self.audit_path = os.environ.get("OPS_AUDIT_LOG")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         headers["Accept-Encoding"] = "identity"
         self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -282,6 +297,8 @@ class Gateway:
                 digest_hex = digest.hex()
             if reason is not None:
                 self.auth_rejected.labels(reason).inc()
+                if self.audit_path:
+                    await self.auth_audit("anonymous", "auth_rejected", reason)
                 if reason in {"scope", "group_mismatch"}:
                     return web.json_response({"error": {"message": "Forbidden"}}, status=403)
                 return web.json_response({"error": {"message": "Authentication required"}}, status=401,
