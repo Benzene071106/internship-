@@ -115,6 +115,12 @@ def rotate(path, raw, keep):
     try:
         with os.fdopen(fd, "wb") as stream:
             write_record(stream, raw)
+        prefix = f"{path.name}."
+        for older in path.parent.iterdir():
+            if older.name.startswith(prefix):
+                index = older.name[len(prefix):]
+                if index.isascii() and index.isdecimal() and int(index) > keep:
+                    older.unlink()
         for index in range(keep, 1, -1):
             older = path.with_name(f"{path.name}.{index - 1}")
             if older.exists():

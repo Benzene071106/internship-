@@ -236,6 +236,8 @@ def test_rotation_continues_chain_and_bounds_kept_files(tmp_path):
     for _ in range(3):
         append(path, max_bytes=350, keep=2, **kwargs)
     assert sorted(p.name for p in tmp_path.glob("audit.[0-9]*")) == ["audit.1", "audit.2"]
+    append(path, max_bytes=350, keep=1, **kwargs)
+    assert sorted(p.name for p in tmp_path.glob("audit.[0-9]*")) == ["audit.1"]
 
 
 def test_rejection_slots_per_tenant_and_reload_survives_flood(tmp_path, monkeypatch):
