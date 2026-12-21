@@ -44,6 +44,8 @@ class Config:
     credentials: tuple[Credential, ...] = field(default=(), repr=False)
     source: Path | None = None
     source_version: tuple[int, int, int] | None = None
+    tenants_file: Path | None = None
+    tenants_version: tuple[int, int, int] | None = None
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -73,6 +75,34 @@ def config_version(path):
     return stat.st_mtime_ns, stat.st_size, stat.st_ino
 
 
+def tenant_file(source, data):
+    value = data.get("tenants_file")
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value or "tenants" in data or data.get("auth", "required") != "required":
+        raise ValueError("tenants_file requires auth: required and excludes inline tenants")
+    return source.parent / value
+
+
+def tenant_file_version(path):
+    try:
+        return config_version(path)
+    except OSError:
+        raise ValueError("Gateway tenant key file is missing or unreadable") from None
+
+
+def credentials_from(data, path):
+    if path is None:
+        return parse_tenants(data.get("tenants", []))
+    try:
+        keys = config_data(path)
+        if keys.keys() != {"tenants"}:
+            raise ValueError
+        return parse_tenants(keys["tenants"])
+    except (OSError, ValueError):
+        raise ValueError("Gateway tenant key file is unreadable or invalid") from None
+
+
 def load_config(path):
     path = Path(path).absolute()
     version = config_version(path)
@@ -80,7 +110,11 @@ def load_config(path):
     auth = data.get("auth", "required")
     if auth not in ("required", "off"):
         raise ValueError("auth must be required or off")
-    credentials = parse_tenants(data.get("tenants", []))
+    keys_path = tenant_file(path, data)
+    keys_version = tenant_file_version(keys_path) if keys_path else None
+    credentials = credentials_from(data, keys_path)
+    if keys_path and not credentials:
+        raise ValueError("Gateway tenant key file must contain at least one key")
     slos = path.parent / data.get("slos_path", "slos.yaml")
     targets = yaml.safe_load(slos.read_text(encoding="utf-8"))["targets"]
     buckets = {}
@@ -110,7 +144,7 @@ def load_config(path):
         raise ValueError("daily_token_budget must map tenant names to non-negative token counts")
     return Config(data["upstream_url"].rstrip("/"), int(data.get("port", 8001)),
                   timeout, Path(data["log_path"]), buckets, group_limits, budgets,
-                  auth, credentials, path, version)
+                  auth, credentials, path, version, keys_path, keys_version)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -227,18 +261,23 @@ class Gateway:
 
     async def reload_tenants(self):
         path = self.config.source
-        version = self.config.source_version
+        keys_path = self.config.tenants_file
+        version = self.config.source_version, self.config.tenants_version
         logger = logging.getLogger(__name__)
         while True:
             await sleep(AUTH_RELOAD_SECONDS)
             try:
-                current = await to_thread(config_version, path)
+                current = await to_thread(config_version, path), (
+                    await to_thread(tenant_file_version, keys_path) if keys_path else None
+                )
                 if current == version:
                     continue
                 data = await to_thread(config_data, path)
                 if data.get("auth", "required") != "required":
                     raise ValueError("Changing authentication mode requires a restart")
-                self.credentials = parse_tenants(data.get("tenants", []))
+                if tenant_file(path, data) != keys_path:
+                    raise ValueError("Changing the tenant key file path requires a restart")
+                self.credentials = await to_thread(credentials_from, data, keys_path)
                 actors = {"anonymous"} | {credential.tenant for credential in self.credentials}
                 self.last_rejection_audit = {
                     slot: seen for slot, seen in self.last_rejection_audit.items() if slot[1] in actors

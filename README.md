@@ -210,6 +210,8 @@ Run `python -m audit.verify <file>` on a finished log or stable snapshot. Pass `
 
 The gateway, replay, cross-check, and Twinpipe client accept `OPS_API_KEY_FILE`. The Console accepts `PROM_PASSWORD_FILE`, and the monitoring stack accepts `OPS_HC_URL_FILE`. Notifier webhook URL and SMTP settings named in the notification configuration accept a corresponding `_FILE` variable. Set only the original setting or its file variant. Files are read without trailing newlines. Keep them outside the repository.
 
+For the separate local TLS Compose configuration and key-file setup, see the [deployment guide](monitoring/deploy/README.md).
+
 ## Terms
 
 - **TTFT** – time to first token: how long a user waits before the answer starts.

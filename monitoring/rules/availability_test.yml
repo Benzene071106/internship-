@@ -107,3 +107,24 @@ tests:
             exp_annotations:
               summary: "Gateway audit rotated more than three times in 24 hours"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditRotating.md
+
+  - interval: 15s
+    input_series:
+      - series: 'gateway_auth_reload_failures_total{job="gateway",instance="firing"}'
+        values: '0+0x20 1+0x8'
+      - series: 'gateway_auth_reload_failures_total{job="gateway",instance="flat"}'
+        values: '3+0x29'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: GatewayAuthReloadFailed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: GatewayAuthReloadFailed
+        exp_alerts:
+          - exp_labels:
+              job: gateway
+              instance: firing
+              severity: ticket
+            exp_annotations:
+              summary: "Gateway tenant key reload failed"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuthReloadFailed.md

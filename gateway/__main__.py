@@ -10,6 +10,7 @@ from .tracing import setup_from_env
 def main():
     parser = argparse.ArgumentParser(description="Run the streaming vLLM gateway")
     parser.add_argument("--config", required=True)
+    parser.add_argument("--host", default="127.0.0.1")
     args = parser.parse_args()
     try:
         config = load_config(args.config)
@@ -22,7 +23,7 @@ def main():
         loop = None
     else:
         loop = uvloop.new_event_loop()
-    web.run_app(create_app(config), host="127.0.0.1", port=config.port, loop=loop,
+    web.run_app(create_app(config), host=args.host, port=config.port, loop=loop,
                 access_log=None, handler_cancellation=True)
 
 

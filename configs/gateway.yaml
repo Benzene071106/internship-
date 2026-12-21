@@ -1,4 +1,4 @@
-auth: "off"  # Compatibility config for existing local workloads.
+auth: "off"  # Demo only: unauthenticated local workloads.
 upstream_url: http://127.0.0.1:8000
 port: 8001
 timeout_s: 600

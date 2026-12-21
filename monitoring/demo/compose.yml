@@ -1,5 +1,13 @@
+x-owned: &owned
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
 services:
   demo:
+    <<: *owned
     build: .
     command:
       - /bin/sh
@@ -22,6 +30,7 @@ services:
     depends_on: [jaeger]
   demo-traffic:
     profiles: [traffic]
+    <<: *owned
     build: .
     command: ["python", "-u", "-m", "monitoring.demo.traffic"]
     working_dir: /repo
@@ -37,6 +46,7 @@ services:
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
   console:
+    <<: *owned
     build: .
     command: ["python", "-u", "-m", "console.server"]
     working_dir: /repo
@@ -61,6 +71,7 @@ services:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     depends_on: [notifier]
   notifier:
+    <<: *owned
     build: .
     command:
       - /bin/sh

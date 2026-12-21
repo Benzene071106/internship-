@@ -1,0 +1,13 @@
+# Local TLS deployment
+
+This Compose file is separate from [the CPU mock demo](../demo/README.md). It runs the gateway in required-auth mode and proxies its inference routes and the Console through unprivileged nginx. nginx uses an explicit path allowlist and disables access logging. It replaces client-supplied forwarding headers with the address it observes. Docker Desktop may report a forwarding address instead of the original client address. Only loopback publishes the HTTP redirect and HTTPS endpoint. The Console in this branch has no application sign-in. Keep this stack on a trusted laptop.
+
+Use a private directory outside the checkout for development TLS. Run `bash monitoring/deploy/dev-cert.sh "$OPS_DEPLOY_TLS_DIR"` after creating the directory and setting its environment variable. This creates a self-signed localhost certificate for development only. Configure host permissions so container UID 101 can read the certificate and private key. Use a trusted certificate and a separately reviewed configuration for production.
+
+Point `OPS_DEPLOY_TENANTS_DIR` at a private directory outside the checkout. Give UID 10001 read access and add `tenants.yaml` with a top-level `tenants` list using the [normal gateway key-digest format](../../README.md#gateway-api-key-authentication). Keep plaintext keys out of this file. The gateway refuses to start without a valid key file containing at least one key. Replace the file atomically inside the mounted directory to rotate credentials. A valid empty list on reload revokes all current keys. Request logs under `/tmp` are ephemeral.
+
+The CPU mock demo keeps its separate auth-off config. The TLS deployment expects vLLM and Prometheus on the Docker host, with only its internal gateway inference routes proxied to clients. To collect the reload-failure alert, attach a Prometheus instance to the deployment network, scrape `gateway:8001/metrics`, and load [availability.yml](../rules/availability.yml). Gateway metrics are outside the proxy allowlist.
+
+From the repository root, validate the resolved config with `docker compose -f monitoring/deploy/compose.yml config --quiet` and start with `docker compose -f monitoring/deploy/compose.yml up --build`. Open `https://localhost:18443/`. The Python demo services run as UID 10001 with read-only roots and writable temporary or log mounts. Fresh demo log volumes inherit the image's volume-directory ownership. Existing root-owned demo log volumes need an ownership migration before reuse. Third-party observability images in the separate demo retain their vendor settings.
+
+Branch validation used Compose configuration checks and a mock upstream. Images and the TLS stack were not built or run.

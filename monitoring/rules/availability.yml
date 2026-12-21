@@ -46,3 +46,11 @@ groups:
         annotations:
           summary: "Gateway audit rotated more than three times in 24 hours"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditRotating.md
+
+      - alert: GatewayAuthReloadFailed
+        expr: increase(gateway_auth_reload_failures_total[5m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Gateway tenant key reload failed"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuthReloadFailed.md

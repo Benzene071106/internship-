@@ -1,0 +1,98 @@
+import asyncio
+from dataclasses import replace
+from pathlib import Path
+from secrets import token_urlsafe
+
+import aiohttp
+import pytest
+import yaml
+
+from gateway.app import create_app, load_config
+from test_gateway import mock_app, serve
+from test_gateway_auth import entry, post
+
+ROOT = Path(__file__).resolve().parents[1]
+DEPLOY = ROOT / "monitoring" / "deploy"
+
+
+def test_owned_images_and_services_drop_root_and_capabilities():
+    dockerfile = (ROOT / "monitoring/demo/Dockerfile").read_text(encoding="utf-8")
+    assert dockerfile.splitlines()[-1] == "USER 10001:10001"
+    for manifest in (ROOT / "monitoring/demo/compose.yml", DEPLOY / "compose.yml"):
+        for service in yaml.safe_load(manifest.read_text(encoding="utf-8"))["services"].values():
+            if "build" not in service and "nginx" not in service.get("image", ""):
+                continue
+            uid, gid = service["user"].split(":")
+            assert int(uid) > 0 and int(gid) > 0
+            assert service["read_only"] is True and service["cap_drop"] == ["ALL"]
+            assert not service.get("privileged") and not service.get("cap_add")
+
+
+def test_tls_only_publishes_proxy_and_drops_forwarded_client_claims():
+    compose = yaml.safe_load((DEPLOY / "compose.yml").read_text(encoding="utf-8"))["services"]
+    assert {name for name, service in compose.items() if service.get("ports")} == {"proxy"}
+    proxy = compose["proxy"]
+    assert proxy["ports"] == ["127.0.0.1:18080:8080", "127.0.0.1:18443:8443"]
+    assert any(mount["target"] == "/tls" and mount["read_only"]
+               for mount in proxy["volumes"] if isinstance(mount, dict))
+    config = (DEPLOY / "nginx.conf").read_text(encoding="utf-8")
+    for directive in (
+        "listen 8443 ssl;", "return 308 https://localhost:18443$request_uri;",
+        "add_header Strict-Transport-Security", "proxy_set_header X-Forwarded-For $remote_addr;",
+        'proxy_set_header Forwarded "";', "proxy_buffering off;", "access_log off;",
+        "location / { return 404; }",
+    ):
+        assert directive in config
+
+
+def test_gateway_reload_alert_matches_counter():
+    rules = yaml.safe_load((ROOT / "monitoring/rules/availability.yml").read_text(encoding="utf-8"))
+    rule, = [r for group in rules["groups"] for r in group["rules"]
+             if r["alert"] == "GatewayAuthReloadFailed"]
+    assert rule["expr"] == "increase(gateway_auth_reload_failures_total[5m]) > 0"
+    assert (ROOT / "docs/runbooks/GatewayAuthReloadFailed.md").is_file()
+
+
+def test_gateway_needs_external_credentials_in_deploy_only(tmp_path, monkeypatch):
+    import gateway.app
+
+    deployment = yaml.safe_load((DEPLOY / "gateway.yaml").read_text(encoding="utf-8"))
+    demo = ROOT / "configs/gateway.yaml"
+    assert "demo only" in demo.read_text(encoding="utf-8").splitlines()[0].lower()
+    assert load_config(demo).auth == "off"
+    path = tmp_path / "gateway.yaml"
+    keys_path = tmp_path / "tenants.yaml"
+    deployment.update(tenants_file=str(keys_path), slos_path=str(ROOT / "configs/slos.yaml"),
+                      log_path=str(tmp_path / "requests.jsonl"))
+    path.write_text(yaml.safe_dump(deployment), encoding="utf-8")
+    with pytest.raises(ValueError, match="Gateway tenant key file"):
+        load_config(path)
+    keys_path.write_text("tenants: []\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="at least one key"):
+        load_config(path)
+    first, second = token_urlsafe(), token_urlsafe()
+    def write_keys(destination, key):
+        config = {"tenants": [{"name": "alpha", "keys": [entry(key)]}]}
+        destination.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    write_keys(keys_path, first)
+    monkeypatch.setattr(gateway.app, "AUTH_RELOAD_SECONDS", 0.03)
+
+    async def run():
+        async with serve(mock_app()) as upstream:
+            deployment["upstream_url"] = upstream
+            path.write_text(yaml.safe_dump(deployment), encoding="utf-8")
+            demo_config = replace(load_config(demo), upstream_url=upstream, log_path=tmp_path / "demo.jsonl")
+            async with serve(create_app(demo_config)) as url, aiohttp.ClientSession() as client:
+                assert (await post(client, url))[0] == 200
+            async with serve(create_app(load_config(path))) as url, aiohttp.ClientSession() as client:
+                assert (await post(client, url))[0] == 401
+                assert (await post(client, url, first))[0] == 200
+                replacement = keys_path.with_suffix(".new")
+                write_keys(replacement, second)
+                replacement.replace(keys_path)
+                async with asyncio.timeout(4):
+                    while (await post(client, url, second))[0] != 200:
+                        await asyncio.sleep(0.02)
+                assert (await post(client, url, first))[0] == 401
+    asyncio.run(run())
