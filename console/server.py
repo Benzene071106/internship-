@@ -36,6 +36,8 @@ sys.path.insert(0, str(ROOT))
 from console.auth import ConsoleAuth
 
 AUTH_RELOAD_SECONDS = 5
+from audit.secrets import read_secret
+
 STATIC = Path(__file__).resolve().parent / "static"
 SHAPES = [(256, 64), (256, 512), (2048, 64), (2048, 512)]
 PREDICTIVE = "HostDiskWillFillIn4h|HostMemoryWillExhaustIn1h|KVCacheWillSaturateIn10m|RequestQueueBuilding"
@@ -90,8 +92,8 @@ class Prometheus:
             raise ValueError("Use a file for the Prometheus credential")
         self.url = url.rstrip("/")
         self.auth = None
-        if user and password_file:
-            password = Path(password_file).read_text(encoding="utf-8").strip()
+        password = read_secret("PROM_PASSWORD", file_path=password_file)
+        if user and password is not None:
             self.auth = aiohttp.BasicAuth(user, password)
         self.label = "Grafana Cloud" if "grafana.net" in (endpoint.hostname or "") else endpoint.hostname
 

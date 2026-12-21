@@ -48,4 +48,4 @@ ops = [
 twinpipe = "twinpipe.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["twinpipe*", "gateway*", "replay*", "b200*", "incidents*"]
+include = ["audit*", "twinpipe*", "gateway*", "replay*", "b200*", "incidents*"]

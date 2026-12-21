@@ -29,3 +29,20 @@ groups:
         annotations:
           summary: "{{ $labels.group }}: requests in flight but none completed for 2 minutes"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
+
+      - alert: GatewayAuditDropping
+        expr: (increase(gateway_audit_dropped_total[5m]) > 0) or (increase(gateway_audit_rotation_failures_total[5m]) > 0)
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Gateway audit records dropped or rotation failed"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditDropping.md
+
+      - alert: GatewayAuditRotating
+        # Counter extrapolation can turn exactly three rotations into a fractional value above three.
+        expr: round(increase(gateway_audit_rotations_total[24h])) > 3
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Gateway audit rotated more than three times in 24 hours"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditRotating.md

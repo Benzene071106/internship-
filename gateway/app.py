@@ -1,12 +1,13 @@
 from dataclasses import dataclass, field
-from asyncio import CancelledError, create_task, sleep, to_thread
+from asyncio import Lock, CancelledError, create_task, sleep, to_thread
+from collections import deque
 from contextlib import suppress
 import json
 import logging
 import math
 import os
 from pathlib import Path
-from time import perf_counter, time
+from time import monotonic, perf_counter, time
 from uuid import uuid4
 
 import aiohttp
@@ -15,6 +16,8 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, gene
 from prometheus_client.exposition import CONTENT_TYPE_LATEST
 import yaml
 
+from audit.log import AuditFull, append
+from audit.secrets import read_secret
 from b200.functional_mode import MARKERS
 
 from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
@@ -134,8 +137,21 @@ class Gateway:
             "Tenant configuration reload failures that kept the previous configuration",
             registry=self.registry,
         )
+        self.audit_suppressed = Counter("gateway_audit_suppressed_total", "Throttled gateway audit records",
+                                        ("reason",), registry=self.registry)
+        self.audit_dropped = Counter("gateway_audit_dropped_total", "Gateway audit records that could not be written",
+                                     registry=self.registry)
+        self.audit_rotations = Counter("gateway_audit_rotations_total", "Completed gateway audit rotations",
+                                       registry=self.registry)
+        self.audit_rotation_failures = Counter("gateway_audit_rotation_failures_total", "Failed gateway audit rotations",
+                                               registry=self.registry)
+        self.last_rejection_audit = {}
+        self.rotation_failed = False
+        self.audit_lock = Lock()
+        self.pending_reloads = deque()
         for reason in REASONS:
             self.auth_rejected.labels(reason)
+            self.audit_suppressed.labels(reason)
         self.latency = {
             metric: Histogram(f"gateway_{metric}_seconds", f"Gateway {metric.upper()} in seconds",
                               ("group", "probe"), buckets=edges, registry=self.registry)
@@ -164,6 +180,51 @@ class Gateway:
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
                               registry=self.registry)
 
+    def report_rotation(self, success):
+        if success:
+            self.audit_rotations.inc()
+            self.rotation_failed = False
+        else:
+            self.audit_rotation_failures.inc()
+            if not self.rotation_failed:
+                logging.getLogger(__name__).error("Gateway audit rotation failed")
+                self.rotation_failed = True
+
+    async def write_audit(self, actor, action, outcome):
+        try:
+            await to_thread(append, self.audit_path, actor=actor, action=action, target="gateway",
+                            outcome=outcome, max_bytes=self.audit_max_bytes, keep=self.audit_keep,
+                            on_rotation=self.report_rotation)
+            return True
+        except AuditFull:
+            return False
+        except (OSError, ValueError):
+            logging.getLogger(__name__).error("Gateway authentication audit write failed")
+            return False
+
+    async def auth_audit(self, actor, action, outcome):
+        if not self.audit_path:
+            return
+        if action == "auth_rejected":
+            slot = outcome, actor
+            now = monotonic()
+            previous = self.last_rejection_audit.get(slot)
+            if previous is not None and now - previous < 1:
+                self.audit_suppressed.labels(outcome).inc()
+                return
+            self.last_rejection_audit[slot] = now
+
+        async with self.audit_lock:
+            if action == "key_reload":
+                self.pending_reloads.append(outcome)
+            # If even the active file was unwritable, retry pending reloads before new requests.
+            while self.pending_reloads:
+                if not await self.write_audit("service", "key_reload", self.pending_reloads[0]):
+                    break
+                self.pending_reloads.popleft()
+            if action == "auth_rejected" and not await self.write_audit(actor, action, outcome):
+                self.audit_dropped.inc()
+
     async def reload_tenants(self):
         path = self.config.source
         version = self.config.source_version
@@ -178,17 +239,36 @@ class Gateway:
                 if data.get("auth", "required") != "required":
                     raise ValueError("Changing authentication mode requires a restart")
                 self.credentials = parse_tenants(data.get("tenants", []))
+                actors = {"anonymous"} | {credential.tenant for credential in self.credentials}
+                self.last_rejection_audit = {
+                    slot: seen for slot, seen in self.last_rejection_audit.items() if slot[1] in actors
+                }
                 version = current
             except (OSError, ValueError):
                 self.auth_reload_failures.inc()
                 logger.error("Gateway tenant reload failed; keeping previous configuration")
+                await self.auth_audit("service", "key_reload", "failed")
+            else:
+                await self.auth_audit("service", "key_reload", "ok")
 
     async def resources(self, app):
         if self.config.auth == "off":
             logging.getLogger(__name__).warning("Gateway authentication is off")
         if self.test_delay_s:
             logging.getLogger(__name__).warning("TEST DELAY ACTIVE")
-        key = os.environ.get("OPS_API_KEY")
+        key = read_secret("OPS_API_KEY")
+        self.audit_path = os.environ.get("OPS_AUDIT_LOG")
+        for setting, default, attr in (
+            ("OPS_AUDIT_MAX_BYTES", 64 * 1024 * 1024, "audit_max_bytes"),
+            ("OPS_AUDIT_KEEP", 5, "audit_keep"),
+        ):
+            try:
+                value = int(os.environ.get(setting, default))
+                if value <= 0:
+                    raise ValueError
+            except ValueError:
+                raise ValueError(f"{setting} must be a positive integer") from None
+            setattr(self, attr, value)
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         headers["Accept-Encoding"] = "identity"
         self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -282,6 +362,11 @@ class Gateway:
                 digest_hex = digest.hex()
             if reason is not None:
                 self.auth_rejected.labels(reason).inc()
+                if self.audit_path:
+                    actor = "anonymous"
+                    if reason in {"scope", "group_mismatch"} and token not in group and digest_hex not in group.lower():
+                        actor = group
+                    await self.auth_audit(actor, "auth_rejected", reason)
                 if reason in {"scope", "group_mismatch"}:
                     return web.json_response({"error": {"message": "Forbidden"}}, status=403)
                 return web.json_response({"error": {"message": "Authentication required"}}, status=401,

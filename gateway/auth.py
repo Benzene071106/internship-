@@ -100,8 +100,8 @@ def authenticate(credentials, token, claimed_groups, now):
             or (matched.not_after is not None and now >= matched.not_after)):
         return None, "expired", digest
     if "infer" not in matched.scopes:
-        return None, "scope", digest
+        return matched.tenant, "scope", digest
     if any(group != matched.tenant for group in claimed_groups):
-        return None, "group_mismatch", digest
+        return matched.tenant, "group_mismatch", digest
     return matched.tenant, None, digest
 
