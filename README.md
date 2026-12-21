@@ -200,7 +200,9 @@ Replace the key file atomically to rotate or revoke keys. The Console checks it 
 
 ## Authentication audit and file-backed secrets
 
-Set `OPS_AUDIT_LOG` to a file in a private writable directory to record gateway authentication rejections and key reload outcomes. Entries use fixed event labels and anonymous or service actors. The gateway logs a generic message if a write fails. Use directory ACLs on Windows and a private directory on Unix, where the audit file uses mode `0600`.
+Set `OPS_AUDIT_LOG` to a file in a private writable directory to record gateway authentication rejections and key reload outcomes. Entries use fixed event labels and anonymous, service, or authenticated tenant actors. Only scope and group-mismatch rejections include a tenant. The gateway logs a generic message if a write fails. Use directory ACLs on Windows and a private directory on Unix, where the audit file uses mode `0600`.
+
+The gateway records at most one rejected request per reason per second per process. `gateway_audit_suppressed_total{reason}` counts suppressed records. Key reload outcomes bypass throttling. `OPS_AUDIT_MAX_BYTES` defaults to 64 MiB. If the next record would exceed the limit, audit writes stop for the process, one generic error is logged, and `gateway_audit_dropped_total` counts records discarded at the limit. The gateway keeps serving requests. Audit rotation is out of scope.
 
 Run `python -m audit.verify <file>` on a finished log or a stable snapshot. Save the printed head hash and record count independently. Verify against them with `python -m audit.verify <file> --expect-head <hash> --expect-count N`. The unkeyed chain detects accidental damage and partial edits by someone who does not rewrite the whole file. Removing complete records from the end goes undetected without a saved checkpoint. Someone who can write the file can recompute the entire chain. Console authentication audit events are pending.
 

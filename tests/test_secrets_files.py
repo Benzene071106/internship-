@@ -77,3 +77,33 @@ def test_console_keeps_existing_password_file_and_rejects_conflict(tmp_path, mon
         create_app()
     monkeypatch.delenv("PROM_PASSWORD")
     assert create_app()["prom"].auth.password == " sample "
+
+
+def test_rotated_webhook_file_used_on_next_send(tmp_path, monkeypatch):
+    from aiohttp import web
+
+    from incidents.notify import WebhookChannel
+    from test_gateway import serve
+
+    path = tmp_path / "webhook"
+    monkeypatch.setenv("TEST_WEBHOOK_FILE", str(path))
+
+    async def run():
+        seen = []
+
+        async def hook(request):
+            seen.append(request.path)
+            return web.Response()
+
+        receiver = web.Application()
+        receiver.router.add_post("/{route}", hook)
+        async with serve(receiver) as url:
+            path.write_text(url + "/first\n", encoding="utf-8")
+            channel = WebhookChannel("TEST_WEBHOOK")
+            await channel.send("subject", "message", None)
+            replacement = path.with_suffix(".new")
+            replacement.write_text(url + "/second\n", encoding="utf-8")
+            replacement.replace(path)
+            await channel.send("subject", "message", None)
+        assert seen == ["/first", "/second"]
+    asyncio.run(run())

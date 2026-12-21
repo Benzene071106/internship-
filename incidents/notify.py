@@ -23,7 +23,7 @@ from email.message import EmailMessage
 import json
 from pathlib import Path
 
-from audit.secrets import read_secret
+from audit.secrets import read_secret, secret_file
 import smtplib
 import sys
 import time
@@ -234,7 +234,7 @@ class WebhookChannel:
 
     def __init__(self, url_env, style="slack", timeout_s=5.0):
         self.url_env, self.style, self.timeout_s = url_env, style, timeout_s
-        self.url = read_secret(url_env)
+        secret_file(url_env)
 
     def body(self, subject, text, incident):
         if self.style == "discord":
@@ -246,11 +246,12 @@ class WebhookChannel:
     async def send(self, subject, text, incident):
         import aiohttp
 
-        if not self.url:
+        url = read_secret(self.url_env)
+        if not url:
             raise RuntimeError(f"webhook URL env var {self.url_env} is not set")
         timeout = aiohttp.ClientTimeout(total=self.timeout_s)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(self.url, json=self.body(subject, text, incident)) as response:
+            async with session.post(url, json=self.body(subject, text, incident)) as response:
                 if response.status >= 300:
                     raise RuntimeError(f"webhook returned HTTP {response.status}")
 
@@ -260,8 +261,10 @@ class EmailChannel:
                  starttls=True, timeout_s=10.0, smtp_factory=smtplib.SMTP):
         self.host, self.port, self.sender = host, int(port), sender
         self.recipients = list(recipients)
-        self.user = read_secret(user_env) if user_env else None
-        self.password = read_secret(password_env) if password_env else None
+        self.user_env, self.password_env = user_env, password_env
+        for name in (user_env, password_env):
+            if name:
+                secret_file(name)
         self.starttls, self.timeout_s, self.smtp_factory = starttls, timeout_s, smtp_factory
 
     def _send_blocking(self, subject, text):
@@ -271,8 +274,10 @@ class EmailChannel:
         with self.smtp_factory(self.host, self.port, timeout=self.timeout_s) as smtp:
             if self.starttls:
                 smtp.starttls()
-            if self.user:
-                smtp.login(self.user, self.password or "")
+            user = read_secret(self.user_env) if self.user_env else None
+            if user:
+                password = read_secret(self.password_env) if self.password_env else None
+                smtp.login(user, password or "")
             smtp.send_message(message)
 
     async def send(self, subject, text, incident):

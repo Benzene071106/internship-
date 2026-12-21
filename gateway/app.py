@@ -6,7 +6,7 @@ import logging
 import math
 import os
 from pathlib import Path
-from time import perf_counter, time
+from time import monotonic, perf_counter, time
 from uuid import uuid4
 
 import aiohttp
@@ -15,7 +15,7 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, gene
 from prometheus_client.exposition import CONTENT_TYPE_LATEST
 import yaml
 
-from audit.log import append
+from audit.log import AuditFull, append
 from audit.secrets import read_secret
 from b200.functional_mode import MARKERS
 
@@ -136,8 +136,15 @@ class Gateway:
             "Tenant configuration reload failures that kept the previous configuration",
             registry=self.registry,
         )
+        self.audit_suppressed = Counter("gateway_audit_suppressed_total", "Throttled gateway audit records",
+                                        ("reason",), registry=self.registry)
+        self.audit_dropped = Counter("gateway_audit_dropped_total", "Gateway audit records dropped at the size limit",
+                                     registry=self.registry)
+        self.last_rejection_audit = {}
+        self.audit_full = False
         for reason in REASONS:
             self.auth_rejected.labels(reason)
+            self.audit_suppressed.labels(reason)
         self.latency = {
             metric: Histogram(f"gateway_{metric}_seconds", f"Gateway {metric.upper()} in seconds",
                               ("group", "probe"), buckets=edges, registry=self.registry)
@@ -169,9 +176,24 @@ class Gateway:
     async def auth_audit(self, actor, action, outcome):
         if not self.audit_path:
             return
+        if action == "auth_rejected":
+            now = monotonic()
+            previous = self.last_rejection_audit.get(outcome)
+            if previous is not None and now - previous < 1:
+                self.audit_suppressed.labels(outcome).inc()
+                return
+            self.last_rejection_audit[outcome] = now
+        if self.audit_full:
+            self.audit_dropped.inc()
+            return
         try:
             await to_thread(append, self.audit_path, actor=actor, action=action,
-                            target="gateway", outcome=outcome)
+                            target="gateway", outcome=outcome, max_bytes=self.audit_max_bytes)
+        except AuditFull:
+            self.audit_dropped.inc()
+            if not self.audit_full:
+                self.audit_full = True
+                logging.getLogger(__name__).error("Gateway audit size limit reached; audit writes stopped")
         except (OSError, ValueError):
             logging.getLogger(__name__).error("Gateway authentication audit write failed")
 
@@ -204,6 +226,12 @@ class Gateway:
             logging.getLogger(__name__).warning("TEST DELAY ACTIVE")
         key = read_secret("OPS_API_KEY")
         self.audit_path = os.environ.get("OPS_AUDIT_LOG")
+        try:
+            self.audit_max_bytes = int(os.environ.get("OPS_AUDIT_MAX_BYTES", 64 * 1024 * 1024))
+            if self.audit_max_bytes <= 0:
+                raise ValueError
+        except ValueError:
+            raise ValueError("OPS_AUDIT_MAX_BYTES must be a positive integer") from None
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         headers["Accept-Encoding"] = "identity"
         self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -298,7 +326,10 @@ class Gateway:
             if reason is not None:
                 self.auth_rejected.labels(reason).inc()
                 if self.audit_path:
-                    await self.auth_audit("anonymous", "auth_rejected", reason)
+                    actor = "anonymous"
+                    if reason in {"scope", "group_mismatch"} and token not in group and digest_hex not in group.lower():
+                        actor = group
+                    await self.auth_audit(actor, "auth_rejected", reason)
                 if reason in {"scope", "group_mismatch"}:
                     return web.json_response({"error": {"message": "Forbidden"}}, status=403)
                 return web.json_response({"error": {"message": "Authentication required"}}, status=401,
