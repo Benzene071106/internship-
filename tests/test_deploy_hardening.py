@@ -38,7 +38,7 @@ def test_tls_only_publishes_proxy_and_drops_forwarded_client_claims():
     config = (DEPLOY / "nginx.conf").read_text(encoding="utf-8")
     for directive in (
         "listen 8443 ssl;", "return 308 https://localhost:18443$request_uri;",
-        "add_header Strict-Transport-Security", "proxy_set_header X-Forwarded-For $remote_addr;",
+        'add_header Strict-Transport-Security "max-age=300" always;', "proxy_set_header X-Forwarded-For $remote_addr;",
         'proxy_set_header Forwarded "";', "proxy_buffering off;", "access_log off;",
         "location / { return 404; }",
     ):
