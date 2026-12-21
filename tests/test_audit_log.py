@@ -183,25 +183,83 @@ def test_gateway_throttles_audit_per_outcome(tmp_path, monkeypatch):
     asyncio.run(run())
 
 
-def test_audit_cap_drops_records_and_gateway_keeps_serving(tmp_path, monkeypatch, caplog):
+def test_rotation_failure_keeps_gateway_live_and_retries(tmp_path, monkeypatch, caplog):
+    import audit.log as log
+    import gateway.app as app
+    import yaml
+
     path = tmp_path / "audit"
     monkeypatch.setenv("OPS_AUDIT_LOG", str(path))
     monkeypatch.setenv("OPS_AUDIT_MAX_BYTES", "350")
+    monkeypatch.setattr(app, "AUTH_RELOAD_SECONDS", 0.03)
     keys = {tenant: token_urlsafe() for tenant in ("alpha", "beta")}
-    wrong = token_urlsafe()
+    good_rotate = getattr(log, "rotate", None)
+    def unavailable(*args):
+        raise PermissionError
+    monkeypatch.setattr(log, "rotate", unavailable, raising=False)
 
     async def run():
-        async with gateway(tmp_path, keys) as (client, url, _, _):
-            assert (await post(client, url, wrong))[0] == 401
-            first = path.read_bytes()
-            assert first and len(first) < 350
+        async with gateway(tmp_path, keys) as (client, url, config, data):
+            assert (await post(client, url, token_urlsafe()))[0] == 401
             assert (await post(client, url))[0] == 401
-            for group in ("other", "wrong"):
-                assert (await post(client, url, keys["alpha"], headers={"X-Group": group}))[0] == 403
+            assert (await post(client, url, keys["alpha"], headers={"X-Group": "other"}))[0] == 403
             assert (await post(client, url, keys["alpha"]))[0] == 200
-            assert path.read_bytes() == first
             assert await counter(client, url, "gateway_audit_dropped_total") == 2
-            assert caplog.text.count("Gateway audit size limit reached") == 1
+            assert await counter(client, url, "gateway_audit_rotation_failures_total") == 2
+            assert caplog.text.count("Gateway audit rotation failed") == 1
+            replacement = config.with_suffix(".new")
+            replacement.write_text(yaml.safe_dump(data), encoding="utf-8")
+            replacement.replace(config)
+            async with asyncio.timeout(4):
+                while b'"action":"key_reload"' not in path.read_bytes():
+                    await asyncio.sleep(0.02)
+            assert await counter(client, url, "gateway_audit_dropped_total") == 2
+            monkeypatch.setattr(log, "rotate", good_rotate)
+            # The revoked/expired reasons are unnecessary here: a new actor creates an independent slot.
+            assert (await post(client, url, keys["beta"], headers={"X-Group": "other"}))[0] == 403
+            assert await counter(client, url, "gateway_audit_rotations_total") == 1
+            assert b'"action":"key_reload"' in path.with_suffix(".1").read_bytes()
+    asyncio.run(run())
+
+
+def test_rotation_continues_chain_and_bounds_kept_files(tmp_path):
+    from audit.log import append, verify
+
+    path = tmp_path / "audit"
+    kwargs = {"actor": "service", "action": "key_reload", "target": "gateway", "outcome": "ok"}
+    head = append(path, max_bytes=350, keep=2, **kwargs)
+    next_head = append(path, max_bytes=350, keep=2, **kwargs)
+    assert verify(path.with_suffix(".1")) == (head, 1)
+    assert command(path).returncode == 1
+    result = command(path, "--prev-head", head, "--expect-head", next_head, "--expect-count", "1")
+    assert result.returncode == 0
+    for _ in range(3):
+        append(path, max_bytes=350, keep=2, **kwargs)
+    assert sorted(p.name for p in tmp_path.glob("audit.[0-9]*")) == ["audit.1", "audit.2"]
+
+
+def test_rejection_slots_per_tenant_and_reload_survives_flood(tmp_path, monkeypatch):
+    import gateway.app as app
+
+    path = tmp_path / "audit"
+    monkeypatch.setenv("OPS_AUDIT_LOG", str(path))
+    monkeypatch.setattr(app, "monotonic", lambda: 42)
+    monkeypatch.setattr(app, "AUTH_RELOAD_SECONDS", 0.03)
+    keys = {tenant: token_urlsafe() for tenant in ("alpha", "beta")}
+
+    async def run():
+        async with gateway(tmp_path, keys) as (client, url, config, data):
+            started = await asyncio.gather(*(
+                post(client, url, keys[tenant], headers={"X-Group": "other"})
+                for tenant in ("alpha", "beta") for _ in range(20)
+            ))
+            assert all(status == 403 for status, _ in started)
+            config.write_text("tenants: [", encoding="utf-8")
+            async with asyncio.timeout(4):
+                while path.read_bytes().count(b'"action":"key_reload"') < 2:
+                    await asyncio.sleep(0.02)
+        rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+        assert sorted(row["actor"] for row in rows if row["action"] == "auth_rejected") == ["alpha", "beta"]
     asyncio.run(run())
 
 

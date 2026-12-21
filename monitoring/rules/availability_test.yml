@@ -67,3 +67,41 @@ tests:
       - eval_time: 10m
         alertname: GatewayStalled
         exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'gateway_audit_dropped_total{instance="drops"}'
+        values: '0+0x4 1+0x3'
+      - series: 'gateway_audit_rotation_failures_total{instance="failures"}'
+        values: '0+0x4 1+0x3'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: GatewayAuditDropping
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: GatewayAuditDropping
+        exp_alerts:
+          - exp_labels: {instance: drops, severity: ticket}
+            exp_annotations:
+              summary: "Gateway audit records dropped or rotation failed"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditDropping.md
+          - exp_labels: {instance: failures, severity: ticket}
+            exp_annotations:
+              summary: "Gateway audit records dropped or rotation failed"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditDropping.md
+
+  - interval: 1h
+    input_series:
+      - series: 'gateway_audit_rotations_total{instance="gateway"}'
+        values: '0+0x23 3 4'
+    alert_rule_test:
+      - eval_time: 23h
+        alertname: GatewayAuditRotating
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: GatewayAuditRotating
+        exp_alerts:
+          - exp_labels: {instance: gateway, severity: ticket}
+            exp_annotations:
+              summary: "Gateway audit rotated more than three times in 24 hours"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditRotating.md

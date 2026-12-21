@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
-from asyncio import CancelledError, create_task, sleep, to_thread
+from asyncio import Lock, CancelledError, create_task, sleep, to_thread
+from collections import deque
 from contextlib import suppress
 import json
 import logging
@@ -138,10 +139,16 @@ class Gateway:
         )
         self.audit_suppressed = Counter("gateway_audit_suppressed_total", "Throttled gateway audit records",
                                         ("reason",), registry=self.registry)
-        self.audit_dropped = Counter("gateway_audit_dropped_total", "Gateway audit records dropped at the size limit",
+        self.audit_dropped = Counter("gateway_audit_dropped_total", "Gateway audit records that could not be written",
                                      registry=self.registry)
+        self.audit_rotations = Counter("gateway_audit_rotations_total", "Completed gateway audit rotations",
+                                       registry=self.registry)
+        self.audit_rotation_failures = Counter("gateway_audit_rotation_failures_total", "Failed gateway audit rotations",
+                                               registry=self.registry)
         self.last_rejection_audit = {}
-        self.audit_full = False
+        self.rotation_failed = False
+        self.audit_lock = Lock()
+        self.pending_reloads = deque()
         for reason in REASONS:
             self.auth_rejected.labels(reason)
             self.audit_suppressed.labels(reason)
@@ -173,29 +180,50 @@ class Gateway:
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
                               registry=self.registry)
 
+    def report_rotation(self, success):
+        if success:
+            self.audit_rotations.inc()
+            self.rotation_failed = False
+        else:
+            self.audit_rotation_failures.inc()
+            if not self.rotation_failed:
+                logging.getLogger(__name__).error("Gateway audit rotation failed")
+                self.rotation_failed = True
+
+    async def write_audit(self, actor, action, outcome):
+        try:
+            await to_thread(append, self.audit_path, actor=actor, action=action, target="gateway",
+                            outcome=outcome, max_bytes=self.audit_max_bytes, keep=self.audit_keep,
+                            on_rotation=self.report_rotation)
+            return True
+        except AuditFull:
+            return False
+        except (OSError, ValueError):
+            logging.getLogger(__name__).error("Gateway authentication audit write failed")
+            return False
+
     async def auth_audit(self, actor, action, outcome):
         if not self.audit_path:
             return
         if action == "auth_rejected":
+            slot = outcome, actor
             now = monotonic()
-            previous = self.last_rejection_audit.get(outcome)
+            previous = self.last_rejection_audit.get(slot)
             if previous is not None and now - previous < 1:
                 self.audit_suppressed.labels(outcome).inc()
                 return
-            self.last_rejection_audit[outcome] = now
-        if self.audit_full:
-            self.audit_dropped.inc()
-            return
-        try:
-            await to_thread(append, self.audit_path, actor=actor, action=action,
-                            target="gateway", outcome=outcome, max_bytes=self.audit_max_bytes)
-        except AuditFull:
-            self.audit_dropped.inc()
-            if not self.audit_full:
-                self.audit_full = True
-                logging.getLogger(__name__).error("Gateway audit size limit reached; audit writes stopped")
-        except (OSError, ValueError):
-            logging.getLogger(__name__).error("Gateway authentication audit write failed")
+            self.last_rejection_audit[slot] = now
+
+        async with self.audit_lock:
+            if action == "key_reload":
+                self.pending_reloads.append(outcome)
+            # If even the active file was unwritable, retry pending reloads before new requests.
+            while self.pending_reloads:
+                if not await self.write_audit("service", "key_reload", self.pending_reloads[0]):
+                    break
+                self.pending_reloads.popleft()
+            if action == "auth_rejected" and not await self.write_audit(actor, action, outcome):
+                self.audit_dropped.inc()
 
     async def reload_tenants(self):
         path = self.config.source
@@ -211,6 +239,10 @@ class Gateway:
                 if data.get("auth", "required") != "required":
                     raise ValueError("Changing authentication mode requires a restart")
                 self.credentials = parse_tenants(data.get("tenants", []))
+                actors = {"anonymous"} | {credential.tenant for credential in self.credentials}
+                self.last_rejection_audit = {
+                    slot: seen for slot, seen in self.last_rejection_audit.items() if slot[1] in actors
+                }
                 version = current
             except (OSError, ValueError):
                 self.auth_reload_failures.inc()
@@ -226,12 +258,17 @@ class Gateway:
             logging.getLogger(__name__).warning("TEST DELAY ACTIVE")
         key = read_secret("OPS_API_KEY")
         self.audit_path = os.environ.get("OPS_AUDIT_LOG")
-        try:
-            self.audit_max_bytes = int(os.environ.get("OPS_AUDIT_MAX_BYTES", 64 * 1024 * 1024))
-            if self.audit_max_bytes <= 0:
-                raise ValueError
-        except ValueError:
-            raise ValueError("OPS_AUDIT_MAX_BYTES must be a positive integer") from None
+        for setting, default, attr in (
+            ("OPS_AUDIT_MAX_BYTES", 64 * 1024 * 1024, "audit_max_bytes"),
+            ("OPS_AUDIT_KEEP", 5, "audit_keep"),
+        ):
+            try:
+                value = int(os.environ.get(setting, default))
+                if value <= 0:
+                    raise ValueError
+            except ValueError:
+                raise ValueError(f"{setting} must be a positive integer") from None
+            setattr(self, attr, value)
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         headers["Accept-Encoding"] = "identity"
         self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
