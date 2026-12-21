@@ -29,13 +29,13 @@ def factor(load, knots=KNOTS):
             return y0 + (y1 - y0) * (load - x0) / (x1 - x0)
 
 
-def f2_verdict(pairs, old_factor=None, knots=KNOTS, targets=TARGETS):
-    """pairs: (Point, F1 point prediction). Conditions 1 to 4 of the preregistration."""
+def f2_verdict(pairs, old_factor=None, knots=KNOTS, targets=TARGETS, knots_for=None):
+    """pairs: (Point, F1 point prediction). Conditions 1 to 4 of the preregistration. knots_for(point) gives per-shape knots."""
     if len(pairs) != CELLS:
         raise ValueError(f"F2 scoring needs {CELLS} cells")
     rows = []
     for p, pred in pairs:
-        u = factor(p.load, knots)
+        u = factor(p.load, knots_for(p) if knots_for else knots)
         rows.append({"shape": p.shape, "c": p.c, "load": round(p.load, 3), "actual_p95_s": p.ttft,
                      "predicted_p95_s": pred, "upper_s": None if u is None else pred * u,
                      "old_upper_s": None if old_factor is None else pred * max(1.0, old_factor)})

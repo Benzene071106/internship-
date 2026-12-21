@@ -33,6 +33,9 @@ D_SEED = 47
 # Tier E (docs/evidence/f2_v2_prereg.md): five shapes never measured, inside the validated region, for the F2 v2 test.
 E_SHAPES = ((384, 256), (640, 512), (1152, 128), (1536, 576), (2048, 256))
 E_SEED = 53
+# Tier F (docs/evidence/f2_v3_prereg.md): five shapes never measured, inside the fit region (prompt 384..2048, output 64..640), for the F2 v3 test.
+F_SHAPES = ((2048, 576), (384, 640), (1024, 448), (1792, 192), (768, 256))
+F_SEED = 59
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 WARMUP = 30
 MEASUREMENT = 240
@@ -60,7 +63,7 @@ class Cell:
 def schedule(tokens, tier):
     if type(tokens) is not int or tokens <= 0:
         raise ValueError("startup KV token count must be a positive integer")
-    if tier not in ("A", "B", "C", "D", "E"):
+    if tier not in ("A", "B", "C", "D", "E", "F"):
         raise ValueError("unknown tier")
     if tier == "D":
         plan = [(shape, Fraction(1)) for shape in OOD_SHAPES] + [(s_, Fraction(str(r))) for s_, r in OOD_LOADS + CONTROLS]
@@ -71,8 +74,8 @@ def schedule(tokens, tier):
             cells.append(Cell(shape, D_SEED, float(ratio), level, float(capacity)))
         random.Random(D_SEED).shuffle(cells)
         return cells
-    if tier in ("C", "E"):
-        shapes, seed = (FRESH, FRESH_SEED) if tier == "C" else (E_SHAPES, E_SEED)
+    if tier in ("C", "E", "F"):
+        shapes, seed = {"C": (FRESH, FRESH_SEED), "E": (E_SHAPES, E_SEED), "F": (F_SHAPES, F_SEED)}[tier]
         cells = []
         for shape in shapes:
             capacity = Fraction(tokens, sum(shape))
@@ -418,7 +421,7 @@ def collect(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E"), default="A")
+    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F"), default="A")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--kv-cache-tokens", type=int)
     parser.add_argument("--max-seqs", type=int)
