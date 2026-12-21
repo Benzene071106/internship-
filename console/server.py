@@ -25,6 +25,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
+from urllib.parse import urlsplit
 
 import aiohttp
 from aiohttp import web
@@ -32,6 +33,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from console.auth import ConsoleAuth
+
+AUTH_RELOAD_SECONDS = 5
 STATIC = Path(__file__).resolve().parent / "static"
 SHAPES = [(256, 64), (256, 512), (2048, 64), (2048, 512)]
 PREDICTIVE = "HostDiskWillFillIn4h|HostMemoryWillExhaustIn1h|KVCacheWillSaturateIn10m|RequestQueueBuilding"
@@ -81,16 +85,19 @@ RANGES = {
 
 class Prometheus:
     def __init__(self, url, user=None, password_file=None):
+        endpoint = urlsplit(url)
+        if endpoint.username is not None or endpoint.password is not None:
+            raise ValueError("Use a file for the Prometheus credential")
         self.url = url.rstrip("/")
         self.auth = None
         if user and password_file:
             password = Path(password_file).read_text(encoding="utf-8").strip()
             self.auth = aiohttp.BasicAuth(user, password)
-        self.label = "Grafana Cloud" if "grafana.net" in self.url else self.url
+        self.label = "Grafana Cloud" if "grafana.net" in (endpoint.hostname or "") else endpoint.hostname
 
     async def _get(self, session, path, params):
         try:
-            async with session.get(self.url + path, params=params, auth=self.auth,
+            async with session.get(self.url + path, params=params, auth=self.auth, allow_redirects=False,
                                    timeout=aiohttp.ClientTimeout(total=8)) as response:
                 if response.status != 200:
                     return None
@@ -184,23 +191,37 @@ def blame_example():
 async def state(request):
     prom: Prometheus = request.app["prom"]
     session = request.app["session"]
-    names, exprs = zip(*INSTANT.items())
-    values = await asyncio.gather(*(prom.instant(session, e) for e in exprs))
-    vectors = dict(zip(VECTORS, await asyncio.gather(*(prom.instant(session, e) for e in VECTORS.values()))))
-    ranges = dict(zip(RANGES, await asyncio.gather(*(prom.range(session, e) for e in RANGES.values()))))
+    tenant = request["tenant"]
+    names = INSTANT if tenant is None else ()
+    values = await asyncio.gather(*(prom.instant(session, INSTANT[name]) for name in names))
+    vector_names = [key for key in VECTORS if tenant is None or key != "predictive"]
+    vectors = dict(zip(vector_names, await asyncio.gather(
+        *(prom.instant(session, VECTORS[key]) for key in vector_names)
+    )))
+    ranges = dict(zip(RANGES, await asyncio.gather(
+        *(prom.range(session, e) for e in RANGES.values())
+    ))) if tenant is None else {}
     up = await prom.instant(session, "up")
     reachable = up is not None
-    jobs = sorted({r["metric"].get("job", "") for r in up or []})
+    jobs = sorted({r["metric"].get("job", "") for r in up or []}) if tenant is None else []
     out = {"source": prom.label, "reachable": reachable, "jobs": jobs, "time": time.time(),
            "now": {n: number(v) for n, v in zip(names, values)},
            "groups": {}, "alerts": [], "predictive": [], "history": {}, "slos": slo_targets()}
     for key in ("ttft_p95", "group_rate", "group_inflight", "group_tokens", "group_rejected"):
         for row in vectors[key] or []:
-            group = row["metric"].get("group", "?")
+            group = row["metric"].get("group")
+            if tenant is not None and group != tenant:
+                continue
+            group = group or "?"
             value = float(row["value"][1])
             out["groups"].setdefault(group, {})[key] = value if math.isfinite(value) else None
     out["alerts"] = [r["metric"] for r in vectors["alerts"] or []]
-    out["predictive"] = [r["metric"] for r in vectors["predictive"] or []]
+    if tenant is None:
+        out["predictive"] = [r["metric"] for r in vectors["predictive"] or []]
+    else:
+        out["alerts"] = [{key: labels[key] for key in ("alertname", "severity", "group") if key in labels}
+                         for labels in out["alerts"] if labels.get("group") == tenant]
+        out["slos"] = {tenant: out["slos"][tenant]} if tenant in out["slos"] else {}
     for key, rows in ranges.items():
         out["history"][key] = [[float(t), float(v)] for t, v in rows[0]["values"]] if rows else []
     return web.json_response(out)
@@ -214,7 +235,7 @@ async def twin_whatif(request):
     q = request.query
     try:
         prompt, output, concurrency = int(q["prompt"]), int(q["output"]), int(q["concurrency"])
-        group = q.get("group", "ChatGPT-API log")
+        group = request["tenant"] or q.get("group", "ChatGPT-API log")
     except (KeyError, ValueError):
         raise web.HTTPBadRequest(text="prompt, output and concurrency must be integers")
     return web.json_response(await asyncio.to_thread(whatif, prompt, output, concurrency, group))
@@ -223,12 +244,19 @@ async def twin_whatif(request):
 async def twin_blame(request):
     try:
         return web.json_response(await asyncio.to_thread(blame_example))
-    except Exception as exc:  # noqa: BLE001 - surface, never fake
-        return web.json_response({"status": "UNAVAILABLE", "reason": str(exc)})
+    except Exception:
+        return web.json_response({"status": "UNAVAILABLE", "reason": "Blame fixture unavailable"})
 
 
 async def index(request):
     return web.FileResponse(STATIC / "index.html")
+
+
+async def sign_in(request):
+    page = (STATIC / "login.html").read_text(encoding="utf-8")
+    script = (STATIC / "session.js").read_text(encoding="utf-8")
+    return web.Response(text=page.replace("/* CONSOLE_SESSION_SCRIPT */", script),
+                        content_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 async def lifecycle(app):
@@ -238,16 +266,31 @@ async def lifecycle(app):
 
 
 def create_app(prom=None):
-    app = web.Application()
+    auth = ConsoleAuth(os.environ.get("OPS_CONSOLE_KEYS_FILE"))
+    app = web.Application(middlewares=[auth.middleware])
+
+    async def reload_keys(app):
+        task = asyncio.create_task(auth.reload(AUTH_RELOAD_SECONDS))
+        try:
+            yield
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    if auth.path:
+        app.cleanup_ctx.append(reload_keys)
     app["prom"] = prom or Prometheus(os.environ.get("PROM_URL", "http://127.0.0.1:9090"),
                                      os.environ.get("PROM_USER"), os.environ.get("PROM_PASSWORD_FILE"))
     app.cleanup_ctx.append(lifecycle)
-    app.router.add_get("/", index)
-    app.router.add_get("/api/state", state)
-    app.router.add_get("/api/twin/curves", twin_curves)
-    app.router.add_get("/api/twin/whatif", twin_whatif)
-    app.router.add_get("/api/twin/blame", twin_blame)
-    app.router.add_static("/static", STATIC)
+    app.router.add_get("/", index, name="index")
+    app.router.add_get("/api/state", state, name="state")
+    app.router.add_get("/api/twin/curves", twin_curves, name="curves")
+    app.router.add_get("/api/twin/whatif", twin_whatif, name="whatif")
+    app.router.add_get("/api/twin/blame", twin_blame, name="blame")
+    app.router.add_static("/static", STATIC, name="static")
+    app.router.add_get("/healthz", auth.health, name="healthz", allow_head=False)
+    app.router.add_get("/login", sign_in, name="sign_in", allow_head=False)
+    app.router.add_post("/login", auth.login, name="login")
     return app
 
 

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in ? Ops Console</title>
+  <style>
+    body { color-scheme: dark; margin: 0; background: #10131b; color: #e4e8f4; font: 1rem system-ui; }
+    main { max-width: 24rem; margin: 12vh auto; padding: 1.75rem; }
+    input, button { display: block; box-sizing: border-box; width: 100%; margin-top: .75rem; padding: .7rem; font: inherit; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Sign in to Ops Console</h1>
+  <form id="console-login" method="post" action="/login">
+    <label for="console-key">API key</label>
+    <input id="console-key" type="password" required autocomplete="off">
+    <button type="submit" disabled>Sign in</button>
+  </form>
+  <p id="console-auth-status" role="status"></p>
+</main>
+<script>/* CONSOLE_SESSION_SCRIPT */</script>
+</body>
+</html>
