@@ -92,6 +92,31 @@ urlopen(request, timeout=5).close()'
 check "gateway log volume receives records" wait_for "${demo[@]}" exec -T demo test -s /var/log/fleet/gateway/gateway.log
 check "mock backend log volume receives records" wait_for "${demo[@]}" exec -T demo test -s /var/log/fleet/mock-backend/mock-backend.log
 check "notifier log volume receives records" wait_for "${demo[@]}" exec -T notifier test -s /var/log/fleet/notifier/notifier.log
+# Passed as an argument, not on stdin, so that every retry runs the whole script.
+follow_links=$(cat <<'PY'
+import json
+import time
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+def get(url, **query):
+    with urlopen(url + ("?" + urlencode(query) if query else ""), timeout=5) as reply:
+        return json.load(reply)
+
+now = time.time()
+series = get("http://127.0.0.1:19090/api/v1/query_exemplars", query="gateway_ttft_seconds_bucket", start=now - 600, end=now)["data"]
+slowest = max((exemplar for one in series for exemplar in one["exemplars"]), key=lambda exemplar: float(exemplar["value"]))
+trace = slowest["labels"]["trace_id"]
+spans = get(f"http://127.0.0.1:16686/api/traces/{trace}")["data"][0]["spans"]
+assert {"gateway.proxy", "gateway.upstream"} <= {span["operationName"] for span in spans}
+logs = get("http://127.0.0.1:13100/loki/api/v1/query_range", query='{service="gateway"} |= "%s"' % trace,
+           start=int((now - 600) * 1e9))
+assert json.loads(logs["data"]["result"][0]["values"][0][1])["otel_trace_id"] == trace
+get("http://127.0.0.1:13000/api/health")
+print("trace", trace, "ttft_s", slowest["value"])
+PY
+)
+check "demo links a slow metric to its trace and its log line" wait_for python3 -c "$follow_links"
 check "demo has no permission or startup errors" bash -c '
   set -eo pipefail
   count=$("$@" logs --no-color | grep -Eic "permission denied|read-only file system|traceback|operation not permitted|panic:" || true)

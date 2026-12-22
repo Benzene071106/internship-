@@ -12,8 +12,8 @@ from uuid import uuid4
 
 import aiohttp
 from aiohttp import web
-from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
-from prometheus_client.exposition import CONTENT_TYPE_LATEST
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
+from prometheus_client.exposition import choose_encoder
 import yaml
 
 from audit.secrets import read_secret
@@ -274,8 +274,9 @@ class Gateway:
         return web.Response(status=200 if await self.replicas.healthy(self.session) else 503)
 
     async def metrics(self, request):
-        return web.Response(body=generate_latest(self.registry),
-                            headers={"Content-Type": CONTENT_TYPE_LATEST})
+        # Prometheus asks for OpenMetrics, the only format that carries exemplars.
+        encode, content_type = choose_encoder(request.headers.get("Accept", ""))
+        return web.Response(body=encode(self.registry), headers={"Content-Type": content_type})
 
     def metric_group(self, group):
         """Unauthenticated X-Group values must not create unbounded series (stress finding GW-ST-04)."""
@@ -314,7 +315,8 @@ class Gateway:
             self.record_shape(group, probe, record["prompt_tokens"], record["output_tokens"], requested_max)
             for metric, key in (("ttft", "ttft_s"), ("itl", "itl_mean_s"), ("e2e", "e2e_s")):
                 if record[key] is not None:
-                    self.latency[metric].labels(group, probe).observe(record[key])
+                    trace = record.get("otel_trace_id")
+                    self.latency[metric].labels(group, probe).observe(record[key], {"trace_id": trace} if trace else None)
         if self.functional:
             record.update(MARKERS)
         self.log.write(json.dumps(record) + "\n")

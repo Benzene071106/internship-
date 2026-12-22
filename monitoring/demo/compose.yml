@@ -98,6 +98,10 @@ services:
       - "127.0.0.1:18010:8010"
   prometheus:
     image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --enable-feature=exemplar-storage
     ports:
       - "127.0.0.1:19090:9090"
     volumes:
@@ -140,7 +144,7 @@ services:
     volumes:
       - ./provisioning:/etc/grafana/provisioning:ro
       - ./dashboards:/var/lib/grafana/demo-dashboards:ro
-    depends_on: [prometheus, loki]
+    depends_on: [prometheus, loki, jaeger]
 
 volumes:
   fleet-logs-gateway:

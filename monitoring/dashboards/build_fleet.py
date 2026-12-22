@@ -244,7 +244,7 @@ def build(*, dgx=False):
                                      {"id": "custom.fillOpacity", "value": 0},
                                      {"id": "custom.lineWidth", "value": 1}]}]
     panels += [
-        series("TTFT p95 by group (dashed: SLO)", [t(ttft_p95("", "$__rate_interval"), "{{group}}")] + slo_lines,
+        series("TTFT p95 by group (dashed: SLO)", [{**t(ttft_p95("", "$__rate_interval"), "{{group}}"), "exemplar": True}] + slo_lines,
                0, y, 10, 8, unit="s", minimum=0, overrides=slo_overrides, no_value="No traffic", fill=0,
                description="Gateway time to first token, p95. Dashed red lines are the targets in configs/slos.yaml"),
         series("Request rate by group", [t('sum by (group) (rate(gateway_requests_total{probe="0",status="ok"}'
