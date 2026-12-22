@@ -246,3 +246,9 @@ Outside every event: 0 incidents opened.
 | Recall (faults that paged) | 7/7 = 1.00 | 0.90 |
 | Precision (pages that belong to a fault) | 7/7 = 1.00 | 0.80 |
 | Pages per detected fault | 1.00 | 1.5 |
+
+## The same events with fair queueing on
+
+**PASS on both parts: 14 of 14 faults paged, no false page.** 22 December 2026, branch `scorecard/fair-queue` on a GitHub runner ([log](https://github.com/Benzene071106/internship-/actions/runs/51162290869), data: [original](scorecard_data/fair_queue_original.json), [new](scorecard_data/fair_queue_new.json)). The [fair queue](fair_queue.md) had a limit of 8 tokens, far below the suggested 16384, so that it could hold requests during the faults.
+
+The original events gave 1.29 pages per fault, against 1.00 in run 3 without the queue. The two extra pages came when the first token took 8 s, because waiting in the queue made it later still. The mark is 1.5.
