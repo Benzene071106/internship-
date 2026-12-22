@@ -204,3 +204,31 @@ tests:
               summary: "NVML can no longer read the GPU"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GPUHardwareError.md
       - {eval_time: 18m, alertname: GPUHardwareError, exp_alerts: []}
+
+
+  - interval: 15s
+    input_series:
+      - series: 'incident_api_rejections_total{instance="notifier",reason="unknown"}'
+        values: '0x20 1x40'
+      - series: 'incident_api_rejections_total{instance="notifier",reason="missing"}'
+        values: '0x60'
+      - series: 'incident_store_failures_total{instance="notifier"}'
+        values: '2x20 3x40'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: NotifierRejectingAlerts, exp_alerts: []}
+      - {eval_time: 5m, alertname: IncidentStoreFailing, exp_alerts: []}
+      - eval_time: 5m30s
+        alertname: NotifierRejectingAlerts
+        exp_alerts:
+          - exp_labels: {instance: notifier, severity: page}
+            exp_annotations:
+              summary: "The notifier rejected requests. If they came from Alertmanager, alerts are being lost."
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+      - eval_time: 5m30s
+        alertname: IncidentStoreFailing
+        exp_alerts:
+          - exp_labels: {instance: notifier, severity: ticket}
+            exp_annotations:
+              summary: "Incidents are kept in memory only, because the incident store cannot be written or read"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+      - {eval_time: 12m, alertname: NotifierRejectingAlerts, exp_alerts: []}

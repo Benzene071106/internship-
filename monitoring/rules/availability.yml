@@ -100,3 +100,22 @@ groups:
         annotations:
           summary: "The GPU driver reported an XID error: check nvml_last_xid"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GPUHardwareError.md
+
+  - name: notifier
+    rules:
+      - alert: NotifierRejectingAlerts
+        # Alertmanager does not retry a 401 or 403, so these alerts reached nobody.
+        expr: sum by (instance) (increase(incident_api_rejections_total[5m])) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "The notifier rejected requests. If they came from Alertmanager, alerts are being lost."
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+
+      - alert: IncidentStoreFailing
+        expr: increase(incident_store_failures_total[5m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Incidents are kept in memory only, because the incident store cannot be written or read"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md

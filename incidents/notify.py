@@ -24,6 +24,7 @@ import json
 from pathlib import Path
 
 from audit.secrets import read_secret, secret_file
+from incidents.auth import Keys
 from incidents.store import IncidentStore
 import smtplib
 import sys
@@ -381,7 +382,8 @@ class Notifier:
         return events
 
 
-def create_app(notifier):
+def create_app(notifier, keys=None):
+    """With keys, every route except /healthz and /metrics needs one. Without, callers are trusted."""
     from aiohttp import web
 
     tasks = set()
@@ -402,15 +404,28 @@ def create_app(notifier):
         await asyncio.gather(task, return_exceptions=True)
         await asyncio.gather(*tasks, return_exceptions=True)
 
+    @web.middleware
+    async def authenticate(request, handler):
+        request["who"] = None
+        if keys is not None and request.path not in {"/healthz", "/metrics"}:
+            key, reason = keys.check(request.headers.getall("Authorization", []),
+                                     "alerts" if request.path == "/alerts" else "operator")
+            if reason == "scope":
+                raise web.HTTPForbidden()
+            if reason:
+                raise web.HTTPUnauthorized(headers={"WWW-Authenticate": "Bearer"})
+            request["who"] = key.name
+        return await handler(request)
+
     async def action(request):
         try:
             data = await request.json()
-            who = data["who"]
+            who = request["who"] or data["who"]  # The key decides who acted, whatever the body says.
             action_name = request.match_info["action"]
             note = data.get("note", "")
             if not isinstance(who, str) or not who.strip() or not isinstance(note, str):
                 raise ValueError
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
             return web.json_response({"error": "who and note must be strings; who must be nonempty"}, status=400)
         key = request.match_info["id"]
         if key not in notifier.book.by_id:
@@ -432,7 +447,7 @@ def create_app(notifier):
     async def alerts(request):
         try:
             payload = await request.json()
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except (ValueError, RecursionError):
             return web.json_response({"error": "invalid JSON"}, status=400)
         if not isinstance(payload, dict) or not isinstance(payload.get("alerts", []), list):
             return web.json_response({"error": "expected an object with an alerts list"}, status=400)
@@ -446,7 +461,7 @@ def create_app(notifier):
     async def healthz(request):
         return web.Response(text="ok\n")
 
-    app = web.Application(client_max_size=1 << 20)
+    app = web.Application(client_max_size=1 << 20, middlewares=[authenticate])
     app.router.add_post("/alerts", alerts)
     app.router.add_get("/incidents", incidents)
     app.router.add_get("/healthz", healthz)
@@ -473,6 +488,15 @@ def make_notifier(config):
                     config.get("dashboard_url", ""), int(config.get("max_per_minute", 10)))
 
 
+def api_keys(config, host, registry):
+    """Load the API keys. Listening beyond this machine without keys has to be asked for with auth: "off"."""
+    if config.get("keys_file"):
+        return Keys(config["keys_file"], registry)
+    if config.get("auth", "required") not in ("off", False) and host not in ("127.0.0.1", "::1", "localhost"):
+        raise ValueError('set keys_file, or auth: "off" to accept requests from anyone who can reach this address')
+    return None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Send incident messages from Alertmanager webhooks.")
     parser.add_argument("--config", required=True, type=Path)
@@ -492,7 +516,11 @@ def main(argv=None):
         return 1 if notifier.failures else 0
     from aiohttp import web
 
-    web.run_app(create_app(notifier), host=args.host, port=args.port, print=None)
+    try:
+        keys = api_keys(config, args.host, notifier.book.registry)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    web.run_app(create_app(notifier, keys), host=args.host, port=args.port, print=None)
     return 0
 
 
