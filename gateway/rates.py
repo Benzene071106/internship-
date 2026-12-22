@@ -33,6 +33,9 @@ class Rates:
         self.tokens = {tenant: Bucket(limit, now) for tenant, limit in tokens.items()}
         self.requests = {tenant: Bucket(limit, now) for tenant, limit in requests.items()}
 
+    def limits_tokens(self, tenant):
+        return tenant in self.tokens
+
     def admit(self, tenant, output_cap, now):
         """Return seconds to wait, or 0 after charging one request and the most tokens it may generate."""
         tokens, requests = self.tokens.get(tenant), self.requests.get(tenant)

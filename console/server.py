@@ -17,11 +17,14 @@ source is missing; the page says what is not connected instead.
 from __future__ import annotations
 
 import asyncio
+import base64
 from functools import lru_cache
+from hashlib import sha256
 import json
 import math
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import time
@@ -38,6 +41,8 @@ from console.sso import CALLBACK
 from gateway.oidc import from_file
 
 AUTH_RELOAD_SECONDS = 5
+STATE_SECONDS = 2
+MAX_LOAD = 10_000_000
 from audit.secrets import read_secret
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -165,6 +170,14 @@ def curves():
             "inner_median_ape": lock["inner_median_ape"], "historical_source": lock["historical_source"][:7]}
 
 
+@lru_cache(maxsize=1)
+def whatif_history():
+    """Where What-if verdicts are recorded. Without CONSOLE_AUDIT it is a private folder for this run, because on a shared
+    host anyone could plant a file at a fixed name in the temporary folder."""
+    chosen = os.environ.get("CONSOLE_AUDIT")
+    return Path(chosen) if chosen else Path(tempfile.mkdtemp(prefix="ops-console-")) / "audit.sqlite"
+
+
 def whatif(prompt, output, concurrency, group):
     """F2 verdict for a proposed load, using the same evaluate() as the CI gate."""
     from twinloop.audit import SQLiteAuditStore
@@ -172,7 +185,7 @@ def whatif(prompt, output, concurrency, group):
     from twinloop.mechanism import Mechanism
 
     serving = json.loads((ROOT / "configs/serving_b200.json").read_text(encoding="utf-8"))
-    audit = SQLiteAuditStore(Path(os.environ.get("CONSOLE_AUDIT") or Path(tempfile.gettempdir()) / "ops-console-audit.sqlite"))
+    audit = SQLiteAuditStore(whatif_history())
     change = {"shape": [prompt, output], "concurrency": concurrency, "group": group, "serving": serving}
     result = evaluate(change, mechanism=Mechanism.from_config(serving), slo_path=ROOT / "configs/slos.yaml",
                       gate_path=ROOT / "configs/f1_gate_state.json",
@@ -193,9 +206,18 @@ def blame_example():
 
 
 async def state(request):
-    prom: Prometheus = request.app["prom"]
-    session = request.app["session"]
-    tenant = request["tenant"]
+    """Readers of the same view share one set of queries, because Prometheus also has to evaluate the alerts."""
+    tenant, views = request["tenant"], request.app["views"]
+    made, task = views.get(tenant, (0.0, None))
+    if task is None or time.monotonic() - made > STATE_SECONDS or (task.done() and (task.cancelled() or task.exception())):
+        task = asyncio.create_task(read_state(request.app, tenant))
+        views[tenant] = time.monotonic(), task
+    return web.json_response(await asyncio.shield(task))
+
+
+async def read_state(app, tenant):
+    prom: Prometheus = app["prom"]
+    session = app["session"]
     names = INSTANT if tenant is None else ()
     values = await asyncio.gather(*(prom.instant(session, INSTANT[name]) for name in names))
     vector_names = [key for key in VECTORS if tenant is None or key != "predictive"]
@@ -228,7 +250,7 @@ async def state(request):
         out["slos"] = {tenant: out["slos"][tenant]} if tenant in out["slos"] else {}
     for key, rows in ranges.items():
         out["history"][key] = [[float(t), float(v)] for t, v in rows[0]["values"]] if rows else []
-    return web.json_response(out)
+    return out
 
 
 async def twin_curves(request):
@@ -240,8 +262,11 @@ async def twin_whatif(request):
     try:
         prompt, output, concurrency = int(q["prompt"]), int(q["output"]), int(q["concurrency"])
         group = request["tenant"] or q.get("group", "ChatGPT-API log")
+        if not all(0 < value <= MAX_LOAD for value in (prompt, output, concurrency)) or not (
+                0 < len(group) <= 128 and group.isprintable()):
+            raise ValueError
     except (KeyError, ValueError):
-        raise web.HTTPBadRequest(text="prompt, output and concurrency must be integers")
+        raise web.HTTPBadRequest(text="prompt, output and concurrency must be positive integers, and group a name")
     return web.json_response(await asyncio.to_thread(whatif, prompt, output, concurrency, group))
 
 
@@ -256,13 +281,40 @@ async def index(request):
     return web.FileResponse(STATIC / "index.html")
 
 
-async def sign_in(request):
-    page = (STATIC / "login.html").read_text(encoding="utf-8")
+def login_page():
     script = (STATIC / "session.js").read_text(encoding="utf-8")
+    return (STATIC / "login.html").read_text(encoding="utf-8").replace("/* CONSOLE_SESSION_SCRIPT */", script)
+
+
+def security_headers():
+    """Headers for every response. Only the scripts of our own two pages may run, listed by their hash."""
+    pages = (STATIC / "index.html").read_text(encoding="utf-8") + login_page()
+    hashes = " ".join(f"'sha256-{base64.b64encode(sha256(script.encode()).digest()).decode()}'"
+                      for script in re.findall(r"<script>(.*?)</script>", pages, re.DOTALL))
+    return {"Content-Security-Policy": f"default-src 'none'; script-src 'self' {hashes}; style-src 'self' 'unsafe-inline'; "
+                                       "img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; "
+                                       "frame-ancestors 'none'",
+            "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}
+
+
+def add_headers(headers):
+    @web.middleware
+    async def middleware(request, handler):
+        try:
+            response = await handler(request)
+        except web.HTTPException as error:
+            error.headers.update(headers)
+            raise
+        response.headers.update(headers)
+        return response
+    return middleware
+
+
+async def sign_in(request):
+    page = login_page()
     if request.app["sso"]:
         page = page.replace("<!-- CONSOLE_SSO -->", '<p><a href="/login/oidc">Sign in with your organisation</a></p>')
-    return web.Response(text=page.replace("/* CONSOLE_SESSION_SCRIPT */", script),
-                        content_type="text/html", headers={"Cache-Control": "no-store"})
+    return web.Response(text=page, content_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 async def lifecycle(app):
@@ -274,7 +326,7 @@ async def lifecycle(app):
 def create_app(prom=None):
     oidc_file = os.environ.get("OPS_CONSOLE_OIDC_FILE")
     auth = ConsoleAuth(os.environ.get("OPS_CONSOLE_KEYS_FILE"), from_file(oidc_file) if oidc_file else None)
-    app = web.Application(middlewares=[auth.middleware])
+    app = web.Application(middlewares=[add_headers(security_headers()), auth.middleware])
 
     async def reload_keys(app):
         task = asyncio.create_task(auth.reload(AUTH_RELOAD_SECONDS))
@@ -288,6 +340,7 @@ def create_app(prom=None):
         app.cleanup_ctx.append(reload_keys)
     app["prom"] = prom or Prometheus(os.environ.get("PROM_URL", "http://127.0.0.1:9090"),
                                      os.environ.get("PROM_USER"), os.environ.get("PROM_PASSWORD_FILE"))
+    app["views"] = {}
     app.cleanup_ctx.append(lifecycle)
     app.router.add_get("/", index, name="index")
     app.router.add_get("/api/state", state, name="state")
