@@ -179,3 +179,32 @@ def test_docker_smoke_script_has_valid_shell_syntax():
     if bash is None:
         pytest.skip("Bash required for smoke script syntax check")
     subprocess.run([bash, "-n", str(script.relative_to(ROOT))], cwd=ROOT, check=True)
+
+
+def test_kubernetes_manifests_match_the_code(tmp_path):
+    import gateway.app
+
+    base = ROOT / "deploy/k8s/base"
+    config = yaml.safe_load((base / "gateway.config.yaml").read_text(encoding="utf-8"))
+    demo = yaml.safe_load((ROOT / "configs/gateway.yaml").read_text(encoding="utf-8"))
+    assert config["buckets"] == demo["buckets"] and config["port"] == demo["port"]
+    documents = [item for name in ("base/gateway", "base/console", "kind/mock-vllm")
+                 for item in yaml.safe_load_all((ROOT / f"deploy/k8s/{name}.yaml").read_text(encoding="utf-8"))]
+    workloads = {item["metadata"]["name"]: item["spec"] for item in documents if item["kind"] in {"Deployment", "StatefulSet"}}
+    assert set(workloads) == {"gateway", "console", "vllm"}
+    assert workloads["gateway"]["replicas"] == 1 and workloads["gateway"]["strategy"] == {"type": "Recreate"}
+    assert len(config["upstream_urls"]) == workloads["vllm"]["replicas"]
+    for spec in workloads.values():
+        pod = spec["template"]["spec"]
+        assert pod["securityContext"]["runAsNonRoot"] and pod["automountServiceAccountToken"] is False
+        for container in pod["containers"]:
+            context = container["securityContext"]
+            assert context["readOnlyRootFilesystem"] and context["capabilities"] == {"drop": ["ALL"]}
+            assert context["allowPrivilegeEscalation"] is False
+    mounts = {mount["name"]: mount["mountPath"] for mount in workloads["gateway"]["template"]["spec"]["containers"][0]["volumeMounts"]}
+    assert config["tenants_file"].startswith(mounts["keys"] + "/") and config["log_path"].startswith(mounts["state"] + "/")
+    keys = tmp_path / "tenants.yaml"
+    keys.write_text(yaml.safe_dump({"tenants": [{"name": "alpha", "keys": [entry(token_urlsafe())]}]}), encoding="utf-8")
+    config.update(tenants_file=str(keys), slos_path=str(ROOT / "configs/slos.yaml"))
+    (tmp_path / "gateway.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    assert gateway.app.load_config(tmp_path / "gateway.yaml").upstream_urls == tuple(config["upstream_urls"])

@@ -1,0 +1,47 @@
+# Sessions live in this process, so keep one replica.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: console
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: console}}
+  template:
+    metadata:
+      labels: {app: console}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: console
+          image: ops-preflight
+          command: [python, -m, console.server]
+          env:
+            - {name: CONSOLE_HOST, value: 0.0.0.0}
+            - {name: OPS_CONSOLE_KEYS_FILE, value: /run/console-keys/keys}
+            - {name: PROM_URL, value: "http://prometheus:9090"}
+          ports: [{name: http, containerPort: 13001}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            tcpSocket: {port: http}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: keys, mountPath: /run/console-keys, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: keys
+          secret: {secretName: console-keys}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: console
+spec:
+  selector: {app: console}
+  ports: [{name: http, port: 13001, targetPort: http}]

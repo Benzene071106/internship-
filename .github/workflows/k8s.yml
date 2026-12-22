@@ -1,0 +1,27 @@
+name: Kubernetes smoke test
+
+on:
+  pull_request:
+    paths: ['deploy/k8s/**', 'gateway/**', 'console/**', 'audit/**', 'monitoring/demo/Dockerfile', '.github/workflows/k8s.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kind:
+    name: Kubernetes smoke test (kind, two mock replicas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Show the preinstalled tools
+        run: |
+          kind version
+          kubectl version --client
+          docker version --format '{{.Server.Version}}'
+      - name: Create a cluster, deploy and test
+        run: python3 deploy/k8s/smoke.py

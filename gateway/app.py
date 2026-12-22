@@ -23,6 +23,7 @@ from b200.functional_mode import MARKERS
 from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
 from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas
+from .replicas import CONNECT_SECONDS, Replicas, replica_urls
 from .sse import Completion, Events, decode_event, has_text
 from .tracing import RequestTrace
 
@@ -48,6 +49,7 @@ class Config:
     tenants_file: Path | None = None
     tenants_version: tuple[int, int, int] | None = None
     oidc: Oidc | None = field(default=None, repr=False)
+    upstream_urls: tuple[str, ...] = ()  # Set only with several replicas; upstream_url is then the first one.
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -144,10 +146,11 @@ def load_config(path):
     if not isinstance(budgets, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0
                                             for k, v in budgets.items()):
         raise ValueError("daily_token_budget must map tenant names to non-negative token counts")
-    return Config(data["upstream_url"].rstrip("/"), int(data.get("port", 8001)),
+    urls = replica_urls(data)
+    return Config(urls[0], int(data.get("port", 8001)),
                   timeout, Path(data["log_path"]), buckets, group_limits, budgets,
                   auth, credentials, path, version, keys_path, keys_version,
-                  Oidc(data["oidc"]) if "oidc" in data else None)
+                  Oidc(data["oidc"]) if "oidc" in data else None, urls if len(urls) > 1 else ())
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -175,6 +178,7 @@ class Gateway:
             registry=self.registry,
         )
         self.audit = AuditTrail("gateway", REASONS, self.registry)
+        self.replicas = Replicas(config.upstream_urls or (config.upstream_url,), self.registry)
         for reason in REASONS:
             self.auth_rejected.labels(reason)
         self.latency = {
@@ -247,7 +251,7 @@ class Gateway:
         self.quotas.restore(self.config.log_path, time(), authenticated_only=self.config.auth == "required")
         with self.config.log_path.open("a", encoding="utf-8") as self.log:
             async with aiohttp.ClientSession(
-                headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s),
+                headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s, sock_connect=CONNECT_SECONDS),
                 connector=aiohttp.TCPConnector(limit=0),
             ) as self.session:
                 task = None
@@ -262,12 +266,7 @@ class Gateway:
                             await task
 
     async def health(self, request):
-        try:
-            async with self.session.get(self.config.upstream_url + "/health",
-                                        allow_redirects=False) as upstream:
-                return web.Response(status=200 if 200 <= upstream.status < 300 else 503)
-        except (aiohttp.ClientError, TimeoutError):
-            return web.Response(status=503)
+        return web.Response(status=200 if await self.replicas.healthy(self.session) else 503)
 
     async def metrics(self, request):
         return web.Response(body=generate_latest(self.registry),
@@ -433,9 +432,9 @@ class Gateway:
             events = Events()
             if self.test_delay_s:
                 await sleep(self.test_delay_s)
-            upstream_url = self.config.upstream_url + request.path
-            async with self.session.post(upstream_url, json=body, headers=spans.start_upstream(upstream_url),
-                                         allow_redirects=False) as upstream:
+            async with self.replicas.post(self.session, request.path, body, spans.start_upstream) as (replica, upstream):
+                if len(self.replicas.items) > 1:
+                    record["replica"] = replica.name
                 if not 200 <= upstream.status < 300:
                     record["http_code"] = upstream.status
                     error_headers = dict(headers)

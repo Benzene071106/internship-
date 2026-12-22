@@ -1,0 +1,65 @@
+# Quotas and in-flight caps live in this process, so two Gateways would each allow the full budget.
+# Keep one replica until that state is shared. Recreate stops the old pod before the new one starts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: gateway}}
+  template:
+    metadata:
+      labels: {app: gateway}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 90
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: gateway
+          image: ops-preflight
+          command: [python, -m, gateway, --config, /etc/gateway/gateway.yaml, --host, 0.0.0.0]
+          env:
+            - {name: OPS_AUDIT_LOG, value: /var/lib/gateway/audit.jsonl}
+          ports: [{name: http, containerPort: 8001}]
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            timeoutSeconds: 6
+          # Not /health: a restart of the Gateway cannot repair vLLM.
+          livenessProbe:
+            tcpSocket: {port: http}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: config, mountPath: /etc/gateway, readOnly: true}
+            - {name: keys, mountPath: /run/gateway-keys, readOnly: true}
+            - {name: state, mountPath: /var/lib/gateway}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: gateway-config}
+        - name: keys
+          secret: {secretName: gateway-keys}
+        # The request log restores the day's token budgets after a restart.
+        - name: state
+          persistentVolumeClaim: {claimName: gateway-state}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gateway-state
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+spec:
+  selector: {app: gateway}
+  ports: [{name: http, port: 8001, targetPort: http}]
