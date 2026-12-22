@@ -26,7 +26,7 @@ from .demand import MAX_COUNT, Usage, isolate, output_cap as cap_of, sequences
 from .fair_queue import Turnstile, parse_fair_queue, prompt_tokens
 from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas, tokens as used_tokens
-from .rates import Rates, parse_rates
+from .rates import Rates, parse_limits, parse_rates
 from .replicas import CONNECT_SECONDS, Replicas, replica_urls
 from .request_log import RequestLog
 from .sse import Completion, Events, decode_event, has_text
@@ -62,6 +62,7 @@ class Config:
     upstream_urls: tuple[str, ...] = ()  # Set only with several replicas; upstream_url is then the first one.
     log_keep_days: int | None = None  # With a number: one file per UTC day, deleted after this many days.
     digest: str = "unknown"  # Of the configuration, SLO and policy files. Tenant keys are left out.
+    max_output_tokens: dict[str, int] = field(default_factory=dict)  # Longest answer a tenant may ask for.
     default_max_tokens: int | None = None  # For tenants with a token limit, when a request sets no cap itself.
     isolate_prefix_cache: bool = True  # With auth: required, one cache salt for each tenant.
     fair_queue: tuple | None = None  # (max_pending_tokens, weights)
@@ -177,7 +178,8 @@ def load_config(path):
                   timeout, Path(data["log_path"]), buckets, group_limits, budgets,
                   auth, credentials, path, version, keys_path, keys_version,
                   Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), keep_days, digest,
-                  default_cap, isolated, fair_queue=parse_fair_queue(data.get("fair_queue")))
+                  parse_limits(policy, "max_output_tokens"), default_cap, isolated,
+                  fair_queue=parse_fair_queue(data.get("fair_queue")))
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -494,8 +496,11 @@ class Gateway:
                 headers["Retry-After"] = str(retry)
                 return error(429, "Daily token budget exhausted")
             metered = self.quotas.limits(group) or self.rates.limits_tokens(group)
-            if metered and most is None and self.config.default_max_tokens:
-                most = body["max_tokens"] = self.config.default_max_tokens
+            ceiling = self.config.max_output_tokens.get(group)
+            if ceiling and most and most > ceiling:
+                return error(400, f"max_tokens may be at most {ceiling}")
+            if not most and (fallback := min(filter(None, (ceiling, metered and self.config.default_max_tokens)), default=None)):
+                most = body["max_tokens"] = fallback
             requested_max = most if "max_tokens" in body or "max_completion_tokens" in body else None
             cap = parallel * (most if most and most > 0 else 1)
             wait = self.rates.admit(group, cap, monotonic())

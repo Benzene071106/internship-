@@ -70,6 +70,32 @@ def test_a_missing_cap_gets_the_configured_one(gateway, tmp_path):
     asyncio.run(run())
 
 
+def test_a_tenant_cannot_ask_for_longer_answers_than_its_ceiling(gateway, tmp_path):
+    """Quota: one endless generation, which holds KV cache for minutes while the in-flight limit counts one request."""
+    async def run():
+        async with gateway(default_max_tokens=500, **policy(tmp_path, "max_output_tokens: {alpha: 100}")) as (client, url, keys, upstream, _):
+            for path, body in ((CHAT, {"max_tokens": 101}), (CHAT, {"max_completion_tokens": 101, "max_tokens": 5}),
+                               (PATHS[0], {"max_completion_tokens": 5, "max_tokens": 101})):
+                assert (await post(client, url, bearer(keys["alpha"]), {"prompt": "x", **body}, path))[0] == 400
+            assert upstream.bodies == []
+            for path, body in ((CHAT, {"max_tokens": 100}), (CHAT, {"model": "m"}), (PATHS[0], {"max_tokens": None}),
+                               (CHAT, {"max_completion_tokens": 0}), (PATHS[0], {"prompt": "x"})):
+                assert (await post(client, url, bearer(keys["alpha"]), body, path))[0] == 200
+            assert [body.get("max_tokens") for body in upstream.bodies] == [100, 100, 100, 100, None]
+            assert (await post(client, url, bearer(keys["beta"]), {"max_tokens": 5000}, CHAT))[0] == 200
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("value", ["{alpha: 0}", "{alpha: 1.5}", "[alpha]", "{alpha: true}"])
+def test_a_wrong_ceiling_stops_the_start(gateway, tmp_path, value):
+    """Quota: a typing mistake in the policy file must not silently remove the ceiling."""
+    async def run():
+        with pytest.raises(ValueError, match="max_output_tokens"):
+            async with gateway(**policy(tmp_path, f"max_output_tokens: {value}")):
+                pass
+    asyncio.run(run())
+
+
 def usage(prompt, output):
     return {"prompt_tokens": prompt, "completion_tokens": output}
 

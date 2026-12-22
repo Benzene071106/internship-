@@ -1,6 +1,6 @@
 # Security attack tests
 
-`python -m pytest tests/security` runs 178 attack cases against the real Gateway and Console over local HTTP, with a mock vLLM and a stand-in Prometheus. Each test's docstring names the attack. The suite is also part of the normal test run in CI. Phase 1, Group F.
+`python -m pytest tests/security` runs 183 attack cases against the real Gateway and Console over local HTTP, with a mock vLLM and a stand-in Prometheus. Each test's docstring names the attack. The suite is also part of the normal test run in CI. Phase 1, Group F.
 
 | Area | Attacks tried | Cases |
 |---|---|---:|
@@ -9,7 +9,7 @@
 | Privilege escalation | revoked, expired, early and unscoped keys; client role hints; CSRF; edited, unsigned and re-signed JWT claims | 4 |
 | Cross-tenant data | one tenant's key on every Console route with hints naming another; tenant names in errors and metrics | 2 |
 | Abuse | 10 000 distinct bad keys, oversized headers and bodies, nested JSON, session flooding, 200 stalled connections | 18 |
-| Fair access | several generations packed into one request, output caps spelled so that they are not counted, hanging up before the usage report, queue priority, false probe marks, prefix-cache timing, text that floods the request log or breaks `/metrics` | 48 |
+| Fair access | several generations packed into one request, output caps spelled so that they are not counted, hanging up before the usage report, queue priority, false probe marks, prefix-cache timing, text that floods the request log or breaks `/metrics`, answers longer than the tenant's ceiling | 53 |
 | Console, person against person | blocking other people's single sign-on, pushing out their sessions, overflowing What-if, planting its history file, flooding Prometheus, injected scripts and framing | 13 |
 | Log hygiene | every test ends by searching its request log, audit file and captured logs for each key it used and for that key's SHA-256; two self-checks prove the scan works | 2 |
 
@@ -21,7 +21,7 @@ $ pytest tests/security      # Python 3.11.18
 $ pytest tests/security      # Python 3.13.18
 117 passed
 $ pytest tests/security      # Python 3.13.18, after the second round below
-178 passed
+183 passed
 ```
 
 To check that the tests can fail, 14 defences were broken one at a time (for example: ignore `X-Group` mismatches, accept duplicate `Authorization` headers, skip the CSRF check, write the key to the request log). The suite failed every time.
@@ -32,7 +32,7 @@ To check that the tests can fail, 14 defences were broken one at a time (for exa
 
 ## Second round, 2026-12-22
 
-A second read of the code, again by the authors, found gaps that the first 117 cases had missed. Each was reproduced before it was fixed, and 60 of the 61 new cases failed on the old code.
+A second read of the code, again by the authors, found gaps that the first 117 cases had missed. Each was reproduced before it was fixed, and 60 of the first 61 new cases failed on the old code. Five more cover a new ceiling on answer length.
 
 | Gap | What an attacker could do | Now |
 |---|---|---|

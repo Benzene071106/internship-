@@ -55,10 +55,13 @@ environment:
   GF_AUTH_GENERIC_OAUTH_API_URL: https://idp.example/realms/ops/userinfo
   GF_AUTH_GENERIC_OAUTH_SCOPES: openid profile email
   GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
-  GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: "contains(roles[*], 'ops') && 'Editor' || 'Viewer'"
+  GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: "contains(roles[*], 'ops') && 'Editor' || contains(roles[*], 'view') && 'Viewer'"
+  GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_STRICT: "true"   # Without a mapped role there is no access.
 ```
 
-This block has **not been tested** in this repository, because no identity provider is available to it. Prometheus, Alertmanager and Jaeger have no sign-in of their own. Keep them on a private network, or put a signing-in proxy in front.
+On 2026-12-22 this block was tested with Grafana 12.2.0 and a local Keycloak 26.8.4 (`tests/keycloak_check.py --grafana`): nobody gets in without signing in, `ops` becomes Editor, `view` becomes Viewer, and an account without a role is refused. An earlier version of this block made every account of the provider a Viewer.
+
+**Grafana does not separate tenants.** Everyone who gets in can see the figures of all tenants. Give these roles only to people who may, and send tenants to the Console. Prometheus, Alertmanager and Jaeger have no sign-in of their own. Keep them on a private network, or put a signing-in proxy in front.
 
 ## What is checked
 
