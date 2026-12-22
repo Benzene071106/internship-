@@ -38,7 +38,7 @@ services:
         bind:
           create_host_path: false
   proxy:
-    image: nginxinc/nginx-unprivileged:1.28.0-alpine
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     mem_limit: 128m
     cpus: 1
     user: "101:101"
