@@ -223,14 +223,14 @@ tests:
           - exp_labels: {instance: notifier, severity: page}
             exp_annotations:
               summary: "The notifier rejected requests. If they came from Alertmanager, alerts are being lost."
-              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/NotifierRejectingAlerts.md
       - eval_time: 5m30s
         alertname: IncidentStoreFailing
         exp_alerts:
           - exp_labels: {instance: notifier, severity: ticket}
             exp_annotations:
               summary: "The notifier cannot write incidents or postmortems to disk"
-              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/IncidentStoreFailing.md
       - {eval_time: 12m, alertname: NotifierRejectingAlerts, exp_alerts: []}
 
   # One four-minute generation: nothing completes, but output keeps arriving. Then the same request stops producing.
