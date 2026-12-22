@@ -1,25 +1,71 @@
-# Five-minute reviewer walkthrough
+# A 15-minute walkthrough
 
-## First minute · Observe serving
+For someone who runs services for a living. Say what is real and what is a mock before they ask.
 
-Open the Fleet dashboard and Ops Console. Point to host, accelerator and gateway metrics, then open a gateway trace. The laptop demo sends **synthetic traffic** through the real gateway to a **CPU mock backend**. Optional traces carry the request through gateway and upstream spans. [Console walkthrough](console.md) · [OTLP verification](evidence/submission_checks.md) · [Demo setup](../monitoring/demo/README.md)
+**Start 15 minutes early**, so that the graphs have history:
 
-If the reviewer asks where real hardware appears, show the committed read-only DGX telemetry record. Prometheus remote-wrote host and NVML counters to Grafana Cloud, and the observed GPU load belonged to a neighbouring workload. [DGX telemetry evidence](evidence/real_telemetry.md)
+```bash
+docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml --profile traffic up --build -d
+docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml logs console | grep "Console key"
+```
 
-## Second minute · Detect and resolve an incident
+Open these tabs: [Grafana](http://127.0.0.1:13000/), [incidents](http://127.0.0.1:18010/incidents), and the [Console](http://localhost:13001/login) with the key from the log.
 
-Show the incident list and explain that an acknowledgement records who is handling it. Open the drill table and point to the original hang miss, then to the re-drill where the production availability rules detected it. The drill timings were measured with a **CPU mock backend** and injected faults. [Incident lifecycle](incident_lifecycle.md) · [Drill evidence](evidence/drills.md) · [Raw drill timestamps](evidence/drills.json)
+## 1. The problem (1 min)
 
-## Third minute · Protect a tenant
+Several teams share one GPU server. One of them sends a flood, everyone gets slow, and nobody can say who caused it or what would have prevented it. vLLM does not know about teams.
 
-Show the fairness report's baseline and burst-cap rows. In the **CPU mock experiment**, the real gateway enforced the CSE cap, AIML's tail latency fell, and CSE saw rejections. Point to the tenant usage report for the grouped accounting. [Fairness evidence](evidence/fairness.md) · [Usage evidence](evidence/usage.md)
+**Say it now:** "This laptop runs a mock instead of a GPU. The gateway, the alerts and the incident service are the real ones. I will point out the numbers that come from a real B200."
 
-## Fourth minute · Ask the twin what would happen
+## 2. From a slow graph to one request (3 min)
 
-Show the historical B200 response curves and the locked candidate status. Open the risky proposal evidence and explain that the pre-flight gate compares a **MODELED** upper TTFT bound with the service target. The backtest also recorded false alarms, so present the gate as an advisory control. [F1 fit report](f1_fit_report.md) · [F1 gate state](../configs/f1_gate_state.json) · [Rejected proposal evidence](evidence/submission_checks.md) · [F2 backtest](evidence/f2_backtest.md)
+On the Fleet dashboard, find the tenant whose first-token time goes above its target. The mock slows it down for two minutes in every ten. Click a dot on the latency graph to open that request's trace, then its log line. The log has the tenant, the token counts and the timings, and no prompt text.
 
-## Fifth minute · Explain the evidence limits
+[Tracing](tracing.md) · [Dashboard guide](dashboard_guide.md)
 
-Show the **synthetic, MODELED** attribution check. The original scenario had no modeled SLO excess. The preregistered breach scenario ranked the flooding tenant first, with a split close to the request-count baseline. [F3 known-answer evidence at the reviewed revision](https://github.com/Benzene071106/internship-/blob/d77663fa60aefe4389a0d3af649417ac97b0e545/docs/evidence/f3_known_answer.md)
+## 3. Break it (4 min)
 
-Close with the forecasting negative result. Its onset labels came from formula-generated TTFT on the BurstGPT FIT partition, and the validation procedure found no alarm rule. The submission's hardware evidence consists of the historical sweep and the separate read-only telemetry record. [F4 evaluation evidence](f4_v2_results.md) · [Submission results](RESULTS.md)
+```bash
+docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml pause demo
+```
+
+While you wait about a minute and a half for `GatewayDown`, open [the alert catalogue](alerts.md) and one runbook. Then reload the incidents tab and show the page, its runbook link and its timeline. Bring the service back, and the incident resolves by itself:
+
+```bash
+docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml unpause demo
+```
+
+Then show the [fault scorecard](scorecard.md): how many injected faults the alerts caught, and how often they would have woken someone for nothing. It includes the first run and what it got wrong.
+
+## 4. Stop one team from hurting the others (3 min)
+
+Show the [B200 fairness runs](evidence/dgx_fairness_distinct.md). These numbers are **measured on the GPU**. With a cap on the flooding team, the other team's end-to-end p95 fell by 39.6% to 75.2%, depending on the size of the flood. The price is in the same table: the flooding team got only 8.0% to 2.7% of its requests served.
+
+Then show [limits per minute and per day, and the cost report](tenant_quotas.md).
+
+## 5. Ask before you change something (3 min)
+
+In the Console, open What-if, propose a higher limit and read the verdict. Then be plain about how far to trust it:
+
+- F1, the latency model under it, passed a preregistered test on request shapes it had not seen.
+- F2, the verdict, does not yet separate safe from risky well enough. It raises many false alarms, and its second version failed a new test. Treat it as a warning, never as an approval.
+- F4, early forecasting, did not work.
+
+Nothing on the request path or the paging path depends on any of them. [Results](RESULTS.md#twin-features)
+
+## Questions to expect
+
+| Question | Answer |
+|---|---|
+| Is it in production? | No. No outside team has used it. The gateway has served real vLLM on the B200 only during experiments. |
+| What happens if the Gateway dies? | Everything stops, and `GatewayDown` pages. There is one Gateway, because limits are counted in its memory. [What still assumes one](kubernetes.md#what-still-assumes-one) |
+| Why not LiteLLM, Kong or Envoy? | For keys and limits alone, use one of those. This project adds the link from limits to measured latency on a given GPU. |
+| Do you store prompts? | No. Logs hold token counts and timings. [Threat model](threat_model.md) |
+| Has someone tried to break in? | Only we have. [Security tests](security_tests.md) |
+| Does it work for another model or GPU? | The gateway and the alerts do. The twin needs a new sweep. |
+
+## Ask them
+
+1. Which of these alerts would you delete?
+2. What would stop you from putting this in front of a real model?
+3. Who should own the latency targets?
