@@ -149,7 +149,7 @@ def test_rejected_keys_do_not_create_per_key_series(tmp_path, keys):
             async with client.get(url + "/metrics") as reply:
                 lines = (await reply.text()).splitlines()
             known = [line for line in lines if line.startswith("gateway_auth_rejected_total{")]
-            assert len(known) == 6
+            assert len(known) == 7
             assert 'gateway_auth_rejected_total{reason="unknown"} 1000.0' in known
             assert not any(line.startswith("gateway_requests_total{") for line in lines)
     asyncio.run(run())

@@ -1,6 +1,7 @@
 """Authentication and route policy for the Ops Console."""
 import asyncio
 from dataclasses import dataclass, field
+from hashlib import sha256
 from hmac import compare_digest
 import logging
 from pathlib import Path
@@ -12,6 +13,7 @@ from aiohttp import web
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, generate_latest
 
 from gateway.auth import bearer, match_credential
+from gateway.oidc import OidcError, looks_like_jwt
 
 ROLES = ("viewer", "operator", "admin")
 REASONS = ("missing", "invalid", "role", "tenant", "csrf")
@@ -61,7 +63,10 @@ def version(path):
 
 
 class ConsoleAuth:
-    def __init__(self, filename):
+    def __init__(self, filename, oidc=None):
+        if oidc is not None and not oidc.roles:
+            raise ValueError("Console OIDC needs roles_claim and roles")
+        self.oidc = oidc
         self.path = Path(filename).absolute() if filename else None
         self.version = version(self.path) if self.path else None
         self.keys = read_keys(self.path) if self.path else {}
@@ -99,12 +104,28 @@ class ConsoleAuth:
             raise web.HTTPUnauthorized(headers=headers)
         raise web.HTTPForbidden(headers=headers)
 
-    def authenticate(self, headers):
+    def api_key(self, headers):
         token = bearer(headers)
         if token:
             key, _ = match_credential(self.keys.values(), token)
             return key
         return None
+
+    async def authenticate(self, headers):
+        token = bearer(headers)
+        if token and self.oidc and looks_like_jwt(token):
+            # OIDC bearer tokens are checked on every request and never create a session.
+            try:
+                tenant, roles = await self.oidc.verify(token)
+            except OidcError as error:
+                if error.reason == "tenant":
+                    self.reject("tenant")
+                return None
+            role = max(roles, key=ROLES.index, default=None)
+            if role is None:
+                self.reject("role")
+            return Key(role, None if tenant == "-" else tenant, sha256(token.encode()).digest())
+        return self.api_key(headers)
 
     async def health(self, request):
         return web.Response(body=b"console_up 1\n" + generate_latest(self.registry),
@@ -120,7 +141,7 @@ class ConsoleAuth:
             value = None
         if not isinstance(value, str) or not value:
             self.reject("missing")
-        key = self.authenticate([f"Bearer {value}"])
+        key = self.api_key([f"Bearer {value}"])
         if key is None:
             self.reject("invalid")
         now = monotonic()
@@ -144,7 +165,7 @@ class ConsoleAuth:
         sid = request.cookies.get(COOKIE)
         session = None
         if headers:
-            key = self.authenticate(headers)
+            key = await self.authenticate(headers)
         elif sid:
             session = self.sessions.get(sid)
             if session and session.expires <= monotonic():

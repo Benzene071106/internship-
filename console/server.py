@@ -34,6 +34,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from console.auth import ConsoleAuth
+from gateway.oidc import from_file
 
 AUTH_RELOAD_SECONDS = 5
 from audit.secrets import read_secret
@@ -268,7 +269,8 @@ async def lifecycle(app):
 
 
 def create_app(prom=None):
-    auth = ConsoleAuth(os.environ.get("OPS_CONSOLE_KEYS_FILE"))
+    oidc_file = os.environ.get("OPS_CONSOLE_OIDC_FILE")
+    auth = ConsoleAuth(os.environ.get("OPS_CONSOLE_KEYS_FILE"), from_file(oidc_file) if oidc_file else None)
     app = web.Application(middlewares=[auth.middleware])
 
     async def reload_keys(app):
