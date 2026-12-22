@@ -23,3 +23,20 @@ Development numbers, days 0 to 20 of FIT over eight worlds ([fit file](f4_v3_fit
 python -m forecast.evaluate fit --out docs/f4_v3_fit.json
 python -m forecast.evaluate blind --blind data/BurstGPT_2.csv --out docs/f4_v3_blind.json
 ```
+
+## Result of the first blind test: not passed, and it could not tell
+
+The four worlds had 2 breaches together, both sudden. F4 v3 warned about neither and gave no alarm at all. By the rule above that is a **FAIL** ([file](f4_v3_blind.json)). The new traffic is steadier than the old: its busiest four minutes are 6 times its mean, against 29 times. At the same mean load the server was never short of cache. Two breaches cannot judge any forecast.
+
+## Second blind test, written before its data was opened
+
+The method, the levels, the rivals and the five conditions stay the same. Only the data and the speed rule change.
+
+- **Traffic:** days 30 to 60 of `BurstGPT_2.csv`, and days 0 to 30 of `BurstGPT_3.csv` (release v2.0). Only the days before 30 of file 2 have been used.
+- **Speed:** from the speed of the first test upwards in steps of 1.25, the first at which the fitted server has at least 20 breaches. The search counts breaches and computes no alarm.
+- **Verdict:** the five conditions on the eight worlds pooled. Each file is also reported alone.
+
+```bash
+python -m forecast.evaluate blind --blind data/BurstGPT_2.csv --from-day 30 --busy --out docs/f4_v3_blind2a.json
+python -m forecast.evaluate blind --blind data/BurstGPT_3.csv --busy --out docs/f4_v3_blind2b.json
+```

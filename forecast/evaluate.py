@@ -62,6 +62,11 @@ def compare(kv_level: float, worlds: list[World], target: float = TARGET_S) -> d
     return {name: total(rows) for name, rows in parts.items()}
 
 
+def mean(values: list[float]) -> float | None:
+    known = [value for value in values if np.isfinite(value)]
+    return float(np.mean(known)) if known else None
+
+
 def total(rows: list[dict]) -> dict:
     count = {key: sum(row[key] for row in rows) for key in ("onsets", "warned", "false_alarms", "sudden", "days")}
     leads = [lead for row in rows for lead in row["lead_s"]]
@@ -70,8 +75,8 @@ def total(rows: list[dict]) -> dict:
     return {**count, "recall": warned / max(count["onsets"], 1), "precision": warned / max(alarms, 1),
             "median_lead_s": float(np.median(leads)) if leads else None, "useful": useful,
             "useful_f1": 2 * useful / max(count["onsets"] + alarms, 1),  # only warnings of 30 s or more count as right
-            "auc": float(np.nanmean([row["auc"] for row in rows])),
-            "auc_active": float(np.nanmean([row["auc_active"] for row in rows])),
+            "auc": mean([row["auc"] for row in rows]),
+            "auc_active": mean([row["auc_active"] for row in rows]),
             "by_world": [f"{r['warned']}/{r['onsets']}, {r['false_alarms']} false" for r in rows]}
 
 
@@ -83,14 +88,14 @@ def tune_kv(worlds: list[World], target: float = TARGET_S) -> float:
     return max((round(float(level), 2) for level in np.arange(0.35, 1, 0.05)), key=f1)
 
 
-def read_blind(path: Path, days: int = BLIND_DAYS):
-    """The first `days` days of another BurstGPT file, with the exclusions of configs/burstgpt_split.yaml."""
+def read_blind(path: Path, first_day: int = 0, days: int = BLIND_DAYS):
+    """`days` days of another BurstGPT file, with the exclusions of configs/burstgpt_split.yaml."""
     from types import SimpleNamespace
     rows, origin = [], None
     with path.open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
             at, output = int(float(row["Timestamp"])), int(row["Response tokens"])
-            origin = at if origin is None else origin
+            origin = at + first_day * DAY_S if origin is None else origin
             if not 0 <= at - origin < days * DAY_S or output == 0 or int(row["Total tokens"]) > 4096:
                 continue
             rows.append(SimpleNamespace(timestamp=at - origin, request_tokens=int(row["Request tokens"]),
@@ -110,6 +115,18 @@ def _world(job) -> World:
     return run(traffic(_ROWS, days, speed, seed), engine(step, cache))
 
 
+def busy_speed(rows, start: float, workers: int, breaches: int = 20) -> float:
+    """The lowest speed, in steps of 1.25, with enough breaches to judge a forecast. It looks at no alarm."""
+    speeds = [start * 1.25 ** step for step in range(12)]
+    for at in range(0, len(speeds), workers):
+        group = speeds[at:at + workers]
+        worlds = simulate_all(rows, [((0, BLIND_DAYS), speed, 2000, 1, 1) for speed in group], workers)
+        for speed, world in zip(group, worlds):
+            if len(core.onsets(world.breach(TARGET_S))) >= breaches:
+                return speed
+    raise ValueError("no speed gives enough breaches")
+
+
 def simulate_all(rows, jobs, workers: int) -> list[World]:
     global _ROWS
     _ROWS = rows
@@ -122,6 +139,8 @@ def main(argv=None):
     parser.add_argument("step", choices=("fit", "blind"))
     parser.add_argument("--data", type=Path, default=ROOT / "data/BurstGPT_1.csv")
     parser.add_argument("--blind", type=Path, help="a BurstGPT file that nobody has looked at")
+    parser.add_argument("--from-day", type=int, default=0)
+    parser.add_argument("--busy", action="store_true", help="raise the speed until there are 20 breaches (plan, second test)")
     parser.add_argument("--fit", type=Path, default=ROOT / "docs/f4_v3_fit.json", help="output of the fit step")
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--out", type=Path)
@@ -136,9 +155,11 @@ def main(argv=None):
         result = {"kv_level": level, "fit": compare(level, worlds)}
     else:
         level = json.loads(args.fit.read_text(encoding="utf-8"))["kv_level"]
-        rows = read_blind(args.blind)
+        rows = read_blind(args.blind, args.from_day)
         # Same mean load as the fit file at the same relative speed, decided before the file was opened.
         speed = SPEED * tokens_per_day(fit_rows, 47) / tokens_per_day(rows, BLIND_DAYS)
+        if args.busy:
+            speed = busy_speed(rows, speed, args.workers)
         jobs = [((0, BLIND_DAYS), speed * relative, 1000 + seed, step, cache)
                 for seed, (relative, step, cache) in enumerate(BLIND_WORLDS)]
         worlds = simulate_all(rows, jobs, args.workers)
@@ -148,7 +169,7 @@ def main(argv=None):
         args.out.write_text(text + "\n", encoding="utf-8")
     for name, row in result[args.step].items():
         print(f"{name:22} warned {row['warned']}/{row['onsets']} false {row['false_alarms']} precision {row['precision']:.2f} "
-              f"useful {row['useful']} useful F1 {row['useful_f1']:.2f} lead {row['median_lead_s']} s AUC {row['auc']:.3f} active {row['auc_active']:.3f} sudden {row['sudden']}")
+              f"useful {row['useful']} useful F1 {row['useful_f1']:.2f} lead {row['median_lead_s']} s AUC {row['auc']} active {row['auc_active']} sudden {row['sudden']}")
 
 
 if __name__ == "__main__":
