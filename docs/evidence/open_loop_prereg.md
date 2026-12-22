@@ -38,7 +38,7 @@ Tier G: 30 cells, seed 61, shuffled, on one vLLM server with the settings of tie
 
 The run is INVALID if the manifest is not `COMPLETE`, a cell is invalid, prompts shared a cached prefix, or another process used the GPU during the run.
 
-**Changed on 23 December, before any cell was run:** a tier G cell needs at least 100 requests, not 200. (2048, 512) at 0.64 requests per second gets 160 arrivals in 240 s, so the old minimum would have stopped the run there. Shapes, rates, seed, predictions and pass mark are unchanged. The p95 of 160 requests is noisier than the others.
+**Changed on 23 December, before any cell was run:** a tier G cell needs at least 100 requests, not 200. (2048, 512) at 0.64 requests per second gets 160 arrivals in 240 s, so the old minimum would have stopped the run there. Shapes, rates, seed, predictions and pass mark are unchanged. The p95 of 160 requests is noisier than the others. Also, a request planned inside the 240 s still counts when the client sends it up to 0.5 s late. Before, one request sent 11 ms late could have ended the whole run. Arrival times are unchanged.
 
 ## Predictions (MODELED, TTFT p95 in seconds, for a startup KV cache of 443,536 tokens)
 

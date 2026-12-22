@@ -1,10 +1,14 @@
+import asyncio
 from collections import Counter
 import csv
 import json
 
+import aiohttp
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 import pytest
 
-from b200 import f1_clean_sweep as job
+from b200 import f1_clean_sweep as job, loadtest
 from b200.loadtest import poisson_schedule
 from scripts import open_loop_score as scorer
 
@@ -71,3 +75,29 @@ def test_conversion_uses_the_first_level_that_reached_the_rate():
     assert scorer.in_flight(points, 5) == 8 and scorer.in_flight(points, 10) == 16 and scorer.in_flight(points, 15) == 40
     with pytest.raises(ValueError, match="above the closed-loop maximum"):
         scorer.in_flight(points, 21)
+
+
+def test_an_arrival_sent_just_after_the_window_still_counts(monkeypatch, tmp_path):
+    async def completions(request):
+        response = web.StreamResponse()
+        await response.prepare(request)
+        await response.write(b'data: {"choices": [{"text": "x"}], "usage": {"completion_tokens": 1}}\n\ndata: [DONE]\n\n')
+        return response
+
+    async def metrics(_):
+        return web.Response(text="vllm:num_requests_running 0\nvllm:num_requests_waiting 0\n")
+
+    async def run():
+        app = web.Application()
+        app.add_routes([web.post("/v1/completions", completions), web.get("/metrics", metrics)])
+        async with TestServer(app) as server, aiohttp.ClientSession() as session:
+            base = str(server.make_url("")).rstrip("/")
+            args = loadtest.parse_args(["--model", "m", "--rate", "5", "--duration", "0.3", "--warmup", "0.1", "--stream",
+                                        "--base", base, "--out", str(tmp_path / "point.csv")])
+            sampler = loadtest.Sampler(session, base, 0)
+            return await loadtest.run_level(session, base, "m", [[1, 2]], args, 1, sampler, 1, 9)
+
+    # The last arrival is due one microsecond before the end, so it is always sent late.
+    monkeypatch.setattr(loadtest, "poisson_schedule", lambda rate, duration, seed: iter([(0.0, 1), (duration - 1e-6, 2)]))
+    point = asyncio.run(run())
+    assert point["completed"] == 2 and "incomplete arrival schedule" not in point["invalid_reason"]
