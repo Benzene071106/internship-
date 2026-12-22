@@ -1,0 +1,23 @@
+# F4 v3 as a Prometheus rule (docs/f4_v3.md). Proven in simulation only, so no configuration in this repository loads it
+# yet. To run it beside the other rules without paging anyone, add it to `rule_files`: severity is `info`.
+# Needs scrape_interval and evaluation_interval of 5 s, as in monitoring/prometheus.yml.
+groups:
+  - name: forecast
+    interval: 5s
+    rules:
+      - record: vllm:kv_cache_in_60s
+        expr: vllm:kv_cache_usage_perc + 2 * (vllm:kv_cache_usage_perc - vllm:kv_cache_usage_perc offset 30s)
+
+      # On at 1.0 twice in a row, off below 0.7: the levels that were tested.
+      - alert: KVCacheFullWithin1m
+        expr: >
+          vllm:kv_cache_in_60s >= 1
+          or
+          (vllm:kv_cache_in_60s >= 0.7 and ignoring(alertname, alertstate, severity)
+          ALERTS{alertname="KVCacheFullWithin1m", alertstate="firing"})
+        for: 5s
+        labels:
+          severity: info
+        annotations:
+          summary: "vLLM KV cache is on course to be full within a minute; first tokens will be slow"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/KVCacheFullWithin1m.md

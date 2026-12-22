@@ -188,3 +188,16 @@ def test_a_breach_starts_when_a_slow_request_arrives_and_not_when_fast_ones_leav
     assert not core.breach(np.arange(5, 121, 5.0), arrival, ttft, target=3.0).any()
     ttft[[22, 23]] = 5.0
     assert np.flatnonzero(core.breach(np.arange(5, 121, 5.0), arrival, ttft, target=3.0))[0] == 4  # 25 s
+
+
+def test_the_prometheus_rule_uses_the_tested_levels_and_has_its_runbook():
+    import re
+    from pathlib import Path
+
+    import yaml
+    root = Path(__file__).resolve().parents[1]
+    group, = yaml.safe_load((root / "monitoring/rules/forecast.yml").read_text(encoding="utf-8"))["groups"]
+    projection, rule = group["rules"]
+    assert "offset 30s" in projection["expr"] and group["interval"] == rule["for"] == f"{core.TICK_S:g}s"
+    assert [float(level) for level in re.findall(r">= ([\d.]+)", rule["expr"])] == [core.ON, core.OFF]
+    assert (root / rule["annotations"]["runbook_url"].split("/blob/main/")[1]).is_file()
