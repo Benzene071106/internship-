@@ -1,0 +1,29 @@
+title = "Ops Pre-flight gitleaks rules"
+
+[extend]
+useDefault = true
+
+# Gateway and Console API keys are made by secrets.token_urlsafe(32): 43 characters of [A-Za-z0-9_-].
+# Only their SHA-256 digests belong in configuration; a literal key in a repository is a leak.
+[[rules]]
+id = "ops-bearer-key"
+description = "Literal Gateway or Console bearer key"
+regex = '''(?i)(?:bearer\s+|OPS_[A-Z_]*KEY["']?\s*[=:]\s*["']?)([A-Za-z0-9_\-]{43,})\b'''
+secretGroup = 1
+entropy = 3.5
+keywords = ["bearer", "ops_"]
+
+[rules.allowlist]
+description = "Obvious placeholders"
+regexTarget = "match"
+regexes = ['''(?i)(example|placeholder|changeme|change_me|your[_-]?key|xxxxx|<[a-z_ -]+>)''']
+
+# Reviewed false positives from the default generic-api-key rule (2026-12-22, full-history scan):
+# queue manifests use job names such as p256_o64-c10-warmup in a field called "key", and the twin and
+# dashboard use the dataset group names "GPT-4-API log" and "ChatGPT-Conversation log".
+[[allowlists]]
+description = "Reviewed generic-api-key false positives"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+paths = ['''results/[^/]+/queue_manifest\.json''']
+regexes = ['''(?i)(chat)?gpt-4?-?(api|conversation) log''']
