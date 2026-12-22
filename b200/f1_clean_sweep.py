@@ -36,6 +36,11 @@ E_SEED = 53
 # Tier F (docs/evidence/f2_v3_prereg.md): five shapes never measured, inside the fit region (prompt 384..2048, output 64..640), for the F2 v3 test.
 F_SHAPES = ((2048, 576), (384, 640), (1024, 448), (1792, 192), (768, 256))
 F_SEED = 59
+# Tier H (docs/evidence/f2_light_prereg.md): light loads, where the 3 s and 5 s targets of configs/slos.yaml are decided.
+# The first three shapes set the F2 v4 margins, the last three test them.
+H_SHAPES = ((448, 384), (1408, 256), (1920, 128), (704, 96), (1088, 576), (2048, 448))
+H_RATIOS = tuple(map(Fraction, ("0.05", "0.1", "0.2", "0.3", "0.4")))
+H_SEED = 67
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 WARMUP = 30
 MEASUREMENT = 240
@@ -63,7 +68,7 @@ class Cell:
 def schedule(tokens, tier):
     if type(tokens) is not int or tokens <= 0:
         raise ValueError("startup KV token count must be a positive integer")
-    if tier not in ("A", "B", "C", "D", "E", "F"):
+    if tier not in ("A", "B", "C", "D", "E", "F", "H"):
         raise ValueError("unknown tier")
     if tier == "D":
         plan = [(shape, Fraction(1)) for shape in OOD_SHAPES] + [(s_, Fraction(str(r))) for s_, r in OOD_LOADS + CONTROLS]
@@ -74,19 +79,20 @@ def schedule(tokens, tier):
             cells.append(Cell(shape, D_SEED, float(ratio), level, float(capacity)))
         random.Random(D_SEED).shuffle(cells)
         return cells
-    if tier in ("C", "E", "F"):
-        shapes, seed = {"C": (FRESH, FRESH_SEED), "E": (E_SHAPES, E_SEED), "F": (F_SHAPES, F_SEED)}[tier]
+    if tier in ("C", "E", "F", "H"):
+        ratios = H_RATIOS if tier == "H" else RATIOS
+        shapes, seed = {"H": (H_SHAPES, H_SEED), "C": (FRESH, FRESH_SEED), "E": (E_SHAPES, E_SEED), "F": (F_SHAPES, F_SEED)}[tier]
         cells = []
         for shape in shapes:
             capacity = Fraction(tokens, sum(shape))
             levels = []
-            for ratio in RATIOS:
+            for ratio in ratios:
                 target = ratio * capacity
                 c = math.ceil(target) if ratio == 2 else math.floor(target + Fraction(1, 2))
                 levels.append(max(1, c))
-            if len(set(levels)) != len(RATIOS):
+            if len(set(levels)) != len(ratios):
                 raise ValueError(f"KV rounding collapses levels for {shape}")
-            cells.extend(Cell(shape, seed, float(r), c, float(capacity)) for r, c in zip(RATIOS, levels))
+            cells.extend(Cell(shape, seed, float(r), c, float(capacity)) for r, c in zip(ratios, levels))
         random.Random(seed).shuffle(cells)
         return cells
     cells = []
@@ -421,7 +427,7 @@ def collect(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F"), default="A")
+    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F", "H"), default="A")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--kv-cache-tokens", type=int)
     parser.add_argument("--max-seqs", type=int)

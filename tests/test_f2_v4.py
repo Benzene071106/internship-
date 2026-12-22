@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import f2_gate, f2_v4_fit as fit, f2_v4_score as score
+from b200 import f1_clean_sweep as job
+from scripts import f2_gate, f2_light_score as light, f2_v4_fit as fit, f2_v4_score as score
 from twinloop import f2_v4 as v4
 from twinloop.audit import SQLiteAuditStore
 from twinloop.mechanism import Mechanism
@@ -119,3 +120,42 @@ def test_scorer_passes_good_cells_and_fails_bad_ones():
     assert fast["verdict"] == "FAIL" and not fast["conditions"]["accurate_when_decided"]
     with pytest.raises(ValueError):
         score.verdict(rows_with(lambda e: e.point)[:24])
+
+
+def light_cells(scale=1.0):
+    return [(c.shape, c.concurrency, {m: r.point * scale for m, r in raw.items()}, raw)
+            for c in light.schedule(light.STARTUP_KV, "H")
+            for raw in [v4.raw(*c.shape, c.concurrency, v4.Engine())]]
+
+
+def test_light_load_plan_uses_new_shapes_below_half_capacity():
+    cells = job.schedule(443_536, "H")
+    planned = {s for t in "ABCDEF" for s in [c.shape for c in job.schedule(443_536, t)]}
+    assert len(cells) == 30 and {c.shape for c in cells} == set(job.H_SHAPES) and not planned & set(job.H_SHAPES)
+    assert max(c.ratio for c in cells) == 0.4 and set(light.CALIBRATE).isdisjoint(light.TEST)
+    text = (ROOT / "docs/evidence/f2_light_prereg.md").read_text(encoding="utf-8")
+    for shape, clients, measured, _ in light_cells():
+        assert f"| {clients} | {'sets margins' if shape in light.CALIBRATE else 'test'} | {measured['ttft']:.2f} | {measured['itl'] * 1000:.0f} |" in text
+
+
+def test_light_load_scorer():
+    good = light.verdict(light_cells())
+    assert good["verdict"] == "PASS" and good["covered"] == 30 and good["wrong_pass"] == 0
+    bad = [(s, c, {m: v * (3 if s in light.TEST else 1) for m, v in measured.items()}, raw) for s, c, measured, raw in light_cells()]
+    assert light.verdict(bad)["verdict"] == "FAIL"
+
+
+def test_light_load_reads_only_a_complete_sweep(tmp_path):
+    cells = {}
+    for shape, level, measured, _ in light_cells():
+        name = f"p{shape[0]}_o{shape[1]}-c{level}"
+        cells[name] = {"shape": list(shape), "concurrency": level, "status": "complete", "point": f"{name}.csv"}
+        (tmp_path / f"{name}.csv").write_text("valid,prompt_len,max_tokens,concurrency,ttft_p95_s_client,itl_p95_s_client\n"
+                                              f"True,{shape[0]},{shape[1]},{level},{measured['ttft']},{measured['itl']}\n", encoding="utf-8")
+    manifest = {"status": "COMPLETE", "settings": {"tier": "H"}, "kv_cache_tokens": 443_536, "cells": cells}
+    path = tmp_path / "f1_grid_manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    assert light.main([str(tmp_path), "--json-out", str(tmp_path / "out.json")]) == 0
+    path.write_text(json.dumps({**manifest, "status": "INCOMPLETE"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="COMPLETE"):
+        light.load(tmp_path)
