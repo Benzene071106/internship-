@@ -336,7 +336,7 @@ function drawCurve() {
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const xs = [...cv.measured.map(p=>p.c), ...cv.model.map(p=>p.c)];
   const slo = (window.__slos || {})[$("wgroup").value] ?? Math.min(...Object.values(window.__slos || {"x":3}));
-  const ys = [...cv.measured.map(p=>p.p95), ...cv.model.map(p=>p.upper), slo];
+  const ys = [...cv.measured.map(p=>p.p95), ...cv.model.map(p=>p.upper), ...(Number.isFinite(slo) ? [slo] : [])];  // A tenant may have no SLO.
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys) * 1.08;
   const X = c => P.l + (c - x0) / (x1 - x0 || 1) * (W - P.l - P.r), Y = v => H - P.b - v / y1 * (H - P.t - P.b);
   let g = "";
@@ -347,8 +347,8 @@ function drawCurve() {
   const dots = cv.measured.map(p=>`<circle cx="${X(p.c)}" cy="${Y(p.p95)}" r="3.6" fill="#0a0a0d" stroke="#ececf1" stroke-width="1.5"><title>measured c=${p.c}: ${p.p95.toFixed(2)} s</title></circle>`).join("");
   const wc = +$("wc").value, inRange = wc >= x0 && wc <= x1;
   svg.innerHTML = `${g}
-    <line x1="${P.l}" x2="${W-P.r}" y1="${Y(slo)}" y2="${Y(slo)}" stroke="${C.red}" stroke-dasharray="6 6" opacity=".8"/>
-    <text x="${W-P.r}" y="${Y(slo)-6}" text-anchor="end" fill="${C.red}" font-size="10.5" font-family="ui-monospace,monospace">SLO ${slo}s</text>
+    ${!Number.isFinite(slo)?"":`<line x1="${P.l}" x2="${W-P.r}" y1="${Y(slo)}" y2="${Y(slo)}" stroke="${C.red}" stroke-dasharray="6 6" opacity=".8"/>
+    <text x="${W-P.r}" y="${Y(slo)-6}" text-anchor="end" fill="${C.red}" font-size="10.5" font-family="ui-monospace,monospace">SLO ${slo}s</text>`}
     <path d="${band}" fill="${C.violet}" opacity=".16"/><path d="${line}" fill="none" stroke="${C.violet}" stroke-width="2.2"/>${dots}
     ${inRange?`<line x1="${X(wc)}" x2="${X(wc)}" y1="${P.t}" y2="${H-P.b}" stroke="${C.amber}" stroke-dasharray="3 4"/><text x="${X(wc)+5}" y="${P.t+10}" fill="${C.amber}" font-size="10.5" font-family="ui-monospace,monospace">what-if c=${wc}</text>`:""}
     <text x="${P.l}" y="${H-1}" fill="${C.dim}" font-size="10">concurrency →</text>`;
@@ -363,7 +363,8 @@ function whatif() {
   clearTimeout(wtimer);
   wtimer = setTimeout(async () => {
     const cv = CURVES.curves[SHAPE];
-    const q = new URLSearchParams({prompt: cv.prompt, output: cv.output, concurrency: $("wc").value, group: $("wgroup").value});
+    const q = new URLSearchParams({prompt: cv.prompt, output: cv.output, concurrency: $("wc").value});
+    if ($("wgroup").value) q.set("group", $("wgroup").value);
     try {
       const response = await consoleRequest("/api/twin/whatif?" + q);
       if (!response?.ok) {

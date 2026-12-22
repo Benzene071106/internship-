@@ -68,10 +68,10 @@ Most alerts on vLLM need user traffic, so a hang at night would wait for the fir
 python -m monitoring.probe --url http://127.0.0.1:8001 --key-file /run/secrets/probe-key
 ```
 
-Leave out `--key-file` if the Gateway does not require keys. Give the probe its own tenant. Its requests carry `X-Probe: 1`, which keeps them out of the SLO figures, and cost one output token each. Prometheus reads it on port 9410. Do not run it during a GPU measurement that needs an idle server.
+Leave out `--key-file` if the Gateway does not require keys. Give the probe its own tenant with `scopes: [infer, probe]`. Its requests carry `X-Probe: 1`, which keeps them out of the SLO figures, and cost one output token each. Prometheus reads it on port 9410. Do not run it during a GPU measurement that needs an idle server.
 
 ## Known gaps
 
 - The first-token rules count only finished requests, so they cannot see one that never starts. The stall and error alerts cover that.
-- `X-Probe` is accepted from any client. A tenant could use it to keep its own requests out of the SLO figures. It cannot avoid its limits that way.
+- With `auth: off`, `X-Probe` is accepted from any client, which can keep its own requests out of the SLO figures that way. With `auth: required` it needs a key with the `probe` scope.
 - Nothing watches answer quality.
