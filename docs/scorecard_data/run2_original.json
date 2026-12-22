@@ -1,0 +1,598 @@
+{
+ "result": {
+  "faults": 7,
+  "detected": 7,
+  "recall": 1.0,
+  "true_pages": 12,
+  "false_pages": 0,
+  "precision": 1.0,
+  "pages_per_incident": 1.7142857142857142,
+  "seconds_to_page": [
+   23.1,
+   102.5,
+   102.5,
+   104.0,
+   183.0,
+   290.4,
+   465.6
+  ],
+  "passed": {
+   "recall": true,
+   "precision": true,
+   "pages_per_incident": false
+  },
+  "verdict": "FAIL",
+  "valid": true,
+  "scale": 1.0
+ },
+ "events": [
+  {
+   "name": "quiet",
+   "tier": "none",
+   "start": 1797958634.8892758,
+   "seconds": 300,
+   "end": 1797958934.8897052,
+   "lane": 1,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "gateway-crash",
+   "tier": "page",
+   "start": 1797959294.8903534,
+   "seconds": 300,
+   "end": 1797959594.8924475,
+   "lane": 1,
+   "opened": [
+    {
+     "at": 1797959397.3662574,
+     "alert": "GatewayDown",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 102.5
+  },
+  {
+   "name": "clients-give-up",
+   "tier": "none",
+   "start": 1797959954.8926585,
+   "seconds": 300,
+   "end": 1797960254.89374,
+   "lane": 1,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "errors-30-percent",
+   "tier": "page",
+   "start": 1797960614.8947759,
+   "seconds": 300,
+   "end": 1797960914.8955326,
+   "lane": 1,
+   "opened": [
+    {
+     "at": 1797960717.429448,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1797961017.403542,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    }
+   ],
+   "pages": 2,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 102.5
+  },
+  {
+   "name": "rolling-restart",
+   "tier": "none",
+   "start": 1797958634.7455626,
+   "seconds": 300,
+   "end": 1797958934.7461922,
+   "lane": 2,
+   "opened": [
+    {
+     "at": 1797958727.747475,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "hang",
+   "tier": "page",
+   "start": 1797959294.7464457,
+   "seconds": 300,
+   "end": 1797959594.746606,
+   "lane": 2,
+   "opened": [
+    {
+     "at": 1797959477.7402966,
+     "alert": "VLLMStalled",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1797959612.7400618,
+     "alert": "GatewayStalled",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    }
+   ],
+   "pages": 2,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 183.0
+  },
+  {
+   "name": "no-traffic",
+   "tier": "none",
+   "start": 1797959954.7467587,
+   "seconds": 300,
+   "end": 1797960254.7476895,
+   "lane": 2,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "kv-cache-climbs",
+   "tier": "page",
+   "start": 1797960614.7486053,
+   "seconds": 720,
+   "end": 1797961334.749558,
+   "lane": 2,
+   "opened": [
+    {
+     "at": 1797961080.355608,
+     "alert": "KVCacheWillSaturateIn10m",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 465.6
+  },
+  {
+   "name": "tenant-over-cap",
+   "tier": "none",
+   "start": 1797958634.8909342,
+   "seconds": 300,
+   "end": 1797958935.7460983,
+   "lane": 3,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "all-replicas-down",
+   "tier": "page",
+   "start": 1797959295.747164,
+   "seconds": 300,
+   "end": 1797959595.7484417,
+   "lane": 3,
+   "opened": [
+    {
+     "at": 1797959384.7312558,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1797959399.7291,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1797959700.3714828,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    }
+   ],
+   "pages": 2,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 104.0
+  },
+  {
+   "name": "process-cleanup-xid",
+   "tier": "none",
+   "start": 1797959955.749394,
+   "seconds": 300,
+   "end": 1797960255.750365,
+   "lane": 3,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "slow-first-token",
+   "tier": "page",
+   "start": 1797960615.75062,
+   "seconds": 600,
+   "end": 1797961215.750844,
+   "lane": 3,
+   "opened": [
+    {
+     "at": 1797960726.1607518,
+     "alert": "GatewayTTFTBurn",
+     "group": "GPT-4-API log",
+     "severity": "info"
+    },
+    {
+     "at": 1797960906.1578362,
+     "alert": "GatewayTTFTSlow",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1797961206.547146,
+     "alert": "GatewayTTFTSlow",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    }
+   ],
+   "pages": 2,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 290.4
+  },
+  {
+   "name": "one-long-generation",
+   "tier": "none",
+   "start": 1797958634.90115,
+   "seconds": 300,
+   "end": 1797958934.901954,
+   "lane": 4,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "gpu-critical-xid",
+   "tier": "page",
+   "start": 1797959294.9026349,
+   "seconds": 300,
+   "end": 1797959594.9033241,
+   "lane": 4,
+   "opened": [
+    {
+     "at": 1797959318.0172632,
+     "alert": "GPUHardwareError",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1797959618.2941778,
+     "alert": "GPUHardwareError",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "pages": 2,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 23.1
+  },
+  {
+   "name": "traffic-triples",
+   "tier": "none",
+   "start": 1797959954.903958,
+   "seconds": 300,
+   "end": 1797960254.9044976,
+   "lane": 4,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "one-replica-lost",
+   "tier": "ticket",
+   "start": 1797960614.9066012,
+   "seconds": 300,
+   "end": 1797960914.907996,
+   "lane": 4,
+   "opened": [
+    {
+     "at": 1797960702.7472856,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 87.8
+  }
+ ],
+ "outside_events": [],
+ "lanes": [
+  {
+   "seed": 1,
+   "events": [
+    {
+     "name": "quiet",
+     "tier": "none",
+     "start": 1797958634.8892758,
+     "seconds": 300,
+     "end": 1797958934.8897052
+    },
+    {
+     "name": "gateway-crash",
+     "tier": "page",
+     "start": 1797959294.8903534,
+     "seconds": 300,
+     "end": 1797959594.8924475
+    },
+    {
+     "name": "clients-give-up",
+     "tier": "none",
+     "start": 1797959954.8926585,
+     "seconds": 300,
+     "end": 1797960254.89374
+    },
+    {
+     "name": "errors-30-percent",
+     "tier": "page",
+     "start": 1797960614.8947759,
+     "seconds": 300,
+     "end": 1797960914.8955326
+    }
+   ],
+   "opened": [
+    {
+     "at": 1797959397.3662574,
+     "alert": "GatewayDown",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1797960717.429448,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1797961017.403542,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    }
+   ],
+   "warm_up": {
+    "requests": 585,
+    "ok": 585
+   }
+  },
+  {
+   "seed": 2,
+   "events": [
+    {
+     "name": "rolling-restart",
+     "tier": "none",
+     "start": 1797958634.7455626,
+     "seconds": 300,
+     "end": 1797958934.7461922
+    },
+    {
+     "name": "hang",
+     "tier": "page",
+     "start": 1797959294.7464457,
+     "seconds": 300,
+     "end": 1797959594.746606
+    },
+    {
+     "name": "no-traffic",
+     "tier": "none",
+     "start": 1797959954.7467587,
+     "seconds": 300,
+     "end": 1797960254.7476895
+    },
+    {
+     "name": "kv-cache-climbs",
+     "tier": "page",
+     "start": 1797960614.7486053,
+     "seconds": 720,
+     "end": 1797961334.749558
+    }
+   ],
+   "opened": [
+    {
+     "at": 1797958727.747475,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1797959477.7402966,
+     "alert": "VLLMStalled",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1797959612.7400618,
+     "alert": "GatewayStalled",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1797961080.355608,
+     "alert": "KVCacheWillSaturateIn10m",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "warm_up": {
+    "requests": 603,
+    "ok": 603
+   }
+  },
+  {
+   "seed": 3,
+   "events": [
+    {
+     "name": "tenant-over-cap",
+     "tier": "none",
+     "start": 1797958634.8909342,
+     "seconds": 300,
+     "end": 1797958935.7460983
+    },
+    {
+     "name": "all-replicas-down",
+     "tier": "page",
+     "start": 1797959295.747164,
+     "seconds": 300,
+     "end": 1797959595.7484417
+    },
+    {
+     "name": "process-cleanup-xid",
+     "tier": "none",
+     "start": 1797959955.749394,
+     "seconds": 300,
+     "end": 1797960255.750365
+    },
+    {
+     "name": "slow-first-token",
+     "tier": "page",
+     "start": 1797960615.75062,
+     "seconds": 600,
+     "end": 1797961215.750844
+    }
+   ],
+   "opened": [
+    {
+     "at": 1797959384.7312558,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1797959399.7291,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1797959700.3714828,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1797960726.1607518,
+     "alert": "GatewayTTFTBurn",
+     "group": "GPT-4-API log",
+     "severity": "info"
+    },
+    {
+     "at": 1797960906.1578362,
+     "alert": "GatewayTTFTSlow",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1797961206.547146,
+     "alert": "GatewayTTFTSlow",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    }
+   ],
+   "warm_up": {
+    "requests": 602,
+    "ok": 602
+   }
+  },
+  {
+   "seed": 4,
+   "events": [
+    {
+     "name": "one-long-generation",
+     "tier": "none",
+     "start": 1797958634.90115,
+     "seconds": 300,
+     "end": 1797958934.901954
+    },
+    {
+     "name": "gpu-critical-xid",
+     "tier": "page",
+     "start": 1797959294.9026349,
+     "seconds": 300,
+     "end": 1797959594.9033241
+    },
+    {
+     "name": "traffic-triples",
+     "tier": "none",
+     "start": 1797959954.903958,
+     "seconds": 300,
+     "end": 1797960254.9044976
+    },
+    {
+     "name": "one-replica-lost",
+     "tier": "ticket",
+     "start": 1797960614.9066012,
+     "seconds": 300,
+     "end": 1797960914.907996
+    }
+   ],
+   "opened": [
+    {
+     "at": 1797959318.0172632,
+     "alert": "GPUHardwareError",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1797959618.2941778,
+     "alert": "GPUHardwareError",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1797960702.7472856,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "warm_up": {
+    "requests": 594,
+    "ok": 594
+   }
+  }
+ ]
+}

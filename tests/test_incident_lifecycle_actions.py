@@ -10,7 +10,7 @@ def test_lifecycle_api_and_metrics(tmp_path):
     async def scenario():
         now = [100.0]
         book = IncidentBook(clock=lambda: now[0], escalate_after_s=5, postmortems=tmp_path)
-        alert = {"labels": {"alertname": "Example", "group": "tenant"}, "fingerprint": "sample"}
+        alert = {"labels": {"alertname": "Example", "group": "tenant", "severity": "page"}, "fingerprint": "sample"}
         _, item = book.ingest({"alerts": [alert]})[0]
         now[0] = 105
         assert [name for name, _ in book.escalate_due()] == ["escalated"]

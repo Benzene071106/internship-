@@ -67,7 +67,7 @@ def test_restart_keeps_the_incident_and_its_history(tmp_path):
 def test_deadline_that_passed_during_the_outage_escalates(tmp_path):
     now = [100.0]
     settings = dict(clock=lambda: now[0], escalate_after_s=50, state=tmp_path / "s.sqlite")
-    IncidentBook(**settings).ingest(alert())
+    IncidentBook(**settings).ingest(alert(severity="page"))
     now[0] = 1000
     assert [event for event, _ in IncidentBook(**settings).escalate_due()] == ["escalated"]
     assert IncidentBook(**settings).escalate_due() == []

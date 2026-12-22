@@ -39,7 +39,7 @@ The public ntfy server sees the alert names, tenant names and summaries. If that
 |---|---|
 | `always` (default) | Every incident |
 | `page` | Pages only. Tickets do not ring the phone. |
-| `unacknowledged` | Only incidents that nobody acknowledged within `escalate_after_s` (5 minutes by default) |
+| `unacknowledged` | Only pages that nobody acknowledged within `escalate_after_s` (5 minutes by default) |
 
 Give the second person a topic of their own with `when: unacknowledged`. Tickets have their own message limit, so many of them cannot hold back a page.
 

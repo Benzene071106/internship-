@@ -178,9 +178,7 @@ def test_each_channel_hears_only_what_it_asked_for(tmp_path):
     assert heard() == [1, 0, 0]
     asyncio.run(notifier.handle(payload(alert(name="GatewayDown", fp="p", severity="page"))))
     assert heard() == [2, 1, 0]
-    (ticket, page) = book.open_incidents()
-    book.ack(ticket.id, "asha")
-    clock.t += 301
+    clock.t += 301  # Nobody acknowledged either. Only the page goes to the second person.
     asyncio.run(notifier.deliver(book.escalate_due()))
     assert heard() == [3, 2, 1]
     asyncio.run(notifier.handle(payload(alert(name="GatewayDown", fp="p", severity="page", status="resolved"))))

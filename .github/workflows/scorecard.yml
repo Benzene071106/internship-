@@ -31,6 +31,7 @@ jobs:
           export PATH="$HOME/opt/bin:$PATH"
           case "$GITHUB_REF_NAME" in
             scorecard/gpu-rehearsal*) python -m stress.scorecard_gpu --rehearse --out out/scorecard ;;
+            scorecard/run-3*) python -m stress.scorecard --first-seed 101 --out out/scorecard ;;
             *) python -m stress.scorecard --out out/scorecard ;;
           esac
       - name: Show the raw results

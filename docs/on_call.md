@@ -15,7 +15,7 @@ For two people running one service. First [make a page reach your phone](paging.
 
 ## When you are paged
 
-1. **Acknowledge** within 5 minutes: `POST /incidents/{id}/ack` on the notifier, with your own [key](incident_lifecycle.md#who-may-call-the-api). After that it escalates.
+1. **Acknowledge** within 5 minutes: `POST /incidents/{id}/ack` on the notifier, with your own [key](incident_lifecycle.md#who-may-call-the-api). After that a page escalates to the [second person](paging.md#2-a-second-person). Tickets do not.
 2. **Open the runbook** linked in the message.
 3. **Stop the harm first.** Lower a cap, route around a replica or undo the last change. Find the cause later.
 4. **Say what you know** every 30 minutes for SEV1 and SEV2, even if nothing changed.

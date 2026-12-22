@@ -52,7 +52,7 @@ Each number is labelled **measured**, **synthetic** or **modeled**. Model tests 
 | F2 tells safe changes from risky ones | **Not proven.** It missed no breach in the backtest but raised many false alarms, and its second version failed a new B200 test. | [Results](docs/RESULTS.md#twin-features) · [Readiness](docs/readiness.md) |
 | F3 names the team that causes the slowdown | **Mixed.** One preregistered version passed and others failed. | [Results](docs/RESULTS.md#twin-features) |
 | F4 forecasts trouble early | **No.** Negative result. | [F4](docs/f4_v2_results.md) |
-| Alerts page for real faults and stay quiet otherwise | **Measured on a mock**, not on a GPU | [Fault scorecard](docs/scorecard.md) |
+| Alerts page for real faults and stay quiet otherwise | **Mixed, measured on a mock.** The first rules missed 2 of 7 faults. The changed ones caught all 14, with one false page, but paged too often for one of the two sets. Not yet run on a GPU. | [Fault scorecard](docs/scorecard.md) |
 | Security controls hold | Tested by the authors. No outside review. | [Security tests](docs/security_tests.md) |
 
 [All results](docs/RESULTS.md) · [Readiness checklist](docs/readiness.md) · [Known limits](docs/known_limits.md) · [Evidence index](docs/evidence/INDEX.md)

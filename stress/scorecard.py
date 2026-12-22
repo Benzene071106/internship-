@@ -353,13 +353,15 @@ class Lane:
             for task in list(self.tasks):
                 task.cancel()
             await asyncio.gather(*self.tasks, return_exceptions=True)
-        opened = []
+        opened, paged = [], set()
         if self.notifications.is_file():
             for line in self.notifications.read_text(encoding="utf-8").splitlines():
                 row = json.loads(line)
-                # An open ticket that becomes a page wakes a person too.
+                urgent, incident = row["incident"]["severity"] in ("page", "critical"), row["incident"]["id"]
+                # An open ticket that becomes a page counts. A reminder that nobody acknowledged a page does not.
                 if row["subject"].startswith("[INCIDENT OPEN]") or (row["subject"].startswith("[INCIDENT ESCALATED]")
-                                                                    and row["incident"]["severity"] in ("page", "critical")):
+                                                                    and urgent and incident not in paged):
+                    paged.update([incident] if urgent else [])
                     opened.append({"at": row["notified_at"], "alert": row["incident"]["alertname"],
                                    "group": row["incident"]["group"], "severity": row["incident"]["severity"]})
         first = timeline[0]["start"]
@@ -428,7 +430,7 @@ async def main(args):
     args.out.mkdir(parents=True)
     plans = [(plan, events) for plan in args.plan for events in PLANS[plan]]
     lanes = await asyncio.gather(*(Lane(args.out / f"lane{seed}", seed).run(events, args.prometheus, args.alertmanager, args.scale)
-                                   for seed, (_, events) in enumerate(plans, 1)))
+                                   for seed, (_, events) in enumerate(plans, args.first_seed)))
     for plan in args.plan:  # Each plan has its own score.
         mine = [lane for lane, (name, _) in zip(lanes, plans) if name == plan]
         result, events, stray = score(mine, GRACE_S * args.scale)
@@ -445,6 +447,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--plan", nargs="+", choices=PLANS, default=list(PLANS))
+    parser.add_argument("--first-seed", type=int, default=1, help="another number gives the clients other random gaps")
     parser.add_argument("--scale", type=float, default=1.0, help="shorten the timeline to test the harness; such a run scores nothing")
     parser.add_argument("--prometheus", default=shutil.which("prometheus"))
     parser.add_argument("--alertmanager", default=shutil.which("alertmanager"))

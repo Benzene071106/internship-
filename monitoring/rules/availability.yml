@@ -51,6 +51,7 @@ groups:
           and
           (rate(vllm:generation_tokens_total[2m]) == 0)
         for: 1m
+        keep_firing_for: 1m  # So that GatewayStalled, which this holds back, resolves first and never pages at the end.
         labels:
           severity: page
         annotations:

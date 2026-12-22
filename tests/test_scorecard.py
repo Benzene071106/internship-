@@ -1,6 +1,9 @@
+import asyncio
+import json
+
 import yaml
 
-from stress.scorecard import EVENT_S, GRACE_S, PLANS, RECOVERY_S, ROOT, markdown, score
+from stress.scorecard import EVENT_S, GRACE_S, PLANS, Event, Lane, RECOVERY_S, ROOT, markdown, score
 
 
 def lane(events, opened, ok=100):
@@ -45,3 +48,20 @@ def test_plan_matches_the_document():
     rules = yaml.safe_load((ROOT / "monitoring/rules/availability.yml").read_text(encoding="utf-8"))
     assert {rule["labels"]["severity"] for group in rules["groups"] for rule in group["rules"]
             if rule["labels"].get("kind") != "change"} <= {"page", "ticket"}
+
+
+def test_reminders_are_not_new_pages_but_a_ticket_that_becomes_one_is(tmp_path):
+    def message(event, name, severity):
+        return json.dumps({"subject": f"[INCIDENT {event}] {name}", "notified_at": 50,
+                           "incident": {"id": name, "alertname": name, "group": "-", "severity": severity}})
+    lane = Lane(tmp_path, 1)
+    lane.outcomes, lane.notifications = [], tmp_path / "notifications.jsonl"
+    lane.notifications.write_text("\n".join((
+        message("OPEN", "Down", "page"), message("ESCALATED", "Down", "page"), message("OPEN", "Slow", "ticket"),
+        message("ESCALATED", "Slow", "page"), message("ESCALATED", "Slow", "page"), message("ESCALATED", "Full", "ticket"))), encoding="utf-8")
+
+    async def nothing(*_):
+        pass
+    lane.start, lane.traffic, lane.inject = nothing, nothing, nothing
+    opened = asyncio.run(lane.run([Event("quiet", "none")], None, None, 0))["opened"]
+    assert [(row["alert"], row["severity"]) for row in opened] == [("Down", "page"), ("Slow", "ticket"), ("Slow", "page")]

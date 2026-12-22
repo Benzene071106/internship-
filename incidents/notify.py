@@ -182,7 +182,8 @@ class IncidentBook:
         now = self.clock()
         events = []
         for incident in self.open_incidents():
-            if (incident.acked_at is None and not incident.overdue
+            # Only pages. A ticket may wait until the next working day.
+            if (incident.severity in PAGES and incident.acked_at is None and not incident.overdue
                     and now - incident.opened_at >= self.escalate_after_s):
                 incident.overdue = True
                 incident.last_notified = now

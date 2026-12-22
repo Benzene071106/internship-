@@ -158,9 +158,9 @@ def test_burn_rules(compression, windows, warn, capsys):
     long, short = max(30, 600 // compression), max(30, 60 // compression)
     for rule, (name, group, severity, metric, limit) in zip(slow_rules, expected, strict=True):
         assert rule["alert"] == name and rule["labels"] == {"severity": severity, "group": group}
-        assert rule["expr"].count(f'gateway_{metric}_seconds_bucket{{probe="0",group="{group}",le="{float(limit)}"}}') == 2
+        assert rule["expr"].count(f'gateway_{metric}_seconds_bucket{{probe="0",group="{group}",le="{float(limit)}"}}') == 3
         assert rule["expr"].endswith(">= 10")
-        assert re.findall(r"\[(\d+)s\]", rule["expr"]) == [str(long)] * 2 + [str(short)] * 2 + [str(long)]
+        assert re.findall(r"\[(\d+)s\]", rule["expr"]) == [str(long)] * 2 + [str(short)] * 2 + [str(long)] * 2
 
     tiers = ("page", "ticket", "info")
     targets = SLOS["targets"]
