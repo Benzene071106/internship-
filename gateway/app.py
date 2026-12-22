@@ -7,7 +7,7 @@ import logging
 import math
 import os
 from pathlib import Path
-from time import perf_counter, time
+from time import monotonic, perf_counter, time
 from uuid import uuid4
 
 import aiohttp
@@ -22,7 +22,8 @@ from b200.functional_mode import MARKERS
 
 from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
 from .oidc import Oidc, OidcError, looks_like_jwt
-from .quota import Quotas
+from .quota import Quotas, tokens as used_tokens
+from .rates import Rates, parse_rates
 from .replicas import CONNECT_SECONDS, Replicas, replica_urls
 from .sse import Completion, Events, decode_event, has_text
 from .tracing import RequestTrace
@@ -49,6 +50,8 @@ class Config:
     tenants_file: Path | None = None
     tenants_version: tuple[int, int, int] | None = None
     oidc: Oidc | None = field(default=None, repr=False)
+    tokens_per_minute: dict[str, int] = field(default_factory=dict)
+    requests_per_minute: dict[str, int] = field(default_factory=dict)
     upstream_urls: tuple[str, ...] = ()  # Set only with several replicas; upstream_url is then the first one.
 
 
@@ -150,7 +153,7 @@ def load_config(path):
     return Config(urls[0], int(data.get("port", 8001)),
                   timeout, Path(data["log_path"]), buckets, group_limits, budgets,
                   auth, credentials, path, version, keys_path, keys_version,
-                  Oidc(data["oidc"]) if "oidc" in data else None, urls if len(urls) > 1 else ())
+                  Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else ())
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -163,6 +166,7 @@ class Gateway:
         self.config = config
         self.tracer_provider = tracer_provider
         self.quotas = Quotas(config.daily_token_budget)
+        self.rates = Rates(config.tokens_per_minute, config.requests_per_minute, monotonic())
         self.group_active = dict.fromkeys(config.group_limits, 0)
         self.functional = os.environ.get("FUNCTIONAL") == "1"
         self.test_delay_s = float(os.environ.get("OPS_GATEWAY_TEST_DELAY_MS", "0")) / 1000
@@ -203,7 +207,8 @@ class Gateway:
         self.shapes = Counter("gateway_request_shapes_total", "Completed requests by exact observed prompt and requested cap",
                               ("group", "probe", "shape"), registry=self.registry)
         self.known_shapes = set()
-        self.known_groups = set(config.group_limits) | set(config.daily_token_budget)
+        self.known_groups = (set(config.group_limits) | set(config.daily_token_budget)
+                             | set(config.tokens_per_minute) | set(config.requests_per_minute))
         self.inflight_by_probe = Gauge("gateway_inflight_by_probe", "In-flight requests by group and probe",
                                        ("group", "probe"), registry=self.registry)
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
@@ -397,6 +402,7 @@ class Gateway:
         limit = self.config.group_limits.get(group)
         admitted = False
         held = 0
+        output_cap = None
         try:
             retry = self.quotas.retry_after(group, time())
             if retry is not None:
@@ -425,7 +431,13 @@ class Gateway:
             if retry is not None:
                 headers["Retry-After"] = str(retry)
                 return error(429, "Daily token budget exhausted")
-            held = self.quotas.reserve(group, requested_max if type(requested_max) is int and requested_max > 0 else 1)
+            cap = requested_max if type(requested_max) is int and requested_max > 0 else 1
+            wait = self.rates.admit(group, cap, monotonic())
+            if wait:
+                headers["Retry-After"] = str(wait)
+                return error(429, "Per-minute limit reached")
+            output_cap = cap
+            held = self.quotas.reserve(group, cap)
             streaming = body.get("stream", False)
             body.update(stream=True, stream_options=dict(options or {}, include_usage=True))
             completion = None if streaming else Completion(request.path.endswith("/chat/completions"))
@@ -504,6 +516,8 @@ class Gateway:
             if record["ttft_s"] is not None and record["output_tokens"] is not None:
                 record["itl_mean_s"] = (record["e2e_s"] - record["ttft_s"]) / max(record["output_tokens"] - 1, 1)
             self.quotas.release(group, held)
+            if output_cap is not None:
+                self.rates.settle(group, output_cap, used_tokens(record))
             if admitted:
                 self.group_active[group] -= 1
             inflight.dec()
