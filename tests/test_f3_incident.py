@@ -90,6 +90,24 @@ def test_harness_runs_through_the_gateway_on_the_cpu_mock(tmp_path, monkeypatch)
         f3_cases.load(tmp_path / "out" / "f3_cases.jsonl", repeats=2)
 
 
+@pytest.mark.parametrize("fault", ["500", "disconnect"])
+def test_harness_stops_at_the_first_failed_request(tmp_path, monkeypatch, fault):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from scripts import fairness
+    from stress.mock_vllm import app, serve
+
+    @asynccontextmanager
+    async def broken(_):
+        async with serve(app(fault_for_prompt=lambda prompt: fault)) as backend:
+            yield backend
+
+    monkeypatch.setattr(fairness, "backend_for", broken)
+    with pytest.raises(SystemExit, match="requests failed"):
+        asyncio.run(f3_cases.run(tmp_path / "out", None, None, None, 1))
+    assert len((tmp_path / "out" / "f3_cases.jsonl").read_text().splitlines()) == 1
+
+
 def test_console_example_is_a_recorded_trial():
     from console.server import blame_example
     out = blame_example()

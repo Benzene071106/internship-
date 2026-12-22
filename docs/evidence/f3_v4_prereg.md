@@ -50,7 +50,7 @@ The culprit is CSE in half of the cases and OPS in the other half. The truth com
 2. F3 is right more often than blaming the most requests and than blaming the most tokens.
 3. Where a tenant is the cause, the modeled rise is 0.5 to 2.0 times the measured rise in at least 90% of cases.
 
-**INCONCLUSIVE** if fewer than 20 cases can be scored. **INVALID** if the manifest is not `completed`, any request failed, a case is incomplete, or the server log does not show `max_num_seqs` 512. **FAIL** otherwise.
+**INCONCLUSIVE** if fewer than 20 cases can be scored. **INVALID** if the manifest is not `completed`, any request failed, a case is incomplete, or the server log does not show `max_num_seqs` 512. **FAIL** otherwise. The run stops at the first trial with a failed request.
 
 ## Prediction
 

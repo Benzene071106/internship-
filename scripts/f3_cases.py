@@ -152,15 +152,16 @@ async def trial(case, subset, log, upstream, model, pid):
             async def send(tenant, at):
                 load = case.loads[tenant]
                 await asyncio.sleep(max(0, start + at - perf_counter()))
-                sent, first = perf_counter(), None
+                sent, first, finished = perf_counter(), None, False
                 body = {"prompt": f"request {uuid4().hex} " + " ".join(["fixture"] * load.words), "stream": True,
                         "max_tokens": load.output, **({"ignore_eos": True, "model": model} if model else {})}
                 async with client.post(gateway + "/v1/completions", headers={"X-Group": tenant}, json=body) as response:
                     async for line in response.content:
                         if first is None and line.startswith(b"data:") and b"[DONE]" not in line:
                             first = perf_counter() - sent
+                        finished = finished or line.strip() == b"data: [DONE]"  # missing when the server died mid-answer
                     return {"tenant": tenant, "arrival": at, "prompt": load.words + PREFIX_TOKENS, "output": load.output,
-                            "ttft": first if response.status == 200 else None}
+                            "ttft": first if finished else None}
 
             async def pause():
                 await asyncio.sleep(PAUSE_AT_S)
@@ -186,6 +187,8 @@ async def run(out, upstream, model, pid, repeats):
             rows = await trial(case, subset, out / "gateway.jsonl", upstream, model, pid)
             file.write(json.dumps({"case": case.name, "subset": subset, "repeat": repeat, "rows": rows}) + "\n")
             file.flush()
+            if failed := sum(r["ttft"] is None for r in rows):
+                raise SystemExit(f"INVALID run, stopped: {failed} of {len(rows)} requests failed in {case.name} {subset}")
             print(case.name, "+".join(subset), repeat, flush=True)
 
 
