@@ -12,7 +12,7 @@ On the 65 cells of tiers A, C and E the median error is 3.8%, against 22.4% for 
 
 A correction for prompt, output and load was tried and dropped. With each shape left out in turn it raised the median error from 3.8% to 6.9%.
 
-For random arrivals, F1 reports the median of 16 arrival sequences. The band runs from the luckiest to the unluckiest sequence, widened by 0.92 and 1.45. Seven of the 20 cells below span more than a factor of four. A wide band is easy to hit, so those cells say little about accuracy. They do say that the outcome near capacity depends on luck.
+For random arrivals, F1 reports the median of 16 arrival sequences. The band runs from the luckiest to the unluckiest sequence, widened by 0.92 and 1.45. Four of the 20 cells below span more than a factor of four. A wide band is easy to hit, so those cells say little about accuracy. They do say that the outcome near capacity depends on luck.
 
 ## Verdict
 
