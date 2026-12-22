@@ -15,7 +15,7 @@ except ImportError:  # The DGX ops venv has no PyJWT until it is installed; the 
 
 ALGORITHMS = frozenset(("RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"))
 FIELDS = {"issuer", "audience", "jwks_uri", "algorithms", "tenant_claim", "roles_claim", "tenants", "roles",
-          "jwks_ttl_s", "jwks_min_refresh_s", "leeway_s"}
+          "jwks_ttl_s", "jwks_min_refresh_s", "leeway_s", "login"}
 MAX_JWKS_BYTES = 1 << 20
 
 
@@ -92,6 +92,7 @@ class Oidc:
         self.ttl = seconds(data, "jwks_ttl_s", 300)
         self.min_refresh = seconds(data, "jwks_min_refresh_s", 30)
         self.leeway = seconds(data, "leeway_s", 30)
+        self.login = data.get("login")  # Browser sign-in, used and checked by the Console only.
         self.fetch = fetch
         self.keys, self.loaded, self.refreshed = {}, None, None
         self.lock = asyncio.Lock()
@@ -118,6 +119,10 @@ class Oidc:
 
     async def verify(self, token):
         """Return (tenant, role names) or raise OidcError."""
+        return self.identity(await self.decode(token, self.audience))
+
+    async def decode(self, token, audience):
+        """Return the claims of a valid token for this audience or raise OidcError."""
         try:
             header = jwt.get_unverified_header(token)
             alg, kid = header.get("alg"), header.get("kid")
@@ -126,11 +131,12 @@ class Oidc:
             entry = await self.key_for(kid)
             if entry is None or entry[1] not in (None, alg):
                 raise OidcError("invalid")
-            claims = jwt.decode(token, entry[0].key, algorithms=[alg], issuer=self.issuer,
-                                audience=self.audience, leeway=self.leeway,
-                                options={"require": ["exp", "iss", "aud"]})
+            return jwt.decode(token, entry[0].key, algorithms=[alg], issuer=self.issuer, audience=audience,
+                              leeway=self.leeway, options={"require": ["exp", "iss", "aud"]})
         except (jwt.PyJWTError, ValueError, TypeError, RecursionError):
             raise OidcError("invalid") from None
+
+    def identity(self, claims):
         raw = claims.get(self.tenant_claim)
         tenant = self.tenants.get(raw) if isinstance(raw, str) else None
         if tenant is None:
