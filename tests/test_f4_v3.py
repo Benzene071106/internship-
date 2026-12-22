@@ -66,7 +66,7 @@ def test_scores_count_events_and_not_ticks():
     alarm[500:503] = True   # false
     result = core.score_events(alarm, slow, horizon_s=60)
     assert result == {"onsets": 2, "warned": 1, "recall": 0.5, "false_alarms": 1, "precision": 0.5,
-                      "lead_s": [30.0], "median_lead_s": 30.0, "days": pytest.approx(1000 * core.TICK_S / 86400)}
+                      "lead_s": [30.0, None], "median_lead_s": 30.0, "days": pytest.approx(1000 * core.TICK_S / 86400)}
 
 
 def test_a_long_alarm_before_the_horizon_is_false_and_does_not_count_as_a_warning():
@@ -144,13 +144,47 @@ def test_evaluation_reports_the_model_and_every_baseline_on_the_same_breaches():
     assert set(table) == {"F4 v3", "KV cache above 75%", "8 requests waiting", "TTFT trend"}
     assert table["F4 v3"]["onsets"] == table["TTFT trend"]["onsets"] == 1
     assert table["F4 v3"]["warned"] == 1 and table["F4 v3"]["false_alarms"] == 0
+    assert table["F4 v3"]["cache_onsets"] == table["F4 v3"]["cache_warned"] == 1
     assert table["8 requests waiting"]["useful_f1"] <= table["F4 v3"]["useful_f1"] == 1
 
 
-def test_sudden_breaches_are_told_apart_from_a_filling_cache():
+def test_breaches_with_a_full_cache_are_told_apart_from_the_others():
     from forecast import evaluate
     kv = np.full(400, 0.1)
     kv[90:110] = np.linspace(0.1, 1, 20)
     slow = np.zeros(400, bool)
-    slow[108:112] = slow[300:304] = True
-    assert evaluate.sudden(series(kv), slow).tolist() == [False, True]
+    slow[104:112] = slow[300:304] = True
+    assert evaluate.cache_full(series(kv), slow).tolist() == [True, False]
+
+
+def test_live_watcher_gives_the_same_warnings_as_the_scored_rule():
+    rng = np.random.default_rng(3)
+    kv = np.clip(np.cumsum(rng.normal(0, 0.05, 2000)), 0, 1)
+    s = series(kv)
+    watcher = core.Watcher()
+    seen = [watcher.observe(t, value) for t, value in zip(s.t, kv)]
+    assert [one["warning"] for one in seen] == core.alarm(core.projected_kv(s)).tolist()
+    assert any(one["warning"] for one in seen) and not all(one["warning"] for one in seen)
+    assert np.allclose([one["kv_in_60s"] for one in seen], core.projected_kv(s))
+
+
+def test_live_watcher_starts_over_after_a_gap_or_a_missing_value():
+    watcher = core.Watcher()
+    for tick in range(7):
+        last = watcher.observe(tick * 5.0, 0.3 + 0.1 * tick)
+    assert last["warning"] and last["eta_s"] == pytest.approx(5)
+    assert watcher.observe(35.0, None) is None
+    after = watcher.observe(40.0, 0.5)
+    assert after == {"kv": 0.5, "kv_in_60s": 0.5, "eta_s": None, "warning": False}
+    watcher.observe(45.0, 0.9)
+    assert watcher.observe(300.0, 0.95)["kv_in_60s"] == 0.95  # four minutes without a scrape
+
+
+def test_a_breach_starts_when_a_slow_request_arrives_and_not_when_fast_ones_leave_the_window():
+    # 40 requests, then a lull. Two of them are slow, 5%: at the limit until the fast ones before them drop out.
+    arrival = np.r_[np.linspace(0.5, 20, 20), np.linspace(20.5, 40, 20), np.linspace(61, 80, 10)]
+    ttft = np.full(50, 0.2)
+    ttft[[36, 39]] = 5.0
+    assert not core.breach(np.arange(5, 121, 5.0), arrival, ttft, target=3.0).any()
+    ttft[[22, 23]] = 5.0
+    assert np.flatnonzero(core.breach(np.arange(5, 121, 5.0), arrival, ttft, target=3.0))[0] == 4  # 25 s

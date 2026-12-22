@@ -24,6 +24,7 @@ FIT_DAYS, SPEED = (0, 20), 4.0
 FIT_WORLDS = ((.75, 1, 1), (1, 1, 1), (1.25, 1, 1), (1, 1.3, 1), (1, .8, 1), (1, 1, .68), (.75, 1, .8), (1.5, .8, 1.3))
 BLIND_WORLDS = ((.75, 1, 1), (1, 1, 1), (1.25, 1, 1), (1, 1.15, .85))
 BLIND_DAYS = 30
+SMALL_CACHES = (.5, .35, .25)  # third test: other jobs hold part of the GPU memory
 
 
 def engine(step: float, cache: float):
@@ -33,9 +34,10 @@ def engine(step: float, cache: float):
     return replace(base, **costs, kv_tokens=int(base.kv_tokens * cache))
 
 
-def sudden(series: core.Series, slow: np.ndarray) -> np.ndarray:
-    """Per breach: was the cache still less than half full 10 s earlier? Then no gauge announced it."""
-    return series.kv[np.maximum(core.onsets(slow) - 2, 0)] < 0.5
+def cache_full(series: core.Series, slow: np.ndarray) -> np.ndarray:
+    """Per breach: did the cache fill up between 10 s before and a minute after its start? Only those can F4 v3 see."""
+    kv = np.nan_to_num(series.kv)
+    return np.array([kv[max(onset - 2, 0):onset + 13].max() >= 0.95 for onset in core.onsets(slow)], bool)
 
 
 def rules(series: core.Series, target: float, kv_level: float) -> dict[str, tuple[np.ndarray, float, float]]:
@@ -53,12 +55,14 @@ def compare(kv_level: float, worlds: list[World], target: float = TARGET_S) -> d
         slow = world.breach(target)
         calm, event = core.labels(slow, HORIZON_S)
         active = calm & (np.nan_to_num(world.series.kv) > ACTIVE_KV)
-        surprise = sudden(world.series, slow)
+        full = cache_full(world.series, slow)
         for name, (score, on, off) in rules(world.series, target, kv_level).items():
             alarms = core.alarm(score, on, off)
+            row = core.score_events(alarms, slow, MATCH_S)
+            hit = np.array([lead is not None for lead in row["lead_s"]], bool)
             parts.setdefault(name, []).append({
-                **core.score_events(alarms, slow, MATCH_S), "auc": core.roc_auc(score[calm], event[calm]),
-                "auc_active": core.roc_auc(score[active], event[active]), "sudden": int(surprise.sum())})
+                **row, "cache_onsets": int(full.sum()), "cache_warned": int((full & hit).sum()), "auc": core.roc_auc(score[calm], event[calm]),
+                "auc_active": core.roc_auc(score[active], event[active])})
     return {name: total(rows) for name, rows in parts.items()}
 
 
@@ -68,8 +72,8 @@ def mean(values: list[float]) -> float | None:
 
 
 def total(rows: list[dict]) -> dict:
-    count = {key: sum(row[key] for row in rows) for key in ("onsets", "warned", "false_alarms", "sudden", "days")}
-    leads = [lead for row in rows for lead in row["lead_s"]]
+    count = {key: sum(row[key] for row in rows) for key in ("onsets", "warned", "cache_onsets", "cache_warned", "false_alarms", "days")}
+    leads = [lead for row in rows for lead in row["lead_s"] if lead is not None]
     warned, useful = count["warned"], sum(lead >= USEFUL_S for lead in leads)
     alarms = warned + count["false_alarms"]
     return {**count, "recall": warned / max(count["onsets"], 1), "precision": warned / max(alarms, 1),
@@ -84,7 +88,7 @@ def tune_kv(worlds: list[World], target: float = TARGET_S) -> float:
     """The best plain KV threshold on the fit worlds: the fairest rival."""
     def f1(level):
         return total([{**core.score_events(core.alarm(w.series.kv, level, level * 0.7), w.breach(target), MATCH_S),
-                       "sudden": 0, "auc": 0, "auc_active": 0} for w in worlds])["useful_f1"]
+                       "cache_onsets": 0, "cache_warned": 0, "auc": 0, "auc_active": 0} for w in worlds])["useful_f1"]
     return max((round(float(level), 2) for level in np.arange(0.35, 1, 0.05)), key=f1)
 
 
@@ -115,12 +119,12 @@ def _world(job) -> World:
     return run(traffic(_ROWS, days, speed, seed), engine(step, cache))
 
 
-def busy_speed(rows, start: float, workers: int, breaches: int = 20) -> float:
+def busy_speed(rows, start: float, workers: int, cache: float = 1, breaches: int = 20) -> float:
     """The lowest speed, in steps of 1.25, with enough breaches to judge a forecast. It looks at no alarm."""
     speeds = [start * 1.25 ** step for step in range(12)]
     for at in range(0, len(speeds), workers):
         group = speeds[at:at + workers]
-        worlds = simulate_all(rows, [((0, BLIND_DAYS), speed, 2000, 1, 1) for speed in group], workers)
+        worlds = simulate_all(rows, [((0, BLIND_DAYS), speed, 2000, 1, cache) for speed in group], workers)
         for speed, world in zip(group, worlds):
             if len(core.onsets(world.breach(TARGET_S))) >= breaches:
                 return speed
@@ -141,6 +145,7 @@ def main(argv=None):
     parser.add_argument("--blind", type=Path, help="a BurstGPT file that nobody has looked at")
     parser.add_argument("--from-day", type=int, default=0)
     parser.add_argument("--busy", action="store_true", help="raise the speed until there are 20 breaches (plan, second test)")
+    parser.add_argument("--small-cache", action="store_true", help="servers with half of the KV cache or less (plan, third test)")
     parser.add_argument("--fit", type=Path, default=ROOT / "docs/f4_v3_fit.json", help="output of the fit step")
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--out", type=Path)
@@ -158,18 +163,22 @@ def main(argv=None):
         rows = read_blind(args.blind, args.from_day)
         # Same mean load as the fit file at the same relative speed, decided before the file was opened.
         speed = SPEED * tokens_per_day(fit_rows, 47) / tokens_per_day(rows, BLIND_DAYS)
-        if args.busy:
+        if args.small_cache:
+            jobs = []
+            for seed, cache in enumerate(SMALL_CACHES):
+                jobs.append(((0, BLIND_DAYS), busy_speed(rows, SPEED, args.workers, cache), 3000 + seed, 1, cache))
+        elif args.busy:
             speed = busy_speed(rows, speed, args.workers)
-        jobs = [((0, BLIND_DAYS), speed * relative, 1000 + seed, step, cache)
+        jobs = jobs if args.small_cache else [((0, BLIND_DAYS), speed * relative, 1000 + seed, step, cache)
                 for seed, (relative, step, cache) in enumerate(BLIND_WORLDS)]
         worlds = simulate_all(rows, jobs, args.workers)
-        result = {"speed": speed, "blind": compare(level, worlds)}
+        result = {"speeds": [job[1] for job in jobs], "blind": compare(level, worlds)}
     text = json.dumps(result, indent=1)
     if args.out:
         args.out.write_text(text + "\n", encoding="utf-8")
     for name, row in result[args.step].items():
         print(f"{name:22} warned {row['warned']}/{row['onsets']} false {row['false_alarms']} precision {row['precision']:.2f} "
-              f"useful {row['useful']} useful F1 {row['useful_f1']:.2f} lead {row['median_lead_s']} s AUC {row['auc']} active {row['auc_active']} sudden {row['sudden']}")
+              f"useful {row['useful']} useful F1 {row['useful_f1']:.2f} lead {row['median_lead_s']} s AUC {row['auc']} active {row['auc_active']} cache full: {row['cache_warned']}/{row['cache_onsets']}")
 
 
 if __name__ == "__main__":

@@ -76,8 +76,9 @@ def breach(at: np.ndarray, arrival: np.ndarray, ttft: np.ndarray, target: float)
     late = np.searchsorted(arrival, at - target, "right") > np.searchsorted(answered, at, "right")
     over |= late & (count < MIN_REQUESTS)
     # With few arrivals a breach cannot start, but one that is under way goes on while those few are slow or still wait.
-    enough = np.maximum.accumulate(np.where((count >= MIN_REQUESTS) | ~over, np.arange(len(at)), -1))
-    return over & (enough >= 0) & over[enough] & (count[enough] >= MIN_REQUESTS)
+    fresh = np.diff(total[end], prepend=0) > 0  # and it starts with a slow request, not with fast ones leaving the window
+    settled = np.maximum.accumulate(np.where((count >= MIN_REQUESTS) & over & fresh | ~over, np.arange(len(at)), -1))
+    return over & (settled >= 0) & over[settled]
 
 
 def onsets(slow: np.ndarray) -> np.ndarray:
@@ -110,11 +111,11 @@ def score_events(alarms: np.ndarray, slow: np.ndarray, horizon_s: float) -> dict
     for onset in breaches:
         early = starts[(starts < onset) & (starts >= onset - within)]
         right += len(early)
-        if len(early):
-            leads.append(float((onset - early[0]) * TICK_S))
-    return {"onsets": len(breaches), "warned": len(leads), "recall": len(leads) / len(breaches) if len(breaches) else None,
+        leads.append(float((onset - early[0]) * TICK_S) if len(early) else None)
+    known = [lead for lead in leads if lead is not None]
+    return {"onsets": len(breaches), "warned": len(known), "recall": len(known) / len(breaches) if len(breaches) else None,
             "false_alarms": len(starts) - right, "precision": right / len(starts) if len(starts) else None,
-            "lead_s": leads, "median_lead_s": float(np.median(leads)) if leads else None,
+            "lead_s": leads, "median_lead_s": float(np.median(known)) if known else None,
             "days": len(slow) * TICK_S / 86400}
 
 
@@ -134,3 +135,28 @@ def alarm(risk: np.ndarray, on: float = ON, off: float = OFF) -> np.ndarray:
         state = value >= off if state else bool(i and value >= on and risk[i - 1] >= on)
         out[i] = state
     return out
+
+
+class Watcher:
+    """The same rule for a live server: give it each new reading of the KV cache."""
+
+    def __init__(self):
+        self.readings: list[tuple[float, float]] = []
+        self.above = self.warning = False
+
+    def observe(self, now: float, kv: float | None) -> dict | None:
+        """None without a reading. A failed scrape or a gap of over 30 s starts the history again."""
+        if kv is None or not np.isfinite(kv):
+            self.__init__()
+            return None
+        if self.readings and not 0 < now - self.readings[-1][0] <= 30:
+            self.__init__()
+        self.readings = [(t, value) for t, value in self.readings if now - t <= 30] + [(now, kv)]
+        start, first = self.readings[0]
+        # The first half minute has less history. The rise so far counts as the rise of 30 s, so it warns late, not early.
+        rise = kv - first
+        ahead = kv + 2 * rise
+        self.warning = ahead >= OFF if self.warning else self.above and ahead >= ON
+        self.above = ahead >= ON
+        eta = max(0.0, (1 - kv) * (now - start) / rise) if rise > 1e-6 else 0.0 if kv >= 1 else None
+        return {"kv": kv, "kv_in_60s": ahead, "eta_s": eta, "warning": self.warning}

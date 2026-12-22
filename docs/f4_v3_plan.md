@@ -40,3 +40,27 @@ The method, the levels, the rivals and the five conditions stay the same. Only t
 python -m forecast.evaluate blind --blind data/BurstGPT_2.csv --from-day 30 --busy --out docs/f4_v3_blind2a.json
 python -m forecast.evaluate blind --blind data/BurstGPT_3.csv --busy --out docs/f4_v3_blind2b.json
 ```
+
+## Result of the second blind test: FAIL
+
+Only file 2 was run ([file](f4_v3_blind2a.json)). F4 v3 warned about 9 of 119 breaches, with 21 false alarms. That already decides the pooled verdict, so file 3 was not opened.
+
+The reason: in this traffic (median 296 prompt and 31 output tokens, sped up 21 times) the graphics chip ran out of computing time while the cache was less than half full, in 109 of the 119 breaches. A rule that watches the cache cannot see that. None of the rivals did well either: the best one, the TTFT trend, warned about 34 with 64 false alarms.
+
+Then the search for a second signal on the opened files, over 17 signals in 26 worlds: prompt tokens waiting to be read, their rise, step length, prompt tokens per second, TTFT and its trend. The best one ranked ticks with a ROC-AUC of 0.76 half a minute ahead. As an alarm it caught 102 of 221 breaches with 307 false alarms. These breaches come from bursts that build up in seconds. No second signal was added.
+
+Two mistakes in the scoring were found and fixed on the way, both with a test: a lull in the middle of an overload counted as a recovery, and a breach could "start" when fast requests left the one-minute window. The fit file was made again with the fixed scoring. The first two verdicts stand as they were scored.
+
+## Third blind test, written before `BurstGPT_3.csv` was opened
+
+**The claim is now narrower: F4 v3 warns before the KV cache runs full.** The rule and its levels are unchanged.
+
+- **Traffic:** days 0 to 30 of `BurstGPT_3.csv`.
+- **Servers:** the fitted server with 50%, 35% and 25% of its cache, as when other jobs hold GPU memory. For each, the lowest speed from 4 upwards in steps of 1.25 with at least 20 breaches. The search computes no alarm.
+- **A cache breach** is one where the cache reached 95% between 10 s before and 60 s after its start.
+- **Pass** needs all five: at least 65% of the cache breaches warned; at least 65% of all alarms right, whatever the kind of breach; a median warning of at least 30 s; ROC-AUC of at least 0.80 on all calm ticks and on those with more than 10% of the cache in use; a higher useful F1 than every rival, over all breaches.
+- With fewer than 20 cache breaches in total the test says nothing, and that is the verdict.
+
+```bash
+python -m forecast.evaluate blind --blind data/BurstGPT_3.csv --small-cache --out docs/f4_v3_blind3.json
+```

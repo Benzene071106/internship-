@@ -60,7 +60,7 @@ def test_live_frame_delta_schema_and_unattributed_kv():
     shared = live.LiveFrames(SLOS, 10).frame(previous, replace(current, vllm=server_sample(group=False)))
     assert shared["groups"][GROUP]["kv_frac"] is None
     assert set(frame) == {"t", "source", "speedup", "window_s", "stale", "groups",
-                          "alerts", "gate", "blame", "blame_basis", "trend"}
+                          "alerts", "gate", "blame", "blame_basis", "trend", "forecast"}
 
 
 def test_counter_reset_and_new_process_do_not_produce_rates():
@@ -94,6 +94,19 @@ def test_stale_scrape_is_not_reused_and_next_contiguous_window_recovers():
     row = model.frame(recovered, sample(40, 50))
     assert not row["stale"] and row["groups"][GROUP]["req_s"] == 1
     assert row["trend"] is not None
+
+
+def test_forecast_warns_while_the_shared_cache_fills_and_forgets_after_a_failed_scrape():
+    model = live.LiveFrames(SLOS, 10)
+
+    def at(tick, kv):
+        gauges = "".join(f'vllm:kv_cache_usage_perc{{engine="{i}"}} {value}\n' for i, value in enumerate(kv))
+        return live.Snapshot(tick, 100 + tick, gateway_sample(tick + 1), live.parse_metrics(gauges, 100, 10) if kv else None)
+
+    shots = [at(tick * 10, kv) for tick, kv in enumerate([(.2, .1), (.35, .1), (.5, .1), (.65, .1), (.8, .1), (), (.9, .1)])]
+    rows = [model.frame(before, after)["forecast"] for before, after in zip(shots, shots[1:])]
+    assert [row and row["warning"] for row in rows] == [False, False, False, True, None, False]
+    assert rows[3]["eta_s"] == pytest.approx(13.3, abs=0.1) and rows[3]["evidence"] == "simulation only"
 
 
 def test_explicitly_stale_prometheus_samples_are_unusable():
