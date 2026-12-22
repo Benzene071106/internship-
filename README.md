@@ -190,11 +190,11 @@ Keep `/metrics` and `/health` on a private network. These endpoints do not requi
 
 ## Ops Console authentication
 
-Set `OPS_CONSOLE_KEYS_FILE` to a private, read-only file provisioned outside the repository. Each nonblank line is `<role> <tenant-or-dash> <sha256hex>`. Use a dash for access across tenants. Keep plaintext keys out of the file and logs. Without a configured key file, protected routes deny access.
+Set `OPS_CONSOLE_KEYS_FILE` to a private, read-only file provisioned outside the repository. Each nonblank line is `<role> <tenant-or-dash> <sha256hex>`. Use a dash for access across tenants. `python -m console.keys new operator --file <path>` prints a new key once and appends its digest line (`--tenant <name>` limits it to one tenant). Keep plaintext keys out of the file and logs. The Compose demo is the exception: it prints a throwaway key to its own container log. Without a configured key file, protected routes deny access.
 
 Use an `Authorization: Bearer` header for API clients. Viewers can use GET, while operators can also use What-if and Blame. Admins can use all methods. Tenant-scoped keys see only their tenant's metrics, alerts and SLOs. Their What-if calls use their own tenant. Fleet-wide aggregates and the cross-tenant synthetic Blame fixture are restricted to unscoped keys. Curves contain shared model evidence.
 
-For browser access, open `/login` on the Console origin and enter your key. Browser sign-in requires HTTPS (or a browser that treats localhost as secure) because the session cookie is Secure and `__Host-` prefixed. `POST /login` returns a CSRF token for cookie-authenticated mutations via `X-CSRF-Token`. The dashboard only reads data. Sign out returns to the sign-in page. The server session expires after one hour. TLS and Compose setup remain deployment tasks.
+For browser access, open `/login` on the Console origin and enter your key. Browser sign-in requires HTTPS (or a browser that treats localhost as secure) because the session cookie is Secure and `__Host-` prefixed. `POST /login` returns a CSRF token for cookie-authenticated mutations via `X-CSRF-Token`. The dashboard only reads data. Sign out (`POST /logout`) ends the session on the server. A session also expires after one hour.
 
 Replace the key file atomically to rotate or revoke keys. The Console checks it every five seconds. It retains the last good keys on reload errors and invalidates sessions for removed or changed keys after a successful reload. The public `GET /healthz` exposes `console_auth_rejections_total` and `console_auth_reload_failures_total` in Prometheus text format. The Prometheus credential stays server-side.
 

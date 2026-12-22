@@ -48,7 +48,14 @@ services:
   console:
     <<: *owned
     build: .
-    command: ["python", "-u", "-m", "console.server"]
+    # A new demo key on every start. Read it with: docker compose logs console
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        rm -f "$$OPS_CONSOLE_KEYS_FILE"
+        python -u -m console.keys new operator --file "$$OPS_CONSOLE_KEYS_FILE"
+        exec python -u -m console.server
     working_dir: /repo
     volumes:
       - ../..:/repo:ro
@@ -57,6 +64,7 @@ services:
       PROM_URL: http://prometheus:9090
       CONSOLE_HOST: 0.0.0.0
       CONSOLE_AUDIT: /tmp/console-audit.sqlite
+      OPS_CONSOLE_KEYS_FILE: /tmp/console-keys
     ports:
       - "127.0.0.1:13001:13001"
     depends_on: [prometheus]

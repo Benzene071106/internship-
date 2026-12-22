@@ -53,4 +53,11 @@ if (loginForm) {
   });
 }
 
-document.getElementById("console-sign-out")?.addEventListener("click", showLogin);
+document.getElementById("console-sign-out")?.addEventListener("click", async () => {
+  // Without this request the session would stay valid on the server for up to an hour.
+  try {
+    const response = await consoleRequest("/logout", {method: "POST"});
+    if (response?.ok) return showLogin();
+  } catch { /* reported below */ }
+  authStatus.textContent = "Sign out failed. You are still signed in.";
+});

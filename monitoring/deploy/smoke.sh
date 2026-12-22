@@ -11,6 +11,8 @@ if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
   echo "FAIL invalid OPS_SMOKE_UPSTREAM_PORT" >&2
   exit 1
 fi
+# On Linux a container cannot reach a port that the host publishes on 127.0.0.1 only.
+bind=${OPS_SMOKE_UPSTREAM_BIND:-127.0.0.1}
 work=$(mktemp -d)
 demo_started=0
 deploy_started=0
@@ -71,6 +73,14 @@ for service in demo demo-traffic console notifier; do
   check "demo $service fixed UID" uid_is "$service" "${demo[@]}"
 done
 check "demo services running without restarts" no_crashes "${demo[@]}"
+# The key stays in a variable of a subshell and is not printed.
+check "demo console accepts the key from its log" bash -c '
+  set -eo pipefail
+  key=$("$@" logs --no-color console | sed -n "s/.*Console key (shown once): //p" | tail -n 1)
+  test -n "$key"
+  printf "header = \"Authorization: Bearer %s\"\n" "$key" |
+    curl --fail --silent --output /dev/null --config - http://127.0.0.1:13001/
+' -- "${demo[@]}"
 check "inject synthetic demonstration alert" "${demo[@]}" exec -T demo python -c '
 import json
 from urllib.request import Request, urlopen
@@ -91,11 +101,11 @@ check "demo has no permission or startup errors" bash -c '
 check "remove demo containers and their volumes" "${demo[@]}" down -v
 demo_started=0
 
-export OPS_DEPLOY_TLS_DIR="$work/tls" OPS_DEPLOY_TENANTS_DIR="$work/tenants"
-mkdir "$OPS_DEPLOY_TLS_DIR" "$OPS_DEPLOY_TENANTS_DIR"
+export OPS_DEPLOY_TLS_DIR="$work/tls" OPS_DEPLOY_TENANTS_DIR="$work/tenants" OPS_DEPLOY_CONSOLE_KEYS_DIR="$work/console"
+mkdir "$OPS_DEPLOY_TLS_DIR" "$OPS_DEPLOY_TENANTS_DIR" "$OPS_DEPLOY_CONSOLE_KEYS_DIR"
 check "generate private development certificate" bash monitoring/deploy/dev-cert.sh "$OPS_DEPLOY_TLS_DIR"
 # The host parent stays private. The bind mounts must be readable by the container UIDs.
-chmod 755 "$OPS_DEPLOY_TLS_DIR" "$OPS_DEPLOY_TENANTS_DIR"
+chmod 755 "$OPS_DEPLOY_TLS_DIR" "$OPS_DEPLOY_TENANTS_DIR" "$OPS_DEPLOY_CONSOLE_KEYS_DIR"
 chmod 644 "$OPS_DEPLOY_TLS_DIR"/dev.{crt,key}
 mock_code=$(cat <<'PY'
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -123,7 +133,7 @@ ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 PY
 )
 check "start stdlib mock upstream on host port $port" docker run --rm -d --name "$mock" \
-  --read-only --cap-drop ALL --user 10001:10001 -p "127.0.0.1:$port:8000" python:3.12-slim \
+  --read-only --cap-drop ALL --user 10001:10001 -p "$bind:$port:8000" python:3.12-slim \
   python -uc "$mock_code"
 mock_started=1
 check "mock upstream health" wait_for curl --fail --silent "http://127.0.0.1:$port/health"
@@ -158,6 +168,10 @@ key_path.write_text(json.dumps({"tenants": [{"name": "smoke", "keys": [
     {"id": "smoke", "sha256": sha256(key.encode()).hexdigest()}
 ]}]}), encoding="utf-8")
 key_path.chmod(0o644)
+console_key = token_urlsafe()
+console_path = Path(os.environ["OPS_DEPLOY_CONSOLE_KEYS_DIR"]) / "keys"
+console_path.write_text(f"viewer - {sha256(console_key.encode()).hexdigest()}\n", encoding="utf-8")
+console_path.chmod(0o644)
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -207,6 +221,24 @@ with query(https, authenticated=True, post=True) as response:
     print(f"Authenticated HTTPS status {response.code}", flush=True)
     check("HTTPS with valid key returns 200 and mock output",
           response.code == 200 and json.load(response)["choices"][0]["text"] == "ok")
+
+site = "https://localhost:18443"
+with query(site + "/") as response:
+    check("Console without a session returns 401", response.code == 401)
+with query(site + "/login") as response:
+    check("Console sign-in page returns 200", response.code == 200)
+request = Request(site + "/login", json.dumps({"key": console_key}).encode(), {"Content-Type": "application/json"})
+with opener.open(request, timeout=3) as response:
+    cookie = {"Cookie": response.headers["Set-Cookie"].split(";")[0]}
+with opener.open(Request(site + "/", headers=cookie), timeout=3) as response:
+    check("Console opens after sign-in", response.status == 200)
+with opener.open(Request(site + "/logout", b"", cookie), timeout=3) as response:
+    check("Console sign-out returns 204", response.status == 204)
+try:
+    status = opener.open(Request(site + "/", headers=cookie), timeout=3).status
+except HTTPError as error:
+    status = error.code
+check("Console rejects the old session after sign-out", status == 401)
 
 for service in ("gateway", "console"):
     uid = subprocess.check_output([*compose, "exec", "-T", service, "id", "-u"], text=True).strip()

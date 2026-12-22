@@ -28,7 +28,7 @@ To check that the tests can fail, 14 defences were broken one at a time (for exa
 
 ## Open
 
-- **Slow headers are not timed out by the services.** aiohttp closes neither an idle connection nor one with unfinished headers (observed for 80 seconds). The test shows that 200 stalled connections do not stop other clients. It does not show that thousands would be harmless. Both services bind to loopback by default. A public deployment needs a proxy in front that limits header time and connections per client.
+- **Slow headers are not timed out by the services.** aiohttp closes neither an idle connection nor one with unfinished headers (observed for 80 seconds). The test shows that 200 stalled connections do not stop other clients. It does not show that thousands would be harmless. Both services bind to loopback by default. The [TLS proxy](../monitoring/deploy/README.md) closes such a connection after 10 seconds. It does not limit connections per client.
 - **`/metrics` has no key check by design** and lists tenant names once they have sent requests. Keep it on a private network.
 
 ## Not covered
