@@ -36,6 +36,11 @@ E_SEED = 53
 # Tier F (docs/evidence/f2_v3_prereg.md): five shapes never measured, inside the fit region (prompt 384..2048, output 64..640), for the F2 v3 test.
 F_SHAPES = ((2048, 576), (384, 640), (1024, 448), (1792, 192), (768, 256))
 F_SEED = 59
+# Tier G (docs/evidence/open_loop_prereg.md): random (Poisson) arrivals instead of a fixed number in flight.
+# Shape -> highest closed-loop requests per second. The first four are F1's own shapes; the last two stay sealed.
+OPEN_LOOP = {(256, 64): 27.25, (256, 512): 12.43, (2048, 64): 5.04, (2048, 512): 3.21, (1024, 256): 6.35, (512, 128): 12.70}
+OPEN_FRACTIONS = (0.2, 0.4, 0.6, 0.8, 0.9)
+G_SEED = 61
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 WARMUP = 30
 MEASUREMENT = 240
@@ -53,18 +58,27 @@ class Cell:
     ratio: float
     concurrency: int
     capacity: float
+    rate: float | None = None  # Requests per second, for random arrivals.
 
     @property
     def key(self):
         prompt, output = self.shape
+        if self.rate:
+            return f"p{prompt}_o{output}-rate{self.rate:g}-seed{self.seed}"
         return f"p{prompt}_o{output}-c{self.concurrency}-seed{self.seed}"
 
 
 def schedule(tokens, tier):
     if type(tokens) is not int or tokens <= 0:
         raise ValueError("startup KV token count must be a positive integer")
-    if tier not in ("A", "B", "C", "D", "E", "F"):
+    if tier not in ("A", "B", "C", "D", "E", "F", "G"):
         raise ValueError("unknown tier")
+    if tier == "G":
+        # The number in flight follows from the arrivals, so `concurrency` is only a label here.
+        cells = [Cell(shape, G_SEED, fraction, 1, float(Fraction(tokens, sum(shape))), round(fraction * most, 2))
+                 for shape, most in OPEN_LOOP.items() for fraction in OPEN_FRACTIONS]
+        random.Random(G_SEED).shuffle(cells)
+        return cells
     if tier == "D":
         plan = [(shape, Fraction(1)) for shape in OOD_SHAPES] + [(s_, Fraction(str(r))) for s_, r in OOD_LOADS + CONTROLS]
         cells = []
@@ -239,7 +253,8 @@ def command_for(cell, server, path):
     return [sys.executable, "-m", "b200.loadtest", "--base", server["base"], "--model", MODEL,
             "--prompt-len", str(prompt), "--max-tokens", str(output), "--levels", str(cell.concurrency),
             "--seed", str(cell.seed), "--cache-salt", cell_cache_salt(cell, path), "--duration", str(MEASUREMENT), "--warmup", str(WARMUP),
-            "--vllm-pid", str(server["pid"]), "--vllm-log", server["log"], "--out", str(path), "--stream"]
+            "--vllm-pid", str(server["pid"]), "--vllm-log", server["log"], "--out", str(path), "--stream",
+            *(["--rate", str(cell.rate)] if cell.rate else [])]
 
 
 def collect_cell(manifest, manager, server, cell):
@@ -276,6 +291,8 @@ def collect_cell(manifest, manager, server, cell):
             raise RuntimeError("post-cell drain timed out")
         expected = {"concurrency": str(cell.concurrency), "seed": str(cell.seed),
                     "prompt_len": str(cell.shape[0]), "max_tokens": str(cell.shape[1]), "cache_salt": salt}
+        if cell.rate:
+            expected.update(load_mode="open-loop", arrival_rate_req_per_s=str(cell.rate))
         if any(row.get(k) != v for k, v in expected.items()):
             raise ValueError("cell identity does not match the sealed grid")
         if (code or not eligible_point(row) or row.get("drained") != "True" or not raw.is_file()
@@ -421,7 +438,7 @@ def collect(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F"), default="A")
+    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F", "G"), default="A")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--kv-cache-tokens", type=int)
     parser.add_argument("--max-seqs", type=int)
