@@ -1,0 +1,44 @@
+{
+  "status": "CANDIDATE",
+  "margins": {
+    "measured": {
+      "ttft": [
+        0.929,
+        1.287
+      ],
+      "itl": [
+        0.973,
+        1.655
+      ]
+    },
+    "light": {
+      "ttft": [
+        0.76,
+        1.769
+      ],
+      "itl": [
+        0.973,
+        1.655
+      ]
+    }
+  },
+  "engine": {
+    "kv_tokens": 443536,
+    "max_num_seqs": 2048,
+    "batch_tokens": 8192,
+    "block": 16,
+    "step_s": 0.0192,
+    "token_s": 4.53e-05,
+    "unaligned_token_s": 9.85e-05,
+    "decode_s": 1e-05,
+    "decode_context_s": 6.6e-07,
+    "slow_tokens": 6600,
+    "slow_token_s": 0.00019,
+    "generate_s": 0.0125,
+    "generate_request_s": 6.4e-05,
+    "context_s": 4.4e-08,
+    "graph_tokens": 512,
+    "ingest_s": 0.001,
+    "ingest_token_s": 5.6e-07
+  }
+}

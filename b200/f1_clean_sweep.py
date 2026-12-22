@@ -41,6 +41,10 @@ F_SEED = 59
 OPEN_LOOP = {(256, 64): 27.25, (256, 512): 12.43, (2048, 64): 5.04, (2048, 512): 3.21, (1024, 256): 6.35, (512, 128): 12.70}
 OPEN_FRACTIONS = (0.2, 0.4, 0.6, 0.8, 0.9)
 G_SEED = 61
+# Tier H (docs/evidence/f2_new_shapes_prereg.md): random arrivals on three shapes never measured, for F2 v4.
+F2_LOOP = {(704, 96): 14.62, (1088, 576): 4.65, (1920, 128): 5.29}  # highest simulated closed-loop requests per second
+F2_FRACTIONS = (0.3, 0.5, 0.7, 0.9)
+H_SEED = 67
 MIN_OPEN_LOOP_REQUESTS = 100  # The slowest tier G cell gets only 160 arrivals; a closed-loop cell needs 200.
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 WARMUP = 30
@@ -72,13 +76,14 @@ class Cell:
 def schedule(tokens, tier):
     if type(tokens) is not int or tokens <= 0:
         raise ValueError("startup KV token count must be a positive integer")
-    if tier not in ("A", "B", "C", "D", "E", "F", "G"):
+    if tier not in ("A", "B", "C", "D", "E", "F", "G", "H"):
         raise ValueError("unknown tier")
-    if tier == "G":
+    if tier in ("G", "H"):
+        most_per_shape, fractions, seed = (OPEN_LOOP, OPEN_FRACTIONS, G_SEED) if tier == "G" else (F2_LOOP, F2_FRACTIONS, H_SEED)
         # The number in flight follows from the arrivals, so `concurrency` is only a label here.
-        cells = [Cell(shape, G_SEED, fraction, 1, float(Fraction(tokens, sum(shape))), round(fraction * most, 2))
-                 for shape, most in OPEN_LOOP.items() for fraction in OPEN_FRACTIONS]
-        random.Random(G_SEED).shuffle(cells)
+        cells = [Cell(shape, seed, fraction, 1, float(Fraction(tokens, sum(shape))), round(fraction * most, 2))
+                 for shape, most in most_per_shape.items() for fraction in fractions]
+        random.Random(seed).shuffle(cells)
         return cells
     if tier == "D":
         plan = [(shape, Fraction(1)) for shape in OOD_SHAPES] + [(s_, Fraction(str(r))) for s_, r in OOD_LOADS + CONTROLS]
@@ -439,7 +444,7 @@ def collect(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F", "G"), default="A")
+    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F", "G", "H"), default="A")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--kv-cache-tokens", type=int)
     parser.add_argument("--max-seqs", type=int)

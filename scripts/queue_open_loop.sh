@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Start the open-loop sweep (tier G) once, after another sweep is COMPLETE and when the GPU is idle.
+# Start an open-loop sweep (tier G, or tier H with JOB=j9 TIER=H) once, after another sweep is COMPLETE and when the GPU is idle.
 #   nohup setsid bash scripts/queue_open_loop.sh ~/sweeps/j7-<commit> > ~/j8_queue.log 2>&1 < /dev/null &
-# Run it from a clean clone of its own. It needs the tag j8-approved on the current main. It never forces anything.
+# Run it from a clean clone of its own. It needs the tag <job>-approved on the current main. It never forces anything.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 after=${1:?Give the directory of the sweep to wait for}
+job=${JOB:-j8} tier=${TIER:-G}
+[[ $job:$tier == j8:G || $job:$tier == j9:H ]] || { echo "unknown job $job with tier $tier"; exit 1; }
 deadline=$((SECONDS + ${WAIT_HOURS:-24} * 3600))
 say() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 fail() { say "STOP: $*"; exit 1; }
@@ -23,7 +25,7 @@ wait_for() {
 }
 finished() { grep -q '"status": "COMPLETE"' "$after/f1_grid_manifest.json" 2>/dev/null; }
 approved() {
-  git fetch -q origin main 2>/dev/null && git fetch -q origin refs/tags/j8-approved 2>/dev/null || return 1
+  git fetch -q origin main 2>/dev/null && git fetch -q origin "refs/tags/$job-approved" 2>/dev/null || return 1
   commit=$(git rev-parse "FETCH_HEAD^{commit}") && git fetch -q origin main && [[ $commit == "$(git rev-parse FETCH_HEAD)" ]]
 }
 idle() {
@@ -35,12 +37,12 @@ idle() {
   done
 }
 wait_for "$after to be COMPLETE" finished
-wait_for "the tag j8-approved on the current main" approved
+wait_for "the tag $job-approved on the current main" approved
 wait_for "an idle GPU" idle
 git checkout -q --detach "$commit"
-out=$HOME/sweeps/j8-${commit:0:7}
+out=$HOME/sweeps/$job-${commit:0:7}
 [[ ! -e $out ]] || fail "$out already exists"
 ulimit -n 65536 2>/dev/null || (( $(ulimit -n) >= 8192 )) || fail "too few open files allowed: $(ulimit -n)"
-say "starting tier G in $out"
-exec python3 -m b200.f1_clean_sweep --tier G --gpu-index 0 --port 8000 --max-seqs 2048 \
-  --allocation "dgx-j8-$(date +%Y%m%d)" --out "$out"
+say "starting tier $tier in $out"
+exec python3 -m b200.f1_clean_sweep --tier "$tier" --gpu-index 0 --port 8000 --max-seqs 2048 \
+  --allocation "dgx-$job-$(date +%Y%m%d)" --out "$out"
