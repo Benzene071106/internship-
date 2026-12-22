@@ -5,6 +5,7 @@ import json
 import pytest
 
 from b200 import f1_clean_sweep as job
+from b200.loadtest import poisson_schedule
 from scripts import open_loop_score as scorer
 
 TOKENS = 443_536
@@ -20,6 +21,11 @@ def test_schedule_has_the_preregistered_cells_and_rates(tmp_path):
     command = job.command_for(cells[0], server, tmp_path / "point.csv")
     assert command[command.index("--rate") + 1] == str(cells[0].rate)
     assert "--rate" not in job.command_for(job.schedule(TOKENS, "F")[0], server, tmp_path / "point.csv")
+
+
+def test_every_cell_gets_enough_requests_to_count():
+    counts = [sum(1 for _ in poisson_schedule(cell.rate, job.MEASUREMENT, cell.seed)) for cell in job.schedule(TOKENS, "G")]
+    assert min(counts) == 160 and job.MIN_OPEN_LOOP_REQUESTS <= min(counts) < job.MIN_P95_REQUESTS
 
 
 def test_other_tiers_keep_their_keys():
