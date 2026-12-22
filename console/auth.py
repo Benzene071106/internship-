@@ -137,7 +137,7 @@ class ConsoleAuth:
         try:
             body = await request.json()
             value = body.get("key") if isinstance(body, dict) else None
-        except (ValueError, LookupError):
+        except (ValueError, LookupError, RecursionError):
             value = None
         if not isinstance(value, str) or not value:
             self.reject("missing")
