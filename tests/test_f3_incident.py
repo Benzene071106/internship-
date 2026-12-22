@@ -88,3 +88,9 @@ def test_harness_runs_through_the_gateway_on_the_cpu_mock(tmp_path, monkeypatch)
     assert len(data["calm-5"]["p95"]) == 4 and data["calm-5"]["log"][0].ttft > 0
     with pytest.raises(ValueError, match="incomplete"):
         f3_cases.load(tmp_path / "out" / "f3_cases.jsonl", repeats=2)
+
+
+def test_console_example_is_a_recorded_trial():
+    from console.server import blame_example
+    out = blame_example()
+    assert out["source"] == "recorded" and out["victims"]["AIML"]["answer"] == "CSE"
