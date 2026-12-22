@@ -22,20 +22,28 @@ class Engine:
     max_num_seqs: int = 2048
     batch_tokens: int = 8192
     block: int = 16
-    step_s: float = 0.0192            # every step
-    token_s: float = 45.3e-6          # per token in the step
-    unaligned_token_s: float = 98.5e-6  # extra per token when the step is above graph_tokens and not a multiple of 4
-    decode_s: float = 248e-6          # per request that is generating
-    context_s: float = 0.0            # per token of context those requests hold
-    graph_tokens: int = 512           # smaller steps are padded to a compiled size
-    ingest_s: float = 0.0             # the server takes in one request at a time, each this long ...
-    ingest_token_s: float = 0.0       # ... plus this per prompt token
+    step_s: float = 0.0192  # a step that reads prompts
+    token_s: float = 45.3e-6  # ... per token in the step
+    unaligned_token_s: float = 98.5e-6  # ... extra per token above graph_tokens when the total is not a multiple of 4
+    decode_s: float = 10e-6  # ... per request that is generating next to it
+    decode_context_s: float = 0.66e-6  # ... per token of context those requests hold
+    slow_tokens: int = 6600  # above this many tokens the unaligned extra is larger ...
+    slow_token_s: float = 190e-6  # ... this much per token
+    generate_s: float = 0.0125  # a step that only generates
+    generate_request_s: float = 64e-6  # ... per request
+    context_s: float = 44e-9  # per token of context those requests hold
+    graph_tokens: int = 512  # smaller steps are padded to a compiled size
+    ingest_s: float = 1.0e-3  # the server takes in one request at a time, each this long ...
+    ingest_token_s: float = 0.56e-6  # ... plus this per prompt token
 
     def step_time(self, prompt: int, generating: int, context: int) -> float:
         tokens = prompt + generating
-        seconds = self.step_s + tokens * self.token_s + generating * self.decode_s + context * self.context_s
+        if prompt:
+            seconds = self.step_s + tokens * self.token_s + generating * self.decode_s + context * self.decode_context_s
+        else:
+            seconds = self.generate_s + generating * self.generate_request_s + context * self.context_s
         if tokens > self.graph_tokens and tokens % 4:
-            seconds += tokens * self.unaligned_token_s
+            seconds += tokens * (self.slow_token_s if tokens > self.slow_tokens else self.unaligned_token_s)
         return seconds
 
 
@@ -73,13 +81,13 @@ class Result:
 class _Live:
     result: Result
     need: int          # tokens to read before the next token comes out (prompt, plus output so far after a preemption)
-    out: int = 0       # tokens generated up to `tick`
+    out: int = 0  # tokens generated up to `tick`
     read: int = 0
-    blocks: int = 0    # blocks held while reading; while generating they follow from the tick
-    tick: int = -1     # step count when it began generating, -1 while it is reading
+    blocks: int = 0  # blocks held while reading; while generating they follow from the tick
+    tick: int = -1  # step count when it began generating, -1 while it is reading
     epoch: int = 0
-    kept: int = 0      # full blocks left in the prefix cache by a preemption ...
-    mark: int = 0      # ... which are overwritten once `allocated` passes this count
+    kept: int = 0  # full blocks left in the prefix cache by a preemption ...
+    mark: int = 0  # ... which are overwritten once `allocated` passes this count
 
 
 @dataclass
