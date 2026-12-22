@@ -81,4 +81,4 @@ The scorer uses the KV size and the concurrency of the real run.
 ## Limits
 
 - One GPU, one model, one configuration, closed loop, all clients starting together, fixed lengths.
-- J7 has no loads under 0.5, but the 3 s and 5 s targets in `configs/slos.yaml` are only reachable there. A J7 pass does not prove F2 at the targets we really use. That needs its own test: [tier H](f2_light_prereg.md).
+- J7 has no loads under 0.5, but the 3 s and 5 s targets in `configs/slos.yaml` are only reachable there. A J7 pass does not prove F2 at the targets we really use. That needs its own test: [random arrivals](f2_rate_prereg.md).
