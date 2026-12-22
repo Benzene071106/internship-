@@ -334,12 +334,12 @@ tests:
     alert_rule_test:
       - {eval_time: 4m, alertname: SyntheticProbeFailing, exp_alerts: []}
       - {eval_time: 7m, alertname: SyntheticProbeFailing, exp_alerts: []}
-      - eval_time: 9m
+      - eval_time: 8m
         alertname: SyntheticProbeFailing
         exp_alerts:
           - exp_labels: {severity: page, job: probe, instance: p}
             exp_annotations:
-              summary: "A one-token test request through the Gateway has failed for 4 minutes"
+              summary: "A one-token test request through the Gateway has failed for 3 minutes"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/SyntheticProbeFailing.md
 
   # The GPU exporter dies at 1m.

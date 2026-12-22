@@ -1,6 +1,6 @@
 # SyntheticProbeFailing
 
-**Meaning:** `monitoring/probe.py` sends a one-token request through the Gateway every 30 seconds, and none has worked for 4 minutes. No more specific alert explains it. The usual reason is a hang while no user sends traffic, for example at night.
+**Meaning:** `monitoring/probe.py` sends a one-token request through the Gateway every 30 seconds, and none has worked for 3 minutes. No more specific alert explains it. The usual reason is a hang while no user sends traffic, for example at night.
 
 1. Why does it fail? Look at `synthetic_probe_requests_total` by `result`:
    - `timeout`: no token within 10 s. Go to [GatewayStalled](GatewayStalled.md).

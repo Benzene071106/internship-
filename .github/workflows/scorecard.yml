@@ -1,0 +1,36 @@
+# A real-time run takes about an hour, so it starts only when a commit is pushed to a scorecard/ branch.
+name: Fault scorecard
+
+on:
+  push:
+    branches: ['scorecard/**']
+
+permissions:
+  contents: read
+
+jobs:
+  scorecard:
+    name: Fault scorecard
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install
+        run: |
+          python -m pip install -e ".[dev,online,stress]" aiohttp prometheus_client
+          bash monitoring/install_prometheus.sh
+      - name: Run
+        run: PATH="$HOME/opt/bin:$PATH" python -m stress.scorecard --out out/scorecard
+      - name: Show the raw results
+        if: always()
+        run: |
+          cat out/scorecard/*.md >> "$GITHUB_STEP_SUMMARY"
+          for file in out/scorecard/*.json; do echo "BEGIN $file"; cat "$file"; echo "END $file"; done
+          for file in out/scorecard/lane*/notifications.jsonl; do echo "BEGIN $file"; cat "$file"; echo "END $file"; done

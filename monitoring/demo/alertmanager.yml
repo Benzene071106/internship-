@@ -11,7 +11,7 @@ inhibit_rules:
   - source_matchers: ['alertname="VLLMStalled"']
     target_matchers: ['alertname="GatewayStalled"']
   # The probe pages only when no other alert explains why it fails.
-  - source_matchers: ['alertname=~"GatewayDown|GatewayServerErrors|GatewayStalled|VLLMStalled"']
+  - source_matchers: ['alertname=~"GatewayDown|GatewayServerErrors|GatewayStalled|VLLMStalled|GatewayTTFTSlow"']
     target_matchers: ['alertname="SyntheticProbeFailing"']
   # Once the fast page for slow first tokens is open, the slower budget page for the same tenant adds nothing.
   - source_matchers: ['alertname="GatewayTTFTSlow"']

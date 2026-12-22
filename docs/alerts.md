@@ -10,7 +10,7 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 | `GatewayServerErrors` | page | More than 5% of a tenant's requests fail with a 5xx | [Runbook](runbooks/GatewayServerErrors.md) |
 | `GatewayStalled` | page | A tenant's requests are running and vLLM has sent nothing for 2 minutes | [Runbook](runbooks/GatewayStalled.md) |
 | `VLLMStalled` | page | One replica has requests running and has made no token for 2 minutes | [Runbook](runbooks/GatewayStalled.md) |
-| `SyntheticProbeFailing` | page | A one-token test request has failed for 4 minutes and nothing above explains it | [Runbook](runbooks/SyntheticProbeFailing.md) |
+| `SyntheticProbeFailing` | page | A one-token test request has failed for 3 minutes and nothing else explains it | [Runbook](runbooks/SyntheticProbeFailing.md) |
 | `GatewayTTFTSlow` | page | More than half of a tenant's requests miss the first-token target now | [Runbook](runbooks/GatewayTTFTBurn.md) |
 | `GatewayTTFTBurn` | page, ticket or info | The first-token error budget burns 14.4, 6 or 1 times too fast | [Runbook](runbooks/GatewayTTFTBurn.md) |
 | `GatewayITLSlow` | ticket | More than half of a tenant's requests miss the inter-token target now | [Runbook](runbooks/GatewayTTFTBurn.md) |
