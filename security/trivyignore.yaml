@@ -1,0 +1,3 @@
+# Accepted container vulnerabilities for the demo image scan (trivy ignore file format).
+# Each entry needs id, statement and expired_at (at most 90 days ahead); trivy stops ignoring it on that date.
+vulnerabilities: []
