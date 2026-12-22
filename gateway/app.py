@@ -486,7 +486,7 @@ class Gateway:
                 options = body.get("stream_options")
                 if options is not None and not isinstance(options, dict):
                     raise ValueError
-            except (ValueError, web.HTTPBadRequest):
+            except (ValueError, RecursionError, web.HTTPBadRequest):
                 return error(400, "Expected a JSON object with valid stream options")
             except web.HTTPRequestEntityTooLarge:
                 return error(413, "Request body too large")
@@ -568,7 +568,7 @@ class Gateway:
                 return response
         except TimeoutError:
             return error(504, "Upstream request timed out")
-        except (aiohttp.ClientError, ConnectionError, ValueError, TypeError, AttributeError, KeyError):
+        except (aiohttp.ClientError, ConnectionError, ValueError, TypeError, AttributeError, KeyError, RecursionError):
             return error(502, "Upstream request failed")
         finally:
             if record["e2e_s"] is None:
