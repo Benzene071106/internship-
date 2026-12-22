@@ -35,6 +35,12 @@ def test_owned_images_and_services_drop_root_and_capabilities():
             assert not service.get("privileged") and not service.get("cap_add")
 
 
+def test_every_container_has_memory_and_cpu_limits():
+    for manifest in (ROOT / "monitoring/demo/compose.yml", DEPLOY / "compose.yml"):
+        for name, service in yaml.safe_load(manifest.read_text(encoding="utf-8"))["services"].items():
+            assert service["mem_limit"] and 0 < service["cpus"] <= 2, name
+
+
 def test_tls_only_publishes_proxy_and_drops_forwarded_client_claims():
     compose = yaml.safe_load((DEPLOY / "compose.yml").read_text(encoding="utf-8"))["services"]
     assert {name for name, service in compose.items() if service.get("ports")} == {"proxy"}
