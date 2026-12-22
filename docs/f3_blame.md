@@ -21,3 +21,4 @@ It reads the gateway's request log and gives one answer per tenant: `OK`, `SELF`
 - Requests still running when the log is read are missing, because the gateway writes a line when a request ends.
 - The server model's constants are for Qwen3-32B-FP8 on one B200. Another model or GPU needs its own.
 - Status: not validated. The [54-trial check](evidence/f3_v4_fairness_check.md) is not independent, and the [preregistered test](evidence/f3_v4_prereg.md) has not run. Treat the answer as advice.
+- Candidate, not used by the product: when v4 says UNSURE because two teams are busy, [shared blame](evidence/f3_shared_prereg.md) names both.
