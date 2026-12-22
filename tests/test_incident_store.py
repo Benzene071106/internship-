@@ -86,7 +86,7 @@ def test_disk_failure_never_stops_alerts_and_is_repaired(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("damage", ["not a database", "bad row", "old row"])
-def test_unreadable_state_starts_empty_and_keeps_the_evidence(tmp_path, damage):
+def test_unreadable_state_starts_empty_and_keeps_the_evidence(tmp_path, damage, monkeypatch):
     path = tmp_path / "s.sqlite"
     if damage == "not a database":
         path.write_bytes(b"garbage" * 200)
@@ -95,7 +95,16 @@ def test_unreadable_state_starts_empty_and_keeps_the_evidence(tmp_path, damage):
         with sqlite3.connect(path) as database:
             database.execute("UPDATE incidents SET data = ?", ("{" if damage == "bad row" else '{"id": "x"}',))
         database.close()
+    closed = []
+
+    class Connection(sqlite3.Connection):
+        def close(self):
+            closed.append(True)
+            super().close()
+    connect = sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda *args, **options: connect(*args, factory=Connection, **options))
     book = IncidentBook(state=path)
+    assert closed == [True]  # Windows cannot rename a file that is still open.
     assert book.open_incidents() == [] and failures(book) == 1
     assert len(list(tmp_path.glob("s.sqlite.unreadable-*"))) == (0 if damage == "old row" else 1)
     book.ingest(alert())
