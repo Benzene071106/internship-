@@ -12,6 +12,7 @@ from time import monotonic
 from aiohttp import web
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, generate_latest
 
+from audit.trail import AuditTrail
 from gateway.auth import bearer, match_credential
 from gateway.oidc import OidcError, looks_like_jwt
 
@@ -30,6 +31,10 @@ class Key:
     role: str
     tenant: str | None
     digest: bytes = field(repr=False)
+
+    @property
+    def actor(self):
+        return self.role if self.tenant is None else f"{self.role}:{self.tenant}"
 
 
 @dataclass(frozen=True)
@@ -79,6 +84,8 @@ class ConsoleAuth:
         self.reload_failures = Counter("console_auth_reload_failures_total",
                                        "Console key reload failures that retained previous keys",
                                        registry=self.registry)
+        self.audit = AuditTrail("console", REASONS, self.registry)
+        self.audit.configure()
 
     async def reload(self, interval):
         while True:
@@ -92,12 +99,17 @@ class ConsoleAuth:
                 self.sessions = {sid: session for sid, session in self.sessions.items()
                                  if keys.get(session.key.digest) == session.key}
                 self.version = current
+                self.audit.keep_actors({"anonymous"} | {key.actor for key in keys.values()})
             except (OSError, ValueError):
                 self.reload_failures.inc()
                 logging.getLogger(__name__).error("Console key reload failed; keeping previous keys")
+                await self.audit.record("service", "key_reload", "failed")
+            else:
+                await self.audit.record("service", "key_reload", "ok")
 
-    def reject(self, reason):
+    async def reject(self, reason, key=None):
         self.rejections.labels(reason).inc()
+        await self.audit.record(key.actor if key else "anonymous", "auth_rejected", reason)
         headers = {"Cache-Control": "no-store"}
         if reason in {"missing", "invalid"}:
             headers["WWW-Authenticate"] = "Bearer"
@@ -119,11 +131,11 @@ class ConsoleAuth:
                 tenant, roles = await self.oidc.verify(token)
             except OidcError as error:
                 if error.reason == "tenant":
-                    self.reject("tenant")
+                    await self.reject("tenant")
                 return None
             role = max(roles, key=ROLES.index, default=None)
             if role is None:
-                self.reject("role")
+                await self.reject("role")
             return Key(role, None if tenant == "-" else tenant, sha256(token.encode()).digest())
         return self.api_key(headers)
 
@@ -133,23 +145,24 @@ class ConsoleAuth:
 
     async def login(self, request):
         if request.content_type != "application/json":
-            self.reject("missing")
+            await self.reject("missing")
         try:
             body = await request.json()
             value = body.get("key") if isinstance(body, dict) else None
         except (ValueError, LookupError, RecursionError):
             value = None
         if not isinstance(value, str) or not value:
-            self.reject("missing")
+            await self.reject("missing")
         key = self.api_key([f"Bearer {value}"])
         if key is None:
-            self.reject("invalid")
+            await self.reject("invalid")
         now = monotonic()
         self.sessions = {sid: session for sid, session in self.sessions.items() if session.expires > now}
         if len(self.sessions) >= MAX_SESSIONS:
             del self.sessions[next(iter(self.sessions))]
         sid, csrf = token_urlsafe(), token_urlsafe()
         self.sessions[sid] = Session(key, now + SESSION_SECONDS, csrf)
+        await self.audit.record(key.actor, "sign_in", "ok")
         response = web.json_response({"csrf_token": csrf}, headers={"Cache-Control": "no-store"})
         response.set_cookie(COOKIE, sid, max_age=SESSION_SECONDS, path="/",
                             secure=True, httponly=True, samesite="Strict")
@@ -157,7 +170,9 @@ class ConsoleAuth:
 
     async def logout(self, request):
         """End the session on the server. SameSite=Strict keeps other sites from sending the cookie here."""
-        self.sessions.pop(request.cookies.get(COOKIE), None)
+        session = self.sessions.pop(request.cookies.get(COOKIE), None)
+        if session:
+            await self.audit.record(session.key.actor, "sign_out", "ok")
         response = web.Response(status=204, headers={"Cache-Control": "no-store"})
         response.del_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="Strict")
         return response
@@ -181,23 +196,23 @@ class ConsoleAuth:
                 session = None
             key = session.key if session else None
         else:
-            self.reject("missing")
+            await self.reject("missing")
         if key is None:
-            self.reject("invalid")
+            await self.reject("invalid")
 
         if key.role != "admin" and (request.method != "GET"
                                     or (key.role == "viewer" and route in OPERATOR_ROUTES)):
-            self.reject("role")
+            await self.reject("role", key)
         if key.tenant is not None and route not in TENANT_ROUTES:
-            self.reject("tenant")
+            await self.reject("tenant", key)
         if route == "whatif" and key.tenant is not None and any(
             group != key.tenant for group in request.query.getall("group", [])
         ):
-            self.reject("tenant")
+            await self.reject("tenant", key)
         if session and request.method not in READ_METHODS:
             csrf = request.headers.getall("X-CSRF-Token", [])
             if len(csrf) != 1 or not csrf[0].isascii() or not compare_digest(csrf[0], session.csrf):
-                self.reject("csrf")
+                await self.reject("csrf", key)
 
         request["tenant"] = key.tenant
         response = await handler(request)

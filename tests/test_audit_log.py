@@ -159,12 +159,12 @@ async def counter(client, url, name, labels=None):
 
 
 def test_gateway_throttles_audit_per_outcome(tmp_path, monkeypatch):
-    import gateway.app as app
+    import audit.trail
 
     path = tmp_path / "audit"
     monkeypatch.setenv("OPS_AUDIT_LOG", str(path))
     now = [10.0]
-    monkeypatch.setattr(app, "monotonic", lambda: now[0], raising=False)
+    monkeypatch.setattr(audit.trail, "monotonic", lambda: now[0])
     keys = {tenant: token_urlsafe() for tenant in ("alpha", "beta")}
     wrong = token_urlsafe()
 
@@ -241,11 +241,12 @@ def test_rotation_continues_chain_and_bounds_kept_files(tmp_path):
 
 
 def test_rejection_slots_per_tenant_and_reload_survives_flood(tmp_path, monkeypatch):
+    import audit.trail
     import gateway.app as app
 
     path = tmp_path / "audit"
     monkeypatch.setenv("OPS_AUDIT_LOG", str(path))
-    monkeypatch.setattr(app, "monotonic", lambda: 42)
+    monkeypatch.setattr(audit.trail, "monotonic", lambda: 42)
     monkeypatch.setattr(app, "AUTH_RELOAD_SECONDS", 0.03)
     keys = {tenant: token_urlsafe() for tenant in ("alpha", "beta")}
 
@@ -282,3 +283,97 @@ def test_scope_rejection_audit_uses_tenant_and_excludes_credential(tmp_path, mon
         pytest.fail("Credential material leaked into the audit file", pytrace=False)
     row = json.loads(contents)
     assert row["actor"] == "alpha" and row["outcome"] == "scope"
+
+
+def test_console_audit_events(tmp_path, monkeypatch):
+    import aiohttp
+    import audit.trail
+    import console.auth
+    import console.server
+    from test_gateway import serve
+
+    path, keys_path = tmp_path / "audit", tmp_path / "keys"
+    keys = {name: token_urlsafe() for name in ("viewer", "admin", "alpha", "new")}
+    wrong = token_urlsafe()
+
+    def line(role, tenant, key):
+        return f"{role} {tenant} {sha256(key.encode()).hexdigest()}\n"
+    keys_path.write_text(line("viewer", "-", keys["viewer"]) + line("admin", "-", keys["admin"])
+                         + line("operator", "alpha", keys["alpha"]), encoding="utf-8")
+    monkeypatch.setenv("OPS_AUDIT_LOG", str(path))
+    monkeypatch.setenv("OPS_CONSOLE_KEYS_FILE", str(keys_path))
+    monkeypatch.setattr(console.server, "AUTH_RELOAD_SECONDS", 0.03)
+    monkeypatch.setattr(audit.trail, "monotonic", lambda: 42)
+    cookie_name = console.auth.COOKIE
+
+    async def run():
+        async with serve(console.server.create_app()) as url, aiohttp.ClientSession() as client:
+            async def call(method, route, key=None, cookie=None, **options):
+                headers = {}
+                if key:
+                    headers["Authorization"] = f"Bearer {key}"
+                if cookie:
+                    headers["Cookie"] = f"{cookie_name}={cookie}"
+                async with client.request(method, url + route, headers=headers, **options) as reply:
+                    return reply.status, reply.cookies
+            assert (await call("GET", "/", keys["viewer"]))[0] == 200
+            assert not path.exists()  # Successful reads are not audited.
+            for _ in range(20):
+                assert (await call("GET", "/", wrong))[0] == 401
+            assert (await call("GET", "/"))[0] == 401
+            assert (await call("GET", "/api/twin/blame", keys["viewer"]))[0] == 403
+            assert (await call("GET", "/api/twin/blame", keys["alpha"]))[0] == 403
+            _, cookies = await call("POST", "/login", json={"key": keys["admin"]})
+            sid = cookies[cookie_name].value
+            assert (await call("POST", "/api/state", cookie=sid))[0] == 403
+            assert [(await call("POST", "/logout", cookie=sid))[0] for _ in range(2)] == [204, 204]
+            async with client.get(url + "/healthz") as reply:
+                assert 'console_audit_suppressed_total{reason="invalid"} 19.0' in await reply.text()
+
+            async def replace_keys(text, outcome):
+                staged = tmp_path / "staged"
+                staged.write_text(text, encoding="utf-8")
+                staged.replace(keys_path)
+                async with asyncio.timeout(4):
+                    while not any(row["action"] == "key_reload" and row["outcome"] == outcome
+                                  for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())):
+                        await asyncio.sleep(0.02)
+            await replace_keys("broken", "failed")
+            await replace_keys(line("viewer", "-", keys["new"]), "ok")
+    asyncio.run(run())
+    contents = path.read_text(encoding="utf-8")
+    for key in (*keys.values(), wrong):
+        if key in contents or sha256(key.encode()).hexdigest() in contents:
+            pytest.fail("Credential material leaked into the audit file", pytrace=False)
+    events = [(row["actor"], row["action"], row["outcome"]) for row in map(json.loads, contents.splitlines())]
+    assert events[:7] == [
+        ("anonymous", "auth_rejected", "invalid"), ("anonymous", "auth_rejected", "missing"),
+        ("viewer", "auth_rejected", "role"), ("operator:alpha", "auth_rejected", "tenant"),
+        ("admin", "sign_in", "ok"), ("admin", "auth_rejected", "csrf"), ("admin", "sign_out", "ok")]
+    assert set(events[7:]) == {("service", "key_reload", "failed"), ("service", "key_reload", "ok")}
+    assert all(json.loads(row)["target"] == "console" for row in contents.splitlines())
+    assert command(path).returncode == 0
+
+
+def test_console_stays_up_when_the_audit_file_is_unwritable(tmp_path, monkeypatch):
+    import aiohttp
+    import console.server
+    from test_gateway import serve
+
+    key = token_urlsafe()
+    (tmp_path / "keys").write_text(f"viewer - {sha256(key.encode()).hexdigest()}\n", encoding="utf-8")
+    monkeypatch.setenv("OPS_CONSOLE_KEYS_FILE", str(tmp_path / "keys"))
+    monkeypatch.setenv("OPS_AUDIT_LOG", str(tmp_path / "missing" / "audit"))
+
+    async def run():
+        async with serve(console.server.create_app()) as url, aiohttp.ClientSession() as client:
+            async with client.post(url + "/login", json={"key": key}) as reply:
+                assert reply.status == 200
+            async with client.get(url + "/") as reply:
+                assert reply.status == 401
+            async with client.get(url + "/healthz") as reply:
+                assert "console_audit_dropped_total 2.0" in await reply.text()
+    asyncio.run(run())
+    monkeypatch.setenv("OPS_AUDIT_KEEP", "0")
+    with pytest.raises(ValueError, match="OPS_AUDIT_KEEP"):
+        console.server.create_app()
