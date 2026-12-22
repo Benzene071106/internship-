@@ -1567,7 +1567,8 @@
             "uid": "${datasource}"
           },
           "expr": "histogram_quantile(0.95, sum by (group, le) (rate(gateway_ttft_seconds_bucket{probe=\"0\"}[$__rate_interval])))",
-          "legendFormat": "{{group}}"
+          "legendFormat": "{{group}}",
+          "exemplar": true
         },
         {
           "refId": "B",

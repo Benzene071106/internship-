@@ -98,3 +98,31 @@ def test_without_provider_log_has_no_otel_id(tmp_path):
 
     asyncio.run(run())
     assert "otel_trace_id" not in logs(tmp_path / "requests.jsonl")[0]
+
+
+def test_latency_exemplars_name_the_trace_in_openmetrics_only(tmp_path):
+    provider = TracerProvider()
+    accept = {"prometheus": "application/openmetrics-text;version=1.0.0;escaping=allow-utf-8;q=0.6,text/plain;version=0.0.4;q=0.3",
+              "browser": "*/*"}
+
+    async def run():
+        async with serve(mock_app(delay=False)) as upstream:
+            config = replace(load_config(CONFIG), upstream_url=upstream, log_path=tmp_path / "requests.jsonl")
+            async with serve(create_app(config, tracer_provider=provider)) as gateway, aiohttp.ClientSession() as client:
+                async with client.post(gateway + "/v1/completions", json={"prompt": "x"}) as response:
+                    await response.read()
+                found = {}
+                for name, header in accept.items():
+                    async with client.get(gateway + "/metrics", headers={"Accept": header}) as response:
+                        found[name] = response.headers["Content-Type"], await response.text()
+                return found
+    found = asyncio.run(run())
+    trace_id = logs(tmp_path / "requests.jsonl")[0]["otel_trace_id"]
+    content_type, text = found["prometheus"]
+    assert content_type.startswith("application/openmetrics-text") and text.endswith("# EOF\n")
+    for metric in ("ttft", "itl", "e2e"):
+        assert any(line.startswith(f"gateway_{metric}_seconds_bucket") and f'# {{trace_id="{trace_id}"}}' in line
+                   for line in text.splitlines())
+    content_type, text = found["browser"]
+    assert content_type.startswith("text/plain") and trace_id not in text
+    assert "gateway_ttft_seconds_bucket" in text

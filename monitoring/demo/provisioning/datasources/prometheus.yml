@@ -9,3 +9,6 @@ datasources:
     editable: false
     jsonData:
       timeInterval: 5s
+      # The dots on the TTFT panel: click one to open its trace.
+      exemplarTraceIdDestinations:
+        - {name: trace_id, datasourceUid: ops-demo-jaeger, urlDisplayLabel: Open trace}
