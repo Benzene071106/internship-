@@ -4,6 +4,7 @@ auth: required
 tenants_file: /run/gateway-keys/tenants.yaml
 port: 8001
 timeout_s: 600
+default_max_tokens: 2048  # For tenants with a token limit, when a chat sets no cap itself.
 log_path: /var/lib/gateway/requests.jsonl
 log_keep_days: 30  # One file per UTC day.
 slos_path: /repo/configs/slos.yaml

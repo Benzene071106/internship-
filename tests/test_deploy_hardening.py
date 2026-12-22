@@ -199,6 +199,8 @@ def test_deployment_keeps_quotas_and_audit_across_restarts():
         assert service["environment"]["OPS_AUDIT_LOG"] == f"{state}/audit.jsonl"
         assert state in dockerfile  # A new volume takes its owner from the image.
     assert config["log_path"].startswith("/var/lib/gateway/")
+    # Without it, a chat that sets no cap reserves one token of its tenant's budget.
+    assert config["default_max_tokens"] == 2048
     assert compose["services"]["console"]["environment"]["CONSOLE_AUDIT"].startswith("/var/lib/console/")
     # vLLM's own key: passed on only when the operator sets it.
     assert compose["services"]["gateway"]["environment"]["OPS_API_KEY_FILE"] is None
