@@ -153,7 +153,8 @@ def main():
         deploy(keys)
         test(keys, forwards)
     except (subprocess.CalledProcessError, SystemExit):
-        for command in (("get", "pods,events", "-o", "wide"), ("describe", "pods"), ("logs", "deployment/gateway", "--tail=50")):
+        for command in (("get", "pods,events", "-o", "wide"), ("describe", "pods"), ("logs", "deployment/gateway", "--tail=50"),
+                        ("logs", "deployment/console", "--tail=50")):
             subprocess.run([*KUBECTL, *command], check=False)
         raise
     finally:

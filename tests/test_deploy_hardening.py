@@ -197,6 +197,7 @@ def test_kubernetes_manifests_match_the_code(tmp_path):
     for spec in workloads.values():
         pod = spec["template"]["spec"]
         assert pod["securityContext"]["runAsNonRoot"] and pod["automountServiceAccountToken"] is False
+        assert pod["enableServiceLinks"] is False
         for container in pod["containers"]:
             context = container["securityContext"]
             assert context["readOnlyRootFilesystem"] and context["capabilities"] == {"drop": ["ALL"]}

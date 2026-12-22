@@ -11,6 +11,8 @@ spec:
       labels: {app: console}
     spec:
       automountServiceAccountToken: false
+      # Otherwise the Service named console sets CONSOLE_PORT=tcp://..., which the Console reads as its port number.
+      enableServiceLinks: false
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: console
