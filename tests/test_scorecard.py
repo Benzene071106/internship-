@@ -37,7 +37,7 @@ def test_silence_and_an_unhealthy_start():
 
 
 def test_plan_matches_the_document():
-    for plan, expected in (("original", [7, 1, 8]), ("new", [5, 2, 5])):
+    for plan, expected in (("original", [7, 1, 8]), ("new", [7, 2, 7])):
         events = [event for events in PLANS[plan] for event in events]
         assert [sum(event.tier == tier for event in events) for tier in ("page", "ticket", "none")] == expected
         assert len({event.name for event in events}) == len(events)

@@ -184,3 +184,21 @@ def test_promtool(tmp_path):
     rules = tmp_path / "rules.yml"
     rules.write_text(yaml.safe_dump(render(SLOS, 60)))
     subprocess.run(["promtool", "check", "rules", str(rules)], check=True)
+
+
+def test_stack_script_can_append_the_watchdog_hook():
+    """monitoring/stack.sh adds lines at the end of the file, so the last receiver must be the heartbeat."""
+    text = (ROOT / "monitoring/alertmanager.yml").read_text(encoding="utf-8")
+    config = yaml.safe_load(text + "    webhook_configs:\n      - url_file: /run/watchdog-url\n")
+    assert config["receivers"][-1] == {"name": "heartbeat", "webhook_configs": [{"url_file": "/run/watchdog-url"}]}
+
+
+def test_every_alert_has_a_runbook_and_is_in_the_catalogue():
+    files = [yaml.safe_load((ROOT / "monitoring/rules" / name).read_text(encoding="utf-8")) for name in ("availability.yml", "predictive.yml")]
+    rules = [rule for file in [*files, render(SLOS, 1)] for group in file["groups"] for rule in group["rules"]]
+    listed = re.findall(r"^\| `(\w+)` \| ([a-z, ]+) \|", (ROOT / "docs/alerts.md").read_text(encoding="utf-8"), re.M)
+    assert sorted(name for name, _ in listed) == sorted({rule["alert"] for rule in rules})
+    for rule in rules:
+        assert rule["labels"]["severity"] in dict(listed)[rule["alert"]], rule["alert"]
+        page = rule["annotations"]["runbook_url"].split("/blob/main/")[1]
+        assert (ROOT / page).is_file(), page

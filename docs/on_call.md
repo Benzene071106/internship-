@@ -11,7 +11,7 @@ For two people running one service. Names and times are proposals until the team
 | SEV3 | Capacity or safety margin lost, users not affected | `GatewayReplicaDown`, a disk filling, audit records dropped | Same working day |
 | SEV4 | Cosmetic or for information | A dashboard panel is empty | When convenient |
 
-Alerts labelled `page` start as SEV2 and `ticket` as SEV3. Change the level when the facts do.
+[All alerts](alerts.md) labelled `page` start as SEV2 and `ticket` as SEV3. Change the level when the facts do.
 
 ## When you are paged
 

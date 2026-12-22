@@ -190,7 +190,7 @@ Keep `/metrics` and `/health` on a private network. These endpoints do not requi
 
 ## Operating it
 
-[Readiness checklist](docs/readiness.md) · [On-call guide](docs/on_call.md) · [Threat model](docs/threat_model.md) · [Architecture decisions](docs/architecture_decisions.md) · [Several replicas and Kubernetes](docs/kubernetes.md)
+[Readiness checklist](docs/readiness.md) · [On-call guide](docs/on_call.md) · [Alerts](docs/alerts.md) · [Threat model](docs/threat_model.md) · [Architecture decisions](docs/architecture_decisions.md) · [Several replicas and Kubernetes](docs/kubernetes.md)
 
 ## Ops Console authentication
 

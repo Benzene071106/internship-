@@ -326,6 +326,22 @@ tests:
               summary: "vLLM on v1 has requests running but has produced no token for 2 minutes"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
 
+  # At night: no traffic at all. One failed probe is not an alert; a hang is.
+  - interval: 15s
+    input_series:
+      - series: 'synthetic_probe_success{job="probe",instance="p"}'
+        values: '1x7 0x1 1x7 0x30'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: SyntheticProbeFailing, exp_alerts: []}
+      - {eval_time: 7m, alertname: SyntheticProbeFailing, exp_alerts: []}
+      - eval_time: 9m
+        alertname: SyntheticProbeFailing
+        exp_alerts:
+          - exp_labels: {severity: page, job: probe, instance: p}
+            exp_annotations:
+              summary: "A one-token test request through the Gateway has failed for 4 minutes"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/SyntheticProbeFailing.md
+
   # The GPU exporter dies at 1m.
   - interval: 15s
     input_series:
