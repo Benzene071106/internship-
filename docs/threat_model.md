@@ -12,7 +12,7 @@ Scope: the Gateway, the Console, the incident notifier and the monitoring stack 
 
 ## Trust boundaries
 
-Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, Prometheus, Alertmanager and the notifier are internal, have no authentication of their own here, and must stay on a private network. Anyone with a shell on the host, or with write access to the main branch, is trusted completely.
+Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, Prometheus and Alertmanager are internal, have no authentication of their own here, and must stay on a private network. The notifier is internal too, with optional keys. Anyone with a shell on the host, or with write access to the main branch, is trusted completely.
 
 ## Threats
 
@@ -20,7 +20,7 @@ Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, P
 |---|---|---|---|
 | **S**poofing | Guess, replay or forge a credential | 256-bit random keys stored as SHA-256 digests; expiry and revocation without a restart; signed OIDC tokens with an algorithm allow-list. Tested. | A stolen key works until it is revoked. No client certificates. |
 | | Claim another tenant with `X-Group` | Tenant comes from the credential; a mismatch gets 403. Tested. | `auth: off` (demo only) trusts the header. |
-| | Send fake alerts, or acknowledge a real incident as someone else | The notifier binds to loopback | **Its API has no authentication, and `who` is whatever the caller types.** |
+| | Send fake alerts, or acknowledge a real incident as someone else | Keys with separate scopes for people and Alertmanager; the timeline uses the key's name. Without keys the notifier listens on loopback only, unless told otherwise. Tested. | Keys are optional on loopback, so any local user can call it there. |
 | **T**ampering | Edit the audit log | Hash chain, checked by `audit.verify`. Tested. | Someone who can write the file can rebuild the chain. Ship segments off the host. |
 | | Change code or dependencies | Pinned actions, `pip-audit`, `trivy`, `gitleaks`, required tests | One maintainer can merge without a second reviewer. Images are not signed. |
 | **R**epudiation | Deny a sign-in or a rejected request | Audit records for rejections, key reloads, sign-ins and sign-outs | Successful API calls are in the request log, not in the audit chain. |
@@ -36,6 +36,6 @@ Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, P
 
 ## Most important gaps
 
-1. Add authentication to the notifier's API before it listens on anything but loopback.
-2. Set a vLLM API key wherever other people share the host.
+1. Set a vLLM API key, and notifier keys, wherever other people share the host.
+2. Give vLLM, Prometheus and Alertmanager a private network of their own outside Kubernetes too.
 3. Get a review from someone who did not write the code.

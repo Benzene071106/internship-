@@ -1,3 +1,5 @@
+# Demo only: the port is published on loopback. A deployment sets keys_file instead.
+auth: "off"
 channels:
   - type: file
     path: /var/log/fleet/notifier/notifier.log

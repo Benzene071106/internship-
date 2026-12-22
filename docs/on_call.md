@@ -15,7 +15,7 @@ Alerts labelled `page` start as SEV2 and `ticket` as SEV3. Change the level when
 
 ## When you are paged
 
-1. **Acknowledge** within 5 minutes: `POST /incidents/{id}/ack` on the notifier. After that it escalates.
+1. **Acknowledge** within 5 minutes: `POST /incidents/{id}/ack` on the notifier, with your own [key](incident_lifecycle.md#who-may-call-the-api). After that it escalates.
 2. **Open the runbook** linked in the message.
 3. **Stop the harm first.** Lower a cap, route around a replica or undo the last change. Find the cause later.
 4. **Say what you know** every 30 minutes for SEV1 and SEV2, even if nothing changed.

@@ -6,6 +6,34 @@ The store never blocks alerts. If a write fails, the notifier carries on from me
 
 Configure `escalate_after_s` (default 300) and `postmortems` (default `out/postmortems`) in the notifier YAML. Scrape its `/metrics` for acknowledgement time, resolution time, and open incidents.
 
-Read IDs from `GET /incidents`. Send `{"who":"operator"}` to the incident’s `ack` or `assign` endpoint. For `resolve`, also supply `note` with observed facts. Alertmanager can resolve an incident after all tracked alerts clear.
+## Who may call the API
+
+`/healthz` and `/metrics` are open. Everything else needs a key once `keys_file` is set in the notifier YAML:
+
+```bash
+python -m incidents.auth new asha --file /etc/ops/notifier-keys                          # a person
+python -m incidents.auth new alertmanager --scope alerts --file /etc/ops/notifier-keys   # Alertmanager
+```
+
+Each command prints a key once and stores only its digest. An `alerts` key can post alerts and nothing else. An `operator` key can read and act on incidents, and its name goes into the timeline, whatever the request says in `who`. Removing a line revokes that key at the next request. If the changed file is invalid, the previous keys stay in force.
+
+Give Alertmanager its key in a file:
+
+```yaml
+receivers:
+  - name: incidents
+    webhook_configs:
+      - url: http://127.0.0.1:8010/alerts
+        http_config:
+          authorization: {credentials_file: /run/secrets/notifier_key}
+```
+
+**If that key is wrong, alerts are rejected and nobody is told by the notifier.** `NotifierRejectingAlerts` shows it in Prometheus and Grafana, but its message would take the same broken path. Send a test alert after every key change, and keep the Watchdog heartbeat on a different receiver.
+
+Without `keys_file` the notifier trusts its callers. It then refuses to listen on anything but loopback, unless the YAML says `auth: "off"`.
+
+## Using it
+
+Read IDs from `GET /incidents`. Send `{"who":"operator"}` (not needed with a key) to the incident’s `ack` or `assign` endpoint. For `resolve`, also supply `note` with observed facts. Alertmanager can resolve an incident after all tracked alerts clear.
 
 Run `python scripts/drills.py --drills 1` with Prometheus and Alertmanager on PATH for the quick CPU smoke. Omit `--drills` for all six faults. Choose a fresh `--out` path for another run. The drill harness uses synthetic alert rules and a mock metrics exporter process.
