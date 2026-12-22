@@ -5,7 +5,7 @@ for one token, so one request is one GPU step with exactly the prompt's tokens. 
 
     python scripts/align_probe.py --plan                    # the predictions
     python scripts/align_probe.py --rehearse --out DIR      # against a stand-in that has the predicted effect
-    bash scripts/align_probe.sh                             # the real run on the DGX
+    bash scripts/run_probe.sh align                         # the real run on the DGX
 """
 import argparse
 import asyncio
@@ -15,16 +15,12 @@ from pathlib import Path
 import random
 from statistics import median
 import sys
-from time import perf_counter
 from uuid import uuid4
 
-import aiohttp
-from aiohttp import web
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from b200.loadtest import read_completion_stream  # noqa: E402
 from enginesim import Engine  # noqa: E402
-from stress.mock_vllm import loopback, serve  # noqa: E402
+from scripts import probe_client as client  # noqa: E402
+from stress.mock_vllm import loopback  # noqa: E402
 
 BASES = (1024, 2048, 3072, 4080)  # all multiples of 16; the server's limit is 4096
 OFFSETS = (0, 1, 2, 3, 4)
@@ -42,24 +38,15 @@ def schedule():
     return [base for base in BASES for _ in range(WARMUPS)], order
 
 
-async def ask(session, base, model, length, rng):
-    body = {"model": model, "prompt": [rng.randint(1000, 30000) for _ in range(length)], "max_tokens": 1, "min_tokens": 1,
-            "ignore_eos": True, "temperature": 0.0, "stream": True, "stream_options": {"include_usage": True},
-            "cache_salt": uuid4().hex}
-    start = perf_counter()
-    async with session.post(base + "/v1/completions", json=body) as response:
-        response.raise_for_status()
-        _, ttft, _, _ = await read_completion_stream(response.content, start)
-    return ttft
-
-
 async def measure(base, model):
     warmups, order = schedule()
     rng = random.Random(SEED + 1)
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
+    async with client.session() as http:
+        async def ttft(length):
+            return (await client.ask(http, base, model, client.tokens(rng, length), 1, uuid4().hex))[0]
         for length in warmups:
-            await ask(session, base, model, length, rng)
-        return [(length, await ask(session, base, model, length, rng)) for length in order]
+            await ttft(length)
+        return [(length, await ttft(length)) for length in order]
 
 
 def score(samples):
@@ -81,20 +68,9 @@ def score(samples):
             "predicted_ttft_s": {length: predicted_s(length) for length in middle}}
 
 
-def stand_in(slow=True):
-    async def generate(request):
-        length = len((await request.json())["prompt"])
-        await asyncio.sleep(predicted_s(length if slow else length // 4 * 4) / 10)
-        return web.Response(text='data: {"choices":[{"text":"x"}]}\n\ndata: [DONE]\n\n', content_type="text/event-stream")
-
-    app = web.Application()
-    app.router.add_post("/v1/completions", generate)
-    return app
-
-
 async def rehearse():
-    async with serve(stand_in()) as base:
-        return await measure(base, "stand-in")
+    async with client.stand_in(speed=10) as base:
+        return [(length, ttft * 10) for length, ttft in await measure(base, "stand-in")]
 
 
 def main(argv=None):
@@ -104,6 +80,7 @@ def main(argv=None):
     action.add_argument("--rehearse", action="store_true")
     action.add_argument("--base", type=loopback)
     parser.add_argument("--model", default="Qwen/Qwen3-32B-FP8")
+    parser.add_argument("--vllm-log", type=Path, help="not used here; every probe is started in the same way")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     if args.plan:
