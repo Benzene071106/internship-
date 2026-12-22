@@ -37,6 +37,7 @@ import yaml
 
 SEVERITY_RANK = {"info": 0, "ticket": 1, "warning": 1, "page": 2, "critical": 3}
 IGNORED_ALERTS = {"Watchdog"}
+PAGES = ("page", "critical")
 CHANGE_WINDOW_S = 1800  # A change this long before an incident is worth a look.
 
 
@@ -313,7 +314,7 @@ class FileChannel:
 
 
 class WebhookChannel:
-    """Slack/Teams take {"text"}, Discord takes {"content"}, generic gets the incident too."""
+    """Slack/Teams take {"text"}, Discord takes {"content"}, ntfy rings a phone, generic gets the incident too."""
 
     def __init__(self, url_env, style="slack", timeout_s=5.0):
         self.url_env, self.style, self.timeout_s = url_env, style, timeout_s
@@ -324,6 +325,10 @@ class WebhookChannel:
             return {"content": text[:1900]}
         if self.style == "generic":
             return {"subject": subject, "text": text, "incident": incident.as_dict()}
+        if self.style == "ntfy":  # The URL is https://<server>/<topic>. JSON goes to the server's root.
+            urgent = incident.status == "open" and incident.severity in PAGES
+            return {"topic": read_secret(self.url_env).rstrip("/").rpartition("/")[2], "title": subject, "message": text[:3500],
+                    "priority": 5 if urgent else 3, **({"click": incident.runbook_url} if incident.runbook_url else {})}
         return {"text": text}
 
     async def send(self, subject, text, incident):
@@ -332,9 +337,10 @@ class WebhookChannel:
         url = read_secret(self.url_env)
         if not url:
             raise RuntimeError(f"webhook URL env var {self.url_env} is not set")
+        target = url.rstrip("/").rpartition("/")[0] + "/" if self.style == "ntfy" else url
         timeout = aiohttp.ClientTimeout(total=self.timeout_s)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(url, json=self.body(subject, text, incident)) as response:
+            async with session.post(target, json=self.body(subject, text, incident)) as response:
                 if response.status >= 300:
                     raise RuntimeError(f"webhook returned HTTP {response.status}")
 
@@ -367,20 +373,30 @@ class EmailChannel:
         await asyncio.to_thread(self._send_blocking, subject, text)
 
 
+# Which incidents a channel hears about.
+WHEN = {"always": lambda incident: True,
+        "page": lambda incident: incident.severity in PAGES,
+        "unacknowledged": lambda incident: incident.overdue}
+
+
 def build_channels(config):
     channels = []
     for item in config.get("channels") or []:
         kind = item.get("type")
         if kind == "file":
-            channels.append(FileChannel(item["path"]))
+            channel = FileChannel(item["path"])
         elif kind == "webhook":
-            channels.append(WebhookChannel(item["url_env"], item.get("style", "slack")))
+            channel = WebhookChannel(item["url_env"], item.get("style", "slack"))
         elif kind == "email":
-            channels.append(EmailChannel(item["host"], item.get("port", 587), item["from"], item["to"],
-                                         item.get("user_env", ""), item.get("password_env", ""),
-                                         item.get("starttls", True)))
+            channel = EmailChannel(item["host"], item.get("port", 587), item["from"], item["to"],
+                                   item.get("user_env", ""), item.get("password_env", ""),
+                                   item.get("starttls", True))
         else:
             raise ValueError(f"unknown channel type: {kind!r}")
+        if (when := item.get("when", "always")) not in WHEN:
+            raise ValueError(f"channel 'when' must be one of {', '.join(WHEN)}")
+        channel.when = when
+        channels.append(channel)
     if not channels:
         raise ValueError("config has no channels")
     return channels
@@ -392,7 +408,7 @@ class Notifier:
         self.channels, self.book = channels, book or IncidentBook()
         self.dashboard_url, self.max_per_minute = dashboard_url, max_per_minute
         self.retries, self.backoff_s, self.clock, self.log = retries, backoff_s, clock, log
-        self.sent_times: list[float] = []
+        self.sent_times = {True: [], False: []}  # Pages and other messages, so that tickets cannot use up the pages' allowance.
         self.suppressed = 0
         self.failures = 0
 
@@ -409,12 +425,12 @@ class Notifier:
         self.failures += 1
         return False
 
-    def _allow(self):
-        now = self.clock()
-        self.sent_times = [t for t in self.sent_times if now - t < 60]
-        if len(self.sent_times) >= self.max_per_minute:
+    def _allow(self, incident):
+        now, urgent = self.clock(), incident.severity in PAGES
+        self.sent_times[urgent] = [t for t in self.sent_times[urgent] if now - t < 60]
+        if len(self.sent_times[urgent]) >= self.max_per_minute:
             return False
-        self.sent_times.append(now)
+        self.sent_times[urgent].append(now)
         return True
 
     async def handle(self, payload):
@@ -422,14 +438,15 @@ class Notifier:
 
     async def deliver(self, events):
         for event, incident in events:
-            if not self._allow():
+            if not self._allow(incident):
                 self.suppressed += 1
                 continue
             subject, text = render(event, incident, self.dashboard_url)
             if self.suppressed:
                 text += f"\n({self.suppressed} more notifications were rate-limited; see /incidents)"
                 self.suppressed = 0
-            await asyncio.gather(*(self._deliver(c, subject, text, incident) for c in self.channels))
+            await asyncio.gather(*(self._deliver(c, subject, text, incident) for c in self.channels
+                                   if WHEN[getattr(c, "when", "always")](incident)))
         return events
 
 
@@ -554,16 +571,18 @@ def main(argv=None):
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8010)
-    parser.add_argument("--test", action="store_true", help="send one test message to every channel and exit")
+    parser.add_argument("--test", action="store_true", help="send one test page to every channel and exit")
     args = parser.parse_args(argv)
     config = load_config(args.config)
     if args.test:
         config["state"] = None  # The test message must not become a stored open incident.
     notifier = make_notifier(config)
     if args.test:
+        for channel in notifier.channels:
+            channel.when = "always"
         payload = {"alerts": [{"status": "firing", "fingerprint": "test",
-                               "labels": {"alertname": "NotifierTest", "group": "test", "severity": "info"},
-                               "annotations": {"summary": "Test message from incidents.notify"}}]}
+                               "labels": {"alertname": "NotifierTest", "group": "test", "severity": "page"},
+                               "annotations": {"summary": "Test page from incidents.notify. Nothing is wrong."}}]}
         asyncio.run(notifier.handle(payload))
         return 1 if notifier.failures else 0
     from aiohttp import web

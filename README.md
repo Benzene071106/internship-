@@ -62,7 +62,7 @@ Each number is labelled **measured**, **synthetic** or **modeled**. Model tests 
 1. Give each tenant a key, and set limits: [authentication](docs/authentication.md), [tenant limits](docs/tenant_quotas.md).
 2. Start the Gateway and the Console behind TLS: [Compose](monitoring/deploy/README.md) or [Kubernetes](docs/kubernetes.md).
 3. Load `monitoring/rules` into Prometheus, run the [synthetic probe](docs/alerts.md#the-synthetic-probe), and point Alertmanager at the [notifier](docs/incident_lifecycle.md).
-4. Send a test alert until it reaches a phone. Configure an outside service for the [Watchdog](docs/runbooks/Watchdog.md).
+4. [Make a page reach a phone](docs/paging.md), and set up the alarm for when the monitoring itself dies.
 
 ## Develop
 

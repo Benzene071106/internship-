@@ -158,6 +158,37 @@ def test_rate_limit_counts_suppressed_and_mentions_them():
     assert "3 more notifications were rate-limited" in rec.sent[-1][1]
 
 
+def test_a_flood_of_tickets_cannot_hold_back_a_page():
+    clock, rec = Clock(), Recorder()
+    notifier = notify.Notifier([rec], notify.IncidentBook(clock=clock, join_s=0), max_per_minute=2, clock=clock)
+    tickets = [alert(group=f"g{i}", fp=f"f{i}") for i in range(5)]
+    asyncio.run(notifier.handle(payload(*tickets, alert(name="GatewayDown", fp="p", severity="page"))))
+    assert [subject.split("] ")[1].split(" -")[0] for subject, *_ in rec.sent] == ["SLOBurnFast", "SLOBurnFast", "GatewayDown"]
+
+
+def test_each_channel_hears_only_what_it_asked_for(tmp_path):
+    clock = Clock()
+    config = {"channels": [{"type": "file", "path": tmp_path / name, "when": name} for name in notify.WHEN]}
+    book = notify.IncidentBook(clock=clock, escalate_after_s=300)
+    notifier = notify.Notifier(notify.build_channels(config), book, clock=clock)
+
+    def heard():
+        return [(tmp_path / name).read_text(encoding="utf-8").count("\n") if (tmp_path / name).exists() else 0 for name in notify.WHEN]
+    asyncio.run(notifier.handle(payload(alert())))
+    assert heard() == [1, 0, 0]
+    asyncio.run(notifier.handle(payload(alert(name="GatewayDown", fp="p", severity="page"))))
+    assert heard() == [2, 1, 0]
+    (ticket, page) = book.open_incidents()
+    book.ack(ticket.id, "asha")
+    clock.t += 301
+    asyncio.run(notifier.deliver(book.escalate_due()))
+    assert heard() == [3, 2, 1]
+    asyncio.run(notifier.handle(payload(alert(name="GatewayDown", fp="p", severity="page", status="resolved"))))
+    assert heard() == [4, 3, 2]  # The second person also hears that it is over.
+    with pytest.raises(ValueError, match="always, page, unacknowledged"):
+        notify.build_channels({"channels": [{"type": "file", "path": "x", "when": "never"}]})
+
+
 def test_email_channel_builds_message_and_logs_in_from_env(monkeypatch):
     calls = {}
 
@@ -191,10 +222,16 @@ def test_email_channel_builds_message_and_logs_in_from_env(monkeypatch):
     assert calls["message"]["To"] == "oncall@example.com" and calls["message"].get_content().strip() == "body"
 
 
-def test_webhook_styles():
+def test_webhook_styles(monkeypatch):
     incident = notify.IncidentBook(clock=Clock()).ingest(payload(alert()))[0][1]
     assert notify.WebhookChannel("X", "slack").body("s", "t", incident) == {"text": "t"}
     assert notify.WebhookChannel("X", "discord").body("s", "t", incident) == {"content": "t"}
+    monkeypatch.setenv("X", "https://ntfy.example/ops-abc123")
+    incident.severity, incident.runbook_url = "page", "https://runbook"
+    assert notify.WebhookChannel("X", "ntfy").body("s", "t", incident) == {
+        "topic": "ops-abc123", "title": "s", "message": "t", "priority": 5, "click": "https://runbook"}
+    incident.severity = "ticket"
+    assert notify.WebhookChannel("X", "ntfy").body("s", "t", incident)["priority"] == 3
     assert notify.WebhookChannel("X", "generic").body("s", "t", incident)["incident"]["group"] == "ChatGPT-API log"
 
 
@@ -297,3 +334,24 @@ def test_an_unwritable_postmortem_does_not_keep_the_incident_open(tmp_path):
     events = book.ingest(payload(alert(status="resolved"), alert(name="Next", fp="n")))
     assert [event for event, _ in events] == ["resolved", "opened"]  # The rest of the batch is handled too.
     assert book.registry.get_sample_value("incident_postmortem_failures_total") == 1
+
+
+def test_ntfy_gets_json_at_the_root_of_its_server(monkeypatch):
+    received = []
+
+    async def run():
+        async def hook(request):
+            received.append((request.path, await request.json()))
+            return web.Response()
+        app = web.Application()
+        app.router.add_post("/", hook)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        await web.TCPSite(runner, "127.0.0.1", 0).start()
+        monkeypatch.setenv("T_NTFY", f"http://127.0.0.1:{runner.addresses[0][1]}/ops-abc123")
+        incident = notify.IncidentBook(clock=Clock()).ingest(payload(alert(severity="page")))[0][1]
+        await notify.WebhookChannel("T_NTFY", "ntfy").send("subject", "text", incident)
+        await runner.cleanup()
+    asyncio.run(run())
+    ((path, body),) = received
+    assert path == "/" and body["topic"] == "ops-abc123" and body["priority"] == 5

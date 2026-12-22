@@ -1,6 +1,6 @@
 # On-call guide
 
-For two people running one service. Names and times are proposals until the team agrees on them.
+For two people running one service. First [make a page reach your phone](paging.md). Names and times are proposals until the team agrees on them.
 
 ## Severity
 
