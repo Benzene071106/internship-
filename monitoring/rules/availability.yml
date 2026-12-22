@@ -54,3 +54,17 @@ groups:
         annotations:
           summary: "Gateway tenant key reload failed"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuthReloadFailed.md
+
+      - alert: GatewayReplicaDown
+        # The Gateway already routes around the replica, so this is lost capacity, not an outage.
+        # A skipped replica reads 0 for 10 s after each failed attempt, so the average falls while it stays down.
+        expr: >
+          (sum without (outcome) (increase(gateway_replica_requests_total{outcome="refused"}[5m])) > 0)
+          or
+          (avg_over_time(gateway_replica_up[5m]) < 0.8)
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "vLLM replica {{ $labels.replica }} is refusing connections or failing its health check"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayReplicaDown.md

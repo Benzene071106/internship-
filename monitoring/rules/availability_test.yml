@@ -128,3 +128,31 @@ tests:
             exp_annotations:
               summary: "Gateway tenant key reload failed"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuthReloadFailed.md
+
+  - interval: 15s
+    input_series:
+      - series: 'gateway_replica_requests_total{replica="refusing",outcome="refused"}'
+        values: '0+0x20 0+1x20'
+      - series: 'gateway_replica_requests_total{replica="busy",outcome="accepted"}'
+        values: '0+5x40'
+      - series: 'gateway_replica_requests_total{replica="busy",outcome="refused"}'
+        values: '0+0x40'
+      - series: 'gateway_replica_up{replica="unhealthy"}'
+        values: '1+0x20 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0'
+      - series: 'gateway_replica_up{replica="one-blip"}'
+        values: '1+0x20 0 1+0x19'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: GatewayReplicaDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: GatewayReplicaDown
+        exp_alerts:
+          - exp_labels: {replica: refusing, severity: ticket}
+            exp_annotations:
+              summary: "vLLM replica refusing is refusing connections or failing its health check"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayReplicaDown.md
+          - exp_labels: {replica: unhealthy, severity: ticket}
+            exp_annotations:
+              summary: "vLLM replica unhealthy is refusing connections or failing its health check"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayReplicaDown.md

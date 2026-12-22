@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vllm
+spec:
+  replicas: 2
+  serviceName: vllm
+  podManagementPolicy: Parallel
+  selector: {matchLabels: {app: vllm}}
+  template:
+    metadata:
+      labels: {app: vllm}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 1
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: mock
+          image: ops-preflight
+          command:
+            - python
+            - -c
+            - "from aiohttp import web; from stress.mock_vllm import Knobs, app; web.run_app(app(Knobs(token_rate=100)), port=8000)"
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm
+spec:
+  clusterIP: None
+  selector: {app: vllm}
+  ports: [{name: http, port: 8000}]

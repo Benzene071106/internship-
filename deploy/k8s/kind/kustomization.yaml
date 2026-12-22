@@ -1,0 +1,7 @@
+# A laptop or CI cluster with two mock vLLM replicas. No GPU and no model.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ops-preflight
+resources: [../base, mock-vllm.yaml]
+images:
+  - {name: ops-preflight, newTag: dev}
