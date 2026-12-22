@@ -5,7 +5,7 @@ import hmac
 import re
 
 
-REASONS = ("missing", "unknown", "scope", "group_mismatch", "expired", "revoked")
+REASONS = ("missing", "unknown", "scope", "group_mismatch", "expired", "revoked", "tenant")
 
 
 @dataclass(frozen=True)

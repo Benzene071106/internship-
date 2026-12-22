@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from asyncio import Lock, CancelledError, create_task, sleep, to_thread
 from collections import deque
 from contextlib import suppress
+from hashlib import sha256
 import json
 import logging
 import math
@@ -21,6 +22,7 @@ from audit.secrets import read_secret
 from b200.functional_mode import MARKERS
 
 from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
+from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas
 from .sse import Completion, Events, decode_event, has_text
 from .tracing import RequestTrace
@@ -46,6 +48,7 @@ class Config:
     source_version: tuple[int, int, int] | None = None
     tenants_file: Path | None = None
     tenants_version: tuple[int, int, int] | None = None
+    oidc: Oidc | None = field(default=None, repr=False)
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -144,7 +147,8 @@ def load_config(path):
         raise ValueError("daily_token_budget must map tenant names to non-negative token counts")
     return Config(data["upstream_url"].rstrip("/"), int(data.get("port", 8001)),
                   timeout, Path(data["log_path"]), buckets, group_limits, budgets,
-                  auth, credentials, path, version, keys_path, keys_version)
+                  auth, credentials, path, version, keys_path, keys_version,
+                  Oidc(data["oidc"]) if "oidc" in data else None)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -395,6 +399,17 @@ class Gateway:
             token = bearer(supplied)
             if token is None:
                 reason = "unknown" if supplied else "missing"
+            elif self.config.oidc and looks_like_jwt(token):
+                digest_hex = sha256(token.encode()).hexdigest()
+                try:
+                    group, _ = await self.config.oidc.verify(token)
+                    reason = None
+                    if group == "-":
+                        reason = "tenant"
+                    elif any(claimed != group for claimed in request_headers.getall("X-Group", [])):
+                        reason = "group_mismatch"
+                except OidcError as error:
+                    group, reason = None, "unknown" if error.reason == "invalid" else "tenant"
             else:
                 group, reason, digest = authenticate(
                     self.credentials, token, request_headers.getall("X-Group", []), time())
@@ -406,7 +421,7 @@ class Gateway:
                     if reason in {"scope", "group_mismatch"} and token not in group and digest_hex not in group.lower():
                         actor = group
                     await self.auth_audit(actor, "auth_rejected", reason)
-                if reason in {"scope", "group_mismatch"}:
+                if reason in {"scope", "group_mismatch", "tenant"}:
                     return web.json_response({"error": {"message": "Forbidden"}}, status=403)
                 return web.json_response({"error": {"message": "Authentication required"}}, status=401,
                                          headers={"WWW-Authenticate": "Bearer"})
