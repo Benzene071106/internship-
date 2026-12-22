@@ -21,6 +21,24 @@ oidc:
 
 The Gateway reads the block from its YAML configuration. The Console reads the same block from the file named by `OPS_CONSOLE_OIDC_FILE`, and the block must include `roles_claim` and `roles`.
 
+## Browser sign-in for the Console
+
+Add a `login` block to the Console's OIDC file and the sign-in page shows **Sign in with your organisation**:
+
+```yaml
+# issuer, audience, jwks_uri, tenant_claim, tenants, roles_claim and roles as above, then:
+login:
+  client_id: ops-console
+  authorization_endpoint: https://idp.example/realms/ops/auth
+  token_endpoint: https://idp.example/realms/ops/token
+  redirect_uri: https://console.example/login/oidc/callback   # register exactly this at the provider
+  scopes: [openid, profile]                                   # openid is required
+```
+
+It uses the authorization code flow with PKCE. `state` is bound to the browser by a cookie, lives 10 minutes and works once, and the ID token must carry the matching `nonce` and be issued to `client_id`. For a confidential client, set `OPS_CONSOLE_OIDC_CLIENT_SECRET`, or `OPS_CONSOLE_OIDC_CLIENT_SECRET_FILE`. Tenant and role come from the same claims as below, so the **ID token** must contain them. The session ends when the ID token expires, or after an hour if that is sooner.
+
+Signing out ends the Console session, not the session at the provider. If someone loses access at the provider, their Console session lasts until it expires.
+
 ## What is checked
 
 A token is accepted only if all of these hold, otherwise the request gets 401: the header algorithm is on the allow-list, `kid` names a key in the issuer's JWKS, the key's own `alg` (if it has one) matches, the signature verifies, and `exp`, `iss` and `aud` are present and correct. `nbf` is enforced when present. A valid token whose tenant claim is missing or not in `tenants` gets 403. The Console also returns 403 when none of the token's roles is mapped.
@@ -30,11 +48,12 @@ The JWKS is cached. An unknown `kid` or an expired cache triggers a refetch, at 
 ## Behaviour
 
 - Gateway: the mapped tenant becomes the request group and gets the `infer` scope. An `X-Group` header that names a different tenant gets 403, as with API keys. Rejections count in `gateway_auth_rejected_total` under `unknown` (401) and `tenant` or `group_mismatch` (403).
-- Console: the token is checked on every request. It never creates a session cookie, and `POST /login` still accepts API keys only.
+- Console, bearer token: checked on every request. It never creates a session cookie, and `POST /login` still accepts API keys only.
+- Console, browser sign-in: the ID token is checked once and opens a normal session.
 
 ## Limitations
 
-- No browser sign-in (authorization code with PKCE, state and nonce). Console OIDC is bearer-token only, so a person needs a tool that attaches the token.
+- No single logout, refresh tokens or endpoint discovery. The two endpoints are written in the configuration.
 - Tokens without a `kid` header are rejected, even if the JWKS has a single key.
 - There is no token revocation list or introspection. A stolen token works until `exp`.
 - The OIDC configuration is read at start-up. Changing it needs a restart, unlike the tenant key file.

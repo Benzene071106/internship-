@@ -3,27 +3,33 @@ import asyncio
 from dataclasses import dataclass, field
 from hashlib import sha256
 from hmac import compare_digest
+import json
 import logging
 from pathlib import Path
 import re
 from secrets import token_urlsafe
-from time import monotonic
+from time import monotonic, time
 
 from aiohttp import web
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, generate_latest
 
 from audit.trail import AuditTrail
 from gateway.auth import bearer, match_credential
+from console.sso import PENDING_SECONDS, Sso
 from gateway.oidc import OidcError, looks_like_jwt
 
 ROLES = ("viewer", "operator", "admin")
 REASONS = ("missing", "invalid", "role", "tenant", "csrf")
 COOKIE = "__Host-console_session"
+SSO_COOKIE = "__Host-console_sso"
 SESSION_SECONDS = 3600
 MAX_SESSIONS = 1024
 READ_METHODS = {"GET", "HEAD"}
 OPERATOR_ROUTES = {"whatif", "blame"}
 TENANT_ROUTES = {"index", "static", "state", "curves", "whatif"}
+SSO_DONE = '<!doctype html><meta http-equiv="refresh" content="0;url=/"><title>Signed in</title><a href="/">Continue</a>'
+SSO_FAILED = {status: f'<!doctype html><title>Sign-in failed</title><p>{why}</p><a href="/login">Back to sign-in</a>' for status, why in
+              ((401, "Sign-in failed or took too long. Please try again."), (403, "Your account has no access to this Console."))}
 
 
 @dataclass(frozen=True)
@@ -42,6 +48,7 @@ class Session:
     key: Key
     expires: float
     csrf: str = field(repr=False)
+    sso: bool = False
 
 
 def read_keys(path):
@@ -72,6 +79,7 @@ class ConsoleAuth:
         if oidc is not None and not oidc.roles:
             raise ValueError("Console OIDC needs roles_claim and roles")
         self.oidc = oidc
+        self.sso = Sso(oidc, oidc.login) if oidc is not None and oidc.login is not None else None
         self.path = Path(filename).absolute() if filename else None
         self.version = version(self.path) if self.path else None
         self.keys = read_keys(self.path) if self.path else {}
@@ -97,7 +105,7 @@ class ConsoleAuth:
                 keys = await asyncio.to_thread(read_keys, self.path)
                 self.keys = keys
                 self.sessions = {sid: session for sid, session in self.sessions.items()
-                                 if keys.get(session.key.digest) == session.key}
+                                 if session.sso or keys.get(session.key.digest) == session.key}
                 self.version = current
                 self.audit.keep_actors({"anonymous"} | {key.actor for key in keys.values()})
             except (OSError, ValueError):
@@ -128,16 +136,20 @@ class ConsoleAuth:
         if token and self.oidc and looks_like_jwt(token):
             # OIDC bearer tokens are checked on every request and never create a session.
             try:
-                tenant, roles = await self.oidc.verify(token)
+                identity = await self.oidc.verify(token)
             except OidcError as error:
                 if error.reason == "tenant":
                     await self.reject("tenant")
                 return None
-            role = max(roles, key=ROLES.index, default=None)
-            if role is None:
-                await self.reject("role")
-            return Key(role, None if tenant == "-" else tenant, sha256(token.encode()).digest())
+            return await self.oidc_key(identity, token)
         return self.api_key(headers)
+
+    async def oidc_key(self, identity, token):
+        tenant, roles = identity
+        role = max(roles, key=ROLES.index, default=None)
+        if role is None:
+            await self.reject("role")
+        return Key(role, None if tenant == "-" else tenant, sha256(token.encode()).digest())
 
     async def health(self, request):
         return web.Response(body=b"console_up 1\n" + generate_latest(self.registry),
@@ -156,16 +168,50 @@ class ConsoleAuth:
         key = self.api_key([f"Bearer {value}"])
         if key is None:
             await self.reject("invalid")
+        response = web.Response()
+        response.content_type = "application/json"
+        response.text = json.dumps({"csrf_token": await self.open_session(response, key, SESSION_SECONDS)})
+        return response
+
+    async def open_session(self, response, key, seconds, sso=False):
+        """Add a session and its cookie to the response. Returns the CSRF token."""
         now = monotonic()
         self.sessions = {sid: session for sid, session in self.sessions.items() if session.expires > now}
         if len(self.sessions) >= MAX_SESSIONS:
             del self.sessions[next(iter(self.sessions))]
         sid, csrf = token_urlsafe(), token_urlsafe()
-        self.sessions[sid] = Session(key, now + SESSION_SECONDS, csrf)
+        self.sessions[sid] = Session(key, now + seconds, csrf, sso)
         await self.audit.record(key.actor, "sign_in", "ok")
-        response = web.json_response({"csrf_token": csrf}, headers={"Cache-Control": "no-store"})
-        response.set_cookie(COOKIE, sid, max_age=SESSION_SECONDS, path="/",
-                            secure=True, httponly=True, samesite="Strict")
+        response.headers["Cache-Control"] = "no-store"
+        response.set_cookie(COOKIE, sid, max_age=int(seconds), path="/", secure=True, httponly=True, samesite="Strict")
+        return csrf
+
+    async def sso_start(self, request):
+        state, url = self.sso.start()
+        response = web.HTTPFound(url, headers={"Cache-Control": "no-store"})
+        # Lax, because the provider sends the browser back here from another site.
+        response.set_cookie(SSO_COOKIE, state, max_age=PENDING_SECONDS, path="/", secure=True, httponly=True, samesite="Lax")
+        return response
+
+    async def sso_callback(self, request):
+        try:
+            try:
+                claims = await self.sso.finish(request.cookies.get(SSO_COOKIE), request.query.get("state"),
+                                               request.query.get("code"))
+                identity = self.oidc.identity(claims)
+            except OidcError as error:
+                await self.reject(error.reason)
+            key = await self.oidc_key(identity, request.query["state"])
+        except web.HTTPException as error:
+            error.content_type = "text/html"
+            error.text = SSO_FAILED[error.status]
+            error.del_cookie(SSO_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
+            raise
+        # A redirect here would still count as coming from the provider's site, and the browser would hold back the
+        # Strict session cookie. A page of our own that moves on does not have that problem.
+        response = web.Response(text=SSO_DONE, content_type="text/html")
+        await self.open_session(response, key, min(SESSION_SECONDS, max(1, claims["exp"] - time())), sso=True)
+        response.del_cookie(SSO_COOKIE, path="/", secure=True, httponly=True, samesite="Lax")
         return response
 
     async def logout(self, request):
@@ -181,7 +227,7 @@ class ConsoleAuth:
     async def middleware(self, request, handler):
         route = request.match_info.route.name
         if (request.method, route) in {("GET", "healthz"), ("GET", "sign_in"), ("POST", "login"),
-                                       ("POST", "logout")}:
+                                       ("POST", "logout"), ("GET", "sso_start"), ("GET", "sso_callback")}:
             return await handler(request)
 
         headers = request.headers.getall("Authorization", [])

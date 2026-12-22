@@ -34,6 +34,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from console.auth import ConsoleAuth
+from console.sso import CALLBACK
 from gateway.oidc import from_file
 
 AUTH_RELOAD_SECONDS = 5
@@ -258,6 +259,8 @@ async def index(request):
 async def sign_in(request):
     page = (STATIC / "login.html").read_text(encoding="utf-8")
     script = (STATIC / "session.js").read_text(encoding="utf-8")
+    if request.app["sso"]:
+        page = page.replace("<!-- CONSOLE_SSO -->", '<p><a href="/login/oidc">Sign in with your organisation</a></p>')
     return web.Response(text=page.replace("/* CONSOLE_SESSION_SCRIPT */", script),
                         content_type="text/html", headers={"Cache-Control": "no-store"})
 
@@ -296,6 +299,10 @@ def create_app(prom=None):
     app.router.add_get("/login", sign_in, name="sign_in", allow_head=False)
     app.router.add_post("/login", auth.login, name="login")
     app.router.add_post("/logout", auth.logout, name="logout")
+    app["sso"] = auth.sso is not None
+    if auth.sso:
+        app.router.add_get("/login/oidc", auth.sso_start, name="sso_start", allow_head=False)
+        app.router.add_get(CALLBACK, auth.sso_callback, name="sso_callback", allow_head=False)
     return app
 
 
