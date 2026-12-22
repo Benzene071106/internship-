@@ -10,9 +10,11 @@ What to run, in which order, and what to do if the GPU is taken. The DGX is reac
 
 ```bash
 source ~/venvs/ops/bin/activate
-git clone -q https://github.com/Benzene071106/internship- ~/day-run && cd ~/day-run
+git clone -q -b twin/all-night https://github.com/Benzene071106/internship- ~/day-run && cd ~/day-run
 bash monitoring/dgx/status.sh
 ```
+
+The branch `twin/all-night` is PR 200. It has this page and everything below before the merge. After the merge, leave out `-b twin/all-night`.
 
 ## 2. Rehearse without the GPU (5 min)
 
@@ -35,26 +37,26 @@ If J7 gives up on 24 December, its queue must be started again. **J7 comes first
 
 All tests together need **about 16 GPU hours**: one day and one night, plus 1.5 hours for J4. Times are estimates.
 
-| Order | Test | Time | Starts only after | PR on main | If the GPU is taken |
+| Order | Test | Time | Starts only after | Needs PR 200 on main | If the GPU is taken |
 |---:|---|---:|---|---|---|
-| 1 | **J7**: F2 on new shapes, also scores the simulator | 2 h 30 min | nothing | none; **no merge before it starts** | waits until 24 December, 15:16 |
-| 2 | **Alignment**: are steps slow when tokens are not a multiple of 4? | 5 to 25 min | J7 | 192, 194 | stops at once; run it again later |
-| 3 | **Fault scorecard** on real vLLM | 1 h 55 min | nothing, but no queue of ours may be waiting | none | stops at once; or use B |
-| 4 | **J8**: random arrivals, for F1 and F2 | 2 h 40 min | J7, tag `j8-approved` | 190 | waits up to 24 h |
-| 5 | **J6**: F3 v4, 28 known-answer cases | 1 h 30 min | nothing | 192, 193 | stops at once; run it again later |
-| 6 | **J3**: F4 v3, early warnings on real latencies | 2 h 40 min | J7 has started | 192, 199 | stops at once; run it again later |
-| 7 | **J9**: F2 on new shapes with random arrivals | 1 h 10 min | J8, tag `j9-approved` | 190, 192, 196 | waits up to 24 h |
-| 8 | **Prefix sweep**: prompts that share a beginning | 1 h 5 min | J7, alignment, J8 | 192, 194 | stops at once; run it again later |
-| 9 | **J4**: another model | 1 h 20 min | J7, alignment, J8, a model on the DGX | 192, 194 | stops at once; run it again later |
+| 1 | **J7**: F2 on new shapes, also scores the simulator | 2 h 30 min | nothing | no; **no merge before it starts** | waits until 24 December, 15:16 |
+| 2 | **Alignment**: are steps slow when tokens are not a multiple of 4? | 5 to 25 min | J7 | yes | stops at once; run it again later |
+| 3 | **Fault scorecard** on real vLLM | 1 h 55 min | nothing, but no queue of ours may be waiting | no | stops at once; or use B |
+| 4 | **J8**: random arrivals, for F1 and F2 | 2 h 40 min | J7, tag `j8-approved` | yes | waits up to 24 h |
+| 5 | **J6**: F3 v4, 28 known-answer cases | 1 h 30 min | nothing | yes | stops at once; run it again later |
+| 6 | **J3**: F4 v3, early warnings on real latencies | 2 h 40 min | J7 has started | yes | stops at once; run it again later |
+| 7 | **J9**: F2 on new shapes with random arrivals | 1 h 10 min | J8, tag `j9-approved` | yes | waits up to 24 h |
+| 8 | **Prefix sweep**: prompts that share a beginning | 1 h 5 min | J7, alignment, J8 | yes | stops at once; run it again later |
+| 9 | **J4**: another model | 1 h 20 min | J7, alignment, J8, a model on the DGX | yes | stops at once; run it again later |
 
 **If it does not fit before 31 December, drop from the bottom:** first J4, then the prefix sweep, then J9. Keep 1 to 6: they are the only tests of what F1 to F4 and the alerts already claim. The last three widen those claims, and without them we only say less.
 
-Plans: [alignment](evidence/align_probe_prereg.md), [fault scorecard](scorecard_gpu.md), [prefix sweep](evidence/prefix_sweep_prereg.md), [J4](evidence/model_sweep_prereg.md). The plans of J3, J6, J8 and J9 come with their PRs.
+Plans: [alignment](evidence/align_probe_prereg.md), [fault scorecard](scorecard_gpu.md), [prefix sweep](evidence/prefix_sweep_prereg.md), [J4](evidence/model_sweep_prereg.md). The others: [J3](f4_j3_plan.md), [J6](evidence/f3_v4_prereg.md), [J8](evidence/open_loop_prereg.md), [J9](evidence/f2_new_shapes_prereg.md).
 
 #### While J7 runs: merge, then tag, then leave main alone
 
-1. Merge in this order: **186, 190, 192, 199, 194, 193, 196, 198**. On 23 December they merged cleanly in this order in a trial, and all tests passed together. 195 and 197 are already in. PR 194 must point at main once 192 is in.
-2. Set both tags on that last commit. J8 and J9 start only while their tag is on the newest commit of main.
+1. Merge **only [PR 200](https://github.com/Benzene071106/internship-/pull/200)**. Mark it ready for review first, then choose "Create a merge commit", not squash. It contains 186, 190, 192, 193, 194, 196, 198 and 199, and GitHub then marks those as merged by itself. Do not merge them separately.
+2. Set both tags on that merge commit. J8 and J9 start only while their tag is on the newest commit of main.
 
 ```bash
 git fetch origin main && git tag j8-approved origin/main && git tag j9-approved origin/main && git push origin j8-approved j9-approved
@@ -132,7 +134,7 @@ cd ~/gpu-run && MODEL=org/name nohup setsid bash scripts/run_probe.sh model > ~/
 
 | Collision | How this order avoids it |
 |---|---|
-| J8 and J9 need their tag on the newest main, and eight PRs still go into main | Merge everything first, then tag, then no merge until J9 has started |
+| J8 and J9 need their tag on the newest main, and PR 200 still goes into main | Merge PR 200 first, then tag, then no merge until J9 has started |
 | The alignment, prefix and J4 launcher refuses while a J7, J8 or J9 queue is waiting | Never start a queue ahead of them; `scripts/night.sh` runs one job at a time |
 | The scorecard frees the GPU when it kills vLLM, and a waiting J8 or J9 would start | J8 is queued only after the scorecard |
 | J6 and the scorecard accept up to 2,048 MiB in use, the others 954 | They can start when J7 cannot. Do not start them while J7 waits |
