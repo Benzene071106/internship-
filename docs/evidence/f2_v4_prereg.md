@@ -40,7 +40,7 @@ Targets 5, 10, 20 and 50 s on 25 cells: 100 judgements. Score with `python scrip
 3. **Accurate when decided:** at least 95% of PASS and RISKY answers are right.
 4. **Useful:** at most 30 of 100 judgements are BORDERLINE, and at least 10 are PASS.
 
-If it passes, `status` in `configs/f2_v4.json` becomes PASS and the rule may answer PASS. Until then a safe change gets UNKNOWN. If it fails, `status` becomes FAIL and the rule blocks.
+`status` in `configs/f2_v4.json` becomes PASS, and the rule may answer PASS, only when this test and the [random-arrival test](f2_rate_prereg.md) both pass. Until then a safe change gets UNKNOWN. If one fails, `status` becomes FAIL and the rule blocks.
 
 ## What I expect
 

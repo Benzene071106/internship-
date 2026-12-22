@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from b200 import f1_clean_sweep as job
-from scripts import f2_gate, f2_light_score as light, f2_v4_fit as fit, f2_v4_score as score
+from scripts import f2_gate, f2_light_score as light, f2_rate_score as arrivals, f2_v4_fit as fit, f2_v4_score as score
 from twinloop import f2_v4 as v4
 from twinloop.audit import SQLiteAuditStore
 from twinloop.mechanism import Mechanism
@@ -14,12 +14,12 @@ SERVING = json.loads((ROOT / "configs/serving_b200.json").read_text(encoding="ut
 CONFIG = v4.load_config()
 
 
-def evaluate(tmp_path, shape=(256, 512), concurrency=16, group="ChatGPT-API log", config=None, **serving):
+def evaluate(tmp_path, shape=(256, 512), concurrency=16, group="ChatGPT-API log", config=None, load=None, **serving):
     path = v4.CONFIG
     if config:
         path = tmp_path / "f2_v4.json"
         path.write_text(json.dumps({**CONFIG, **config}), encoding="utf-8")
-    return v4.evaluate({"shape": list(shape), "concurrency": concurrency, "group": group, "serving": {**SERVING, **serving}},
+    return v4.evaluate({"shape": list(shape), "group": group, "serving": {**SERVING, **serving}, **(load or {"concurrency": concurrency})},
                        mechanism=Mechanism.from_config(SERVING), slo_path=ROOT / "configs/slos.yaml",
                        gate_path=ROOT / "configs/f1_gate_state.json", audit=SQLiteAuditStore(tmp_path / "audit.sqlite"),
                        config_path=path)
@@ -51,7 +51,7 @@ def test_safe_change_passes_only_after_the_gpu_test(tmp_path):
 def test_shape_never_measured_gets_an_answer_and_a_safe_alternative(tmp_path):
     result = evaluate(tmp_path, (1024, 256), 400)
     assert result["verdict"] == "RISKY" and "TTFT" in result["reason"]
-    safe = result["highest_safe_concurrency"]
+    safe = result["highest_safe_load"]
     assert 0 < safe < 400
     assert evaluate(tmp_path, (1024, 256), safe, config={"status": "PASS"})["verdict"] == "PASS"
 
@@ -159,3 +159,36 @@ def test_light_load_reads_only_a_complete_sweep(tmp_path):
     path.write_text(json.dumps({**manifest, "status": "INCOMPLETE"}), encoding="utf-8")
     with pytest.raises(ValueError, match="COMPLETE"):
         light.load(tmp_path)
+
+
+def test_random_arrivals_are_judged_by_rate(tmp_path):
+    safe = evaluate(tmp_path, (256, 64), load={"rate_per_s": 5.0}, config={"status": "PASS"})
+    assert safe["verdict"] == "PASS"
+    risky = evaluate(tmp_path, (256, 512), load={"rate_per_s": 11}, config={"status": "PASS"})
+    assert risky["verdict"] == "RISKY" and "highest safe rate" in risky["reason"] and 0 < risky["highest_safe_load"] < 11
+    edge = v4.raw_random(256, 512, 7.46, v4.Engine())["ttft"]
+    assert edge.upper > 50 * edge.lower  # at the edge of capacity one arrival seed queues and another does not
+
+
+@pytest.mark.parametrize("load", [{"rate_per_s": 0}, {"rate_per_s": True}, {"rate_per_s": 31},
+                                  {"rate_per_s": 5, "concurrency": 5}, {"group": "ChatGPT-API log"}])
+def test_bad_rates_are_unknown(tmp_path, load):
+    assert evaluate(tmp_path, load=load, config={"status": "PASS"})["verdict"] == "UNKNOWN"
+
+
+def test_gate_reports_nan_as_unreadable(tmp_path, capsys):
+    path = tmp_path / "nan.json"
+    path.write_text('{"shape": [256, 64], "rate_per_s": NaN}', encoding="utf-8")
+    assert f2_gate.main([str(path), "--audit", str(tmp_path / "audit.sqlite"), "--rule", "v4"]) == 1
+    assert "NaN is not a number" in capsys.readouterr().out
+
+
+def random_cells(scale=1.0):
+    return [(shape, rate, {m: r.point * scale for m, r in raw.items()}, raw) for shape, rate, raw in arrivals.plan()]
+
+
+def test_random_arrival_plan_and_scorer():
+    text = (ROOT / "docs/evidence/f2_rate_prereg.md").read_text(encoding="utf-8")
+    assert all(line in text for line in arrivals.table().splitlines())
+    assert arrivals.verdict(random_cells(), CONFIG)["verdict"] == "PASS"
+    assert arrivals.verdict(random_cells(4), CONFIG)["verdict"] == "FAIL"

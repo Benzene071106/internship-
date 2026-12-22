@@ -23,6 +23,10 @@ sys.path.insert(0, str(ROOT))
 FAIL = {"RISKY", "BLOCK", "BORDERLINE"}  # BORDERLINE comes from --rule v4 only
 
 
+def _no_constant(name):
+    raise ValueError(f"{name} is not a number")
+
+
 def evaluate_changes(paths, serving_path, audit_path, strict=False, rule="f1"):
     from twinloop.audit import SQLiteAuditStore
     from twinloop import f2_preflight, f2_v4
@@ -34,8 +38,8 @@ def evaluate_changes(paths, serving_path, audit_path, strict=False, rule="f1"):
     rows, failed = [], False
     for path in paths:
         try:
-            change = json.loads(Path(path).read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+            change = json.loads(Path(path).read_text(encoding="utf-8"), parse_constant=_no_constant)
+        except (OSError, ValueError) as exc:
             rows.append((str(path), "ERROR", f"unreadable change file: {exc}", None))
             failed = True
             continue
