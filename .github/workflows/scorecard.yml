@@ -27,7 +27,12 @@ jobs:
           python -m pip install -e ".[dev,online,stress]" aiohttp prometheus_client
           bash monitoring/install_prometheus.sh
       - name: Run
-        run: PATH="$HOME/opt/bin:$PATH" python -m stress.scorecard --out out/scorecard
+        run: |
+          export PATH="$HOME/opt/bin:$PATH"
+          case "$GITHUB_REF_NAME" in
+            scorecard/gpu-rehearsal*) python -m stress.scorecard_gpu --rehearse --out out/scorecard ;;
+            *) python -m stress.scorecard --out out/scorecard ;;
+          esac
       - name: Show the raw results
         if: always()
         run: |

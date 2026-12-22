@@ -39,6 +39,7 @@ class Event:
     name: str
     tier: str  # "page": must page. "ticket": must open a ticket and not page. "none": must not page.
     seconds: int = EVENT_S
+    recovery: int = RECOVERY_S
 
 
 LANES = (
@@ -183,7 +184,11 @@ class Lane:
         for server in (*self.backends, exporter, self.gateway, notifier, probe):
             await server.start()
             stack.push_async_callback(server.stop)
+        await self.watch(stack, prometheus, alertmanager, notifier, {
+            "gateway": [self.gateway], "vllm": self.backends, "nvml": [exporter], "notifier": [notifier], "probe": [probe]})
 
+    async def watch(self, stack, prometheus, alertmanager, notifier, jobs):
+        """Start Prometheus and Alertmanager with the production rules and routing."""
         rules = self.folder / "rules"
         rules.mkdir()
         for name in ("availability.yml", "predictive.yml"):
@@ -196,7 +201,6 @@ class Lane:
                 hook["url"] = f"http://{notifier.address}/alerts"
         am, self.prom = port(), f"http://127.0.0.1:{(prom_port := port())}"
         (self.folder / "alertmanager.yml").write_text(yaml.safe_dump(routing), encoding="utf-8")
-        jobs = {"gateway": [self.gateway], "vllm": self.backends, "nvml": [exporter], "notifier": [notifier], "probe": [probe]}
         (self.folder / "prometheus.yml").write_text(yaml.safe_dump({
             "global": {"scrape_interval": "15s", "evaluation_interval": "15s"},
             "rule_files": [str((rules / "*.yml").resolve())],
@@ -345,7 +349,7 @@ class Lane:
                 print(f"lane {self.seed}: {event.name}", flush=True)
                 await self.inject(event)
                 timeline[-1]["end"] = time()
-                await asyncio.sleep(RECOVERY_S * scale)
+                await asyncio.sleep(event.recovery * scale)
             for task in list(self.tasks):
                 task.cancel()
             await asyncio.gather(*self.tasks, return_exceptions=True)
