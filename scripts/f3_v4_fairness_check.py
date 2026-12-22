@@ -12,11 +12,14 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from enginesim import quantile
+from enginesim import Engine, quantile
 from scripts.f3_cases import SERVER
-from twinloop.f3_incident import explain, read_log
+from twinloop.f3_incident import Logged, explain, read_log
 
 TARGETS = {"AIML": 3.0, "CSE": 5.0}
+# (max_num_seqs, KV tokens, flood): AIML p95 rise from CSE in seconds, as published for F3 v1, v2 and v3
+FLOODS = {(512, 477_504, 100): 2.00, (512, 477_504, 300): 15.09, (512, 477_504, 200): 5.93, (512, 477_504, 400): 18.87,
+          (2048, 443_536, 150): 3.2, (2048, 443_536, 350): 11.3, (2048, 443_536, 600): 22.5}
 
 
 def trials(rows):
@@ -26,6 +29,16 @@ def trials(rows):
         if row.arrival - before.arrival > 2.5:
             out.append([])
         out[-1].append(row)
+    return out
+
+
+def floods():
+    """v4 on the arrivals of the three earlier F3 tests, whose outcomes were already known."""
+    out = {}
+    for (cap, kv, flood), measured in FLOODS.items():
+        rows = [Logged(t, i / rate, 286, 128) for t, rate in (("AIML", 60), ("CSE", flood), ("OPS", 10)) for i in range(2 * rate)]
+        found = explain(rows, {**TARGETS, "OPS": 3.0}, Engine(max_num_seqs=cap, kv_tokens=kv))["victims"]["AIML"]
+        out[f"flood {flood}, cap {cap}"] = {"answer": found["answer"], "modeled_over_measured": round(found["rise_s"]["CSE"] / measured, 2)}
     return out
 
 
@@ -49,7 +62,7 @@ def main():
                                   "modeled_s": found["modeled_ttft_p95_s"], "modeled_rise_s": found["rise_s"]["CSE"],
                                   "measured_rise_s": found["observed_ttft_p95_s"] - capped if i < 3 else None})
     ratios = sorted(r["modeled_rise_s"] / r["measured_rise_s"] for r in table if not r["capped"])
-    print(json.dumps({"independent": False, "trials": len(table),
+    print(json.dumps({"independent": False, "earlier_floods": floods(), "trials": len(table),
                       "right": sum(r["f3"] == r["expected"] for r in table),
                       "rise_modeled_over_measured": {"min": ratios[0], "median": median(ratios), "max": ratios[-1]},
                       "wrong": [r for r in table if r["f3"] != r["expected"]]}, indent=2))

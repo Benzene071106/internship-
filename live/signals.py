@@ -241,10 +241,11 @@ def model_callbacks(args, slos):
             return {"last_verdict": chosen["verdict"], "reason": chosen["reason"]}
 
     if args.f3_engine:
-        from twinloop.f3_incident import B200, Logged, explain
+        from enginesim import Engine
+        from twinloop.f3_incident import Logged, explain
 
         settings = json.loads(args.f3_engine.read_text(encoding="utf-8"))
-        engine = B200(**{key: settings[key] for key in ("kv_tokens", "max_num_seqs", "batch_tokens")})
+        engine = Engine(**{key: settings[key] for key in ("kv_tokens", "max_num_seqs", "batch_tokens")})
         limits = {g: v["ttft_p95_s"] for g, v in slos["targets"].items()}
 
         def blame(rows, width):

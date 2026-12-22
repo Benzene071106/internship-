@@ -20,12 +20,12 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from enginesim import Request, quantile, simulate
+from enginesim import Engine, Request, quantile, simulate
 from twinloop.f3_blame import interference
-from twinloop.f3_incident import B200, CONSTANTS, Logged, decide, explain
+from twinloop.f3_incident import CONSTANTS, Logged, decide, explain
 
 VICTIM, TARGET_S, SPAN_S, REPEATS = "AIML", 3.0, 2.0, 3
-SERVER = B200(max_num_seqs=512, kv_tokens=477_504)
+SERVER = Engine(max_num_seqs=512, kv_tokens=477_504)
 PREFIX_TOKENS = 30  # "request <32 hex digits> " in front of the repeated words
 PAUSE_AT_S, PAUSE_S = 0.5, 8.0
 MIN_CASES, MIN_RIGHT = 20, 0.95

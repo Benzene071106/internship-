@@ -3,12 +3,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from enginesim import Engine
 from live.signals import model_callbacks
 from scripts import f3_cases
-from twinloop.f3_incident import B200, Logged, decide, explain, main
+from twinloop.f3_incident import Logged, decide, explain, main
 
 TARGETS = {"A": 3.0, "B": 3.0, "C": 3.0}
-ENGINE = B200(max_num_seqs=512, kv_tokens=477_504)
+ENGINE = Engine(max_num_seqs=512, kv_tokens=477_504)
 
 
 def load(tenant, rate, prompt=286, output=128, start=0.0, ttft=None):
