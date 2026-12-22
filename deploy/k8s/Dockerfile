@@ -5,3 +5,4 @@ ARG BASE=ops-base
 FROM ${BASE}
 COPY . /repo
 WORKDIR /repo
+USER 10001:10001

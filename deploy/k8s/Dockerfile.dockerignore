@@ -1,6 +1,13 @@
-.git
-.github
+# Only the code that runs in the cluster. Anything else in the checkout, such as a key file, stays out of the image.
+*
+!audit
+!b200
+!configs
+!console
+!gateway
+!scripts
+!stress
+!twin
+!twinloop
+!twinpipe
 **/__pycache__
-**/*.egg-info
-tests
-kaggle
