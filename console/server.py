@@ -196,13 +196,18 @@ def whatif(prompt, output, concurrency, group):
 
 @lru_cache(maxsize=1)
 def blame_example():
-    """F3 on the demo's synthetic fixture (labelled synthetic on the page)."""
+    """F3 v4 on one recorded DGX trial: the CSE flood at 300 req/s of 18 December 2026."""
     import tempfile
-    from scripts.demo import blame
+    from zipfile import ZipFile
+    from scripts.f3_v4_fairness_check import SERVER, TARGETS, trials
+    from twinloop.f3_incident import explain, read_log
 
-    with tempfile.TemporaryDirectory() as folder:
-        blame(Path(folder))
-        return json.loads((Path(folder) / "f3.json").read_text(encoding="utf-8"))
+    path = sorted((ROOT / "docs/evidence/dgx_fairness_distinct/raw").glob("*.zip"))[0]
+    with ZipFile(path) as archive, tempfile.TemporaryDirectory() as folder:
+        name, = [n for n in archive.namelist() if n.endswith("/flood300/gateway.jsonl")]
+        log = Path(folder) / "gateway.jsonl"
+        log.write_bytes(archive.read(name))
+        return {"source": "recorded", **explain(trials(read_log(log))[0], TARGETS, SERVER)}
 
 
 async def state(request):
@@ -274,7 +279,7 @@ async def twin_blame(request):
     try:
         return web.json_response(await asyncio.to_thread(blame_example))
     except Exception:
-        return web.json_response({"status": "UNAVAILABLE", "reason": "Blame fixture unavailable"})
+        return web.json_response({"status": "UNAVAILABLE", "reason": "The recorded trial is not available"})
 
 
 async def index(request):
