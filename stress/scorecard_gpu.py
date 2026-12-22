@@ -247,6 +247,8 @@ def gate(functional):
 
 
 async def main(args):
+    # `kill <PID>` must also resume and stop our vLLM, not leave it paused on the GPU.
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
     planned = WARM_UP_S + sum(event.seconds + event.recovery for event in EVENTS)
     env, launcher = {}, ("bash", "b200/full_sweep.sh")
     exporter = lambda _: (sys.executable, "-m", "exporter.nvml_exporter")  # noqa: E731
