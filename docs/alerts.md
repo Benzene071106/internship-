@@ -39,8 +39,9 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 |---|---|---|---|
 | `Watchdog` | info | Always. An outside service raises the alarm when it stops. | [Runbook](runbooks/Watchdog.md) |
 | `NotifierRejectingAlerts` | page | The notifier refused a request, so an alert may have reached nobody | [Runbook](incident_lifecycle.md) |
-| `IncidentStoreFailing` | ticket | Incidents are kept in memory only | [Runbook](incident_lifecycle.md) |
+| `IncidentStoreFailing` | ticket | The notifier cannot write incidents or postmortems to disk | [Runbook](incident_lifecycle.md) |
 | `ScrapeTargetDown` | ticket | A source of metrics has been silent for 5 minutes | [Runbook](runbooks/ScrapeTargetDown.md) |
+| `GatewayRequestLogFailing` | ticket | The Gateway cannot write its request log; requests are still served | [Runbook](runbooks/GatewayRequestLogFailing.md) |
 | `GatewayAuditDropping` | ticket | Audit records were lost | [Runbook](runbooks/GatewayAuditDropping.md) |
 | `GatewayAuditRotating` | ticket | The audit log rotated more than three times in a day | [Runbook](runbooks/GatewayAuditRotating.md) |
 | `GatewayAuthReloadFailed` | ticket | A changed key file could not be loaded; the old keys still apply | [Runbook](runbooks/GatewayAuthReloadFailed.md) |

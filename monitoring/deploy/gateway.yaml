@@ -4,6 +4,7 @@ upstream_url: http://host.docker.internal:8000
 port: 8001
 timeout_s: 600
 log_path: /tmp/gateway/requests.jsonl
+log_keep_days: 30  # One file per UTC day.
 slos_path: ../../configs/slos.yaml
 buckets:
   ttft: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 30.0]

@@ -31,7 +31,7 @@ import sys
 import time
 from uuid import uuid4
 
-from prometheus_client import CollectorRegistry, Gauge, Histogram, CONTENT_TYPE_LATEST, generate_latest
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, CONTENT_TYPE_LATEST, generate_latest
 
 import yaml
 
@@ -107,6 +107,8 @@ class IncidentBook:
         self.mtta = Histogram("incident_mtta_seconds", "Time from opening to first acknowledgement",
                               registry=self.registry)
         self.mttr = Histogram("incident_mttr_seconds", "Time from opening to resolution", registry=self.registry)
+        self.postmortem_failures = Counter("incident_postmortem_failures_total", "Postmortem drafts that could not be written",
+                                           registry=self.registry)
         Gauge("incidents_open", "Number of open incidents", registry=self.registry).set_function(
             lambda: len(self.open_incidents()))
         self.store = IncidentStore(state, self.registry) if state is not None else None
@@ -154,7 +156,6 @@ class IncidentBook:
         now = self.clock()
         timeline = [*incident.timeline, dict(event="resolved", ts=now, who=who)]
         if self.postmortems is not None:
-            self.postmortems.mkdir(parents=True, exist_ok=True)
             lines = [f"# Incident {incident.id}", "", "## Timeline", ""]
             lines.extend(f"- {_iso(e['ts'])} {e['event']} ({e['who']})" for e in timeline)
             lines.extend(["", "## Alerts", "", f"- {incident.alertname} ({', '.join(incident.groups)})",
@@ -163,8 +164,13 @@ class IncidentBook:
                           "", "## Resolver note", "", note or "No resolver note supplied.", ""])
             target = self.postmortems / f"{incident.id}.md"
             temporary = target.with_suffix(".tmp")
-            temporary.write_text("\n".join(lines), encoding="utf-8")
-            temporary.replace(target)
+            try:
+                self.postmortems.mkdir(parents=True, exist_ok=True)
+                temporary.write_text("\n".join(lines), encoding="utf-8")
+                temporary.replace(target)
+            except OSError as error:  # A full disk must not keep an incident open.
+                self.postmortem_failures.inc()
+                print(f"notify: postmortem of {incident.id} was not written ({type(error).__name__})", file=sys.stderr, flush=True)
         incident.timeline = timeline
         incident.status, incident.resolved_at = "resolved", now
         self.mttr.observe(max(0, now - incident.opened_at))

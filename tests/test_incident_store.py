@@ -1,5 +1,7 @@
 import json
 import os
+import re
+import shlex
 import signal
 import socket
 import sqlite3
@@ -163,3 +165,15 @@ def test_a_killed_notifier_comes_back_with_its_open_incident(tmp_path):
     finally:
         process.kill()
         process.wait()
+
+
+def test_documented_backup_command_restores_a_live_store(tmp_path):
+    line, = re.findall(r"^python -c .*$", (ROOT / "docs/data.md").read_text(encoding="utf-8"), re.M)
+    book = IncidentBook(state=tmp_path / "live.sqlite")
+    (_, first), = book.ingest(alert())
+    command = shlex.split(line.replace("out/incidents.sqlite", "live.sqlite").replace("incidents-backup.sqlite", "backup.sqlite"))
+    subprocess.run([sys.executable, *command[1:]], cwd=tmp_path, check=True)
+    book.ingest(alert("z", name="Later"))
+    restored = IncidentBook(state=tmp_path / "backup.sqlite")
+    assert [incident.id for incident in restored.open_incidents()] == [first.id]
+    assert [event for event, _ in restored.ingest(alert("z", name="Later"))] == ["opened"]

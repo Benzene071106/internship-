@@ -288,3 +288,12 @@ def test_alerts_endpoint_rejects_non_object_payloads(tmp_path):
         finally:
             await runner.cleanup()
     asyncio.run(exercise())
+
+
+def test_an_unwritable_postmortem_does_not_keep_the_incident_open(tmp_path):
+    (tmp_path / "file").write_text("", encoding="utf-8")
+    book = notify.IncidentBook(clock=Clock(), postmortems=tmp_path / "file" / "postmortems")
+    book.ingest(payload(alert()))
+    events = book.ingest(payload(alert(status="resolved"), alert(name="Next", fp="n")))
+    assert [event for event, _ in events] == ["resolved", "opened"]  # The rest of the batch is handled too.
+    assert book.registry.get_sample_value("incident_postmortem_failures_total") == 1

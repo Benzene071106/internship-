@@ -78,6 +78,15 @@ groups:
           summary: "Prometheus cannot read {{ $labels.job }} on {{ $labels.instance }}: its alerts are blind"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/ScrapeTargetDown.md
 
+      - alert: GatewayRequestLogFailing
+        # Requests are still served. Usage and cost reports have a gap, and a restart forgets the lost usage.
+        expr: increase(gateway_request_log_failures_total[5m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The Gateway cannot write its request log"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayRequestLogFailing.md
+
       - alert: GatewayAuditDropping
         expr: (increase(gateway_audit_dropped_total[5m]) > 0) or (increase(gateway_audit_rotation_failures_total[5m]) > 0)
         labels:
@@ -161,11 +170,11 @@ groups:
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
 
       - alert: IncidentStoreFailing
-        expr: increase(incident_store_failures_total[5m]) > 0
+        expr: (increase(incident_store_failures_total[5m]) > 0) or (increase(incident_postmortem_failures_total[5m]) > 0)
         labels:
           severity: ticket
         annotations:
-          summary: "Incidents are kept in memory only, because the incident store cannot be written or read"
+          summary: "The notifier cannot write incidents or postmortems to disk"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
 
   # Not problems. The notifier writes them into the timelines of incidents, and dashboards mark them.
