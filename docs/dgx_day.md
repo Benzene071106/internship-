@@ -33,7 +33,7 @@ If J7 gives up on 24 December, its queue must be started again. **J7 comes first
 
 ### A. The GPU is free
 
-All tests together need **about 13 GPU hours**: one day and one night, plus 1.5 hours for J4. Times are estimates.
+All tests together need **about 16 GPU hours**: one day and one night, plus 1.5 hours for J4. Times are estimates.
 
 | Order | Test | Time | Starts only after | PR on main | If the GPU is taken |
 |---:|---|---:|---|---|---|
@@ -41,18 +41,19 @@ All tests together need **about 13 GPU hours**: one day and one night, plus 1.5 
 | 2 | **Alignment**: are steps slow when tokens are not a multiple of 4? | 5 to 25 min | J7 | 192, 194 | stops at once; run it again later |
 | 3 | **Fault scorecard** on real vLLM | 1 h 55 min | nothing, but no queue of ours may be waiting | none | stops at once; or use B |
 | 4 | **J8**: random arrivals, for F1 and F2 | 2 h 40 min | J7, tag `j8-approved` | 190 | waits up to 24 h |
-| 5 | **J6**: F3 v4, 28 known-answer cases | 1 h 30 min | nothing | 192, 197, 193 | stops at once; run it again later |
-| 6 | **J9**: F2 on new shapes with random arrivals | 1 h 10 min | J8, tag `j9-approved` | 196 | waits up to 24 h |
-| 7 | **Prefix sweep**: prompts that share a beginning | 1 h 5 min | J7, alignment, J8 | 192, 194 | stops at once; run it again later |
-| 8 | **J4**: another model | 1 h 20 min | J7, alignment, J8, a model on the DGX | 192, 194 | stops at once; run it again later |
+| 5 | **J6**: F3 v4, 28 known-answer cases | 1 h 30 min | nothing | 192, 193 | stops at once; run it again later |
+| 6 | **J3**: F4 v3, early warnings on real latencies | 2 h 40 min | J7 has started | 192, 199 | stops at once; run it again later |
+| 7 | **J9**: F2 on new shapes with random arrivals | 1 h 10 min | J8, tag `j9-approved` | 190, 192, 196 | waits up to 24 h |
+| 8 | **Prefix sweep**: prompts that share a beginning | 1 h 5 min | J7, alignment, J8 | 192, 194 | stops at once; run it again later |
+| 9 | **J4**: another model | 1 h 20 min | J7, alignment, J8, a model on the DGX | 192, 194 | stops at once; run it again later |
 
-**If it does not fit before 31 December, drop from the bottom:** first J4, then the prefix sweep, then J9. Keep 1 to 5: they test what F1, F2, F3 and the alerts already claim. The last three widen those claims, and without them we only say less.
+**If it does not fit before 31 December, drop from the bottom:** first J4, then the prefix sweep, then J9. Keep 1 to 6: they are the only tests of what F1 to F4 and the alerts already claim. The last three widen those claims, and without them we only say less.
 
-Plans: [alignment](evidence/align_probe_prereg.md), [fault scorecard](scorecard_gpu.md), [prefix sweep](evidence/prefix_sweep_prereg.md), [J4](evidence/model_sweep_prereg.md). The plans of J6, J8 and J9 come with their PRs.
+Plans: [alignment](evidence/align_probe_prereg.md), [fault scorecard](scorecard_gpu.md), [prefix sweep](evidence/prefix_sweep_prereg.md), [J4](evidence/model_sweep_prereg.md). The plans of J3, J6, J8 and J9 come with their PRs.
 
 #### While J7 runs: merge, then tag, then leave main alone
 
-1. Merge in this order: **186, 190, 192, 194, 197, 193, 196, 195**. On 23 December they merged cleanly in this order in a trial, and all tests passed together. PR 194 must point at main once 192 is in.
+1. Merge in this order: **186, 190, 192, 199, 194, 193, 196, 198**. On 23 December they merged cleanly in this order in a trial, and all tests passed together. 195 and 197 are already in. PR 194 must point at main once 192 is in.
 2. Set both tags on that last commit. J8 and J9 start only while their tag is on the newest commit of main.
 
 ```bash
@@ -91,37 +92,36 @@ tail -f ~/scorecard_gpu.log
 
 To stop it early, `kill <PID>` of the `stress.scorecard_gpu` process. It then stops its own vLLM too. A stopped run has no score.
 
-#### Before you leave: the night, about 6.5 hours
+#### Before you leave: the night, about 9 hours
 
-J8, J6, J9 and the prefix sweep, one after the other. If one stops, the next still tries.
+`scripts/night.sh` runs J8, J6, J3, J9 and the prefix sweep, one after the other. If one fails, the next still runs. If someone takes the GPU, it waits up to 3 hours before each job, then skips that job. The end of the log lists how each job ended.
 
 ```bash
-cat > ~/night.sh <<'EOF'
-cd ~/gpu-run
-bash scripts/queue_open_loop.sh "$(ls -d ~/sweeps/j7-*)"; sleep 120
-CASES=1 bash scripts/dgx_f3_coalitions.sh; sleep 120
-JOB=j9 TIER=H WAIT_HOURS=3 bash scripts/queue_open_loop.sh "$(ls -d ~/sweeps/j8-*)"; sleep 120
-bash scripts/run_probe.sh prefix
-EOF
-source ~/venvs/ops/bin/activate && ulimit -n 65536
-nohup setsid bash ~/night.sh > ~/night.log 2>&1 < /dev/null &
+cd ~/gpu-run && source ~/venvs/ops/bin/activate
+nohup setsid bash scripts/night.sh > ~/night.log 2>&1 < /dev/null &
+sleep 5; cat ~/night.log
 ```
+
+To stop it, take the PID from the first line of the log: `kill -TERM -- -PID`. That also stops our vLLM.
+
+It was rehearsed with shortened runs, a fake vLLM and a fake GPU: a full night, a night in which another user took the GPU, and one in which vLLM died in the middle of two jobs. The real GPU has not seen it.
 
 #### The next day
 
 Score, once each. The scorers leave the ten sealed J8 cells closed; do not open them by hand.
 
 ```bash
-cd ~/gpu-run && j8=$(ls -d ~/sweeps/j8-*) j9=$(ls -d ~/sweeps/j9-*) j6=$(ls -dt ~/sweeps/dgx-f3-coalitions-*/ | head -1)
+cd ~/gpu-run && j8=$(ls -d ~/sweeps/j8-*) j9=$(ls -d ~/sweeps/j9-*) j3=$(ls -d ~/sweeps/j3-*) j6=$(ls -dt ~/sweeps/dgx-f3-coalitions-*/ | head -1)
 python3 scripts/open_loop_score.py $j8 --json-out ~/open_loop_score.json
 python3 scripts/engine_sim_score.py $j8 --json-out $j8/engine_sim_score.json
 python3 scripts/f1_sim_band_score.py $j8 --json-out ~/f1_band_j8.json
 python3 scripts/f2_rate_score.py $j8 --json-out ~/f2_rate_score.json
 python3 scripts/f2_rate_score.py $j9 --json-out ~/f2_new_shapes_score.json
 python3 scripts/f3_cases.py score $j6/coalitions/f3_cases.jsonl --json-out ~/f3_v4_verdict.json
+python3 -m forecast.j3 score $j3 --json-out ~/f4_j3_score.json
 ```
 
-The prefix sweep scores itself. Then J4, if a model with another architecture is on the DGX:
+**An exit code of 0 is not a pass.** It says only that the job reached its end. The prefix sweep scores itself. Then J4, if a model with another architecture is on the DGX:
 
 ```bash
 grep -A1 '"architectures"' ~/hf/hub/models--*/snapshots/*/config.json
@@ -133,10 +133,10 @@ cd ~/gpu-run && MODEL=org/name nohup setsid bash scripts/run_probe.sh model > ~/
 | Collision | How this order avoids it |
 |---|---|
 | J8 and J9 need their tag on the newest main, and eight PRs still go into main | Merge everything first, then tag, then no merge until J9 has started |
-| The alignment, prefix and J4 launcher refuses while a J7, J8 or J9 queue is waiting | Never start a queue ahead of them; the night script runs one at a time |
+| The alignment, prefix and J4 launcher refuses while a J7, J8 or J9 queue is waiting | Never start a queue ahead of them; `scripts/night.sh` runs one job at a time |
 | The scorecard frees the GPU when it kills vLLM, and a waiting J8 or J9 would start | J8 is queued only after the scorecard |
 | J6 and the scorecard accept up to 2,048 MiB in use, the others 954 | They can start when J7 cannot. Do not start them while J7 waits |
-| Everything after J7 needs its manifest to say `COMPLETE` | If J7 ends as `INCOMPLETE`, only the scorecard and J6 can run. Ask before starting J7 again |
+| Everything after J7 needs its manifest to say `COMPLETE` | If J7 ends as `INCOMPLETE`, only the scorecard, J6 and J3 can run. Ask before starting J7 again |
 
 ### B. Someone holds the GPU
 
@@ -166,7 +166,7 @@ Then the two new GPU rules can go into Grafana.
 **Bring the F3, J1, J2 and J5 results home.** They exist only on the DGX. This packs small result files, with checksums, without raw requests and without the sealed J8 cells:
 
 ```bash
-cd ~/sweeps && find onerun-* phase2-* j5-* j7-* j8-* j9-* align-* prefix-* model-* dgx-f3-coalitions-* scorecard-gpu-* -type f -size -2M \( -name '*.json' -o -name '*.md' -o -name 'point.csv' \) \
+cd ~/sweeps && find onerun-* phase2-* j5-* j7-* j8-* j9-* j3-* align-* prefix-* model-* dgx-f3-coalitions-* scorecard-gpu-* -type f -size -2M \( -name '*.json' -o -name '*.md' -o -name 'point.csv' \) \
   ! -path '*/server/*' ! -path '*/p1024_o256-rate*' ! -path '*/p512_o128-rate*' -print0 2>/dev/null | sort -z | tar --null -T - -czf ~/results-20261223.tar.gz
 sha256sum ~/results-20261223.tar.gz && du -h ~/results-20261223.tar.gz
 ```

@@ -29,7 +29,7 @@ if [[ $probe == model ]]; then
     fail "the weights of $model are not on this machine; this script does not download them"
   ! grep -q '"Qwen3ForCausalLM"' "$config" || fail "$model has the architecture that we already measured"
 fi
-if pgrep -af 'queue_j7|queue_open_loop|b200[./]f1_clean_sweep|stress.scorecard_gpu|dgx_f3_coalitions'; then fail "the job above is waiting for the GPU or using it"; fi
+if pgrep -af 'queue_j7|queue_open_loop|b200[./]f1_clean_sweep|stress.scorecard_gpu|dgx_f3_coalitions|forecast.j3'; then fail "the job above is waiting for the GPU or using it"; fi
 command -v vllm >/dev/null || fail "vllm is not on PATH; run: source ~/venvs/ops/bin/activate"
 ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)"
 [[ -z $(git status --porcelain) ]] || fail "the clone is not clean"
