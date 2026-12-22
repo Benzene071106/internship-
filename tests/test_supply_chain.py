@@ -1,10 +1,16 @@
 """What the build may pull in: pinned actions, images by digest, packages by hash."""
+from datetime import date, timedelta
+import importlib.util
+import json
 from pathlib import Path
 import re
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("scan_images", ROOT / "security/scan_images.py")
+scan = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(scan)
 COMPOSE = [ROOT / "monitoring/demo/compose.yml", ROOT / "monitoring/deploy/compose.yml"]
 DIGEST = re.compile(r"^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$")
 
@@ -83,3 +89,34 @@ def test_cluster_image_takes_only_named_source_folders():
     named = {rule[1:] for rule in rules[1:-1]}
     assert named == {"audit", "b200", "configs", "console", "gateway", "scripts", "stress", "twin", "twinloop", "twinpipe"}
     assert all((ROOT / name).is_dir() for name in named)
+
+
+def test_every_third_party_image_is_scanned():
+    assert scan.third_party_images() == sorted({service["image"] for path in COMPOSE for service in yaml.safe_load(
+        path.read_text(encoding="utf-8"))["services"].values() if "image" in service})
+    assert DIGEST.match(scan.TRIVY)
+
+
+def test_bill_of_materials_is_stable_and_shows_changes():
+    def report(version, stamp):
+        return {"bomFormat": "CycloneDX", "specVersion": "1.7", "serialNumber": stamp, "metadata": {"timestamp": stamp}, "components": [
+            {"bom-ref": stamp, "type": "library", "name": "b", "version": version, "purl": f"pkg:pypi/b@{version}", "properties": [{"name": stamp}]},
+            {"bom-ref": stamp, "type": "library", "name": "a", "version": "1", "purl": "pkg:pypi/a@1",
+             "licenses": [{"license": {"name": "MIT"}}]}]}
+    old = scan.bill_of_materials(report("1", "x"))
+    assert old == scan.bill_of_materials(report("1", "y"))
+    assert [item["name"] for item in old["components"]] == ["a", "b"] and old["components"][0]["licenses"]
+    new = scan.bill_of_materials(report("2", "x"))
+    assert scan.changes(old, old) == [] and scan.changes(old, new) == ["- pkg:pypi/b@1", "+ pkg:pypi/b@2"]
+
+
+def test_checked_in_bill_of_materials_matches_the_lock():
+    listed = {item["purl"] for item in json.loads(read("security/sbom.cdx.json"))["components"] if item.get("purl", "").startswith("pkg:pypi/")}
+    locked = {f"pkg:pypi/{name}@{version}" for name, version in re.findall(r"^([\w.-]+)==([^\s;]+)", read("monitoring/demo/requirements.txt"), re.M)}
+    assert listed == locked
+
+
+def test_accepted_image_risks_expire_and_name_one_file():
+    entries = yaml.safe_load(read("security/trivyignore.yaml"))["vulnerabilities"]
+    for entry in entries:
+        assert entry["statement"] and entry["paths"] and entry["expired_at"] <= date.today() + timedelta(days=90)
