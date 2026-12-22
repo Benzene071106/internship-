@@ -1,5 +1,6 @@
 channels:
   - type: file
     path: /var/log/fleet/notifier/notifier.log
+state: /var/log/fleet/notifier/incidents.sqlite
 postmortems: /tmp/ops-demo/postmortems
 dashboard_url: http://127.0.0.1:13000/d/ops-fleet/ops-fleet

@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from email.message import EmailMessage
 import json
 from pathlib import Path
 
 from audit.secrets import read_secret, secret_file
+from incidents.store import IncidentStore
 import smtplib
 import sys
 import time
@@ -63,6 +64,14 @@ class Incident:
     timeline: list = field(default_factory=list)
     seen_alerts: set = field(default_factory=set)
 
+    def as_row(self):
+        return {**asdict(self), "fingerprints": sorted(self.fingerprints), "seen_alerts": sorted(self.seen_alerts)}
+
+    @classmethod
+    def from_row(cls, row):
+        return cls(**{**row, "key": tuple(row["key"]), "fingerprints": set(row["fingerprints"]),
+                      "seen_alerts": set(row["seen_alerts"])})
+
     def as_dict(self):
         return {"id": self.id, "acked_at": self.acked_at, "assignee": self.assignee,
                 "runbook_url": self.runbook_url, "timeline": self.timeline, "alertname": self.alertname, "group": self.group, "severity": self.severity,
@@ -78,7 +87,7 @@ def _iso(ts):
 class IncidentBook:
     """Pure incident state machine; the clock is injectable for tests."""
 
-    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None):
+    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None, state=None):
         self.reminder_s = reminder_s
         self.clock = clock
         self.incidents: dict[tuple, Incident] = {}
@@ -91,6 +100,21 @@ class IncidentBook:
         self.mttr = Histogram("incident_mttr_seconds", "Time from opening to resolution", registry=self.registry)
         Gauge("incidents_open", "Number of open incidents", registry=self.registry).set_function(
             lambda: len(self.open_incidents()))
+        self.store = IncidentStore(state, self.registry) if state is not None else None
+        for row in self.store.load() if self.store else ():
+            # Rows are oldest first, so the newest incident for each key wins. A resolved one is kept as well:
+            # its alert may still be firing, and that must not open a second incident.
+            try:
+                incident = Incident.from_row(row)
+            except (TypeError, KeyError, ValueError) as error:  # A row from an incompatible version.
+                self.store.failed("read", error)
+                continue
+            self.by_id.pop(getattr(self.incidents.get(incident.key), "id", None), None)
+            self.incidents[incident.key] = self.by_id[incident.id] = incident
+
+    def save(self, *incidents):
+        if self.store:
+            self.store.save([incident.as_row() for incident in incidents])
 
     def lookup(self, key):
         return self.by_id[key] if isinstance(key, str) else self.incidents[key]
@@ -102,6 +126,7 @@ class IncidentBook:
             incident.acked_at = now
             self.mtta.observe(max(0, now - incident.opened_at))
             incident.timeline.append(dict(event="acked", ts=now, who=who))
+            self.save(incident)
         return incident
 
     def assign(self, key, who):
@@ -109,6 +134,7 @@ class IncidentBook:
         if incident.status == "open" and incident.assignee != who:
             incident.assignee = who
             incident.timeline.append(dict(event="assigned", ts=self.clock(), who=who))
+            self.save(incident)
         return incident
 
     def resolve(self, key, who, note):
@@ -132,6 +158,7 @@ class IncidentBook:
         incident.timeline = timeline
         incident.status, incident.resolved_at = "resolved", now
         self.mttr.observe(max(0, now - incident.opened_at))
+        self.save(incident)
         return ("resolved", incident)
 
     def escalate_due(self):
@@ -144,12 +171,13 @@ class IncidentBook:
                 incident.last_notified = now
                 incident.timeline.append(dict(event="escalated", ts=now, who="ack deadline"))
                 events.append(("escalated", incident))
+        self.save(*(incident for _, incident in events))
         return events
 
     def ingest(self, payload):
         """Apply one Alertmanager webhook payload; return (event, incident) pairs to notify."""
         now = self.clock()
-        events = []
+        events, touched = [], {}
         alerts = payload.get("alerts") if isinstance(payload, dict) else None
         for alert in alerts if isinstance(alerts, list) else []:
             # One malformed alert must not drop the rest of the batch.
@@ -165,6 +193,8 @@ class IncidentBook:
             severity = labels.get("severity", "warning")
             summary = str(annotations.get("summary", ""))
             incident = self.incidents.get(key)
+            if incident:
+                touched[incident.id] = incident
             if alert.get("status") == "resolved":
                 if incident:
                     incident.fingerprints.discard(fingerprint)
@@ -177,7 +207,7 @@ class IncidentBook:
             if incident is None or incident.status == "resolved":
                 incident = Incident(key, name, key[1], severity, now, now, summary, {fingerprint})
                 self.incidents[key] = incident
-                self.by_id[incident.id] = incident
+                self.by_id[incident.id] = touched[incident.id] = incident
                 incident.timeline.append(dict(event="opened", ts=now, who="Alertmanager"))
                 incident.seen_alerts.add(fingerprint)
                 incident.runbook_url = str(annotations.get("runbook_url", ""))
@@ -195,6 +225,7 @@ class IncidentBook:
                 events.append(("still open", incident))
         for _, incident in events:
             incident.last_notified = now
+        self.save(*touched.values())
         return events
 
     def open_incidents(self):
@@ -437,7 +468,8 @@ def load_config(path):
 def make_notifier(config):
     return Notifier(build_channels(config), IncidentBook(float(config.get("reminder_minutes", 60)) * 60,
                     escalate_after_s=float(config.get("escalate_after_s", 300)),
-                    postmortems=config.get("postmortems", "out/postmortems")),
+                    postmortems=config.get("postmortems", "out/postmortems"),
+                    state=config.get("state", "out/incidents.sqlite")),
                     config.get("dashboard_url", ""), int(config.get("max_per_minute", 10)))
 
 
@@ -448,7 +480,10 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=8010)
     parser.add_argument("--test", action="store_true", help="send one test message to every channel and exit")
     args = parser.parse_args(argv)
-    notifier = make_notifier(load_config(args.config))
+    config = load_config(args.config)
+    if args.test:
+        config["state"] = None  # The test message must not become a stored open incident.
+    notifier = make_notifier(config)
     if args.test:
         payload = {"alerts": [{"status": "firing", "fingerprint": "test",
                                "labels": {"alertname": "NotifierTest", "group": "test", "severity": "info"},
