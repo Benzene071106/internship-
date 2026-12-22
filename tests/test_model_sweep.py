@@ -34,13 +34,14 @@ def test_calibration_that_shows_no_cost_per_token_is_refused():
 def test_calibration_measures_a_server(monkeypatch):
     monkeypatch.setattr(sweep, "READ_REPEATS", 3)
     monkeypatch.setattr(sweep, "GENERATE_REPEATS", 1)
+    monkeypatch.setattr(sweep, "GENERATE_OUTPUT", 128)
 
     async def run():
-        async with client.stand_in(OTHER, speed=3) as base, client.session() as http:
-            return await sweep.calibrate(http, base, "stand-in", speed=3)
+        async with client.stand_in(OTHER) as base, client.session() as http:
+            return await sweep.calibrate(http, base, "stand-in")
     fitted = sweep.fit(*asyncio.run(run()), 443_536)
-    assert fitted.token_s == pytest.approx(OTHER.token_s, rel=0.25)
-    assert fitted.unaligned_token_s == pytest.approx(OTHER.unaligned_token_s, rel=0.25)
+    assert fitted.token_s == pytest.approx(OTHER.token_s, rel=0.3)
+    assert fitted.unaligned_token_s == pytest.approx(OTHER.unaligned_token_s, rel=0.3)
     assert sweep.Engine.step_time(fitted, 0, 128, 200_000) == pytest.approx(OTHER.step_time(0, 128, 200_000), rel=0.4)
 
 

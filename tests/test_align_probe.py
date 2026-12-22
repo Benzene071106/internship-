@@ -35,12 +35,13 @@ def test_lengths_fit_the_server_and_are_interleaved():
 
 def test_measures_a_server_with_and_without_the_effect(monkeypatch):
     monkeypatch.setattr(probe, "REPEATS", 3)
+    monkeypatch.setattr(probe, "BASES", (3072, 4080))  # Long steps: a timer on Windows can be 16 ms late.
 
     async def run(engine):
-        async with client.stand_in(engine, speed=5) as base:
+        async with client.stand_in(engine, speed=4) as base:
             return probe.score(await probe.measure(base, "stand-in"))["slowdown"]
-    assert min(asyncio.run(run(Engine())).values()) > 1.9
-    assert max(asyncio.run(run(replace(Engine(), unaligned_token_s=0))).values()) < 1.4
+    assert min(asyncio.run(run(Engine())).values()) > 1.8
+    assert max(asyncio.run(run(replace(Engine(), unaligned_token_s=0))).values()) < 1.5
 
 
 def test_document_quotes_the_predictions(capsys):

@@ -31,10 +31,10 @@ def test_a_shared_beginning_is_found_and_makes_the_server_faster():
     seen = {}
 
     async def run():
-        async with client.stand_in(speed=10) as base:
+        async with client.stand_in(speed=5) as base:
             cells = [((2048, 256), share, 2.5) for share in (0, 0.75)]
             await sweep.measure(base, "stand-in", lambda cell, ttft, hit: seen.update({cell[1]: (quantile(ttft, 0.5), hit)}),
-                                speed=10, duration=20, cells=cells)
+                                speed=5, duration=20, cells=cells)
     asyncio.run(run())
     assert seen[0][1] == 0 and seen[0.75][1] == pytest.approx(0.75)
     assert seen[0.75][0] < seen[0][0] / 2
