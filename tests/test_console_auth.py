@@ -1,7 +1,10 @@
 import asyncio
 import base64
 from hashlib import sha256
+import os
 from secrets import token_urlsafe
+import subprocess
+import sys
 
 import aiohttp
 from aiohttp import web
@@ -21,7 +24,8 @@ ROUTES = {
     ("GET", "/static"): "/static/index.html",
 }
 ROUTES.update({("HEAD", path): url for (_, path), url in list(ROUTES.items())})
-ROUTES.update({("GET", "/healthz"): "/healthz", ("GET", "/login"): "/login", ("POST", "/login"): "/login"})
+ROUTES.update({("GET", "/healthz"): "/healthz", ("GET", "/login"): "/login", ("POST", "/login"): "/login",
+               ("POST", "/logout"): "/logout"})
 
 
 def authorization(key):
@@ -53,6 +57,8 @@ def test_router_authentication_coverage(config):
                 async with client.request(method, url + target) as reply:
                     if method == "GET" and path in {"/healthz", "/login"}:
                         assert reply.status == 200
+                    elif path == "/logout":
+                        assert reply.status == 204
                     else:
                         assert reply.status == 401
                         assert reply.headers["WWW-Authenticate"] == "Bearer"
@@ -99,6 +105,58 @@ def test_roles_cookie_and_csrf(config, monkeypatch):
                                     ({"X-CSRF-Token": csrf}, 200)]:
                 async with client.post(url + "/future", cookies=cookie, headers=headers) as reply:
                     assert reply.status == status
+    asyncio.run(run())
+
+
+def test_sign_out_ends_only_that_session(config):
+    keys, _ = config
+
+    async def run():
+        async with serve(console.create_app()) as url, aiohttp.ClientSession() as client:
+            async def session(role):
+                async with client.post(url + "/login", json={"key": keys[role]}) as reply:
+                    return {"Cookie": f"__Host-console_session={reply.cookies['__Host-console_session'].value}"}
+
+            async def status(headers):
+                async with client.get(url + "/", headers=headers) as reply:
+                    return reply.status
+            viewer, other = await session("viewer"), await session("viewer")
+            assert (await status(viewer), await status(other)) == (200, 200)
+            for headers in (viewer, viewer, {}, {"Cookie": "__Host-console_session=unknown"}):
+                async with client.post(url + "/logout", headers=headers) as reply:
+                    assert reply.status == 204
+                    cookie = reply.cookies["__Host-console_session"]
+                    assert cookie.value == "" and cookie["max-age"] == "0" and cookie["secure"]
+            assert (await status(viewer), await status(other)) == (401, 200)
+            async with client.get(url + "/logout", headers=other) as reply:
+                assert reply.status == 405
+            assert await status(other) == 200
+    asyncio.run(run())
+
+
+def test_key_command_writes_only_the_digest(tmp_path, monkeypatch):
+    path = tmp_path / "keys"
+
+    def command(*args):
+        return subprocess.run([sys.executable, "-m", "console.keys", "new", *args], capture_output=True, text=True,
+                              cwd=console.ROOT)
+    issued = [command("operator", "--file", str(path)), command("viewer", "--tenant", "alpha", "--file", str(path))]
+    keys = [result.stdout.splitlines()[0].removeprefix("Console key (shown once): ") for result in issued]
+    text = path.read_text(encoding="utf-8")
+    assert text == key_line("operator", "-", keys[0]) + key_line("viewer", "alpha", keys[1])
+    assert not any(key in text for key in keys)
+    if os.name != "nt":
+        assert path.stat().st_mode & 0o777 == 0o600
+    for tenant in ("two words", "", " alpha", "tab\t"):
+        assert command("viewer", "--tenant", tenant).returncode == 2
+    assert command("root").returncode == 2
+    monkeypatch.setenv("OPS_CONSOLE_KEYS_FILE", str(path))
+
+    async def run():
+        async with serve(console.create_app()) as url, aiohttp.ClientSession() as client:
+            for key in keys:
+                async with client.get(url + "/", headers=authorization(key)) as reply:
+                    assert reply.status == 200
     asyncio.run(run())
 
 
@@ -175,7 +233,7 @@ def test_prometheus_credential_stays_server_side(config, tmp_path, monkeypatch):
                         target += "?prompt=1&output=2&concurrency=3"
                     kwargs = {"json": {"key": keys["admin"]}} if verb == "POST" and path == "/login" else {}
                     async with client.request(verb, url + target, headers=headers, **kwargs) as reply:
-                        assert reply.status == 200
+                        assert reply.status == (204 if path == "/logout" else 200)
                         output = str(reply.headers) + await reply.text()
                         assert all(value not in output for value in (user, secret, encoded))
                 assert seen and set(seen) == {f"Basic {encoded}"}

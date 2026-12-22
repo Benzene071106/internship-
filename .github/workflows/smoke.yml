@@ -1,0 +1,24 @@
+name: Docker smoke test
+
+on:
+  pull_request:
+    paths: ['monitoring/**', 'gateway/**', 'console/**', 'audit/**', '.github/workflows/smoke.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Docker smoke test (demo and TLS stacks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Build, start and probe both stacks
+        env:
+          OPS_SMOKE_UPSTREAM_BIND: 0.0.0.0
+        run: bash monitoring/deploy/smoke.sh

@@ -155,10 +155,18 @@ class ConsoleAuth:
                             secure=True, httponly=True, samesite="Strict")
         return response
 
+    async def logout(self, request):
+        """End the session on the server. SameSite=Strict keeps other sites from sending the cookie here."""
+        self.sessions.pop(request.cookies.get(COOKIE), None)
+        response = web.Response(status=204, headers={"Cache-Control": "no-store"})
+        response.del_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="Strict")
+        return response
+
     @web.middleware
     async def middleware(self, request, handler):
         route = request.match_info.route.name
-        if (request.method, route) in {("GET", "healthz"), ("GET", "sign_in"), ("POST", "login")}:
+        if (request.method, route) in {("GET", "healthz"), ("GET", "sign_in"), ("POST", "login"),
+                                       ("POST", "logout")}:
             return await handler(request)
 
         headers = request.headers.getall("Authorization", [])

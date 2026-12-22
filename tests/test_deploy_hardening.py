@@ -1,14 +1,19 @@
 import asyncio
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
+import re
 from secrets import token_urlsafe
 import shutil
+import socket
+import ssl
 import subprocess
 
 import aiohttp
 import pytest
 import yaml
 
+import console.server
 from gateway.app import create_app, load_config
 from test_gateway import mock_app, serve
 from test_gateway_auth import entry, post
@@ -45,6 +50,72 @@ def test_tls_only_publishes_proxy_and_drops_forwarded_client_claims():
         "location / { return 404; }",
     ):
         assert directive in config
+
+
+def test_both_stacks_give_the_console_a_key_file_and_the_proxy_passes_its_routes(monkeypatch):
+    for manifest in (ROOT / "monitoring/demo/compose.yml", DEPLOY / "compose.yml"):
+        service = yaml.safe_load(manifest.read_text(encoding="utf-8"))["services"]["console"]
+        path = service["environment"]["OPS_CONSOLE_KEYS_FILE"]
+        mounted = any(isinstance(mount, dict) and path.startswith(mount["target"] + "/") for mount in service["volumes"])
+        assert mounted or any("console.keys new" in part for part in service["command"])
+    monkeypatch.delenv("OPS_CONSOLE_KEYS_FILE", raising=False)
+    allowed = [re.compile(pattern) for pattern in
+               re.findall(r"location ~ (\S+) \{\s+proxy_pass http://console", (DEPLOY / "nginx.conf").read_text(encoding="utf-8"))]
+    routes = {route.resource.canonical + ("/index.html" if route.resource.canonical == "/static" else "")
+              for route in console.server.create_app().router.routes()}
+    assert {path for path in routes if not any(pattern.search(path) for pattern in allowed)} == {"/healthz"}
+
+
+@pytest.mark.skipif(not shutil.which("nginx") or not shutil.which("openssl"), reason="nginx and openssl required")
+def test_console_sign_in_and_out_through_the_real_proxy(tmp_path, monkeypatch):
+    key = token_urlsafe(32)
+    (tmp_path / "keys").write_text(f"viewer - {sha256(key.encode()).hexdigest()}\n", encoding="utf-8")
+    monkeypatch.setenv("OPS_CONSOLE_KEYS_FILE", str(tmp_path / "keys"))
+    subprocess.run(["bash", str(DEPLOY / "dev-cert.sh"), str(tmp_path)], check=True, capture_output=True)
+    with socket.socket() as plain, socket.socket() as tls:
+        plain.bind(("127.0.0.1", 0))
+        tls.bind(("127.0.0.1", 0))
+        ports = plain.getsockname()[1], tls.getsockname()[1]
+
+    async def run():
+        async with serve(console.server.create_app()) as upstream:
+            config = (DEPLOY / "nginx.conf").read_text(encoding="utf-8")
+            # /tmp/ goes first, because tmp_path itself usually contains it.
+            for old, new in {"/tmp/": f"{tmp_path}/", "listen 8080;": f"listen 127.0.0.1:{ports[0]};", "listen 8443 ssl;": f"listen 127.0.0.1:{ports[1]} ssl;",
+                             "/tls/": f"{tmp_path}/", "http://console:13001": upstream,
+                             "http://gateway:8001": "http://127.0.0.1:9"}.items():
+                assert old in config
+                config = config.replace(old, new)
+            (tmp_path / "nginx.conf").write_text(config, encoding="utf-8")
+            proxy = await asyncio.create_subprocess_exec("nginx", "-c", str(tmp_path / "nginx.conf"), "-g", "daemon off;")
+            try:
+                base = f"https://localhost:{ports[1]}"
+                context = ssl.create_default_context(cafile=str(tmp_path / "dev.crt"))
+                async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=context)) as client:
+                    async def call(method, path, **options):
+                        async with client.request(method, base + path, **options) as reply:
+                            return reply.status, await reply.text()
+                    async with asyncio.timeout(10):
+                        while True:
+                            try:
+                                assert (await call("GET", "/"))[0] == 401
+                                break
+                            except aiohttp.ClientConnectorError:
+                                await asyncio.sleep(0.05)
+                    assert (await call("GET", "/login"))[0] == 200
+                    assert (await call("POST", "/login", json={"key": "wrong"}))[0] == 401
+                    assert (await call("POST", "/login", json={"key": key}))[0] == 200
+                    status, page = await call("GET", "/")
+                    assert status == 200 and "console-sign-out" in page
+                    assert (await call("POST", "/logout"))[0] == 204
+                    assert (await call("GET", "/"))[0] == 401
+                    for path in ("/healthz", "/metrics", "/health", "/login/x"):
+                        assert (await call("GET", path))[0] == 404
+            finally:
+                if proxy.returncode is None:
+                    proxy.terminate()
+                    await proxy.wait()
+    asyncio.run(run())
 
 
 def test_gateway_reload_alert_matches_counter():

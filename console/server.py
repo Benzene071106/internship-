@@ -295,6 +295,7 @@ def create_app(prom=None):
     app.router.add_get("/healthz", auth.health, name="healthz", allow_head=False)
     app.router.add_get("/login", sign_in, name="sign_in", allow_head=False)
     app.router.add_post("/login", auth.login, name="login")
+    app.router.add_post("/logout", auth.logout, name="logout")
     return app
 
 
