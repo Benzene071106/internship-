@@ -54,7 +54,10 @@ def test_replay_sends_the_plan_on_time_and_scoring_reads_it_back(tmp_path):
     assert len(state["seen"]) == 31 and (5, 2, 2, True) in {one[:4] for one in state["seen"]}
     assert len({salt for *_, salt in state["seen"]}) == 31  # no prefix cache hits
     rows = [json.loads(line) for line in (tmp_path / "requests.jsonl").read_text().splitlines()]
-    assert all(0 <= row["sent_s"] - row["planned_s"] < 0.2 and row["ttft_s"] > 0 for row in rows)
+    late = [row["sent_s"] - row["planned_s"] for row in rows]
+    # Windows' event loop clock moves in 15.6 ms steps, so a sleep there can end two steps early.
+    assert min(late) > -0.032 and max(late) < 0.2
+    assert min(row["ttft_s"] for row in rows) > 0
     worlds = j3.load(tmp_path)
     assert len(worlds) == 2 and len(worlds[0].arrival) == 30 and set(worlds[0].series.kv) == {0.25}
 
