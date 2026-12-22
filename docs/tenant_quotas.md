@@ -4,6 +4,15 @@ Set `policy_path` in gateway.yaml relative to that file. The policy can include 
 
 An exhausted budget rejects new admissions with HTTP 429 and `Retry-After` in seconds until UTC midnight. In-flight requests can finish above the budget because upstream usage is reported after admission.
 
+## What counts
+
+Limits count what a request makes the GPU do, not how the request is written ([`gateway/demand.py`](../gateway/demand.py)):
+
+- **In-flight limits count generations.** `n: 4`, `best_of: 4` or a list of four prompts takes four slots. A request that needs more slots than the tenant's limit gets 400, because waiting would not help.
+- **The reservation is the whole possible output**: the output cap times the number of generations. The cap is read as vLLM 0.11.1 reads it: `max_tokens` on `/v1/completions` (16 if absent), and `max_completion_tokens`, then `max_tokens`, on a chat. Counts must be whole numbers. `"64"` and `64.0` get 400.
+- **A chat without a cap may fill the model's context**, and only 1 token is reserved for it. Set `default_max_tokens: 2048` (your number) in gateway.yaml to write a cap into such requests. It applies only to tenants with a daily budget or a tokens-per-minute limit.
+- **Hanging up does not make tokens free.** For the same tenants the Gateway asks vLLM to report usage with every piece (`continuous_usage_stats`), so an interrupted request is charged for what was generated so far. Those clients see a `usage` field in every piece. A request dropped before its first piece is not charged tokens, only one request.
+
 ## Per-minute limits
 
 The same policy file can limit how fast a tenant may go:
@@ -14,7 +23,7 @@ tokens_per_minute: {batch: 60000}
 requests_per_minute: {batch: 120}
 ```
 
-Each limit is a bucket that holds one minute's allowance and refills steadily, so a tenant can use a minute's worth at once and then gets the average rate. At admission a request is charged its `max_tokens` (1 if it sets none). When it ends, that is replaced by the prompt and output tokens it really used. A request that turns out larger than the allowance puts the tenant in debt, and its next requests get HTTP 429 with `Retry-After` until the debt has refilled.
+Each limit is a bucket that holds one minute's allowance and refills steadily, so a tenant can use a minute's worth at once and then gets the average rate. At admission a request is charged its [whole possible output](#what-counts). When it ends, that is replaced by the prompt and output tokens it really used. A request that turns out larger than the allowance puts the tenant in debt, and its next requests get HTTP 429 with `Retry-After` until the debt has refilled.
 
 Limits:
 
