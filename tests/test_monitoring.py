@@ -150,7 +150,17 @@ def test_burn_rules(compression, windows, warn, capsys):
     [watchdog] = [rule for rule in rules if rule["alert"] == "Watchdog"]
     assert watchdog["expr"] == "vector(1)"
     burn_rules = [rule for rule in rules if rule["alert"] == "GatewayTTFTBurn"]
-    assert len(rules) == len(burn_rules) + 1
+    slow_rules = [rule for rule in rules if rule["alert"].endswith("Slow")]
+    assert len(rules) == len(burn_rules) + len(slow_rules) + 1
+    expected = [(name, group, severity, metric, target[f"{metric}_p95_s"])
+                for name, severity, metric in (("GatewayTTFTSlow", "page", "ttft"), ("GatewayITLSlow", "ticket", "itl"))
+                for group, target in SLOS["targets"].items()]
+    long, short = max(30, 600 // compression), max(30, 60 // compression)
+    for rule, (name, group, severity, metric, limit) in zip(slow_rules, expected, strict=True):
+        assert rule["alert"] == name and rule["labels"] == {"severity": severity, "group": group}
+        assert rule["expr"].count(f'gateway_{metric}_seconds_bucket{{probe="0",group="{group}",le="{float(limit)}"}}') == 2
+        assert rule["expr"].endswith(">= 10")
+        assert re.findall(r"\[(\d+)s\]", rule["expr"]) == [str(long)] * 2 + [str(short)] * 2 + [str(long)]
 
     tiers = ("page", "ticket", "info")
     targets = SLOS["targets"]

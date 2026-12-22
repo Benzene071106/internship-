@@ -6,8 +6,8 @@ For two people running one service. Names and times are proposals until the team
 
 | Level | Means | Example | Response |
 |---|---|---|---|
-| SEV1 | No tenant can get completions | Every vLLM replica is down | Now. Both people. |
-| SEV2 | At least one tenant misses its SLO or gets errors | `GatewayServerErrors`, `GatewayTTFTBurn`, `GatewayStalled` | Within 15 minutes |
+| SEV1 | No tenant can get completions | `GatewayDown`, or every vLLM replica is down | Now. Both people. |
+| SEV2 | At least one tenant misses its SLO or gets errors | `GatewayServerErrors`, `GatewayTTFTSlow`, `GatewayTTFTBurn`, `GatewayStalled` | Within 15 minutes |
 | SEV3 | Capacity or safety margin lost, users not affected | `GatewayReplicaDown`, a disk filling, audit records dropped | Same working day |
 | SEV4 | Cosmetic or for information | A dashboard panel is empty | When convenient |
 

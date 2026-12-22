@@ -48,10 +48,42 @@ def test_incident_resolves_only_when_all_its_alerts_resolve():
     assert [e for e, _ in book.ingest(payload(alert(status="resolved", fp="a2")))] == ["resolved"]
 
 
-def test_groups_are_separate_incidents_and_watchdog_is_ignored():
-    book = notify.IncidentBook(clock=Clock())
+def test_groups_are_separate_incidents_without_joining_and_watchdog_is_ignored():
+    book = notify.IncidentBook(clock=Clock(), join_s=0)
     events = book.ingest(payload(alert(group="A"), alert(group="B", fp="b"), alert(name="Watchdog", fp="w")))
     assert sorted(i.group for _, i in events) == ["A", "B"]
+
+
+def test_groups_hit_by_the_same_fault_share_one_incident_and_later_ones_do_not(tmp_path):
+    clock = Clock()
+
+    def start():
+        return notify.IncidentBook(clock=clock, join_s=600, state=tmp_path / "state.sqlite")
+    book = start()
+    (event, first), = book.ingest(payload(alert(group="A"), alert(group="B", fp="b"), alert(name="Other", group="B", fp="o")))[:1]
+    assert event == "opened" and first.groups == ["A", "B"] and len(book.open_incidents()) == 2
+    subject, text = notify.render("opened", first)
+    assert subject == "[INCIDENT OPEN] SLOBurnFast - A and 1 more" and "Groups: A, B" in text
+    clock.t += 300
+    assert book.ingest(payload(alert(group="C", fp="c"))) == [] and first.groups == ["A", "B", "C"]
+    assert [entry["event"] for entry in first.timeline] == ["opened", "also affects B", "also affects C"]
+    book = start()  # The merged incident survives a restart as one.
+    assert len(book.open_incidents()) == 2 and book.lookup(first.id).groups == ["A", "B", "C"]
+    clock.t += 301
+    (event, second), = book.ingest(payload(alert(group="D", fp="d")))
+    assert event == "opened" and second.groups == ["D"]  # A fault that starts later must page.
+    assert book.ingest(payload(alert(group="A", status="resolved"), alert(group="B", fp="b", status="resolved"))) == []
+    (event, closed), = book.ingest(payload(alert(group="C", fp="c", status="resolved")))
+    assert event == "resolved" and closed.id == first.id
+    assert [incident.groups for incident in book.open_incidents() if incident.alertname == "SLOBurnFast"] == [["D"]]
+    assert book.ingest(payload(alert(group="B", fp="b2"))) == [] and second.groups == ["D", "B"]  # Joins the newer one.
+
+
+def test_a_joining_group_with_a_higher_severity_notifies():
+    book = notify.IncidentBook(clock=Clock())
+    book.ingest(payload(alert(group="A")))
+    (event, incident), = book.ingest(payload(alert(group="B", fp="b", severity="page")))
+    assert event == "escalated" and incident.severity == "page" and incident.groups == ["A", "B"]
 
 
 def test_render_contains_the_facts():
@@ -85,7 +117,7 @@ def test_retries_then_succeeds_and_failure_never_raises():
 
 def test_rate_limit_counts_suppressed_and_mentions_them():
     clock, rec = Clock(), Recorder()
-    notifier = notify.Notifier([rec], notify.IncidentBook(clock=clock), max_per_minute=2, clock=clock)
+    notifier = notify.Notifier([rec], notify.IncidentBook(clock=clock, join_s=0), max_per_minute=2, clock=clock)
     asyncio.run(notifier.handle(payload(*[alert(group=f"g{i}", fp=f"f{i}") for i in range(5)])))
     assert len(rec.sent) == 2 and notifier.suppressed == 3
     clock.t += 61

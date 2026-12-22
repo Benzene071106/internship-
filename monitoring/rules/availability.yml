@@ -4,6 +4,20 @@
 groups:
   - name: availability
     rules:
+      - alert: GatewayDown
+        # The other gateway rules go silent when the gateway does, because their series disappear.
+        # An average also catches a crash loop. A restart of about 45 s stays quiet. "absent" covers a deleted pod.
+        expr: >
+          (avg_over_time(up{job="gateway"}[2m]) < 0.6)
+          or
+          absent_over_time(up{job="gateway"}[2m])
+        for: 30s
+        labels:
+          severity: page
+        annotations:
+          summary: "The Gateway does not answer. No tenant can send requests."
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayDown.md
+
       - alert: GatewayServerErrors
         # HTTP 5xx only: 429 cap/quota rejections and client disconnects are excluded.
         expr: >
@@ -17,18 +31,41 @@ groups:
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayServerErrors.md
 
       - alert: GatewayStalled
-        # Requests are in flight but none completed successfully for 2 minutes.
-        # Catches a hung backend long before the 600 s gateway timeout returns 504s.
+        # Requests are in flight but vLLM has sent nothing for them for 2 minutes. A long generation keeps
+        # sending pieces, so it is not a stall. Fires long before the 600 s gateway timeout returns 504s.
         expr: >
           (sum by (group) (gateway_inflight) > 0)
           unless
-          (sum by (group) (rate(gateway_completed_requests_total{probe="0"}[2m])) > 0)
+          (sum by (group) (rate(gateway_upstream_chunks_total[2m])) > 0)
         for: 1m
         labels:
           severity: page
         annotations:
-          summary: "{{ $labels.group }}: requests in flight but none completed for 2 minutes"
+          summary: "{{ $labels.group }}: requests in flight but no output from vLLM for 2 minutes"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
+
+      - alert: VLLMStalled
+        # Catches one hung replica of several, which GatewayStalled cannot see while the others answer.
+        expr: >
+          (min_over_time(vllm:num_requests_running[2m]) > 0)
+          and
+          (rate(vllm:generation_tokens_total[2m]) == 0)
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "vLLM on {{ $labels.instance }} has requests running but has produced no token for 2 minutes"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
+
+      - alert: ScrapeTargetDown
+        # When a source of metrics dies, every alert built on it goes silent.
+        expr: up{job!="gateway"} == 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Prometheus cannot read {{ $labels.job }} on {{ $labels.instance }}: its alerts are blind"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/ScrapeTargetDown.md
 
       - alert: GatewayAuditDropping
         expr: (increase(gateway_audit_dropped_total[5m]) > 0) or (increase(gateway_audit_rotation_failures_total[5m]) > 0)

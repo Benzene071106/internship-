@@ -211,6 +211,8 @@ class Gateway:
                              | set(config.tokens_per_minute) | set(config.requests_per_minute))
         self.inflight_by_probe = Gauge("gateway_inflight_by_probe", "In-flight requests by group and probe",
                                        ("group", "probe"), registry=self.registry)
+        self.progress = Counter("gateway_upstream_chunks_total", "Response pieces received from vLLM, by group",
+                                ("group",), registry=self.registry)
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
                               registry=self.registry)
 
@@ -383,6 +385,7 @@ class Gateway:
             record["otel_trace_id"] = spans.otel_trace_id
         inflight = self.inflight.labels(self.metric_group(group))
         inflight.inc()
+        progress = self.progress.labels(self.metric_group(group))
         group_inflight = self.inflight_by_probe.labels(self.metric_group(group), probe)
         group_inflight.inc()
         requested_max = None
@@ -459,6 +462,7 @@ class Gateway:
                 done = False
                 saw_choice = False
                 async for chunk in upstream.content.iter_any():
+                    progress.inc()
                     received = perf_counter()
                     if streaming:
                         if downstream is None:

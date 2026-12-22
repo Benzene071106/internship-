@@ -48,6 +48,16 @@ LANES = (
     (Event("one-long-generation", "none"), Event("gpu-critical-xid", "page"), Event("traffic-triples", "none"),
      Event("one-replica-lost", "ticket")),
 )
+# Written together with the changes to the rules after run 1. They cover faults that LANES does not have.
+NEW_LANES = (
+    (Event("gateway-restart-40-s", "none"), Event("one-replica-hangs", "page"), Event("long-non-streaming-answer", "none"),
+     Event("one-tenant-slow", "page", 600)),
+    (Event("invalid-requests", "none"), Event("vllm-crash-loop", "page"), Event("slow-night-trickle", "none", 600),
+     Event("errors-for-one-tenant", "page")),
+    (Event("just-inside-the-target", "none", 600), Event("gateway-crash-loop", "page"), Event("gpu-exporter-dies", "ticket", 480),
+     Event("tokens-come-slowly", "ticket", 600)),
+)
+PLANS = {"original": LANES, "new": NEW_LANES}
 
 
 class Server:
@@ -74,23 +84,28 @@ class Server:
 class Replica:
     def __init__(self, seed):
         self.random = random.Random(seed)
-        self.mode, self.kv, self.running = "ok", 0.3, 0
+        self.mode, self.kv, self.running, self.tokens = "ok", 0.3, 0, 0
+        self.only = None  # The one tenant that the mode applies to.
 
     def app(self):
         async def complete(request):
             body = await request.json()
             self.running += 1
+
+            def mode():
+                return self.mode if self.only in (None, body.get("scorecard_tenant")) else "ok"
             try:
-                if self.mode == "error" and self.random.random() < 0.3:
+                if mode() == "error" and self.random.random() < 0.3:
                     return web.json_response({"error": {"message": "injected"}}, status=500)
-                while self.mode == "hang":
+                while mode() == "hang":
                     await asyncio.sleep(0.2)
-                await asyncio.sleep(8 if self.mode == "slow" else self.random.uniform(0.05, 0.25))
+                await asyncio.sleep({"slow": 8, "near": 2.5}.get(mode()) or self.random.uniform(0.05, 0.25))
                 response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
                 await response.prepare(request)
-                for _ in range(body.get("scorecard_seconds", 0) + 1):
+                for _ in range((body.get("scorecard_seconds") or 3 * (mode() == "trickle")) + 1):
                     await response.write(b'data: {"choices":[{"index":0,"text":"x"}]}\n\n')
-                    if body.get("scorecard_seconds"):
+                    self.tokens += 1
+                    if body.get("scorecard_seconds") or mode() == "trickle":
                         await asyncio.sleep(1)
                 await response.write(b'data: {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":4}}\n\ndata: [DONE]\n\n')
                 return response
@@ -102,7 +117,7 @@ class Replica:
 
         async def metrics(_):
             return web.Response(text=f"vllm:num_requests_running {self.running}\nvllm:num_requests_waiting 0\n"
-                                     f"vllm:kv_cache_usage_perc {self.kv}\n")
+                                     f"vllm:kv_cache_usage_perc {self.kv}\nvllm:generation_tokens_total {self.tokens}\n")
         app = web.Application()
         app.router.add_post("/v1/completions", complete)
         app.router.add_get("/health", health)
@@ -153,7 +168,7 @@ class Lane:
         self.replicas = [Replica(self.seed + n) for n in range(2)]
         self.backends = [Server(replica.app) for replica in self.replicas]
         self.gpu = Gpu()
-        exporter = Server(self.gpu.app)
+        self.exporter = exporter = Server(self.gpu.app)
         urls = tuple(f"http://{backend.address}" for backend in self.backends)
         config = replace(load_config(ROOT / "configs/gateway.yaml"), upstream_url=urls[0], upstream_urls=urls, timeout_s=600,
                          group_limits={"batch": 2}, log_path=self.folder / "gateway.jsonl")
@@ -192,11 +207,12 @@ class Lane:
         await until(lambda: get(self.client, self.prom + "/-/ready"), timeout=90)
         await until(lambda: get(self.client, f"http://127.0.0.1:{am}/-/ready"), timeout=90)
 
-    async def request(self, tenant, seconds=0, wait=30.0):
+    async def request(self, tenant, seconds=0, wait=30.0, **extra):
         start = time()
         try:
             async with self.client.post(f"http://{self.gateway.address}/v1/completions", headers={"X-Group": tenant},
-                                        json={"prompt": "x", "max_tokens": 4, "scorecard_seconds": seconds},
+                                        json={"prompt": "x", "max_tokens": 4, "stream": True, "scorecard_seconds": seconds,
+                                              "scorecard_tenant": tenant, **extra},
                                         timeout=aiohttp.ClientTimeout(total=wait)) as reply:
                 await reply.read()
                 status = reply.status
@@ -215,9 +231,16 @@ class Lane:
 
     async def inject(self, event):
         """Hold the event for its whole length, then undo it."""
-        def modes(mode):
+        def modes(mode, only=None):
             for replica in self.replicas:
-                replica.mode = mode
+                replica.mode, replica.only = mode, only
+
+        async def flap(servers, up, down):
+            while remaining():
+                await asyncio.gather(*(server.stop() for server in servers))
+                await asyncio.sleep(min(down, remaining()))
+                await asyncio.gather(*(server.start() for server in servers))
+                await asyncio.sleep(min(up, remaining()))
         name, end = event.name, asyncio.get_running_loop().time() + event.seconds
         remaining = lambda: max(0, end - asyncio.get_running_loop().time())  # noqa: E731
         if name in ("errors-30-percent", "hang", "slow-first-token"):
@@ -257,12 +280,38 @@ class Lane:
                 for replica in self.replicas:
                     replica.kv = round(start + (0.97 - start) * (1 - remaining() / event.seconds), 4)
                 await asyncio.sleep(min(5, remaining()))
+        elif name == "gateway-restart-40-s":
+            await self.gateway.stop()
+            await asyncio.sleep(min(40, remaining()))
+            await self.gateway.start()
+        elif name == "one-replica-hangs":
+            self.replicas[1].mode = "hang"
+        elif name == "long-non-streaming-answer":
+            self.spawn(self.request("research", seconds=max(1, int(event.seconds * 0.8)), wait=event.seconds, stream=False))
+        elif name in ("one-tenant-slow", "errors-for-one-tenant"):
+            modes("slow" if name == "one-tenant-slow" else "error", TENANTS[1])
+        elif name == "invalid-requests":
+            while remaining():
+                await asyncio.gather(*(self.request(TENANTS[0], stream="yes") for _ in range(5)), asyncio.sleep(1))
+        elif name == "vllm-crash-loop":
+            await flap(self.backends, up=20, down=40)
+        elif name == "gateway-crash-loop":
+            await flap([self.gateway], up=20, down=40)
+        elif name == "slow-night-trickle":
+            modes("slow")
+            self.rate = 1 / 120
+        elif name == "just-inside-the-target":
+            modes("near")
+        elif name == "gpu-exporter-dies":
+            await self.exporter.stop()
+        elif name == "tokens-come-slowly":
+            modes("trickle")
         await asyncio.sleep(remaining())
         modes("ok")
         self.rate, self.patience = 1.0, 1.0
         for replica in self.replicas:
             replica.kv = 0.3
-        for server in (self.gateway, *self.backends):
+        for server in (self.gateway, self.exporter, *self.backends):
             if server.runner is None:
                 await server.start()
 
@@ -287,7 +336,9 @@ class Lane:
         if self.notifications.is_file():
             for line in self.notifications.read_text(encoding="utf-8").splitlines():
                 row = json.loads(line)
-                if row["subject"].startswith("[INCIDENT OPEN]"):
+                # An open ticket that becomes a page wakes a person too.
+                if row["subject"].startswith("[INCIDENT OPEN]") or (row["subject"].startswith("[INCIDENT ESCALATED]")
+                                                                    and row["incident"]["severity"] in ("page", "critical")):
                     opened.append({"at": row["notified_at"], "alert": row["incident"]["alertname"],
                                    "group": row["incident"]["group"], "severity": row["incident"]["severity"]})
         first = timeline[0]["start"]
@@ -354,21 +405,25 @@ def markdown(result, events, stray):
 
 async def main(args):
     args.out.mkdir(parents=True)
+    plans = [(plan, events) for plan in args.plan for events in PLANS[plan]]
     lanes = await asyncio.gather(*(Lane(args.out / f"lane{seed}", seed).run(events, args.prometheus, args.alertmanager, args.scale)
-                                   for seed, events in enumerate(LANES, 1)))
-    result, events, stray = score(lanes, GRACE_S * args.scale)
-    result["scale"] = args.scale
-    if args.scale != 1:
-        result["valid"], result["verdict"] = False, "NOT SCORED"
-    (args.out / "scorecard.json").write_text(json.dumps({"result": result, "events": events, "outside_events": stray, "lanes": lanes},
-                                                        indent=1) + "\n", encoding="utf-8")
-    (args.out / "scorecard.md").write_text(markdown(result, events, stray), encoding="utf-8")
-    print(markdown(result, events, stray))
+                                   for seed, (_, events) in enumerate(plans, 1)))
+    for plan in args.plan:  # Each plan has its own score.
+        mine = [lane for lane, (name, _) in zip(lanes, plans) if name == plan]
+        result, events, stray = score(mine, GRACE_S * args.scale)
+        result["scale"] = args.scale
+        if args.scale != 1:
+            result["valid"], result["verdict"] = False, "NOT SCORED"
+        (args.out / f"{plan}.json").write_text(json.dumps({"result": result, "events": events, "outside_events": stray, "lanes": mine},
+                                                          indent=1) + "\n", encoding="utf-8")
+        (args.out / f"{plan}.md").write_text(markdown(result, events, stray), encoding="utf-8")
+        print(f"## {plan}\n\n{markdown(result, events, stray)}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--plan", nargs="+", choices=PLANS, default=list(PLANS))
     parser.add_argument("--scale", type=float, default=1.0, help="shorten the timeline to test the harness; such a run scores nothing")
     parser.add_argument("--prometheus", default=shutil.which("prometheus"))
     parser.add_argument("--alertmanager", default=shutil.which("alertmanager"))

@@ -64,6 +64,11 @@ class Incident:
     overdue: bool = False
     timeline: list = field(default_factory=list)
     seen_alerts: set = field(default_factory=set)
+    also_affects: list = field(default_factory=list)  # Groups that joined after the first one.
+
+    @property
+    def groups(self):
+        return [self.group, *self.also_affects]
 
     def as_row(self):
         return {**asdict(self), "fingerprints": sorted(self.fingerprints), "seen_alerts": sorted(self.seen_alerts)}
@@ -75,7 +80,7 @@ class Incident:
 
     def as_dict(self):
         return {"id": self.id, "acked_at": self.acked_at, "assignee": self.assignee,
-                "runbook_url": self.runbook_url, "timeline": self.timeline, "alertname": self.alertname, "group": self.group, "severity": self.severity,
+                "runbook_url": self.runbook_url, "timeline": self.timeline, "alertname": self.alertname, "group": self.group, "groups": self.groups, "severity": self.severity,
                 "status": self.status, "opened_at": _iso(self.opened_at),
                 "resolved_at": _iso(self.resolved_at) if self.resolved_at else None,
                 "alerts": len(self.fingerprints), "summary": self.summary}
@@ -88,12 +93,13 @@ def _iso(ts):
 class IncidentBook:
     """Pure incident state machine; the clock is injectable for tests."""
 
-    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None, state=None):
+    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None, state=None, join_s=600):
         self.reminder_s = reminder_s
         self.clock = clock
         self.incidents: dict[tuple, Incident] = {}
         self.by_id = {}
         self.escalate_after_s = escalate_after_s
+        self.join_s = join_s
         self.postmortems = Path(postmortems) if postmortems is not None else None
         self.registry = CollectorRegistry()
         self.mtta = Histogram("incident_mtta_seconds", "Time from opening to first acknowledgement",
@@ -110,8 +116,9 @@ class IncidentBook:
             except (TypeError, KeyError, ValueError) as error:  # A row from an incompatible version.
                 self.store.failed("read", error)
                 continue
-            self.by_id.pop(getattr(self.incidents.get(incident.key), "id", None), None)
-            self.incidents[incident.key] = self.by_id[incident.id] = incident
+            for group in incident.groups:
+                self.incidents[incident.alertname, group] = incident
+        self.by_id = {incident.id: incident for incident in self.incidents.values()}
 
     def save(self, *incidents):
         if self.store:
@@ -148,7 +155,7 @@ class IncidentBook:
             self.postmortems.mkdir(parents=True, exist_ok=True)
             lines = [f"# Incident {incident.id}", "", "## Timeline", ""]
             lines.extend(f"- {_iso(e['ts'])} {e['event']} ({e['who']})" for e in timeline)
-            lines.extend(["", "## Alerts", "", f"- {incident.alertname} ({incident.group})",
+            lines.extend(["", "## Alerts", "", f"- {incident.alertname} ({', '.join(incident.groups)})",
                           *[f"- {fp}" for fp in sorted(incident.seen_alerts)],
                           "", "## Summary", "", incident.summary or "No summary supplied.",
                           "", "## Resolver note", "", note or "No resolver note supplied.", ""])
@@ -206,7 +213,17 @@ class IncidentBook:
             if incident and incident.status == "resolved" and fingerprint in incident.fingerprints:
                 continue
             if incident is None or incident.status == "resolved":
-                incident = Incident(key, name, key[1], severity, now, now, summary, {fingerprint})
+                # One fault often hits every tenant at once. A group that starts to fail soon after the first joins its
+                # incident. Later ones open their own, so that a second fault is never hidden by the first.
+                first = next((open_one for open_one in self.open_incidents()
+                              if open_one.alertname == name and now - open_one.opened_at < self.join_s), None)
+                if first:
+                    self.incidents[key] = incident = first
+                    if key[1] not in first.groups:
+                        first.also_affects.append(key[1])
+                    first.timeline.append(dict(event=f"also affects {key[1]}", ts=now, who="Alertmanager"))
+            if incident is None or incident.status == "resolved":
+                incident = Incident(key, name, key[1], severity, now, now, summary, {fingerprint}, last_notified=now)
                 self.incidents[key] = incident
                 self.by_id[incident.id] = touched[incident.id] = incident
                 incident.timeline.append(dict(event="opened", ts=now, who="Alertmanager"))
@@ -214,6 +231,7 @@ class IncidentBook:
                 incident.runbook_url = str(annotations.get("runbook_url", ""))
                 events.append(("opened", incident))
                 continue
+            touched[incident.id] = incident
             incident.fingerprints.add(fingerprint)
             incident.seen_alerts.add(fingerprint)
             incident.last_seen = now
@@ -230,14 +248,14 @@ class IncidentBook:
         return events
 
     def open_incidents(self):
-        return [i for i in self.incidents.values() if i.status == "open"]
+        return [i for i in {i.id: i for i in self.incidents.values()}.values() if i.status == "open"]
 
 
 def render(event, incident, dashboard_url=""):
     tag = {"opened": "INCIDENT OPEN", "escalated": "INCIDENT ESCALATED",
            "still open": "INCIDENT STILL OPEN", "resolved": "RESOLVED"}[event]
     lines = [f"[{tag}] {incident.alertname} ({incident.severity})",
-             f"Group: {incident.group}",
+             f"{'Groups' if incident.also_affects else 'Group'}: {', '.join(incident.groups)}",
              f"Since: {_iso(incident.opened_at)}"]
     if incident.resolved_at:
         minutes = (incident.resolved_at - incident.opened_at) / 60
@@ -248,7 +266,8 @@ def render(event, incident, dashboard_url=""):
         lines.append(f"Runbook: {incident.runbook_url}")
     if dashboard_url:
         lines.append(f"Dashboard: {dashboard_url}")
-    return f"[{tag}] {incident.alertname} - {incident.group}", "\n".join(lines)
+    more = f" and {len(incident.also_affects)} more" if incident.also_affects else ""
+    return f"[{tag}] {incident.alertname} - {incident.group}{more}", "\n".join(lines)
 
 
 class FileChannel:
@@ -484,7 +503,8 @@ def make_notifier(config):
     return Notifier(build_channels(config), IncidentBook(float(config.get("reminder_minutes", 60)) * 60,
                     escalate_after_s=float(config.get("escalate_after_s", 300)),
                     postmortems=config.get("postmortems", "out/postmortems"),
-                    state=config.get("state", "out/incidents.sqlite")),
+                    state=config.get("state", "out/incidents.sqlite"),
+                    join_s=float(config.get("join_minutes", 10)) * 60),
                     config.get("dashboard_url", ""), int(config.get("max_per_minute", 10)))
 
 

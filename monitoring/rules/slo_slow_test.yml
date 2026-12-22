@@ -1,0 +1,61 @@
+# The rules here are rendered for 60x replay: both windows are 30 s long, and 10 requests in 30 s are the minimum.
+rule_files:
+  - slo_burn.C60.yml
+
+evaluation_interval: 5s
+
+tests:
+  # 1 request per second. All are slow from 1m to 2m, then all are fast again.
+  - interval: 5s
+    input_series:
+      - series: 'gateway_ttft_seconds_count{group="GPT-4-API log",probe="0"}'
+        values: '0+5x48'
+      - series: 'gateway_ttft_seconds_bucket{group="GPT-4-API log",probe="0",le="5.0"}'
+        values: '0+5x12 60x11 65+5x23'
+    alert_rule_test:
+      - {eval_time: 1m, alertname: GatewayTTFTSlow, exp_alerts: []}
+      - eval_time: 1m30s
+        alertname: GatewayTTFTSlow
+        exp_alerts:
+          - exp_labels: {severity: page, group: GPT-4-API log}
+            exp_annotations:
+              summary: "GPT-4-API log: more than half of requests miss the 5 s first-token target"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
+      - {eval_time: 3m, alertname: GatewayTTFTSlow, exp_alerts: []}
+
+  # 40% slow: the error-budget rules judge that, not this page.
+  - interval: 5s
+    input_series:
+      - series: 'gateway_ttft_seconds_count{group="GPT-4-API log",probe="0"}'
+        values: '0+10x36'
+      - series: 'gateway_ttft_seconds_bucket{group="GPT-4-API log",probe="0",le="5.0"}'
+        values: '0+6x36'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: GatewayTTFTSlow, exp_alerts: []}
+
+  # All slow, but only 6 requests in 30 s: too few to wake a person.
+  - interval: 5s
+    input_series:
+      - series: 'gateway_ttft_seconds_count{group="GPT-4-API log",probe="0"}'
+        values: '0+1x36'
+      - series: 'gateway_ttft_seconds_bucket{group="GPT-4-API log",probe="0",le="5.0"}'
+        values: '0x36'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: GatewayTTFTSlow, exp_alerts: []}
+
+  # Tokens arrive too slowly for every request: a ticket, not a page.
+  - interval: 5s
+    input_series:
+      - series: 'gateway_itl_seconds_count{group="GPT-4-API log",probe="0"}'
+        values: '0+5x36'
+      - series: 'gateway_itl_seconds_bucket{group="GPT-4-API log",probe="0",le="0.1"}'
+        values: '0x36'
+    alert_rule_test:
+      - {eval_time: 2m, alertname: GatewayTTFTSlow, exp_alerts: []}
+      - eval_time: 2m
+        alertname: GatewayITLSlow
+        exp_alerts:
+          - exp_labels: {severity: ticket, group: GPT-4-API log}
+            exp_annotations:
+              summary: "GPT-4-API log: more than half of requests miss the 0.1 s inter-token target"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
