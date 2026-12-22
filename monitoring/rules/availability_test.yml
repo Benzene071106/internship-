@@ -156,3 +156,51 @@ tests:
             exp_annotations:
               summary: "vLLM replica unhealthy is refusing connections or failing its health check"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayReplicaDown.md
+
+  - interval: 15s
+    input_series:
+      - series: 'nvml_xid_errors_total{instance="xid",kind="critical"}'
+        values: '0x20 1x60'
+      - series: 'nvml_xid_errors_total{instance="cleanup",kind="informational"}'
+        values: '0+1x80'
+      - series: 'nvml_xid_errors_total{instance="app",kind="other"}'
+        values: '0x20 1x60'
+      - series: 'nvml_ecc_errors_total{instance="ecc",type="uncorrected"}'
+        values: '3x20 4x60'
+      - series: 'nvml_ecc_errors_total{instance="old-ecc",type="uncorrected"}'
+        values: '3x80'
+      - series: 'nvml_ecc_errors_total{instance="corrected",type="corrected"}'
+        values: '0+1x80'
+      - series: 'nvml_gpu_readable{instance="lost"}'
+        values: '1x20 0x60'
+      - series: 'nvml_gpu_readable{instance="blip"}'
+        values: '1x20 0 1x59'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: GPUHardwareError, exp_alerts: []}
+      - {eval_time: 5m, alertname: GPUDriverError, exp_alerts: []}
+      - eval_time: 5m30s
+        alertname: GPUHardwareError
+        exp_alerts:
+          - exp_labels: {instance: xid, severity: page}
+            exp_annotations:
+              summary: "The GPU reported a hardware error: check nvml_last_xid and the ECC counters"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GPUHardwareError.md
+          - exp_labels: {instance: ecc, severity: page}
+            exp_annotations:
+              summary: "The GPU reported a hardware error: check nvml_last_xid and the ECC counters"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GPUHardwareError.md
+      - eval_time: 5m30s
+        alertname: GPUDriverError
+        exp_alerts:
+          - exp_labels: {instance: app, severity: ticket}
+            exp_annotations:
+              summary: "The GPU driver reported an XID error: check nvml_last_xid"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GPUHardwareError.md
+      - eval_time: 6m30s
+        alertname: GPUUnreadable
+        exp_alerts:
+          - exp_labels: {instance: lost, severity: page}
+            exp_annotations:
+              summary: "NVML can no longer read the GPU"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GPUHardwareError.md
+      - {eval_time: 18m, alertname: GPUHardwareError, exp_alerts: []}

@@ -1,5 +1,6 @@
 """Sample the assigned GPU once per interval, independently of scrapes."""
 import os
+import sys
 import time
 
 from prometheus_client import REGISTRY, start_http_server
@@ -9,6 +10,10 @@ from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 REASONS = ("gpu_idle", "applications_clocks_setting", "sw_power_cap", "hw_slowdown",
            "sync_boost", "sw_thermal_slowdown", "hw_thermal_slowdown",
            "hw_power_brake_slowdown", "display_clock_setting")
+# NVIDIA's health checks rate these four as critical: https://docs.nvidia.com/health-validation/reference/checks/xid
+# 48 uncorrectable memory error, 64 failed row remap, 79 GPU fell off the bus, 95 uncontained memory error.
+CRITICAL_XIDS = {48, 64, 79, 95}
+INFORMATIONAL_XIDS = {45}  # Cleanup of a stopped process. Normal on a shared GPU.
 
 
 class Snapshot:
@@ -16,13 +21,61 @@ class Snapshot:
         self.n = nvml
         self.device = device
         self.metrics = ()
+        self.events = None
+        self.xids, self.last_xid = {}, 0
+        self.readable = True
 
     def collect(self):
         return iter(self.metrics)
 
+    def watch_xids(self):
+        """Count the driver's XID error events from now on. NVML does not report earlier ones."""
+        n = self.n
+        try:
+            events = n.nvmlEventSetCreate()
+            n.nvmlDeviceRegisterEvents(self.device, n.nvmlEventTypeXidCriticalError, events)
+        except n.NVMLError as error:
+            print(f"nvml_exporter: XID events unavailable ({type(error).__name__})", file=sys.stderr, flush=True)
+            return
+        self.events = events
+        # Every kind starts at 0, so that the first error already counts as an increase.
+        self.xids = {"critical": 0, "informational": 0, "other": 0}
+
+    def xid_metrics(self):
+        n = self.n
+        while self.events is not None:
+            try:
+                xid = int(n.nvmlEventSetWait_v2(self.events, 0).eventData)
+            except n.NVMLError_Timeout:
+                break
+            except n.NVMLError:  # The device is gone. Keep reporting what was counted.
+                self.events = None
+                break
+            kind = "critical" if xid in CRITICAL_XIDS else "informational" if xid in INFORMATIONAL_XIDS else "other"
+            self.xids[kind] += 1
+            self.last_xid = xid
+        if not self.xids:
+            return []
+        errors = CounterMetricFamily("nvml_xid_errors", "XID errors since the exporter started", labels=["kind"])
+        for kind, count in self.xids.items():
+            errors.add_metric([kind], count)
+        return [errors, GaugeMetricFamily("nvml_last_xid", "Most recent XID code, or 0", value=self.last_xid)]
+
+    def update(self):
+        """Refresh without exiting. A lost GPU must stay visible as nvml_gpu_readable 0 with its last XID."""
+        try:
+            self.refresh()
+            self.readable = True
+        except self.n.NVMLError as error:
+            if self.readable:  # Log the change, not every two-second sample.
+                print(f"nvml_exporter: GPU not readable ({type(error).__name__})", file=sys.stderr, flush=True)
+            self.readable = False
+            self.metrics = (GaugeMetricFamily("nvml_gpu_readable", "1 while NVML can read the GPU", value=0),
+                            *self.xid_metrics())
+
     def refresh(self):
         n, gpu = self.n, self.device
-        metrics = []
+        metrics = [GaugeMetricFamily("nvml_gpu_readable", "1 while NVML can read the GPU", value=1), *self.xid_metrics()]
         specs = (
             ("sm_clock_mhz", n.nvmlDeviceGetClockInfo, (n.NVML_CLOCK_SM,), 1),
             ("memory_clock_mhz", n.nvmlDeviceGetClockInfo, (n.NVML_CLOCK_MEM,), 1),
@@ -65,12 +118,13 @@ def main():
         device = (n.nvmlDeviceGetHandleByIndex(int(selector)) if selector.isdecimal()
                   else n.nvmlDeviceGetHandleByUUID(selector))
         snapshot = Snapshot(n, device)
-        snapshot.refresh()
+        snapshot.watch_xids()
+        snapshot.refresh()  # Unlike update(), this fails at start-up if the GPU cannot be read.
         REGISTRY.register(snapshot)
         start_http_server(9400, addr="127.0.0.1")
         while True:
             time.sleep(2)
-            snapshot.refresh()
+            snapshot.update()
     finally:
         n.nvmlShutdown()
 

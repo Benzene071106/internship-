@@ -63,6 +63,78 @@ def test_nvml_snapshot():
     assert 'type="uncorrected"' not in metrics
 
 
+class FaultyNVML(FakeNVML):
+    class NVMLError(Exception):
+        pass
+
+    class NVMLError_Timeout(NVMLError):
+        pass
+
+    class NVMLError_GpuIsLost(NVMLError):
+        pass
+    nvmlEventTypeXidCriticalError = 8
+
+    def __init__(self, supported=True):
+        self.pending, self.lost, self.supported = [], False, supported
+
+    def nvmlEventSetCreate(self):
+        return "events"
+
+    def nvmlDeviceRegisterEvents(self, device, kinds, events):
+        assert (kinds, events) == (8, "events")
+        if not self.supported:
+            raise self.NVMLError()
+
+    def nvmlEventSetWait_v2(self, events, timeout):
+        assert timeout == 0  # A wait here would delay the next sample.
+        if self.pending:
+            return SimpleNamespace(eventData=self.pending.pop(0))
+        raise self.NVMLError_GpuIsLost() if self.lost else self.NVMLError_Timeout()
+
+    def nvmlDeviceGetMemoryInfo(self, device):
+        if self.lost:
+            raise self.NVMLError_GpuIsLost()
+        return super().nvmlDeviceGetMemoryInfo(device)
+
+
+def nvml_values(snapshot):
+    return {(sample.name, *sample.labels.values()): sample.value for family in snapshot.collect() for sample in family.samples}
+
+
+def test_xid_errors_are_counted_by_kind_and_survive_a_lost_gpu(capsys):
+    nvml = FaultyNVML()
+    snapshot = Snapshot(nvml, object())
+    snapshot.watch_xids()
+    snapshot.update()
+    values = nvml_values(snapshot)
+    assert [values["nvml_xid_errors_total", kind] for kind in ("critical", "informational", "other")] == [0, 0, 0]
+    assert values["nvml_last_xid",] == 0 and values["nvml_gpu_readable",] == 1
+
+    nvml.pending = [13, 45, 45, 48]
+    snapshot.update()
+    values = nvml_values(snapshot)
+    assert [values["nvml_xid_errors_total", kind] for kind in ("critical", "informational", "other")] == [1, 2, 1]
+    assert values["nvml_last_xid",] == 48
+
+    nvml.pending, nvml.lost = [79], True
+    for _ in range(2):
+        snapshot.update()
+        values = nvml_values(snapshot)
+        assert values["nvml_gpu_readable",] == 0 and values["nvml_last_xid",] == 79
+        assert values["nvml_xid_errors_total", "critical"] == 2
+        assert ("nvml_memory_used_bytes",) not in values  # No stale readings.
+    assert capsys.readouterr().err.count("GPU not readable (NVMLError_GpuIsLost)") == 1
+
+
+def test_exporter_works_where_xid_events_are_not_allowed(capsys):
+    snapshot = Snapshot(FaultyNVML(supported=False), object())
+    snapshot.watch_xids()
+    snapshot.update()
+    values = nvml_values(snapshot)
+    assert values["nvml_gpu_readable",] == 1 and not any("xid" in name for name, *_ in values)
+    assert "XID events unavailable" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(("compression", "windows", "warn"), [
     (1, [(3600, 300), (21600, 1800), (259200, 21600)], False),
     (60, [(60, 30), (360, 30), (4320, 360)], True),

@@ -45,7 +45,7 @@ def test_gate_matches_the_launcher():
 def test_rules_are_well_formed_and_use_live_metrics():
     rules = cloud_rules.build("folder", "ds")
     names = [r["title"] for r in rules]
-    assert len(names) == len(set(names)) == 10
+    assert len(names) == len(set(names)) == 12
     assert {"HostDiskWillFillIn4h", "HostMemoryWillExhaustIn1h"} <= set(names)
     for rule in rules:
         query, threshold = rule["data"]
