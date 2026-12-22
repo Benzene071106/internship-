@@ -188,6 +188,10 @@ Add a replacement key before retiring the old one. Lifecycle timestamps use an e
 
 Keep `/metrics` and `/health` on a private network. These endpoints do not require a tenant key. Authenticated quota recovery uses only request records written in authenticated mode. When switching from `auth: off` to `auth: required`, the gateway ignores earlier unauthenticated usage rows. That day's budgets reset once for tenants with only unauthenticated usage. `OPS_API_KEY` remains the separate upstream vLLM credential.
 
+## Operating it
+
+[Readiness checklist](docs/readiness.md) · [On-call guide](docs/on_call.md) · [Threat model](docs/threat_model.md) · [Architecture decisions](docs/architecture_decisions.md) · [Several replicas and Kubernetes](docs/kubernetes.md)
+
 ## Ops Console authentication
 
 Set `OPS_CONSOLE_KEYS_FILE` to a private, read-only file provisioned outside the repository. Each nonblank line is `<role> <tenant-or-dash> <sha256hex>`. Use a dash for access across tenants. `python -m console.keys new operator --file <path>` prints a new key once and appends its digest line (`--tenant <name>` limits it to one tenant). Keep plaintext keys out of the file and logs. The Compose demo is the exception: it prints a throwaway key to its own container log. Without a configured key file, protected routes deny access.
