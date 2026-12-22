@@ -48,3 +48,12 @@ def test_refuses_a_load_that_makes_no_sense(load):
 def test_band_verdict(measured, verdict):
     cells = [{"shape": (1024, 448), "level": 151, "actual_p95_s": measured * f1_sim.predict(1024, 448, concurrency=151).p95_s}] * 25
     assert scorer.score({"tier": "F", "cells": cells}, 443_536)["verdict"] == verdict
+
+
+def test_capacity_is_the_last_rate_that_meets_the_target():
+    rate = f1_sim.capacity(1024, 256, 3)
+    assert f1_sim.predict(1024, 256, rate=rate).high_s <= 3
+    assert f1_sim.predict(1024, 256, rate=rate * 1.1).high_s > 3
+    assert f1_sim.capacity(1024, 256, 0.001) == 0
+    with pytest.raises(ValueError):
+        f1_sim.capacity(1024, 256, 0)

@@ -11,6 +11,7 @@ The p95 is the simulated one, uncorrected: a correction for shape and load made 
 
     python -m twin.f1_sim --prompt 1024 --output 256 --concurrency 200
     python -m twin.f1_sim --prompt 1024 --output 256 --rate 4
+    python -m twin.f1_sim --prompt 1024 --output 256 --slo 3        # how many requests per second fit?
     python -m twin.f1_sim --evaluate            # compare with the 65 measured cells
 """
 from __future__ import annotations
@@ -131,6 +132,25 @@ def predict(prompt, output, *, concurrency=None, rate=None, kv_tokens=None, max_
     return Prediction(median(quantile(run, 0.5) for run in runs), median(p95), min(p95) * BAND[0], max(p95) * BAND[1], math.nan, tuple(warnings))
 
 
+def capacity(prompt, output, slo_s, *, kv_tokens=None):
+    """Highest rate of random arrivals, within 2%, whose whole p95 band stays at or below `slo_s`. 0.0 if none does."""
+    if not (math.isfinite(slo_s) and slo_s > 0):
+        raise ValueError("the latency target must be positive")
+
+    def fits(rate):
+        # A rising queue at the end of the run would go on rising, whatever the p95 of the run says.
+        result = predict(prompt, output, rate=rate, kv_tokens=kv_tokens)
+        return result.high_s <= slo_s and not any("overload:" in warning for warning in result.warnings)
+
+    low, high = 0.0, 0.1  # At a lower rate a run has too few requests for a p95.
+    while fits(high):
+        low, high = high, high * 2
+    while low and high / low > 1.02:
+        middle = math.sqrt(low * high)
+        low, high = (middle, high) if fits(middle) else (low, middle)
+    return low
+
+
 def evaluate(rows, engine):
     def row(name, pairs):
         errors = [abs(predicted / actual - 1) for actual, predicted in pairs]
@@ -153,6 +173,7 @@ def main(argv=None):
     parser.add_argument("--output", type=int)
     parser.add_argument("--concurrency", type=int)
     parser.add_argument("--rate", type=float)
+    parser.add_argument("--slo", type=float, metavar="SECONDS", help="TTFT p95 target: print the highest rate that meets it")
     parser.add_argument("--evaluate", action="store_true")
     args = parser.parse_args(argv)
     if args.evaluate:
@@ -161,6 +182,11 @@ def main(argv=None):
     if not args.prompt or not args.output:
         parser.error("--prompt and --output are needed")
     try:
+        if args.slo is not None:
+            rate = capacity(args.prompt, args.output, args.slo)
+            print(f"up to {rate:.2f} requests/s keep TTFT p95 at or below {args.slo:g} s (modeled)" if rate
+                  else f"no rate of 0.1 requests/s or more keeps TTFT p95 at or below {args.slo:g} s (modeled)")
+            return 0
         result = predict(args.prompt, args.output, concurrency=args.concurrency, rate=args.rate)
     except ValueError as error:
         parser.error(str(error))
