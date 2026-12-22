@@ -16,7 +16,7 @@ import yaml
 
 import console.server as console
 from gateway.app import create_app, load_config
-from gateway.oidc import Oidc, OidcError
+from gateway.oidc import MAX_JWKS_BYTES, Oidc, OidcError, fetch_jwks
 from test_gateway import CONFIG, logs, mock_app, serve
 
 ISS, AUD = "https://idp.example/realm", "ops-gateway"
@@ -119,6 +119,7 @@ def test_every_invalid_token_is_rejected(good, rogue, curve):
         "jwk alg disagrees with the token": make(good, alg="PS256"),
         "garbage": "a.b.c",
         "not base64": "###.###.###",
+        "deeply nested header": base64.urlsafe_b64encode(b"[" * 5000).rstrip(b"=").decode() + ".e30.x",
     }
     verifier.algorithms = frozenset({"RS256", "ES256", "PS256"})
     assert {name: check(verifier, token) for name, token in cases.items()} == dict.fromkeys(cases, "invalid")
@@ -182,6 +183,40 @@ async def identity_provider(doc):
     app.router.add_get("/jwks", serve_keys)
     async with serve(app) as url:
         yield url + "/jwks"
+
+
+def test_jwks_fetch_refuses_redirects_errors_and_oversize():
+    async def run():
+        async def good_keys(request):
+            return web.json_response({"keys": []})
+
+        async def moved(request):
+            raise web.HTTPFound("/jwks")
+
+        async def failing(request):
+            return web.json_response({"keys": []}, status=500)
+
+        async def huge(request):
+            return web.Response(body=b" " * (MAX_JWKS_BYTES + 1))
+        app = web.Application()
+        for path, handler in {"/jwks": good_keys, "/moved": moved, "/failing": failing, "/huge": huge}.items():
+            app.router.add_get(path, handler)
+        async with serve(app) as url:
+            assert await fetch_jwks(url + "/jwks") == {"keys": []}
+            for path in ("/moved", "/failing", "/huge"):
+                with pytest.raises(OSError):
+                    await fetch_jwks(url + path)
+    asyncio.run(run())
+
+
+def test_symmetric_key_in_the_jwks_cannot_sign(good):
+    secret = b"0" * 32
+    item = {"kty": "oct", "k": base64.urlsafe_b64encode(secret).rstrip(b"=").decode(), "kid": "sym"}
+    verifier, _ = oidc({"doc": {"keys": [item, jwk(good, "k1")]}})
+    assert check(verifier, jwt.encode({"iss": ISS, "aud": AUD, "exp": int(time()) + 60, "team": "acme"}, secret,
+                                      algorithm="HS256", headers={"kid": "sym"})) == "invalid"
+    assert check(verifier, make(good, kid="sym")) == "invalid"
+    assert check(verifier, make(good)) == ("alpha", {"operator"})
 
 
 def test_gateway_accepts_oidc_and_keeps_api_keys(tmp_path, good, rogue, caplog):

@@ -32,9 +32,15 @@ def looks_like_jwt(token):
 
 
 async def fetch_jwks(uri):
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session, session.get(uri) as reply:
-        body = await reply.read()
-        if reply.status != 200 or len(body) > MAX_JWKS_BYTES:
+    # A redirect could move the key fetch off the configured https host, so it counts as a failure.
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session, \
+            session.get(uri, allow_redirects=False) as reply:
+        body = bytearray()
+        async for chunk in reply.content.iter_chunked(65536):
+            body += chunk
+            if len(body) > MAX_JWKS_BYTES:
+                raise OSError("JWKS too large")
+        if reply.status != 200:
             raise OSError("JWKS fetch failed")
         return json.loads(body)
 
@@ -106,7 +112,7 @@ class Oidc:
                 self.refreshed = now
                 try:
                     self.keys, self.loaded = parse_jwks(await self.fetch(self.jwks_uri)), now
-                except (OSError, ValueError, asyncio.TimeoutError, aiohttp.ClientError):
+                except (OSError, ValueError, RecursionError, asyncio.TimeoutError, aiohttp.ClientError):
                     pass  # Keep serving the previous keys; exp is still enforced.
             return self.keys.get(kid)
 
@@ -123,7 +129,7 @@ class Oidc:
             claims = jwt.decode(token, entry[0].key, algorithms=[alg], issuer=self.issuer,
                                 audience=self.audience, leeway=self.leeway,
                                 options={"require": ["exp", "iss", "aud"]})
-        except (jwt.PyJWTError, ValueError, TypeError):
+        except (jwt.PyJWTError, ValueError, TypeError, RecursionError):
             raise OidcError("invalid") from None
         raw = claims.get(self.tenant_claim)
         tenant = self.tenants.get(raw) if isinstance(raw, str) else None

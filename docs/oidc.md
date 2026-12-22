@@ -25,7 +25,7 @@ The Gateway reads the block from its YAML configuration. The Console reads the s
 
 A token is accepted only if all of these hold, otherwise the request gets 401: the header algorithm is on the allow-list, `kid` names a key in the issuer's JWKS, the key's own `alg` (if it has one) matches, the signature verifies, and `exp`, `iss` and `aud` are present and correct. `nbf` is enforced when present. A valid token whose tenant claim is missing or not in `tenants` gets 403. The Console also returns 403 when none of the token's roles is mapped.
 
-The JWKS is cached. An unknown `kid` or an expired cache triggers a refetch, at most once per `jwks_min_refresh_s`, so random `kid` values cannot make the service hammer the issuer. If a refetch fails, the previous keys keep being used and `exp` is still enforced.
+The JWKS is cached. An unknown `kid` or an expired cache triggers a refetch, at most once per `jwks_min_refresh_s`, so random `kid` values cannot make the service hammer the issuer. The fetch refuses redirects, any status other than 200 and bodies over 1 MiB. If a refetch fails, the previous keys keep being used and `exp` is still enforced, so a signing key that the issuer has withdrawn stays trusted until a refetch succeeds.
 
 ## Behaviour
 
