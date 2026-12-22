@@ -1,0 +1,30 @@
+{
+  "model": "f1-sim-v2",
+  "engine": {
+    "kv_tokens": 443536,
+    "max_num_seqs": 2048,
+    "batch_tokens": 8192,
+    "block": 16,
+    "step_s": 0.0192,
+    "token_s": 4.53e-05,
+    "unaligned_token_s": 9.85e-05,
+    "decode_s": 0.000248,
+    "context_s": 0.0,
+    "graph_tokens": 512,
+    "ingest_s": 0.0,
+    "ingest_token_s": 0.0
+  },
+  "ridge": 1.0,
+  "correction": [
+    0.12818,
+    0.138845,
+    -0.083339,
+    -0.043255,
+    -0.148482
+  ],
+  "band": [
+    0.8214,
+    1.4228
+  ],
+  "leave_one_shape_out_median_ape": 0.0951
+}
