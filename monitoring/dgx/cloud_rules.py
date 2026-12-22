@@ -54,6 +54,10 @@ RULES = [
      "gt", 5, "5m", "warning", "OK", "Time to first token p95 has been above 5 s (the loosest group SLO) for 5 minutes."),
 ]
 
+# Rules whose runbook has another name, because the same steps serve the rules in monitoring/rules.
+RUNBOOKS = {"NVMLExporterDown": "ScrapeTargetDown", "GPUUnreadable": "GPUHardwareError", "VLLMKVCacheWillSaturate": "KVCacheWillSaturateIn10m",
+            "VLLMQueueBuilding": "RequestQueueBuilding", "VLLMTTFTp95High": "GatewayTTFTBurn"}
+
 
 def rule(folder_uid, datasource_uid, name, expr, op, value, hold, severity, no_data, summary):
     return {
@@ -61,7 +65,7 @@ def rule(folder_uid, datasource_uid, name, expr, op, value, hold, severity, no_d
         "noDataState": no_data, "execErrState": "Error",
         "labels": {"severity": severity, "team": "ops-preflight"},
         "annotations": {"summary": summary,
-                        "runbook_url": "https://github.com/Benzene071106/internship-/blob/main/docs/proactive_ops.md"},
+                        "runbook_url": f"https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/{RUNBOOKS.get(name, name)}.md"},
         "data": [
             {"refId": "A", "datasourceUid": datasource_uid, "relativeTimeRange": {"from": 3600, "to": 0},
              "model": {"refId": "A", "expr": expr, "instant": True, "range": False}},

@@ -202,3 +202,30 @@ def test_every_alert_has_a_runbook_and_is_in_the_catalogue():
         assert rule["labels"]["severity"] in dict(listed)[rule["alert"]], rule["alert"]
         page = rule["annotations"]["runbook_url"].split("/blob/main/")[1]
         assert (ROOT / page).is_file(), page
+
+
+def test_every_runbook_is_about_the_alerts_that_link_to_it():
+    from monitoring.dgx.cloud_rules import build
+    files = [yaml.safe_load((ROOT / "monitoring/rules" / name).read_text(encoding="utf-8")) for name in ("availability.yml", "predictive.yml")]
+    rules = [rule for file in [*files, render(SLOS, 1)] for group in file["groups"] for rule in group["rules"]]
+    links = {(rule["alert"], rule["annotations"]["runbook_url"]) for rule in rules if rule["labels"].get("kind") != "change"}
+    links |= {(rule["title"], rule["annotations"]["runbook_url"]) for rule in build("folder")}
+    code = "".join(path.read_text(encoding="utf-8") for folder in ("gateway", "incidents", "exporter", "audit", "monitoring")
+                   for path in (ROOT / folder).rglob("*.py"))
+    for alert, url in links:
+        page = url.split("/blob/main/")[1]
+        assert page.startswith("docs/runbooks/"), f"{alert} links to {page}, which is not a runbook"
+        text = (ROOT / page).read_text(encoding="utf-8")
+        assert alert in text, f"{page} does not mention {alert}"
+        assert re.search(r"^1\. ", text, re.M), f"{page} has no steps"
+        if alert != "Watchdog":
+            assert "**Meaning" in text, page
+        # A metric named in a step must exist. Audit counters are built from the service's name.
+        for metric in re.findall(r"\b(?:gateway|nvml|incident|synthetic)_\w+_total\b", text):
+            assert metric in code or metric.replace("gateway_", "{service}_") in code, f"{page}: {metric}"
+
+
+def test_runbooks_do_not_send_people_to_a_policy_the_gateway_ignores():
+    for path in (ROOT / "docs/runbooks").glob("Gateway*.md"):
+        assert "burst_cap" not in path.read_text(encoding="utf-8"), path.name
+

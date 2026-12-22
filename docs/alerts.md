@@ -38,13 +38,23 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 | Alert | Tier | Fires when | |
 |---|---|---|---|
 | `Watchdog` | info | Always. An outside service raises the alarm when it stops. | [Runbook](runbooks/Watchdog.md) |
-| `NotifierRejectingAlerts` | page | The notifier refused a request, so an alert may have reached nobody | [Runbook](incident_lifecycle.md) |
-| `IncidentStoreFailing` | ticket | The notifier cannot write incidents or postmortems to disk | [Runbook](incident_lifecycle.md) |
+| `NotifierRejectingAlerts` | page | The notifier refused a request, so an alert may have reached nobody | [Runbook](runbooks/NotifierRejectingAlerts.md) |
+| `IncidentStoreFailing` | ticket | The notifier cannot write incidents or postmortems to disk | [Runbook](runbooks/IncidentStoreFailing.md) |
 | `ScrapeTargetDown` | ticket | A source of metrics has been silent for 5 minutes | [Runbook](runbooks/ScrapeTargetDown.md) |
 | `GatewayRequestLogFailing` | ticket | The Gateway cannot write its request log; requests are still served | [Runbook](runbooks/GatewayRequestLogFailing.md) |
 | `GatewayAuditDropping` | ticket | Audit records were lost | [Runbook](runbooks/GatewayAuditDropping.md) |
 | `GatewayAuditRotating` | ticket | The audit log rotated more than three times in a day | [Runbook](runbooks/GatewayAuditRotating.md) |
 | `GatewayAuthReloadFailed` | ticket | A changed key file could not be loaded; the old keys still apply | [Runbook](runbooks/GatewayAuthReloadFailed.md) |
+
+## Grafana Cloud, for the DGX
+
+Thirteen rules in [`cloud_rules.py`](../monitoring/dgx/cloud_rules.py) watch the DGX from outside. Most are the rules above under the same or a similar name, and each links to a runbook. These exist only there:
+
+- `DGXHostDown`, page: the DGX has not answered for 2 minutes. [Runbook](runbooks/DGXHostDown.md)
+- `GPUMemoryWillFillIn30m`, warning: over 85% used and still growing. [Runbook](runbooks/GPUMemoryWillFillIn30m.md)
+- `GPUClockThrottled`, warning: lower clocks from heat or power for 5 minutes. [Runbook](runbooks/GPUClockThrottled.md)
+- `HostCPUSaturated`, ticket: over 90% busy for 15 minutes. [Runbook](runbooks/HostCPUSaturated.md)
+- `VLLMTTFTp95High`, warning: first tokens over 5 s for the slowest 5% of requests. [Runbook](runbooks/GatewayTTFTBurn.md)
 
 ## Changes, not problems
 
