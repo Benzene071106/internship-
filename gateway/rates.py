@@ -4,14 +4,17 @@ from math import ceil
 LIMITS = ("tokens_per_minute", "requests_per_minute")
 
 
+def parse_limits(policy, name):
+    limits = policy.get(name, {})
+    if not isinstance(limits, dict) or any(not isinstance(tenant, str) or type(limit) is not int or limit < 1
+                                           for tenant, limit in limits.items()):
+        raise ValueError(f"{name} must map tenant names to positive integers")
+    return limits
+
+
 def parse_rates(policy):
-    """Return the two limit maps of a policy file."""
-    for name in LIMITS:
-        limits = policy.get(name, {})
-        if not isinstance(limits, dict) or any(not isinstance(tenant, str) or type(limit) is not int or limit < 1
-                                               for tenant, limit in limits.items()):
-            raise ValueError(f"{name} must map tenant names to positive integers")
-    return tuple(policy.get(name, {}) for name in LIMITS)
+    """Return the two per-minute limit maps of a policy file."""
+    return tuple(parse_limits(policy, name) for name in LIMITS)
 
 
 class Bucket:
