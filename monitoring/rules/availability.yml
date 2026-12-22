@@ -68,3 +68,35 @@ groups:
         annotations:
           summary: "vLLM replica {{ $labels.replica }} is refusing connections or failing its health check"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayReplicaDown.md
+
+  - name: gpu-faults
+    rules:
+      - alert: GPUHardwareError
+        # XID 48, 64, 79 and 95, or a new uncorrectable memory error. Not smoothed: one is enough.
+        expr: >
+          (sum by (instance) (increase(nvml_xid_errors_total{kind="critical"}[10m])) > 0)
+          or
+          (sum by (instance) (increase(nvml_ecc_errors_total{type="uncorrected"}[10m])) > 0)
+        labels:
+          severity: page
+        annotations:
+          summary: "The GPU reported a hardware error: check nvml_last_xid and the ECC counters"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GPUHardwareError.md
+
+      - alert: GPUUnreadable
+        expr: nvml_gpu_readable == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "NVML can no longer read the GPU"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GPUHardwareError.md
+
+      - alert: GPUDriverError
+        # Often a fault in one application, so it is a ticket. XID 45 (process cleanup) is left out.
+        expr: sum by (instance) (increase(nvml_xid_errors_total{kind="other"}[10m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The GPU driver reported an XID error: check nvml_last_xid"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GPUHardwareError.md

@@ -1,6 +1,6 @@
 """Grafana-managed alert rules for the DGX host and GPU, in Grafana's provisioning format.
 
-The first seven rules use only node_exporter and NVML metrics. The three VLLM rules need the DGX Prometheus
+The host and GPU rules use only node_exporter and NVML metrics. The three VLLM rules need the DGX Prometheus
 to scrape vLLM (job="vllm", see monitoring/dgx/prom.example.yml); vLLM exists only while a run is serving, so
 missing data means "no server" and is treated as OK, never as an alert. HostDiskWillFillIn4h,
 HostMemoryWillExhaustIn1h, VLLMKVCacheWillSaturate and VLLMQueueBuilding mirror monitoring/rules/predictive.yml.
@@ -33,6 +33,12 @@ RULES = [
     ("GPUClockThrottled",
      'sum(nvml_clocks_event_reason{job="nvml",reason=~"sw_thermal_slowdown|hw_thermal_slowdown|hw_slowdown|hw_power_brake_slowdown"})',
      "gt", 0, "5m", "warning", "OK", "The GPU is slowing its clocks for thermal or power reasons."),
+    ("GPUHardwareError",
+     'max(increase(nvml_xid_errors_total{job="nvml",kind="critical"}[10m])'
+     ' or increase(nvml_ecc_errors_total{job="nvml",type="uncorrected"}[10m]))',
+     "gt", 0, "0s", "page", "OK", "The GPU reported a critical XID or a new uncorrectable memory error."),
+    ("GPUUnreadable", 'min(nvml_gpu_readable{job="nvml"})', "lt", 1, "1m", "page", "OK",
+     "The exporter runs but NVML can no longer read the GPU."),
     ("HostCPUSaturated",
      '100 * (1 - avg(rate(node_cpu_seconds_total{job="node",mode="idle"}[5m])))',
      "gt", 90, "15m", "ticket", "OK", "Host CPU has been above 90% busy for 15 minutes."),
