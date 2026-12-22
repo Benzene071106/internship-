@@ -5,7 +5,7 @@ No prompt or completion text is stored anywhere in this list. Tenant names are. 
 | Data | Holds | Where | Kept |
 |---|---|---|---|
 | Request log | Per request: tenant, trace ID, model, token counts, timings, status | `log_path` in the Gateway configuration | For ever, unless `log_keep_days` is set. The deployment files in this repository set 30 days. |
-| Audit log | Sign-ins, rejected requests, key reloads | `OPS_AUDIT_LOG`, for the Gateway and the Console | Six files of 64 MiB, then the oldest is lost ([settings](authentication.md#authentication-audit-and-file-backed-secrets)) |
+| Audit log | Sign-ins, rejected requests, key reloads, the configuration at each start | `OPS_AUDIT_LOG`, for the Gateway and the Console | Six files of 64 MiB, then the oldest is lost ([settings](authentication.md#authentication-audit-and-file-backed-secrets)) |
 | Incidents | Alerts, timelines, who acted | `state` of the notifier, SQLite | For ever |
 | Postmortems | The timeline and a person's notes | `postmortems` of the notifier | For ever |
 | Pre-flight verdicts | Proposed changes and what F2 said | The SQLite file given to `scripts/f2_gate.py` | For ever |
@@ -21,6 +21,14 @@ python -m gateway.cost requests-2026-12-*.jsonl requests.jsonl --rate <price of 
 ```
 
 If the disk is full, the Gateway keeps serving, counts the lost rows and opens a ticket ([`GatewayRequestLogFailing`](runbooks/GatewayRequestLogFailing.md)).
+
+## Which limits were in force?
+
+Limits live in versioned files, so Git shows who changed them and why. The running Gateway shows which version it uses: the digest in `gateway_config_info`, and a `config_loaded` record in the audit log at every start. To find the commit that belongs to a digest, compare it with the digest of a checkout:
+
+```bash
+python -c "import sys; from gateway.app import load_config; print(load_config(sys.argv[1]).digest)" configs/gateway.yaml
+```
 
 ## Backup and restore
 

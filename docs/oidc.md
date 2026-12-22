@@ -39,6 +39,27 @@ It uses the authorization code flow with PKCE. `state` is bound to the browser b
 
 Signing out ends the Console session, not the session at the provider. If someone loses access at the provider, their Console session lasts until it expires.
 
+## Grafana
+
+Grafana has its own OIDC client. For a deployment that other people can reach, turn off the demo's anonymous access and set, for example:
+
+```yaml
+environment:
+  GF_AUTH_ANONYMOUS_ENABLED: "false"
+  GF_AUTH_DISABLE_LOGIN_FORM: "true"
+  GF_AUTH_GENERIC_OAUTH_ENABLED: "true"
+  GF_AUTH_GENERIC_OAUTH_CLIENT_ID: ops-grafana
+  GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET__FILE: /run/secrets/grafana_oidc
+  GF_AUTH_GENERIC_OAUTH_AUTH_URL: https://idp.example/realms/ops/auth
+  GF_AUTH_GENERIC_OAUTH_TOKEN_URL: https://idp.example/realms/ops/token
+  GF_AUTH_GENERIC_OAUTH_API_URL: https://idp.example/realms/ops/userinfo
+  GF_AUTH_GENERIC_OAUTH_SCOPES: openid profile email
+  GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
+  GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: "contains(roles[*], 'ops') && 'Editor' || 'Viewer'"
+```
+
+This block has **not been tested** in this repository, because no identity provider is available to it. Prometheus, Alertmanager and Jaeger have no sign-in of their own. Keep them on a private network, or put a signing-in proxy in front.
+
 ## What is checked
 
 A token is accepted only if all of these hold, otherwise the request gets 401: the header algorithm is on the allow-list, `kid` names a key in the issuer's JWKS, the key's own `alg` (if it has one) matches, the signature verifies, and `exp`, `iss` and `aud` are present and correct. `nbf` is enforced when present. A valid token whose tenant claim is missing or not in `tenants` gets 403. The Console also returns 403 when none of the token's roles is mapped.

@@ -266,6 +266,7 @@ class Gateway:
         self.audit.configure()
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         headers["Accept-Encoding"] = "identity"
+        await self.audit.record("service", "config_loaded", self.config.digest)
         self.log.open(time())
         self.quotas.restore(self.config.log_path, time(), authenticated_only=self.config.auth == "required")
         async with aiohttp.ClientSession(
