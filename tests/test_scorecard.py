@@ -43,4 +43,5 @@ def test_plan_matches_the_document():
         assert len({event.name for event in events}) == len(events)
     assert GRACE_S < RECOVERY_S and EVENT_S == 300
     rules = yaml.safe_load((ROOT / "monitoring/rules/availability.yml").read_text(encoding="utf-8"))
-    assert {rule["labels"]["severity"] for group in rules["groups"] for rule in group["rules"]} <= {"page", "ticket"}
+    assert {rule["labels"]["severity"] for group in rules["groups"] for rule in group["rules"]
+            if rule["labels"].get("kind") != "change"} <= {"page", "ticket"}

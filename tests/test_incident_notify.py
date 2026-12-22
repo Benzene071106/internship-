@@ -86,6 +86,39 @@ def test_a_joining_group_with_a_higher_severity_notifies():
     assert event == "escalated" and incident.severity == "page" and incident.groups == ["A", "B"]
 
 
+def change(status="firing", fp="c", summary="gateway on g was restarted"):
+    raised = alert(name="ServingProcessRestarted", fp=fp, status=status, summary=summary)
+    raised["labels"].update(kind="change", severity="info")
+    return raised
+
+
+def test_a_change_is_a_line_in_the_timeline_and_not_an_incident():
+    clock = Clock()
+    book = notify.IncidentBook(clock=clock)
+    assert book.ingest(payload(change())) == [] and not book.incidents
+    clock.t += 120
+    assert book.ingest(payload(change())) == []  # A repeat is not a second change.
+    (_, incident), = book.ingest(payload(alert()))
+    assert [(entry["event"], entry["ts"]) for entry in incident.timeline] == [
+        ("change: gateway on g was restarted", clock.t - 120), ("opened", clock.t)]
+    assert "Shortly before:\n- " in notify.render("opened", incident)[1]
+    book.ingest(payload(change("resolved"), change(fp="d", summary="deploy")))  # While the incident is open.
+    assert [entry["event"] for entry in incident.timeline][2:] == ["change: deploy"]
+    clock.t += notify.CHANGE_WINDOW_S + 1
+    (_, later), = book.ingest(payload(alert(name="Other", fp="o")))
+    assert [entry["event"] for entry in later.timeline] == ["opened"]
+    book.ingest(payload(change()))  # The same process restarts again after its first alert had resolved.
+    assert later.timeline[-1]["event"] == "change: gateway on g was restarted"
+
+
+def test_changes_reach_the_store(tmp_path):
+    book = notify.IncidentBook(clock=Clock(), state=tmp_path / "state.sqlite")
+    book.ingest(payload(alert()))
+    book.ingest(payload(change()))
+    (incident,) = notify.IncidentBook(clock=Clock(), state=tmp_path / "state.sqlite").open_incidents()
+    assert incident.timeline[-1]["event"] == "change: gateway on g was restarted"
+
+
 def test_render_contains_the_facts():
     clock = Clock()
     book = notify.IncidentBook(clock=clock)

@@ -45,6 +45,15 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 | `GatewayAuditRotating` | ticket | The audit log rotated more than three times in a day | [Runbook](runbooks/GatewayAuditRotating.md) |
 | `GatewayAuthReloadFailed` | ticket | A changed key file could not be loaded; the old keys still apply | [Runbook](runbooks/GatewayAuthReloadFailed.md) |
 
+## Changes, not problems
+
+These open no incident. They go into [incident timelines](incident_lifecycle.md#what-changed-just-before) and onto the Fleet dashboard.
+
+| Alert | Tier | Fires when | |
+|---|---|---|---|
+| `ServingProcessRestarted` | info | The Gateway or vLLM started again in the last 10 minutes | [How it is used](incident_lifecycle.md#what-changed-just-before) |
+| `GatewayConfigurationChanged` | info | The Gateway runs with another configuration, SLO or policy file than 10 minutes ago | [How it is used](incident_lifecycle.md#what-changed-just-before) |
+
 ## One fault, one page
 
 - **Alertmanager** holds an alert back when another one explains it. A hung replica silences the stall alerts of the tenants that wait for it. The probe pages only if no other alert is open for the same reason.
