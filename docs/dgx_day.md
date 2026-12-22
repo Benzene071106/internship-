@@ -1,15 +1,16 @@
-# DGX day, 23 December 2026
+# DGX days, 23 to 31 December 2026
 
 What to run, in which order, and what to do if the GPU is taken. The DGX is reachable only from the college network.
 
 **Rules that do not bend:** never `FORCE=1`, never a looser gate, never a dummy GPU process. Stop only programs that we started, by PID. Leave `~/f3-run`, `~/phase2-run`, `~/j5-run` and `~/j7-run` alone. Score every test once.
+
+**Until J7 starts, nothing that touches `b200`, `scripts`, `twin`, `twinloop`, `configs` or `docs/evidence` is merged:** its launcher would refuse. J7 stops waiting on Thursday 24 December at about 15:16 IST.
 
 ## 1. Look first (5 min)
 
 ```bash
 source ~/venvs/ops/bin/activate
 git clone -q https://github.com/Benzene071106/internship- ~/day-run && cd ~/day-run
-git checkout -q origin/phase3/dgx-day
 bash monitoring/dgx/status.sh
 ```
 
@@ -28,42 +29,114 @@ python3 -m stress.scorecard_gpu --rehearse --scale 0.03 --out /tmp/rehearsal-$$ 
 | 954 MiB or less | **J7 starts by itself.** Its log says so within a few minutes. Go to A. |
 | More, and someone owns it | Ask the owner or the lab to free it. Go to B while you wait. |
 
-J7 gives up on **Thursday 24 December at about 15:16**. After that its queue must be started again.
+If J7 gives up on 24 December, its queue must be started again. **J7 comes first, whatever else is ready:** most later tests wait for it, and until it starts nothing may be merged that they need.
 
 ### A. The GPU is free
 
-| Order | Job | Time | Needs |
-|---|---|---|---|
-| 1 | **J7**, the test of F2 v3 | about 2.5 h, starts by itself | nothing |
-| 2 | Score J7, once | 5 min | `COMPLETE` in its manifest |
-| 3 | **Fault scorecard on the GPU** | about 1 h 55 min | GPU at most 2,048 MiB used |
-| 4 | **J8**, the open-loop test of F1 | about 2 h 40 min, overnight | merged plan, tag `j8-approved`, a GPU at 954 MiB or less |
+All tests together need **about 16 GPU hours**: one day and one night, plus 1.5 hours for J4. Times are estimates.
 
-Once J7 has started, main may change again: the J8 plan and the J0 to J5 results can be merged.
+| Order | Test | Time | Starts only after | PR on main | If the GPU is taken |
+|---:|---|---:|---|---|---|
+| 1 | **J7**: F2 on new shapes, also scores the simulator | 2 h 30 min | nothing | none; **no merge before it starts** | waits until 24 December, 15:16 |
+| 2 | **Alignment**: are steps slow when tokens are not a multiple of 4? | 5 to 25 min | J7 | 192, 194 | stops at once; run it again later |
+| 3 | **Fault scorecard** on real vLLM | 1 h 55 min | nothing, but no queue of ours may be waiting | none | stops at once; or use B |
+| 4 | **J8**: random arrivals, for F1 and F2 | 2 h 40 min | J7, tag `j8-approved` | 190 | waits up to 24 h |
+| 5 | **J6**: F3 v4, 28 known-answer cases | 1 h 30 min | nothing | 192, 193 | stops at once; run it again later |
+| 6 | **J3**: F4 v3, early warnings on real latencies | 2 h 40 min | J7 has started | 192, 199 | stops at once; run it again later |
+| 7 | **J9**: F2 on new shapes with random arrivals | 1 h 10 min | J8, tag `j9-approved` | 190, 192, 196 | waits up to 24 h |
+| 8 | **Prefix sweep**: prompts that share a beginning | 1 h 5 min | J7, alignment, J8 | 192, 194 | stops at once; run it again later |
+| 9 | **J4**: another model | 1 h 20 min | J7, alignment, J8, a model on the DGX | 192, 194 | stops at once; run it again later |
 
-Score J7:
+**If it does not fit before 31 December, drop from the bottom:** first J4, then the prefix sweep, then J9. Keep 1 to 6: they are the only tests of what F1 to F4 and the alerts already claim. The last three widen those claims, and without them we only say less.
+
+Plans: [alignment](evidence/align_probe_prereg.md), [fault scorecard](scorecard_gpu.md), [prefix sweep](evidence/prefix_sweep_prereg.md), [J4](evidence/model_sweep_prereg.md). The plans of J3, J6, J8 and J9 come with their PRs.
+
+#### While J7 runs: merge, then tag, then leave main alone
+
+1. Merge in this order: **186, 190, 192, 199, 194, 193, 196, 198**. On 23 December they merged cleanly in this order in a trial, and all tests passed together. 195 and 197 are already in. PR 194 must point at main once 192 is in.
+2. Set both tags on that last commit. J8 and J9 start only while their tag is on the newest commit of main.
+
+```bash
+git fetch origin main && git tag j8-approved origin/main && git tag j9-approved origin/main && git push origin j8-approved j9-approved
+```
+
+3. **Merge nothing more until J9 has started.** One more merge, and J8 or J9 waits forever. If it happens, move the tags.
+
+If you prefer, ask Claude in the project chat to merge and tag.
+
+#### When J7 is COMPLETE: one clone for everything else
+
+```bash
+source ~/venvs/ops/bin/activate && ulimit -n 65536
+git clone -q https://github.com/Benzene071106/internship- ~/gpu-run && cd ~/gpu-run
+bash scripts/run_probe.sh align
+```
+
+Score J7, once each:
 
 ```bash
 cd ~/score-run && git fetch -q origin --tags && git checkout -q j7-approved
 python3 scripts/f2_v3_score.py ~/sweeps/j7-* --json-out ~/f2_v3_score.json
+cd ~/gpu-run
+python3 scripts/f2_v4_score.py ~/sweeps/j7-* --json-out ~/f2_v4_score.json
+python3 scripts/engine_sim_score.py ~/sweeps/j7-* --json-out "$(ls -d ~/sweeps/j7-*)/engine_sim_score.json"
+python3 scripts/f1_sim_band_score.py ~/sweeps/j7-* --json-out ~/f1_band_j7.json
 ```
 
-Fault scorecard ([plan](scorecard_gpu.md)):
+Then the fault scorecard. **Do not queue J8 before it is done:** the scorecard kills its own vLLM on purpose for 5 minutes, and a waiting queue would take the free GPU.
 
 ```bash
-cd ~/day-run && sha=$(git rev-parse --short=7 HEAD)
-nohup setsid python3 -m stress.scorecard_gpu --out ~/sweeps/scorecard-gpu-$sha > ~/scorecard_gpu.log 2>&1 < /dev/null &
+cd ~/gpu-run && nohup setsid python3 -m stress.scorecard_gpu --out ~/sweeps/scorecard-gpu-$(git rev-parse --short=7 HEAD) > ~/scorecard_gpu.log 2>&1 < /dev/null &
 tail -f ~/scorecard_gpu.log
 ```
 
 To stop it early, `kill <PID>` of the `stress.scorecard_gpu` process. It then stops its own vLLM too. A stopped run has no score.
 
-J8, after its plan is on main and the tag is on that commit:
+#### Before you leave: the night, about 9 hours
+
+`scripts/night.sh` runs J8, J6, J3, J9 and the prefix sweep, one after the other. If one fails, the next still runs. If someone takes the GPU, it waits up to 3 hours before each job, then skips that job. The end of the log lists how each job ended.
 
 ```bash
-git clone -q https://github.com/Benzene071106/internship- ~/j8-run && cd ~/j8-run
-nohup setsid bash scripts/queue_open_loop.sh "$(ls -d ~/sweeps/j7-*)" > ~/j8_queue.log 2>&1 < /dev/null &
+cd ~/gpu-run && source ~/venvs/ops/bin/activate
+nohup setsid bash scripts/night.sh > ~/night.log 2>&1 < /dev/null &
+sleep 5; cat ~/night.log
 ```
+
+To stop it, take the PID from the first line of the log: `kill -TERM -- -PID`. That also stops our vLLM.
+
+It was rehearsed with shortened runs, a fake vLLM and a fake GPU: a full night, a night in which another user took the GPU, and one in which vLLM died in the middle of two jobs. The real GPU has not seen it.
+
+#### The next day
+
+Score, once each. The scorers leave the ten sealed J8 cells closed; do not open them by hand.
+
+```bash
+cd ~/gpu-run && j8=$(ls -d ~/sweeps/j8-*) j9=$(ls -d ~/sweeps/j9-*) j3=$(ls -d ~/sweeps/j3-*) j6=$(ls -dt ~/sweeps/dgx-f3-coalitions-*/ | head -1)
+python3 scripts/open_loop_score.py $j8 --json-out ~/open_loop_score.json
+python3 scripts/engine_sim_score.py $j8 --json-out $j8/engine_sim_score.json
+python3 scripts/f1_sim_band_score.py $j8 --json-out ~/f1_band_j8.json
+python3 scripts/f2_rate_score.py $j8 --json-out ~/f2_rate_score.json
+python3 scripts/f2_rate_score.py $j9 --json-out ~/f2_new_shapes_score.json
+python3 scripts/f3_cases.py score $j6/coalitions/f3_cases.jsonl --json-out ~/f3_v4_verdict.json
+python3 -m forecast.j3 score $j3 --json-out ~/f4_j3_score.json
+```
+
+**An exit code of 0 is not a pass.** It says only that the job reached its end. The prefix sweep scores itself. Then J4, if a model with another architecture is on the DGX:
+
+```bash
+grep -A1 '"architectures"' ~/hf/hub/models--*/snapshots/*/config.json
+cd ~/gpu-run && MODEL=org/name nohup setsid bash scripts/run_probe.sh model > ~/model_run.log 2>&1 < /dev/null &
+```
+
+#### Where the launchers' rules collide
+
+| Collision | How this order avoids it |
+|---|---|
+| J8 and J9 need their tag on the newest main, and eight PRs still go into main | Merge everything first, then tag, then no merge until J9 has started |
+| The alignment, prefix and J4 launcher refuses while a J7, J8 or J9 queue is waiting | Never start a queue ahead of them; `scripts/night.sh` runs one job at a time |
+| The scorecard frees the GPU when it kills vLLM, and a waiting J8 or J9 would start | J8 is queued only after the scorecard |
+| J6 and the scorecard accept up to 2,048 MiB in use, the others 954 | They can start when J7 cannot. Do not start them while J7 waits |
+| Everything after J7 needs its manifest to say `COMPLETE` | If J7 ends as `INCOMPLETE`, only the scorecard, J6 and J3 can run. Ask before starting J7 again |
 
 ### B. Someone holds the GPU
 
@@ -90,11 +163,11 @@ sleep 3; curl -s 127.0.0.1:9400/metrics | grep -E "nvml_gpu_readable|xid"
 
 Then the two new GPU rules can go into Grafana.
 
-**Bring the F3, J1, J2 and J5 results home.** They exist only on the DGX. This packs small result files, with checksums and without raw requests:
+**Bring the F3, J1, J2 and J5 results home.** They exist only on the DGX. This packs small result files, with checksums, without raw requests and without the sealed J8 cells:
 
 ```bash
-cd ~/sweeps && find onerun-* phase2-* j5-* j7-* -type f -size -2M \( -name '*.json' -o -name '*.md' -o -name 'point.csv' \) \
-  ! -path '*/server/*' -print0 2>/dev/null | sort -z | tar --null -T - -czf ~/results-20261223.tar.gz
+cd ~/sweeps && find onerun-* phase2-* j5-* j7-* j8-* j9-* j3-* align-* prefix-* model-* dgx-f3-coalitions-* scorecard-gpu-* -type f -size -2M \( -name '*.json' -o -name '*.md' -o -name 'point.csv' \) \
+  ! -path '*/server/*' ! -path '*/p1024_o256-rate*' ! -path '*/p512_o128-rate*' -print0 2>/dev/null | sort -z | tar --null -T - -czf ~/results-20261223.tar.gz
 sha256sum ~/results-20261223.tar.gz && du -h ~/results-20261223.tar.gz
 ```
 
@@ -109,5 +182,5 @@ curl -s 127.0.0.1:8000/metrics | grep -E "^vllm:(num_requests_running|num_reques
 ## 5. Before you leave
 
 - `bash monitoring/dgx/status.sh` once more, and keep the output.
-- J7 or J8 may run on without you. Nothing else of ours should be left running.
+- J7, a queue or the night script may run on without you. Nothing else of ours should be left running.
 - Log out of the terminal.
