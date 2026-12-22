@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import aiohttp
 from aiohttp import web
-from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, ProcessCollector
 from prometheus_client.exposition import choose_encoder
 import yaml
 
@@ -53,6 +53,7 @@ class Config:
     tokens_per_minute: dict[str, int] = field(default_factory=dict)
     requests_per_minute: dict[str, int] = field(default_factory=dict)
     upstream_urls: tuple[str, ...] = ()  # Set only with several replicas; upstream_url is then the first one.
+    digest: str = "unknown"  # Of the configuration, SLO and policy files. Tenant keys are left out.
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -150,10 +151,12 @@ def load_config(path):
                                             for k, v in budgets.items()):
         raise ValueError("daily_token_budget must map tenant names to non-negative token counts")
     urls = replica_urls(data)
+    files = [path, slos, *([path.parent / data["policy_path"]] if data.get("policy_path") else [])]
+    digest = sha256(b"\0".join(file.read_bytes() for file in files)).hexdigest()[:12]
     return Config(urls[0], int(data.get("port", 8001)),
                   timeout, Path(data["log_path"]), buckets, group_limits, budgets,
                   auth, credentials, path, version, keys_path, keys_version,
-                  Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else ())
+                  Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), digest)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -173,6 +176,9 @@ class Gateway:
         if not math.isfinite(self.test_delay_s) or self.test_delay_s < 0:
             raise ValueError("OPS_GATEWAY_TEST_DELAY_MS must be finite and nonnegative")
         self.registry = CollectorRegistry()
+        ProcessCollector(registry=self.registry)  # Its start time shows restarts.
+        Gauge("gateway_config_info", "Always 1. The digest changes with the configuration, SLO or policy file.",
+              ("digest",), registry=self.registry).labels(config.digest).set(1)
         self.credentials = config.credentials
         self.auth_rejected = Counter("gateway_auth_rejected_total", "Rejected gateway authentication",
                                      ("reason",), registry=self.registry)

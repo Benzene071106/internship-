@@ -337,6 +337,10 @@ def build(*, dgx=False):
         "time": {"from": "now-24h", "to": "now"},
         "links": [{"title": "Evidence index", "type": "link", "targetBlank": True,
                    "url": "https://github.com/Benzene071106/internship-/blob/main/docs/evidence/INDEX.md"}],
+        "annotations": {"list": [
+            {"name": "Restarts and configuration changes", "datasource": DS, "enable": True, "iconColor": "blue",
+             "expr": 'ALERTS{kind="change",alertstate="firing"}', "step": "60s",
+             "titleFormat": "{{alertname}}", "textFormat": "{{job}} {{instance}}"}]},
         "templating": {"list": [
             {"name": "datasource", "label": "Prometheus", "type": "datasource", "query": "prometheus",
              "current": {}, "hide": 0},

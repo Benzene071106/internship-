@@ -167,3 +167,25 @@ groups:
         annotations:
           summary: "Incidents are kept in memory only, because the incident store cannot be written or read"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+
+  # Not problems. The notifier writes them into the timelines of incidents, and dashboards mark them.
+  - name: changes
+    rules:
+      - alert: ServingProcessRestarted
+        expr: changes(process_start_time_seconds{job=~"gateway|vllm"}[10m]) > 0
+        labels:
+          severity: info
+          kind: change
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} was restarted"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+
+      - alert: GatewayConfigurationChanged
+        # For 10 minutes after the change, the old digest is still in range beside the new one.
+        expr: count by (job) (count by (job, digest) (count_over_time(gateway_config_info[10m]))) > 1
+        labels:
+          severity: info
+          kind: change
+        annotations:
+          summary: "The Gateway runs with a different configuration, SLO or policy file"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md

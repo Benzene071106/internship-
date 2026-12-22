@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 import json
 from pathlib import Path
+import re
 from time import perf_counter, process_time
 from uuid import UUID
 
@@ -414,3 +415,21 @@ def test_sse_events_mixed_line_endings():
     payload = b'data: one\r\ndata: two\r\n\rdata: three\r\r'
     out = list(ev.feed(payload))
     assert out == [b'one\ntwo', b'three']
+
+
+def test_config_digest_follows_the_files_and_not_the_tenant_keys(tmp_path):
+    source = CONFIG.read_text(encoding="utf-8")
+    slos = (CONFIG.parent / "slos.yaml").read_text(encoding="utf-8")
+    (tmp_path / "gateway.yaml").write_text(source, encoding="utf-8")
+    (tmp_path / "slos.yaml").write_text(slos, encoding="utf-8")
+    first = load_config(tmp_path / "gateway.yaml")
+    assert re.fullmatch("[0-9a-f]{12}", first.digest) and load_config(tmp_path / "gateway.yaml").digest == first.digest
+    (tmp_path / "slos.yaml").write_text(slos + "# changed\n", encoding="utf-8")
+    second = load_config(tmp_path / "gateway.yaml")
+    assert second.digest != first.digest
+
+    async def run():
+        async with serve(create_app(replace(second, log_path=tmp_path / "log"))) as url, aiohttp.ClientSession() as session:
+            async with session.get(url + "/metrics") as reply:
+                return await reply.text()
+    assert f'gateway_config_info{{digest="{second.digest}"}} 1.0' in asyncio.run(run())

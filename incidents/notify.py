@@ -37,6 +37,7 @@ import yaml
 
 SEVERITY_RANK = {"info": 0, "ticket": 1, "warning": 1, "page": 2, "critical": 3}
 IGNORED_ALERTS = {"Watchdog"}
+CHANGE_WINDOW_S = 1800  # A change this long before an incident is worth a look.
 
 
 def _rank(severity):
@@ -100,6 +101,7 @@ class IncidentBook:
         self.by_id = {}
         self.escalate_after_s = escalate_after_s
         self.join_s = join_s
+        self.changes = {}  # Fingerprint -> the last change it reported. Memory only.
         self.postmortems = Path(postmortems) if postmortems is not None else None
         self.registry = CollectorRegistry()
         self.mtta = Histogram("incident_mtta_seconds", "Time from opening to first acknowledgement",
@@ -200,6 +202,9 @@ class IncidentBook:
             fingerprint = alert.get("fingerprint") or json.dumps(labels, sort_keys=True)
             severity = labels.get("severity", "warning")
             summary = str(annotations.get("summary", ""))
+            if labels.get("kind") == "change":  # A restart or a new configuration. It is a clue, not an incident.
+                touched.update(self.changed(fingerprint, summary or name, alert.get("status") == "firing", now))
+                continue
             incident = self.incidents.get(key)
             if incident:
                 touched[incident.id] = incident
@@ -226,6 +231,9 @@ class IncidentBook:
                 incident = Incident(key, name, key[1], severity, now, now, summary, {fingerprint}, last_notified=now)
                 self.incidents[key] = incident
                 self.by_id[incident.id] = touched[incident.id] = incident
+                incident.timeline.extend(dict(event=f"change: {change['text']}", ts=change["ts"], who="Alertmanager")
+                                         for change in self.changes.values() if now - change["ts"] <= CHANGE_WINDOW_S)
+                incident.timeline.sort(key=lambda entry: entry["ts"])
                 incident.timeline.append(dict(event="opened", ts=now, who="Alertmanager"))
                 incident.seen_alerts.add(fingerprint)
                 incident.runbook_url = str(annotations.get("runbook_url", ""))
@@ -247,6 +255,20 @@ class IncidentBook:
         self.save(*touched.values())
         return events
 
+    def changed(self, fingerprint, text, firing, now):
+        """Remember a change once, and add it to the open incidents. Return those, by ID."""
+        known = self.changes.get(fingerprint)
+        if known and known["firing"]:  # Alertmanager repeats a firing alert.
+            known["firing"] = firing
+            return {}
+        if not firing:
+            return {}
+        self.changes = {key: change for key, change in self.changes.items() if change["firing"] or now - change["ts"] <= CHANGE_WINDOW_S}
+        self.changes[fingerprint] = {"text": text, "ts": now, "firing": True}
+        for incident in self.open_incidents():
+            incident.timeline.append(dict(event=f"change: {text}", ts=now, who="Alertmanager"))
+        return {incident.id: incident for incident in self.open_incidents()}
+
     def open_incidents(self):
         return [i for i in {i.id: i for i in self.incidents.values()}.values() if i.status == "open"]
 
@@ -262,6 +284,10 @@ def render(event, incident, dashboard_url=""):
         lines.append(f"Resolved: {_iso(incident.resolved_at)} after {minutes:.1f} min")
     if incident.summary:
         lines.append(f"Summary: {incident.summary}")
+    changes = [entry for entry in incident.timeline if entry["event"].startswith("change: ")]
+    if changes and event == "opened":
+        lines.append("Shortly before:")
+        lines.extend(f"- {_iso(entry['ts'])} {entry['event'].removeprefix('change: ')}" for entry in changes)
     if incident.runbook_url:
         lines.append(f"Runbook: {incident.runbook_url}")
     if dashboard_url:

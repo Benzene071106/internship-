@@ -356,3 +356,28 @@ tests:
             exp_annotations:
               summary: "Prometheus cannot read nvml on n: its alerts are blind"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/ScrapeTargetDown.md
+
+  # The Gateway restarts with a new configuration at 5m.
+  - interval: 15s
+    input_series:
+      - series: 'process_start_time_seconds{job="gateway",instance="g"}'
+        values: '1000x19 1300x80'
+      - series: 'gateway_config_info{job="gateway",instance="g",digest="old"}'
+        values: '1x19 _x80'
+      - series: 'gateway_config_info{job="gateway",instance="g",digest="new"}'
+        values: '_x19 1x80'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: ServingProcessRestarted, exp_alerts: []}
+      - {eval_time: 4m, alertname: GatewayConfigurationChanged, exp_alerts: []}
+      - eval_time: 6m
+        alertname: ServingProcessRestarted
+        exp_alerts:
+          - exp_labels: {severity: info, kind: change, job: gateway, instance: g}
+            exp_annotations: {summary: "gateway on g was restarted", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md}
+      - eval_time: 6m
+        alertname: GatewayConfigurationChanged
+        exp_alerts:
+          - exp_labels: {severity: info, kind: change, job: gateway}
+            exp_annotations: {summary: "The Gateway runs with a different configuration, SLO or policy file", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md}
+      - {eval_time: 20m, alertname: ServingProcessRestarted, exp_alerts: []}
+      - {eval_time: 20m, alertname: GatewayConfigurationChanged, exp_alerts: []}

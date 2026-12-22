@@ -10,6 +10,18 @@ Configure `escalate_after_s` (default 300) and `postmortems` (default `out/postm
 
 A fault usually hits every tenant at once. When the same alert fires for another tenant within 10 minutes of the first (`join_minutes` in the YAML, 0 to turn it off), the tenant joins the open incident: it is listed in the message, in `groups` and in the timeline, and nobody is paged again. The incident resolves when all of its tenants have recovered. A tenant whose trouble starts later opens its own incident, so a second fault cannot hide behind the first. Within those 10 minutes it can, which is the price of fewer pages.
 
+## What changed just before
+
+Many incidents follow a change. When the Gateway or vLLM restarts, or the Gateway starts with a different configuration, SLO or policy file, a rule with the label `kind: change` fires. It opens no incident. The notifier writes the change into the timeline of every incident that is open or opens in the next 30 minutes, and into the first message under "Shortly before". The Fleet dashboard marks it on every panel.
+
+Report other changes the same way, for example from a deploy script:
+
+```bash
+amtool --alertmanager.url=http://127.0.0.1:9093 alert add Deploy kind=change severity=info --annotation=summary="vLLM 0.11.1 -> 0.11.2"
+```
+
+A change that happened shortly before an incident is a clue, not a cause. Changes that came before a restart of the notifier are forgotten.
+
 ## Who may call the API
 
 `/healthz` and `/metrics` are open. Everything else needs a key once `keys_file` is set in the notifier YAML:
