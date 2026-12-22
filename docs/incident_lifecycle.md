@@ -6,6 +6,10 @@ The store never blocks alerts. If a write fails, the notifier carries on from me
 
 Configure `escalate_after_s` (default 300) and `postmortems` (default `out/postmortems`) in the notifier YAML. Scrape its `/metrics` for acknowledgement time, resolution time, and open incidents.
 
+## One fault, one incident
+
+A fault usually hits every tenant at once. When the same alert fires for another tenant within 10 minutes of the first (`join_minutes` in the YAML, 0 to turn it off), the tenant joins the open incident: it is listed in the message, in `groups` and in the timeline, and nobody is paged again. The incident resolves when all of its tenants have recovered. A tenant whose trouble starts later opens its own incident, so a second fault cannot hide behind the first. Within those 10 minutes it can, which is the price of fewer pages.
+
 ## Who may call the API
 
 `/healthz` and `/metrics` are open. Everything else needs a key once `keys_file` is set in the notifier YAML:

@@ -116,6 +116,8 @@ jobs:
           "$HOME/opt/bin/promtool" test rules predictive_test.yml
           "$HOME/opt/bin/promtool" check rules availability.yml
           "$HOME/opt/bin/promtool" test rules availability_test.yml
+          "$HOME/opt/bin/promtool" check rules slo_burn.C60.yml
+          "$HOME/opt/bin/promtool" test rules slo_slow_test.yml
 
   dependency-audit:
     name: Dependency audit (pip-audit)

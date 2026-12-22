@@ -1,6 +1,6 @@
 import yaml
 
-from stress.scorecard import EVENT_S, GRACE_S, LANES, RECOVERY_S, ROOT, markdown, score
+from stress.scorecard import EVENT_S, GRACE_S, PLANS, RECOVERY_S, ROOT, markdown, score
 
 
 def lane(events, opened, ok=100):
@@ -37,8 +37,10 @@ def test_silence_and_an_unhealthy_start():
 
 
 def test_plan_matches_the_document():
-    events = [event for events in LANES for event in events]
-    assert [sum(event.tier == tier for event in events) for tier in ("page", "ticket", "none")] == [7, 1, 8]
+    for plan, expected in (("original", [7, 1, 8]), ("new", [5, 2, 5])):
+        events = [event for events in PLANS[plan] for event in events]
+        assert [sum(event.tier == tier for event in events) for tier in ("page", "ticket", "none")] == expected
+        assert len({event.name for event in events}) == len(events)
     assert GRACE_S < RECOVERY_S and EVENT_S == 300
     rules = yaml.safe_load((ROOT / "monitoring/rules/availability.yml").read_text(encoding="utf-8"))
     assert {rule["labels"]["severity"] for group in rules["groups"] for rule in group["rules"]} <= {"page", "ticket"}
