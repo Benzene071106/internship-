@@ -10,4 +10,4 @@
 - The operator app reads frames from its configured browser data source. [Operator app](app.md)
 - The ITL targets are provisional.
 - Daily token budgets reserve each running request's output cap, but prompt tokens are counted only after the upstream reports them, so simultaneous requests can exceed a budget by their prompt tokens. [Stress review](reviews/stress-2026-12-17.md)
-- Tenant identity is the unauthenticated `X-Group` header, so a client can claim another tenant. The caps, budgets and fairness results assume trusted callers. [Hardening roadmap](roadmap_hardening.md)
+- With `auth: off`, as in the demo config, tenant identity is the unauthenticated `X-Group` header, so a client can claim another tenant. The recorded fairness runs used this mode and assume trusted callers. With `auth: required` the tenant comes from the credential. [Hardening roadmap](roadmap_hardening.md)
