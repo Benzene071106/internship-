@@ -1,6 +1,6 @@
 # Reproduce the submission results
 
-Run from the repo root with the [reviewer Python environment](../../README.md#reviewer-demo) on PATH and full Git history. The shell commands below use a POSIX shell. Use a fresh `out/repro` directory. These commands either recompute existing results or exercise the implementation behind recorded measurements. Mock timings can vary across laptop runs. For the fairness run, a low process file-descriptor limit can interrupt the test. Raise the soft limit within the system's existing hard limit if needed.
+Run from the repo root with the [reviewer Python environment](../twinpipe.md#reviewer-demo) on PATH and full Git history. The shell commands below use a POSIX shell. Use a fresh `out/repro` directory. These commands either recompute existing results or exercise the implementation behind recorded measurements. Mock timings can vary across laptop runs. For the fairness run, a low process file-descriptor limit can interrupt the test. Raise the soft limit within the system's existing hard limit if needed.
 
 ```sh
 mkdir -p out/repro

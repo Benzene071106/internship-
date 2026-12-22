@@ -121,7 +121,7 @@ def main():
         snapshot.watch_xids()
         snapshot.refresh()  # Unlike update(), this fails at start-up if the GPU cannot be read.
         REGISTRY.register(snapshot)
-        start_http_server(9400, addr="127.0.0.1")
+        start_http_server(int(os.environ.get("NVML_EXPORTER_PORT", 9400)), addr="127.0.0.1")
         while True:
             time.sleep(2)
             snapshot.update()

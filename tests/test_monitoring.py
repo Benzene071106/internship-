@@ -150,7 +150,17 @@ def test_burn_rules(compression, windows, warn, capsys):
     [watchdog] = [rule for rule in rules if rule["alert"] == "Watchdog"]
     assert watchdog["expr"] == "vector(1)"
     burn_rules = [rule for rule in rules if rule["alert"] == "GatewayTTFTBurn"]
-    assert len(rules) == len(burn_rules) + 1
+    slow_rules = [rule for rule in rules if rule["alert"].endswith("Slow")]
+    assert len(rules) == len(burn_rules) + len(slow_rules) + 1
+    expected = [(name, group, severity, metric, target[f"{metric}_p95_s"])
+                for name, severity, metric in (("GatewayTTFTSlow", "page", "ttft"), ("GatewayITLSlow", "ticket", "itl"))
+                for group, target in SLOS["targets"].items()]
+    long, short = max(30, 600 // compression), max(30, 60 // compression)
+    for rule, (name, group, severity, metric, limit) in zip(slow_rules, expected, strict=True):
+        assert rule["alert"] == name and rule["labels"] == {"severity": severity, "group": group}
+        assert rule["expr"].count(f'gateway_{metric}_seconds_bucket{{probe="0",group="{group}",le="{float(limit)}"}}') == 3
+        assert rule["expr"].endswith(">= 10")
+        assert re.findall(r"\[(\d+)s\]", rule["expr"]) == [str(long)] * 2 + [str(short)] * 2 + [str(long)] * 2
 
     tiers = ("page", "ticket", "info")
     targets = SLOS["targets"]
@@ -174,3 +184,21 @@ def test_promtool(tmp_path):
     rules = tmp_path / "rules.yml"
     rules.write_text(yaml.safe_dump(render(SLOS, 60)))
     subprocess.run(["promtool", "check", "rules", str(rules)], check=True)
+
+
+def test_stack_script_can_append_the_watchdog_hook():
+    """monitoring/stack.sh adds lines at the end of the file, so the last receiver must be the heartbeat."""
+    text = (ROOT / "monitoring/alertmanager.yml").read_text(encoding="utf-8")
+    config = yaml.safe_load(text + "    webhook_configs:\n      - url_file: /run/watchdog-url\n")
+    assert config["receivers"][-1] == {"name": "heartbeat", "webhook_configs": [{"url_file": "/run/watchdog-url"}]}
+
+
+def test_every_alert_has_a_runbook_and_is_in_the_catalogue():
+    files = [yaml.safe_load((ROOT / "monitoring/rules" / name).read_text(encoding="utf-8")) for name in ("availability.yml", "predictive.yml")]
+    rules = [rule for file in [*files, render(SLOS, 1)] for group in file["groups"] for rule in group["rules"]]
+    listed = re.findall(r"^\| `(\w+)` \| ([a-z, ]+) \|", (ROOT / "docs/alerts.md").read_text(encoding="utf-8"), re.M)
+    assert sorted(name for name, _ in listed) == sorted({rule["alert"] for rule in rules})
+    for rule in rules:
+        assert rule["labels"]["severity"] in dict(listed)[rule["alert"]], rule["alert"]
+        page = rule["annotations"]["runbook_url"].split("/blob/main/")[1]
+        assert (ROOT / page).is_file(), page

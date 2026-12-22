@@ -77,7 +77,7 @@ def report(rows, rate, period="week"):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("log", type=Path)
+    parser.add_argument("logs", type=Path, nargs="+", metavar="LOG", help="request log, or one file for each day")
     parser.add_argument("--rate", type=float, required=True, help="price of one GPU-hour")
     parser.add_argument("--currency", required=True)
     parser.add_argument("--period", choices=("day", "week"), default="week")
@@ -85,9 +85,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not args.rate >= 0:
         parser.error("--rate must not be negative")
-    rows, bad = load_rows(args.log)
+    rows, bad = [], 0
+    for log in args.logs:
+        good, unreadable = load_rows(log)
+        rows, bad = rows + good, bad + len(unreadable)
     if bad:
-        print(f"cost: skipped {len(bad)} unreadable log lines", file=sys.stderr)
+        print(f"cost: skipped {bad} unreadable log lines", file=sys.stderr)
     table, busy = report(rows, args.rate, args.period)
     args.out.mkdir(parents=True, exist_ok=True)
     with (args.out / "cost.csv").open("w", encoding="utf-8", newline="") as stream:

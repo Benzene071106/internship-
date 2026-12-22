@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import aiohttp
 from aiohttp import web
-from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, ProcessCollector
 from prometheus_client.exposition import choose_encoder
 import yaml
 
@@ -25,6 +25,7 @@ from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas, tokens as used_tokens
 from .rates import Rates, parse_rates
 from .replicas import CONNECT_SECONDS, Replicas, replica_urls
+from .request_log import RequestLog
 from .sse import Completion, Events, decode_event, has_text
 from .tracing import RequestTrace
 
@@ -53,6 +54,8 @@ class Config:
     tokens_per_minute: dict[str, int] = field(default_factory=dict)
     requests_per_minute: dict[str, int] = field(default_factory=dict)
     upstream_urls: tuple[str, ...] = ()  # Set only with several replicas; upstream_url is then the first one.
+    log_keep_days: int | None = None  # With a number: one file per UTC day, deleted after this many days.
+    digest: str = "unknown"  # Of the configuration, SLO and policy files. Tenant keys are left out.
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -150,10 +153,15 @@ def load_config(path):
                                             for k, v in budgets.items()):
         raise ValueError("daily_token_budget must map tenant names to non-negative token counts")
     urls = replica_urls(data)
+    keep_days = data.get("log_keep_days")
+    if keep_days is not None and (type(keep_days) is not int or keep_days < 1):
+        raise ValueError("log_keep_days must be a positive whole number")
+    files = [path, slos, *([path.parent / data["policy_path"]] if data.get("policy_path") else [])]
+    digest = sha256(b"\0".join(file.read_bytes() for file in files)).hexdigest()[:12]
     return Config(urls[0], int(data.get("port", 8001)),
                   timeout, Path(data["log_path"]), buckets, group_limits, budgets,
                   auth, credentials, path, version, keys_path, keys_version,
-                  Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else ())
+                  Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), keep_days, digest)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -173,6 +181,9 @@ class Gateway:
         if not math.isfinite(self.test_delay_s) or self.test_delay_s < 0:
             raise ValueError("OPS_GATEWAY_TEST_DELAY_MS must be finite and nonnegative")
         self.registry = CollectorRegistry()
+        ProcessCollector(registry=self.registry)  # Its start time shows restarts.
+        Gauge("gateway_config_info", "Always 1. The digest changes with the configuration, SLO or policy file.",
+              ("digest",), registry=self.registry).labels(config.digest).set(1)
         self.credentials = config.credentials
         self.auth_rejected = Counter("gateway_auth_rejected_total", "Rejected gateway authentication",
                                      ("reason",), registry=self.registry)
@@ -181,6 +192,7 @@ class Gateway:
             "Tenant configuration reload failures that kept the previous configuration",
             registry=self.registry,
         )
+        self.log = RequestLog(config.log_path, config.log_keep_days, self.registry)
         self.audit = AuditTrail("gateway", REASONS, self.registry)
         self.replicas = Replicas(config.upstream_urls or (config.upstream_url,), self.registry)
         for reason in REASONS:
@@ -211,6 +223,8 @@ class Gateway:
                              | set(config.tokens_per_minute) | set(config.requests_per_minute))
         self.inflight_by_probe = Gauge("gateway_inflight_by_probe", "In-flight requests by group and probe",
                                        ("group", "probe"), registry=self.registry)
+        self.progress = Counter("gateway_upstream_chunks_total", "Response pieces received from vLLM, by group",
+                                ("group",), registry=self.registry)
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
                               registry=self.registry)
 
@@ -252,23 +266,24 @@ class Gateway:
         self.audit.configure()
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         headers["Accept-Encoding"] = "identity"
-        self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
+        await self.audit.record("service", "config_loaded", self.config.digest)
+        self.log.open(time())
         self.quotas.restore(self.config.log_path, time(), authenticated_only=self.config.auth == "required")
-        with self.config.log_path.open("a", encoding="utf-8") as self.log:
-            async with aiohttp.ClientSession(
-                headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s, sock_connect=CONNECT_SECONDS),
-                connector=aiohttp.TCPConnector(limit=0),
-            ) as self.session:
-                task = None
-                if self.config.auth == "required" and self.config.source is not None:
-                    task = create_task(self.reload_tenants())
-                try:
-                    yield
-                finally:
-                    if task is not None:
-                        task.cancel()
-                        with suppress(CancelledError):
-                            await task
+        async with aiohttp.ClientSession(
+            headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s, sock_connect=CONNECT_SECONDS),
+            connector=aiohttp.TCPConnector(limit=0),
+        ) as self.session:
+            task = None
+            if self.config.auth == "required" and self.config.source is not None:
+                task = create_task(self.reload_tenants())
+            try:
+                yield
+            finally:
+                if task is not None:
+                    task.cancel()
+                    with suppress(CancelledError):
+                        await task
+                self.log.close()
 
     async def health(self, request):
         return web.Response(status=200 if await self.replicas.healthy(self.session) else 503)
@@ -319,8 +334,7 @@ class Gateway:
                     self.latency[metric].labels(group, probe).observe(record[key], {"trace_id": trace} if trace else None)
         if self.functional:
             record.update(MARKERS)
-        self.log.write(json.dumps(record) + "\n")
-        self.log.flush()
+        self.log.write(record, time())
 
     async def proxy(self, request):
         start = perf_counter()
@@ -383,6 +397,7 @@ class Gateway:
             record["otel_trace_id"] = spans.otel_trace_id
         inflight = self.inflight.labels(self.metric_group(group))
         inflight.inc()
+        progress = self.progress.labels(self.metric_group(group))
         group_inflight = self.inflight_by_probe.labels(self.metric_group(group), probe)
         group_inflight.inc()
         requested_max = None
@@ -459,6 +474,7 @@ class Gateway:
                 done = False
                 saw_choice = False
                 async for chunk in upstream.content.iter_any():
+                    progress.inc()
                     received = perf_counter()
                     if streaming:
                         if downstream is None:

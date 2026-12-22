@@ -4,6 +4,20 @@
 groups:
   - name: availability
     rules:
+      - alert: GatewayDown
+        # The other gateway rules go silent when the gateway does, because their series disappear.
+        # An average also catches a crash loop. A restart of about 45 s stays quiet. "absent" covers a deleted pod.
+        expr: >
+          (avg_over_time(up{job="gateway"}[2m]) < 0.6)
+          or
+          absent_over_time(up{job="gateway"}[2m])
+        for: 30s
+        labels:
+          severity: page
+        annotations:
+          summary: "The Gateway does not answer. No tenant can send requests."
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayDown.md
+
       - alert: GatewayServerErrors
         # HTTP 5xx only: 429 cap/quota rejections and client disconnects are excluded.
         expr: >
@@ -17,18 +31,62 @@ groups:
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayServerErrors.md
 
       - alert: GatewayStalled
-        # Requests are in flight but none completed successfully for 2 minutes.
-        # Catches a hung backend long before the 600 s gateway timeout returns 504s.
+        # Requests are in flight but vLLM has sent nothing for them for 2 minutes. A long generation keeps
+        # sending pieces, so it is not a stall. Fires long before the 600 s gateway timeout returns 504s.
         expr: >
           (sum by (group) (gateway_inflight) > 0)
           unless
-          (sum by (group) (rate(gateway_completed_requests_total{probe="0"}[2m])) > 0)
+          (sum by (group) (rate(gateway_upstream_chunks_total[2m])) > 0)
         for: 1m
         labels:
           severity: page
         annotations:
-          summary: "{{ $labels.group }}: requests in flight but none completed for 2 minutes"
+          summary: "{{ $labels.group }}: requests in flight but no output from vLLM for 2 minutes"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
+
+      - alert: VLLMStalled
+        # Catches one hung replica of several, which GatewayStalled cannot see while the others answer.
+        expr: >
+          (min_over_time(vllm:num_requests_running[2m]) > 0)
+          and
+          (rate(vllm:generation_tokens_total[2m]) == 0)
+        for: 1m
+        keep_firing_for: 1m  # So that GatewayStalled, which this holds back, resolves first and never pages at the end.
+        labels:
+          severity: page
+        annotations:
+          summary: "vLLM on {{ $labels.instance }} has requests running but has produced no token for 2 minutes"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
+
+      - alert: SyntheticProbeFailing
+        # The only alert on vLLM that works without user traffic. Slower than the specific alerts on purpose:
+        # Alertmanager holds it back when one of them already explains the failure.
+        expr: max_over_time(synthetic_probe_success[2m]) == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "A one-token test request through the Gateway has failed for 3 minutes"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/SyntheticProbeFailing.md
+
+      - alert: ScrapeTargetDown
+        # When a source of metrics dies, every alert built on it goes silent.
+        expr: up{job!="gateway"} == 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Prometheus cannot read {{ $labels.job }} on {{ $labels.instance }}: its alerts are blind"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/ScrapeTargetDown.md
+
+      - alert: GatewayRequestLogFailing
+        # Requests are still served. Usage and cost reports have a gap, and a restart forgets the lost usage.
+        expr: increase(gateway_request_log_failures_total[5m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The Gateway cannot write its request log"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayRequestLogFailing.md
 
       - alert: GatewayAuditDropping
         expr: (increase(gateway_audit_dropped_total[5m]) > 0) or (increase(gateway_audit_rotation_failures_total[5m]) > 0)
@@ -113,9 +171,31 @@ groups:
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
 
       - alert: IncidentStoreFailing
-        expr: increase(incident_store_failures_total[5m]) > 0
+        expr: (increase(incident_store_failures_total[5m]) > 0) or (increase(incident_postmortem_failures_total[5m]) > 0)
         labels:
           severity: ticket
         annotations:
-          summary: "Incidents are kept in memory only, because the incident store cannot be written or read"
+          summary: "The notifier cannot write incidents or postmortems to disk"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+
+  # Not problems. The notifier writes them into the timelines of incidents, and dashboards mark them.
+  - name: changes
+    rules:
+      - alert: ServingProcessRestarted
+        expr: changes(process_start_time_seconds{job=~"gateway|vllm"}[10m]) > 0
+        labels:
+          severity: info
+          kind: change
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} was restarted"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+
+      - alert: GatewayConfigurationChanged
+        # For 10 minutes after the change, the old digest is still in range beside the new one.
+        expr: count by (job) (count by (job, digest) (count_over_time(gateway_config_info[10m]))) > 1
+        labels:
+          severity: info
+          kind: change
+        annotations:
+          summary: "The Gateway runs with a different configuration, SLO or policy file"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md

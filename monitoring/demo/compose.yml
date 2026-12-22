@@ -1,4 +1,8 @@
+# Limits, so that monitoring can never take the memory or CPU that serving needs.
+# The smoke test fails if a service uses more than 80% of its memory limit.
 x-owned: &owned
+  mem_limit: 512m
+  cpus: 1
   user: "10001:10001"
   read_only: true
   cap_drop: [ALL]
@@ -39,12 +43,25 @@ services:
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
     depends_on: [demo, notifier]
+  probe:
+    <<: *owned
+    build: .
+    command: ["python", "-u", "-m", "monitoring.probe", "--url", "http://demo:8001", "--host", "0.0.0.0"]
+    working_dir: /repo
+    volumes:
+      - ../..:/repo:ro
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    depends_on: [demo]
   jaeger:
     image: jaegertracing/all-in-one:1.76.0
+    mem_limit: 512m
+    cpus: 1
     ports:
       - "127.0.0.1:16686:16686"
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "20000"  # It keeps traces in memory and would otherwise grow until it is killed.
   console:
     <<: *owned
     build: .
@@ -70,8 +87,12 @@ services:
     depends_on: [prometheus]
   node-exporter:
     image: prom/node-exporter:v1.9.1
+    mem_limit: 128m
+    cpus: 0.5
   alertmanager:
     image: prom/alertmanager:v0.28.1
+    mem_limit: 128m
+    cpus: 0.5
     command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
     ports:
       - "127.0.0.1:19093:9093"
@@ -98,6 +119,8 @@ services:
       - "127.0.0.1:18010:8010"
   prometheus:
     image: prom/prometheus:v3.5.0
+    mem_limit: 1g
+    cpus: 1
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -109,9 +132,11 @@ services:
       - ./rules.yml:/etc/prometheus/rules.yml:ro
       - ../rules/predictive.yml:/etc/prometheus/predictive.yml:ro
       - ../rules/availability.yml:/etc/prometheus/availability.yml:ro
-    depends_on: [demo, node-exporter, alertmanager, notifier]
+    depends_on: [demo, probe, node-exporter, alertmanager, notifier]
   loki:
     image: grafana/loki:3.2.0
+    mem_limit: 512m
+    cpus: 1
     ports:
       - "127.0.0.1:13100:3100"
     command: ["-config.file=/etc/loki/local-config.yaml"]
@@ -119,6 +144,8 @@ services:
       - ./loki-config.yml:/etc/loki/local-config.yaml:ro
   promtail:
     image: grafana/promtail:3.2.0
+    mem_limit: 256m
+    cpus: 0.5
     command: ["-config.file=/etc/promtail/config.yml"]
     volumes:
       - ./promtail-config.yml:/etc/promtail/config.yml:ro
@@ -129,6 +156,8 @@ services:
     depends_on: [loki]
   grafana:
     image: grafana/grafana:12.2.0
+    mem_limit: 512m
+    cpus: 1
     ports:
       - "127.0.0.1:13000:3000"
     environment:

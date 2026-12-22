@@ -42,7 +42,7 @@ tests:
     input_series:
       - series: 'gateway_inflight{group="lab"}'
         values: '2x19 8x24'
-      - series: 'gateway_completed_requests_total{group="lab",probe="0"}'
+      - series: 'gateway_upstream_chunks_total{group="lab"}'
         values: '0+30x19 570x24'
     alert_rule_test:
       - eval_time: 5m
@@ -53,7 +53,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page, group: lab}
             exp_annotations:
-              summary: "lab: requests in flight but none completed for 2 minutes"
+              summary: "lab: requests in flight but no output from vLLM for 2 minutes"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
 
   # Idle group: nothing in flight, nothing completing. Not a stall.
@@ -61,7 +61,7 @@ tests:
     input_series:
       - series: 'gateway_inflight{group="lab"}'
         values: '0x40'
-      - series: 'gateway_completed_requests_total{group="lab",probe="0"}'
+      - series: 'gateway_upstream_chunks_total{group="lab"}'
         values: '570x40'
     alert_rule_test:
       - eval_time: 10m
@@ -229,6 +229,155 @@ tests:
         exp_alerts:
           - exp_labels: {instance: notifier, severity: ticket}
             exp_annotations:
-              summary: "Incidents are kept in memory only, because the incident store cannot be written or read"
+              summary: "The notifier cannot write incidents or postmortems to disk"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
       - {eval_time: 12m, alertname: NotifierRejectingAlerts, exp_alerts: []}
+
+  # One four-minute generation: nothing completes, but output keeps arriving. Then the same request stops producing.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_inflight{group="research"}'
+        values: '0x3 1x40'
+      - series: 'gateway_upstream_chunks_total{group="research"}'
+        values: '0x3 0+15x19 285x21'
+      - series: 'up{job="vllm",instance="v"}'
+        values: '0x40'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: GatewayStalled, exp_alerts: []}
+      - eval_time: 9m
+        alertname: GatewayStalled
+        exp_alerts:
+          - exp_labels: {severity: page, group: research}
+            exp_annotations:
+              summary: "research: requests in flight but no output from vLLM for 2 minutes"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
+
+  # The Gateway: a 45 s restart, then a crash loop (15 s up, 45 s down), then a full stop.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="gateway",instance="g"}'
+        values: '1x11 0x2 1x20 0 0 0 1 0 0 0 1 0 0 0 1 1x20 0x20'
+    alert_rule_test:
+      - {eval_time: 3m45s, alertname: GatewayDown, exp_alerts: []}
+      - {eval_time: 4m30s, alertname: GatewayDown, exp_alerts: []}
+      - eval_time: 11m30s
+        alertname: GatewayDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: gateway, instance: g}
+            exp_annotations:
+              summary: "The Gateway does not answer. No tenant can send requests."
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayDown.md
+      - {eval_time: 15m, alertname: GatewayDown, exp_alerts: []}
+      - eval_time: 19m
+        alertname: GatewayDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: gateway, instance: g}
+            exp_annotations:
+              summary: "The Gateway does not answer. No tenant can send requests."
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayDown.md
+
+  # Prometheus starts just before the Gateway does.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="gateway",instance="g"}'
+        values: '0 1x20'
+    alert_rule_test:
+      - {eval_time: 15s, alertname: GatewayDown, exp_alerts: []}
+      - {eval_time: 30s, alertname: GatewayDown, exp_alerts: []}
+      - {eval_time: 1m, alertname: GatewayDown, exp_alerts: []}
+
+  # The pod is deleted, so there is no target left to ask.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="gateway",instance="g"}'
+        values: '1x8 _x20'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: GatewayDown, exp_alerts: []}
+      - eval_time: 6m
+        alertname: GatewayDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: gateway}
+            exp_annotations:
+              summary: "The Gateway does not answer. No tenant can send requests."
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayDown.md
+
+  # Two replicas. One hangs at 3m with requests on it; the other works. An idle replica is not a stall.
+  - interval: 15s
+    input_series:
+      - series: 'vllm:num_requests_running{job="vllm",instance="v1"}'
+        values: '4x40'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="v1"}'
+        values: '0+90x12 1080x28'
+      - series: 'vllm:num_requests_running{job="vllm",instance="v2"}'
+        values: '4x40'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="v2"}'
+        values: '0+90x40'
+      - series: 'vllm:num_requests_running{job="vllm",instance="idle"}'
+        values: '0x40'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="idle"}'
+        values: '500x40'
+    alert_rule_test:
+      - {eval_time: 4m30s, alertname: VLLMStalled, exp_alerts: []}
+      - eval_time: 7m
+        alertname: VLLMStalled
+        exp_alerts:
+          - exp_labels: {severity: page, job: vllm, instance: v1}
+            exp_annotations:
+              summary: "vLLM on v1 has requests running but has produced no token for 2 minutes"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
+
+  # At night: no traffic at all. One failed probe is not an alert; a hang is.
+  - interval: 15s
+    input_series:
+      - series: 'synthetic_probe_success{job="probe",instance="p"}'
+        values: '1x7 0x1 1x7 0x30'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: SyntheticProbeFailing, exp_alerts: []}
+      - {eval_time: 7m, alertname: SyntheticProbeFailing, exp_alerts: []}
+      - eval_time: 8m
+        alertname: SyntheticProbeFailing
+        exp_alerts:
+          - exp_labels: {severity: page, job: probe, instance: p}
+            exp_annotations:
+              summary: "A one-token test request through the Gateway has failed for 3 minutes"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/SyntheticProbeFailing.md
+
+  # The GPU exporter dies at 1m.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="nvml",instance="n"}'
+        values: '1x4 0x40'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: ScrapeTargetDown, exp_alerts: []}
+      - eval_time: 7m
+        alertname: ScrapeTargetDown
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: nvml, instance: n}
+            exp_annotations:
+              summary: "Prometheus cannot read nvml on n: its alerts are blind"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/ScrapeTargetDown.md
+
+  # The Gateway restarts with a new configuration at 5m.
+  - interval: 15s
+    input_series:
+      - series: 'process_start_time_seconds{job="gateway",instance="g"}'
+        values: '1000x19 1300x80'
+      - series: 'gateway_config_info{job="gateway",instance="g",digest="old"}'
+        values: '1x19 _x80'
+      - series: 'gateway_config_info{job="gateway",instance="g",digest="new"}'
+        values: '_x19 1x80'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: ServingProcessRestarted, exp_alerts: []}
+      - {eval_time: 4m, alertname: GatewayConfigurationChanged, exp_alerts: []}
+      - eval_time: 6m
+        alertname: ServingProcessRestarted
+        exp_alerts:
+          - exp_labels: {severity: info, kind: change, job: gateway, instance: g}
+            exp_annotations: {summary: "gateway on g was restarted", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md}
+      - eval_time: 6m
+        alertname: GatewayConfigurationChanged
+        exp_alerts:
+          - exp_labels: {severity: info, kind: change, job: gateway}
+            exp_annotations: {summary: "The Gateway runs with a different configuration, SLO or policy file", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md}
+      - {eval_time: 20m, alertname: ServingProcessRestarted, exp_alerts: []}
+      - {eval_time: 20m, alertname: GatewayConfigurationChanged, exp_alerts: []}

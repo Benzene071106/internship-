@@ -65,6 +65,15 @@ no_crashes() {
     awk '{print; if ($2 != "running" || $3 != "restarts=0") bad=1} END {exit bad}'
 }
 
+below_memory_limits() {
+  local ids
+  ids=$("$@" ps -q)
+  test -n "$ids" || return 1
+  # shellcheck disable=SC2086
+  docker stats --no-stream --format '{{.Name}} {{.MemPerc}} {{.MemUsage}}' $ids |
+    awk '{print; if ($2 + 0 <= 0 || $2 + 0 > 80) bad=1} END {exit bad}'
+}
+
 demo_started=1
 check "build and start demo" "${demo[@]}" up --build -d
 check "demo gateway health" wait_for healthy_demo
@@ -123,6 +132,10 @@ check "demo has no permission or startup errors" bash -c '
   printf "Matching diagnostics: %s\n" "$count"
   [[ "$count" == 0 ]]
 ' -- "${demo[@]}"
+check "synthetic probe gets a token through the gateway" wait_for "${demo[@]}" exec -T probe python -c '
+from urllib.request import urlopen
+assert b"synthetic_probe_success 1.0" in urlopen("http://127.0.0.1:9410/metrics", timeout=2).read()'
+check "demo services stay below their memory limits" below_memory_limits "${demo[@]}"
 check "remove demo containers and their volumes" "${demo[@]}" down -v
 demo_started=0
 

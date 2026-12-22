@@ -31,12 +31,14 @@ import sys
 import time
 from uuid import uuid4
 
-from prometheus_client import CollectorRegistry, Gauge, Histogram, CONTENT_TYPE_LATEST, generate_latest
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, CONTENT_TYPE_LATEST, generate_latest
 
 import yaml
 
 SEVERITY_RANK = {"info": 0, "ticket": 1, "warning": 1, "page": 2, "critical": 3}
 IGNORED_ALERTS = {"Watchdog"}
+PAGES = ("page", "critical")
+CHANGE_WINDOW_S = 1800  # A change this long before an incident is worth a look.
 
 
 def _rank(severity):
@@ -64,6 +66,11 @@ class Incident:
     overdue: bool = False
     timeline: list = field(default_factory=list)
     seen_alerts: set = field(default_factory=set)
+    also_affects: list = field(default_factory=list)  # Groups that joined after the first one.
+
+    @property
+    def groups(self):
+        return [self.group, *self.also_affects]
 
     def as_row(self):
         return {**asdict(self), "fingerprints": sorted(self.fingerprints), "seen_alerts": sorted(self.seen_alerts)}
@@ -75,7 +82,7 @@ class Incident:
 
     def as_dict(self):
         return {"id": self.id, "acked_at": self.acked_at, "assignee": self.assignee,
-                "runbook_url": self.runbook_url, "timeline": self.timeline, "alertname": self.alertname, "group": self.group, "severity": self.severity,
+                "runbook_url": self.runbook_url, "timeline": self.timeline, "alertname": self.alertname, "group": self.group, "groups": self.groups, "severity": self.severity,
                 "status": self.status, "opened_at": _iso(self.opened_at),
                 "resolved_at": _iso(self.resolved_at) if self.resolved_at else None,
                 "alerts": len(self.fingerprints), "summary": self.summary}
@@ -88,17 +95,21 @@ def _iso(ts):
 class IncidentBook:
     """Pure incident state machine; the clock is injectable for tests."""
 
-    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None, state=None):
+    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None, state=None, join_s=600):
         self.reminder_s = reminder_s
         self.clock = clock
         self.incidents: dict[tuple, Incident] = {}
         self.by_id = {}
         self.escalate_after_s = escalate_after_s
+        self.join_s = join_s
+        self.changes = {}  # Fingerprint -> the last change it reported. Memory only.
         self.postmortems = Path(postmortems) if postmortems is not None else None
         self.registry = CollectorRegistry()
         self.mtta = Histogram("incident_mtta_seconds", "Time from opening to first acknowledgement",
                               registry=self.registry)
         self.mttr = Histogram("incident_mttr_seconds", "Time from opening to resolution", registry=self.registry)
+        self.postmortem_failures = Counter("incident_postmortem_failures_total", "Postmortem drafts that could not be written",
+                                           registry=self.registry)
         Gauge("incidents_open", "Number of open incidents", registry=self.registry).set_function(
             lambda: len(self.open_incidents()))
         self.store = IncidentStore(state, self.registry) if state is not None else None
@@ -110,8 +121,9 @@ class IncidentBook:
             except (TypeError, KeyError, ValueError) as error:  # A row from an incompatible version.
                 self.store.failed("read", error)
                 continue
-            self.by_id.pop(getattr(self.incidents.get(incident.key), "id", None), None)
-            self.incidents[incident.key] = self.by_id[incident.id] = incident
+            for group in incident.groups:
+                self.incidents[incident.alertname, group] = incident
+        self.by_id = {incident.id: incident for incident in self.incidents.values()}
 
     def save(self, *incidents):
         if self.store:
@@ -145,17 +157,21 @@ class IncidentBook:
         now = self.clock()
         timeline = [*incident.timeline, dict(event="resolved", ts=now, who=who)]
         if self.postmortems is not None:
-            self.postmortems.mkdir(parents=True, exist_ok=True)
             lines = [f"# Incident {incident.id}", "", "## Timeline", ""]
             lines.extend(f"- {_iso(e['ts'])} {e['event']} ({e['who']})" for e in timeline)
-            lines.extend(["", "## Alerts", "", f"- {incident.alertname} ({incident.group})",
+            lines.extend(["", "## Alerts", "", f"- {incident.alertname} ({', '.join(incident.groups)})",
                           *[f"- {fp}" for fp in sorted(incident.seen_alerts)],
                           "", "## Summary", "", incident.summary or "No summary supplied.",
                           "", "## Resolver note", "", note or "No resolver note supplied.", ""])
             target = self.postmortems / f"{incident.id}.md"
             temporary = target.with_suffix(".tmp")
-            temporary.write_text("\n".join(lines), encoding="utf-8")
-            temporary.replace(target)
+            try:
+                self.postmortems.mkdir(parents=True, exist_ok=True)
+                temporary.write_text("\n".join(lines), encoding="utf-8")
+                temporary.replace(target)
+            except OSError as error:  # A full disk must not keep an incident open.
+                self.postmortem_failures.inc()
+                print(f"notify: postmortem of {incident.id} was not written ({type(error).__name__})", file=sys.stderr, flush=True)
         incident.timeline = timeline
         incident.status, incident.resolved_at = "resolved", now
         self.mttr.observe(max(0, now - incident.opened_at))
@@ -166,7 +182,8 @@ class IncidentBook:
         now = self.clock()
         events = []
         for incident in self.open_incidents():
-            if (incident.acked_at is None and not incident.overdue
+            # Only pages. A ticket may wait until the next working day.
+            if (incident.severity in PAGES and incident.acked_at is None and not incident.overdue
                     and now - incident.opened_at >= self.escalate_after_s):
                 incident.overdue = True
                 incident.last_notified = now
@@ -193,6 +210,9 @@ class IncidentBook:
             fingerprint = alert.get("fingerprint") or json.dumps(labels, sort_keys=True)
             severity = labels.get("severity", "warning")
             summary = str(annotations.get("summary", ""))
+            if labels.get("kind") == "change":  # A restart or a new configuration. It is a clue, not an incident.
+                touched.update(self.changed(fingerprint, summary or name, alert.get("status") == "firing", now))
+                continue
             incident = self.incidents.get(key)
             if incident:
                 touched[incident.id] = incident
@@ -206,14 +226,28 @@ class IncidentBook:
             if incident and incident.status == "resolved" and fingerprint in incident.fingerprints:
                 continue
             if incident is None or incident.status == "resolved":
-                incident = Incident(key, name, key[1], severity, now, now, summary, {fingerprint})
+                # One fault often hits every tenant at once. A group that starts to fail soon after the first joins its
+                # incident. Later ones open their own, so that a second fault is never hidden by the first.
+                first = next((open_one for open_one in self.open_incidents()
+                              if open_one.alertname == name and now - open_one.opened_at < self.join_s), None)
+                if first:
+                    self.incidents[key] = incident = first
+                    if key[1] not in first.groups:
+                        first.also_affects.append(key[1])
+                    first.timeline.append(dict(event=f"also affects {key[1]}", ts=now, who="Alertmanager"))
+            if incident is None or incident.status == "resolved":
+                incident = Incident(key, name, key[1], severity, now, now, summary, {fingerprint}, last_notified=now)
                 self.incidents[key] = incident
                 self.by_id[incident.id] = touched[incident.id] = incident
+                incident.timeline.extend(dict(event=f"change: {change['text']}", ts=change["ts"], who="Alertmanager")
+                                         for change in self.changes.values() if now - change["ts"] <= CHANGE_WINDOW_S)
+                incident.timeline.sort(key=lambda entry: entry["ts"])
                 incident.timeline.append(dict(event="opened", ts=now, who="Alertmanager"))
                 incident.seen_alerts.add(fingerprint)
                 incident.runbook_url = str(annotations.get("runbook_url", ""))
                 events.append(("opened", incident))
                 continue
+            touched[incident.id] = incident
             incident.fingerprints.add(fingerprint)
             incident.seen_alerts.add(fingerprint)
             incident.last_seen = now
@@ -229,26 +263,45 @@ class IncidentBook:
         self.save(*touched.values())
         return events
 
+    def changed(self, fingerprint, text, firing, now):
+        """Remember a change once, and add it to the open incidents. Return those, by ID."""
+        known = self.changes.get(fingerprint)
+        if known and known["firing"]:  # Alertmanager repeats a firing alert.
+            known["firing"] = firing
+            return {}
+        if not firing:
+            return {}
+        self.changes = {key: change for key, change in self.changes.items() if change["firing"] or now - change["ts"] <= CHANGE_WINDOW_S}
+        self.changes[fingerprint] = {"text": text, "ts": now, "firing": True}
+        for incident in self.open_incidents():
+            incident.timeline.append(dict(event=f"change: {text}", ts=now, who="Alertmanager"))
+        return {incident.id: incident for incident in self.open_incidents()}
+
     def open_incidents(self):
-        return [i for i in self.incidents.values() if i.status == "open"]
+        return [i for i in {i.id: i for i in self.incidents.values()}.values() if i.status == "open"]
 
 
 def render(event, incident, dashboard_url=""):
     tag = {"opened": "INCIDENT OPEN", "escalated": "INCIDENT ESCALATED",
            "still open": "INCIDENT STILL OPEN", "resolved": "RESOLVED"}[event]
     lines = [f"[{tag}] {incident.alertname} ({incident.severity})",
-             f"Group: {incident.group}",
+             f"{'Groups' if incident.also_affects else 'Group'}: {', '.join(incident.groups)}",
              f"Since: {_iso(incident.opened_at)}"]
     if incident.resolved_at:
         minutes = (incident.resolved_at - incident.opened_at) / 60
         lines.append(f"Resolved: {_iso(incident.resolved_at)} after {minutes:.1f} min")
     if incident.summary:
         lines.append(f"Summary: {incident.summary}")
+    changes = [entry for entry in incident.timeline if entry["event"].startswith("change: ")]
+    if changes and event == "opened":
+        lines.append("Shortly before:")
+        lines.extend(f"- {_iso(entry['ts'])} {entry['event'].removeprefix('change: ')}" for entry in changes)
     if incident.runbook_url:
         lines.append(f"Runbook: {incident.runbook_url}")
     if dashboard_url:
         lines.append(f"Dashboard: {dashboard_url}")
-    return f"[{tag}] {incident.alertname} - {incident.group}", "\n".join(lines)
+    more = f" and {len(incident.also_affects)} more" if incident.also_affects else ""
+    return f"[{tag}] {incident.alertname} - {incident.group}{more}", "\n".join(lines)
 
 
 class FileChannel:
@@ -262,7 +315,7 @@ class FileChannel:
 
 
 class WebhookChannel:
-    """Slack/Teams take {"text"}, Discord takes {"content"}, generic gets the incident too."""
+    """Slack/Teams take {"text"}, Discord takes {"content"}, ntfy rings a phone, generic gets the incident too."""
 
     def __init__(self, url_env, style="slack", timeout_s=5.0):
         self.url_env, self.style, self.timeout_s = url_env, style, timeout_s
@@ -273,6 +326,10 @@ class WebhookChannel:
             return {"content": text[:1900]}
         if self.style == "generic":
             return {"subject": subject, "text": text, "incident": incident.as_dict()}
+        if self.style == "ntfy":  # The URL is https://<server>/<topic>. JSON goes to the server's root.
+            urgent = incident.status == "open" and incident.severity in PAGES
+            return {"topic": read_secret(self.url_env).rstrip("/").rpartition("/")[2], "title": subject, "message": text[:3500],
+                    "priority": 5 if urgent else 3, **({"click": incident.runbook_url} if incident.runbook_url else {})}
         return {"text": text}
 
     async def send(self, subject, text, incident):
@@ -281,9 +338,10 @@ class WebhookChannel:
         url = read_secret(self.url_env)
         if not url:
             raise RuntimeError(f"webhook URL env var {self.url_env} is not set")
+        target = url.rstrip("/").rpartition("/")[0] + "/" if self.style == "ntfy" else url
         timeout = aiohttp.ClientTimeout(total=self.timeout_s)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(url, json=self.body(subject, text, incident)) as response:
+            async with session.post(target, json=self.body(subject, text, incident)) as response:
                 if response.status >= 300:
                     raise RuntimeError(f"webhook returned HTTP {response.status}")
 
@@ -316,20 +374,30 @@ class EmailChannel:
         await asyncio.to_thread(self._send_blocking, subject, text)
 
 
+# Which incidents a channel hears about.
+WHEN = {"always": lambda incident: True,
+        "page": lambda incident: incident.severity in PAGES,
+        "unacknowledged": lambda incident: incident.overdue}
+
+
 def build_channels(config):
     channels = []
     for item in config.get("channels") or []:
         kind = item.get("type")
         if kind == "file":
-            channels.append(FileChannel(item["path"]))
+            channel = FileChannel(item["path"])
         elif kind == "webhook":
-            channels.append(WebhookChannel(item["url_env"], item.get("style", "slack")))
+            channel = WebhookChannel(item["url_env"], item.get("style", "slack"))
         elif kind == "email":
-            channels.append(EmailChannel(item["host"], item.get("port", 587), item["from"], item["to"],
-                                         item.get("user_env", ""), item.get("password_env", ""),
-                                         item.get("starttls", True)))
+            channel = EmailChannel(item["host"], item.get("port", 587), item["from"], item["to"],
+                                   item.get("user_env", ""), item.get("password_env", ""),
+                                   item.get("starttls", True))
         else:
             raise ValueError(f"unknown channel type: {kind!r}")
+        if (when := item.get("when", "always")) not in WHEN:
+            raise ValueError(f"channel 'when' must be one of {', '.join(WHEN)}")
+        channel.when = when
+        channels.append(channel)
     if not channels:
         raise ValueError("config has no channels")
     return channels
@@ -341,7 +409,7 @@ class Notifier:
         self.channels, self.book = channels, book or IncidentBook()
         self.dashboard_url, self.max_per_minute = dashboard_url, max_per_minute
         self.retries, self.backoff_s, self.clock, self.log = retries, backoff_s, clock, log
-        self.sent_times: list[float] = []
+        self.sent_times = {True: [], False: []}  # Pages and other messages, so that tickets cannot use up the pages' allowance.
         self.suppressed = 0
         self.failures = 0
 
@@ -358,12 +426,12 @@ class Notifier:
         self.failures += 1
         return False
 
-    def _allow(self):
-        now = self.clock()
-        self.sent_times = [t for t in self.sent_times if now - t < 60]
-        if len(self.sent_times) >= self.max_per_minute:
+    def _allow(self, incident):
+        now, urgent = self.clock(), incident.severity in PAGES
+        self.sent_times[urgent] = [t for t in self.sent_times[urgent] if now - t < 60]
+        if len(self.sent_times[urgent]) >= self.max_per_minute:
             return False
-        self.sent_times.append(now)
+        self.sent_times[urgent].append(now)
         return True
 
     async def handle(self, payload):
@@ -371,14 +439,15 @@ class Notifier:
 
     async def deliver(self, events):
         for event, incident in events:
-            if not self._allow():
+            if not self._allow(incident):
                 self.suppressed += 1
                 continue
             subject, text = render(event, incident, self.dashboard_url)
             if self.suppressed:
                 text += f"\n({self.suppressed} more notifications were rate-limited; see /incidents)"
                 self.suppressed = 0
-            await asyncio.gather(*(self._deliver(c, subject, text, incident) for c in self.channels))
+            await asyncio.gather(*(self._deliver(c, subject, text, incident) for c in self.channels
+                                   if WHEN[getattr(c, "when", "always")](incident)))
         return events
 
 
@@ -484,7 +553,8 @@ def make_notifier(config):
     return Notifier(build_channels(config), IncidentBook(float(config.get("reminder_minutes", 60)) * 60,
                     escalate_after_s=float(config.get("escalate_after_s", 300)),
                     postmortems=config.get("postmortems", "out/postmortems"),
-                    state=config.get("state", "out/incidents.sqlite")),
+                    state=config.get("state", "out/incidents.sqlite"),
+                    join_s=float(config.get("join_minutes", 10)) * 60),
                     config.get("dashboard_url", ""), int(config.get("max_per_minute", 10)))
 
 
@@ -502,16 +572,18 @@ def main(argv=None):
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8010)
-    parser.add_argument("--test", action="store_true", help="send one test message to every channel and exit")
+    parser.add_argument("--test", action="store_true", help="send one test page to every channel and exit")
     args = parser.parse_args(argv)
     config = load_config(args.config)
     if args.test:
         config["state"] = None  # The test message must not become a stored open incident.
     notifier = make_notifier(config)
     if args.test:
+        for channel in notifier.channels:
+            channel.when = "always"
         payload = {"alerts": [{"status": "firing", "fingerprint": "test",
-                               "labels": {"alertname": "NotifierTest", "group": "test", "severity": "info"},
-                               "annotations": {"summary": "Test message from incidents.notify"}}]}
+                               "labels": {"alertname": "NotifierTest", "group": "test", "severity": "page"},
+                               "annotations": {"summary": "Test page from incidents.notify. Nothing is wrong."}}]}
         asyncio.run(notifier.handle(payload))
         return 1 if notifier.failures else 0
     from aiohttp import web

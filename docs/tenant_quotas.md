@@ -28,7 +28,7 @@ Limits:
 python -m gateway.cost GATEWAY.jsonl --rate <price of one GPU-hour> --currency INR --out out/cost
 ```
 
-This writes a weekly table (`--period day` for daily) with GPU seconds and cost per tenant. At every moment the GPU's time is split equally between the requests in flight on it, separately for each replica. The shares add up to the time during which at least one request was in flight. Idle time is charged to no one, so the total is less than the price of owning the GPU. The rate is an input. This project does not claim one.
+Give it several files if the log is [split by day](data.md#the-request-log). This writes a weekly table (`--period day` for daily) with GPU seconds and cost per tenant. At every moment the GPU's time is split equally between the requests in flight on it, separately for each replica. The shares add up to the time during which at least one request was in flight. Idle time is charged to no one, so the total is less than the price of owning the GPU. The rate is an input. This project does not claim one.
 
 An equal split is simple and easy to explain, but it charges a short prompt as much per second as a long one. Queueing inside vLLM counts as time in flight.
 

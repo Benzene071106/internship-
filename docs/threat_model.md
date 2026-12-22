@@ -23,12 +23,14 @@ Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, P
 | | Send fake alerts, or acknowledge a real incident as someone else | Keys with separate scopes for people and Alertmanager; the timeline uses the key's name. Without keys the notifier listens on loopback only, unless told otherwise. Tested. | Keys are optional on loopback, so any local user can call it there. |
 | **T**ampering | Edit the audit log | Hash chain, checked by `audit.verify`. Tested. | Someone who can write the file can rebuild the chain. Ship segments off the host. |
 | | Change code or dependencies | Pinned actions, `pip-audit`, `trivy`, `gitleaks`, required tests | One maintainer can merge without a second reviewer. Images are not signed. |
-| **R**epudiation | Deny a sign-in or a rejected request | Audit records for rejections, key reloads, sign-ins and sign-outs | Successful API calls are in the request log, not in the audit chain. |
+| **R**epudiation | Deny a sign-in or a rejected request | Audit records for rejections, key reloads, sign-ins and sign-outs, and for the configuration at each start | Successful API calls are in the request log, not in the audit chain. |
+| | Hide slow or failed requests from the SLO figures | None | Any client may send `X-Probe: 1`. It does not get around limits. |
 | **I**nformation disclosure | Read prompts from logs | The request log and traces hold sizes and timings, never text | vLLM's own logs are outside this repository. |
 | | Read another tenant's metrics | Tenant-scoped Console keys. Tested. | `/metrics` lists tenant names without a key. |
 | | Read traffic on the wire | TLS proxy | Plain HTTP between the proxy, the Gateway and vLLM |
-| **D**enial of service | One tenant floods the GPU | Per-tenant in-flight caps and daily token budgets. Tested on mocks, a T4 and a B200. | Budgets are daily, not per minute. A cap is per Gateway process. |
+| **D**enial of service | One tenant floods the GPU | Per-tenant in-flight caps, tokens and requests per minute, and daily token budgets. The caps were tested on mocks, a T4 and a B200, the rest on mocks. | Limits are counted in one Gateway process. |
 | | Exhaust the Gateway | Body and header limits; bounded metrics and audit records; the proxy drops slow headers after 10 s. Tested. | No limit on connections per client |
+| | Fill the disk with request logs | The Gateway serves on without its log and opens a ticket. `log_keep_days` deletes old files. Tested. | Lost rows are missing from usage and cost reports. |
 | | One vLLM replica dies | Requests move to another replica. Tested on kind. | Streams on the dead replica fail. The Gateway itself is a single point of failure. |
 | **E**levation of privilege | A viewer uses operator or admin routes | Role check on every route; CSRF token for browser changes. Tested. | |
 | | Break out of a container | Non-root, read-only root, no capabilities, no service-account token. Tested. | |

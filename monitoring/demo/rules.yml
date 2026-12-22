@@ -12,6 +12,8 @@ groups:
     labels:
       severity: page
       group: ChatGPT-API log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
       log"}[30s]))) > 0.720
@@ -23,6 +25,8 @@ groups:
     labels:
       severity: page
       group: ChatGPT-Conversation log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
       log"}[30s]))) > 0.720
@@ -34,6 +38,8 @@ groups:
     labels:
       severity: page
       group: GPT-4-API log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
       log"}[30s]))) > 0.720
@@ -45,6 +51,8 @@ groups:
     labels:
       severity: page
       group: GPT-4-Conversation log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[180s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
       log"}[180s]))) > 0.30
@@ -56,6 +64,8 @@ groups:
     labels:
       severity: ticket
       group: ChatGPT-API log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[180s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
       log"}[180s]))) > 0.30
@@ -67,6 +77,8 @@ groups:
     labels:
       severity: ticket
       group: ChatGPT-Conversation log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[180s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
       log"}[180s]))) > 0.30
@@ -78,6 +90,8 @@ groups:
     labels:
       severity: ticket
       group: GPT-4-API log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[180s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
       log"}[180s]))) > 0.30
@@ -89,6 +103,8 @@ groups:
     labels:
       severity: ticket
       group: GPT-4-Conversation log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[2160s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
       log"}[2160s]))) > 0.05
@@ -100,6 +116,8 @@ groups:
     labels:
       severity: info
       group: ChatGPT-API log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[2160s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
       log"}[2160s]))) > 0.05
@@ -111,6 +129,8 @@ groups:
     labels:
       severity: info
       group: ChatGPT-Conversation log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[2160s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
       log"}[2160s]))) > 0.05
@@ -122,6 +142,8 @@ groups:
     labels:
       severity: info
       group: GPT-4-API log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: GatewayTTFTBurn
     expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[2160s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
       log"}[2160s]))) > 0.05
@@ -133,7 +155,163 @@ groups:
     labels:
       severity: info
       group: GPT-4-Conversation log
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
+  - alert: GatewayTTFTSlow
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
+      log"}[30s]))) > 0.5
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
+      log"}[30s]))) > 0.5
+
+      and
+
+      (sum by (group) (increase(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API log"}[30s])) - sum by (group) (increase(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API
+      log",le="3.0"}[30s]))) >= 10'
+    labels:
+      severity: page
+      group: ChatGPT-API log
+    annotations:
+      summary: 'ChatGPT-API log: more than half of requests miss the 3 s first-token target'
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
+  - alert: GatewayTTFTSlow
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[30s]))) > 0.5
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[30s]))) > 0.5
+
+      and
+
+      (sum by (group) (increase(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation log"}[30s])) - sum by (group) (increase(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation
+      log",le="3.0"}[30s]))) >= 10'
+    labels:
+      severity: page
+      group: ChatGPT-Conversation log
+    annotations:
+      summary: 'ChatGPT-Conversation log: more than half of requests miss the 3 s first-token target'
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
+  - alert: GatewayTTFTSlow
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
+      log"}[30s]))) > 0.5
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
+      log"}[30s]))) > 0.5
+
+      and
+
+      (sum by (group) (increase(gateway_ttft_seconds_count{probe="0",group="GPT-4-API log"}[30s])) - sum by (group) (increase(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API
+      log",le="5.0"}[30s]))) >= 10'
+    labels:
+      severity: page
+      group: GPT-4-API log
+    annotations:
+      summary: 'GPT-4-API log: more than half of requests miss the 5 s first-token target'
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
+  - alert: GatewayTTFTSlow
+    expr: '(1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[30s]))) > 0.5
+
+      and
+
+      (1 - sum by (group) (rate(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[30s])) / sum by (group) (rate(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[30s]))) > 0.5
+
+      and
+
+      (sum by (group) (increase(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation log"}[30s])) - sum by (group) (increase(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation
+      log",le="5.0"}[30s]))) >= 10'
+    labels:
+      severity: page
+      group: GPT-4-Conversation log
+    annotations:
+      summary: 'GPT-4-Conversation log: more than half of requests miss the 5 s first-token target'
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
+  - alert: GatewayITLSlow
+    expr: '(1 - sum by (group) (rate(gateway_itl_seconds_bucket{probe="0",group="ChatGPT-API log",le="0.05"}[30s])) / sum by (group) (rate(gateway_itl_seconds_count{probe="0",group="ChatGPT-API
+      log"}[30s]))) > 0.5
+
+      and
+
+      (1 - sum by (group) (rate(gateway_itl_seconds_bucket{probe="0",group="ChatGPT-API log",le="0.05"}[30s])) / sum by (group) (rate(gateway_itl_seconds_count{probe="0",group="ChatGPT-API
+      log"}[30s]))) > 0.5
+
+      and
+
+      (sum by (group) (increase(gateway_itl_seconds_count{probe="0",group="ChatGPT-API log"}[30s])) - sum by (group) (increase(gateway_itl_seconds_bucket{probe="0",group="ChatGPT-API
+      log",le="0.05"}[30s]))) >= 10'
+    labels:
+      severity: ticket
+      group: ChatGPT-API log
+    annotations:
+      summary: 'ChatGPT-API log: more than half of requests miss the 0.05 s inter-token target'
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
+  - alert: GatewayITLSlow
+    expr: '(1 - sum by (group) (rate(gateway_itl_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="0.05"}[30s])) / sum by (group) (rate(gateway_itl_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[30s]))) > 0.5
+
+      and
+
+      (1 - sum by (group) (rate(gateway_itl_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="0.05"}[30s])) / sum by (group) (rate(gateway_itl_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[30s]))) > 0.5
+
+      and
+
+      (sum by (group) (increase(gateway_itl_seconds_count{probe="0",group="ChatGPT-Conversation log"}[30s])) - sum by (group) (increase(gateway_itl_seconds_bucket{probe="0",group="ChatGPT-Conversation
+      log",le="0.05"}[30s]))) >= 10'
+    labels:
+      severity: ticket
+      group: ChatGPT-Conversation log
+    annotations:
+      summary: 'ChatGPT-Conversation log: more than half of requests miss the 0.05 s inter-token target'
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
+  - alert: GatewayITLSlow
+    expr: '(1 - sum by (group) (rate(gateway_itl_seconds_bucket{probe="0",group="GPT-4-API log",le="0.1"}[30s])) / sum by (group) (rate(gateway_itl_seconds_count{probe="0",group="GPT-4-API
+      log"}[30s]))) > 0.5
+
+      and
+
+      (1 - sum by (group) (rate(gateway_itl_seconds_bucket{probe="0",group="GPT-4-API log",le="0.1"}[30s])) / sum by (group) (rate(gateway_itl_seconds_count{probe="0",group="GPT-4-API
+      log"}[30s]))) > 0.5
+
+      and
+
+      (sum by (group) (increase(gateway_itl_seconds_count{probe="0",group="GPT-4-API log"}[30s])) - sum by (group) (increase(gateway_itl_seconds_bucket{probe="0",group="GPT-4-API
+      log",le="0.1"}[30s]))) >= 10'
+    labels:
+      severity: ticket
+      group: GPT-4-API log
+    annotations:
+      summary: 'GPT-4-API log: more than half of requests miss the 0.1 s inter-token target'
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
+  - alert: GatewayITLSlow
+    expr: '(1 - sum by (group) (rate(gateway_itl_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="0.1"}[30s])) / sum by (group) (rate(gateway_itl_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[30s]))) > 0.5
+
+      and
+
+      (1 - sum by (group) (rate(gateway_itl_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="0.1"}[30s])) / sum by (group) (rate(gateway_itl_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[30s]))) > 0.5
+
+      and
+
+      (sum by (group) (increase(gateway_itl_seconds_count{probe="0",group="GPT-4-Conversation log"}[30s])) - sum by (group) (increase(gateway_itl_seconds_bucket{probe="0",group="GPT-4-Conversation
+      log",le="0.1"}[30s]))) >= 10'
+    labels:
+      severity: ticket
+      group: GPT-4-Conversation log
+    annotations:
+      summary: 'GPT-4-Conversation log: more than half of requests miss the 0.1 s inter-token target'
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayTTFTBurn.md
   - alert: Watchdog
     expr: vector(1)
     labels:
       severity: info
+    annotations:
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/Watchdog.md

@@ -1,6 +1,7 @@
 import asyncio
 from hashlib import sha256
 import json
+import re
 import os
 from secrets import token_urlsafe
 import subprocess
@@ -173,13 +174,14 @@ def test_gateway_throttles_audit_per_outcome(tmp_path, monkeypatch):
             responses = await asyncio.gather(*(post(client, url, wrong) for _ in range(500)))
             rejected = sum(status == 401 for status, _ in responses)
             assert rejected == 500
-            assert len(path.read_bytes().splitlines()) == 1
+            assert path.read_bytes().count(b'"action":"auth_rejected"') == 1
             assert await counter(client, url, "gateway_audit_suppressed_total", {"reason": "unknown"}) == rejected - 1
             assert (await post(client, url))[0] == 401
             now[0] += 1
             assert (await post(client, url, wrong))[0] == 401
             rows = [json.loads(line) for line in path.read_bytes().splitlines()]
-            assert [row["outcome"] for row in rows] == ["unknown", "missing", "unknown"]
+            assert rows[0]["action"] == "config_loaded" and re.fullmatch("[0-9a-f]{12}|unknown", rows[0]["outcome"])
+            assert [row["outcome"] for row in rows[1:]] == ["unknown", "missing", "unknown"]
     asyncio.run(run())
 
 
@@ -190,7 +192,7 @@ def test_rotation_failure_keeps_gateway_live_and_retries(tmp_path, monkeypatch, 
 
     path = tmp_path / "audit"
     monkeypatch.setenv("OPS_AUDIT_LOG", str(path))
-    monkeypatch.setenv("OPS_AUDIT_MAX_BYTES", "350")
+    monkeypatch.setenv("OPS_AUDIT_MAX_BYTES", "640")  # Room for the start record and one more.
     monkeypatch.setattr(app, "AUTH_RELOAD_SECONDS", 0.03)
     keys = {tenant: token_urlsafe() for tenant in ("alpha", "beta")}
     good_rotate = getattr(log, "rotate", None)
@@ -281,7 +283,7 @@ def test_scope_rejection_audit_uses_tenant_and_excludes_credential(tmp_path, mon
     contents = path.read_text(encoding="utf-8")
     if keys["alpha"] in contents or sha256(keys["alpha"].encode()).hexdigest() in contents:
         pytest.fail("Credential material leaked into the audit file", pytrace=False)
-    row = json.loads(contents)
+    row = json.loads(contents.splitlines()[1])
     assert row["actor"] == "alpha" and row["outcome"] == "scope"
 
 
