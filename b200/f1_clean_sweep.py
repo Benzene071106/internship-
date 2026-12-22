@@ -41,6 +41,7 @@ F_SEED = 59
 OPEN_LOOP = {(256, 64): 27.25, (256, 512): 12.43, (2048, 64): 5.04, (2048, 512): 3.21, (1024, 256): 6.35, (512, 128): 12.70}
 OPEN_FRACTIONS = (0.2, 0.4, 0.6, 0.8, 0.9)
 G_SEED = 61
+MIN_OPEN_LOOP_REQUESTS = 100  # The slowest tier G cell gets only 160 arrivals; a closed-loop cell needs 200.
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 WARMUP = 30
 MEASUREMENT = 240
@@ -296,7 +297,7 @@ def collect_cell(manifest, manager, server, cell):
         if any(row.get(k) != v for k, v in expected.items()):
             raise ValueError("cell identity does not match the sealed grid")
         if (code or not eligible_point(row) or row.get("drained") != "True" or not raw.is_file()
-                or (numeric(row, "ttft_samples_client") or 0) < MIN_P95_REQUESTS
+                or (numeric(row, "ttft_samples_client") or 0) < (MIN_OPEN_LOOP_REQUESTS if cell.rate else MIN_P95_REQUESTS)
                 or (numeric(row, "ttft_p95_s_client") or 0) <= 0):
             raise ValueError("invalid cell, missing raw requests, or insufficient streaming TTFT samples")
         manifest.record(cell, status="complete", finished_at=stamp())
