@@ -74,3 +74,12 @@ def test_downloaded_binaries_are_checked_against_hashes_kept_here():
     script = read("monitoring/install_prometheus.sh")
     assert "sha256sums.txt" not in script  # A hash fetched next to the file proves nothing about who made it.
     assert len(set(re.findall(r"\b[0-9a-f]{64}\b", script))) == 6
+
+
+def test_cluster_image_takes_only_named_source_folders():
+    rules = [line for line in read("deploy/k8s/Dockerfile.dockerignore").splitlines() if line and not line.startswith("#")]
+    # Everything else, such as an untracked key file in the checkout, stays out of the image.
+    assert rules[0] == "*" and rules[-1] == "**/__pycache__"
+    named = {rule[1:] for rule in rules[1:-1]}
+    assert named == {"audit", "b200", "configs", "console", "gateway", "scripts", "stress", "twin", "twinloop", "twinpipe"}
+    assert all((ROOT / name).is_dir() for name in named)

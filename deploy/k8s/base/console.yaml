@@ -5,6 +5,7 @@ metadata:
   name: console
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector: {matchLabels: {app: console}}
   template:
     metadata:
@@ -21,6 +22,8 @@ spec:
           env:
             - {name: CONSOLE_HOST, value: 0.0.0.0}
             - {name: OPS_CONSOLE_KEYS_FILE, value: /run/console-keys/keys}
+            - {name: OPS_AUDIT_LOG, value: /var/lib/console/audit.jsonl}
+            - {name: CONSOLE_AUDIT, value: /var/lib/console/verdicts.sqlite}
             - {name: PROM_URL, value: "http://prometheus:9090"}
           ports: [{name: http, containerPort: 13001}]
           readinessProbe:
@@ -33,12 +36,23 @@ spec:
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts:
             - {name: keys, mountPath: /run/console-keys, readOnly: true}
+            - {name: state, mountPath: /var/lib/console}
             - {name: tmp, mountPath: /tmp}
       volumes:
         - name: keys
           secret: {secretName: console-keys}
+        - name: state
+          persistentVolumeClaim: {claimName: console-state}
         - name: tmp
-          emptyDir: {}
+          emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: console-state
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
 ---
 apiVersion: v1
 kind: Service

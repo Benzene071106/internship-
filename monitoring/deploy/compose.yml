@@ -14,8 +14,13 @@ services:
   gateway:
     <<: *python
     command: ["python", "-m", "gateway", "--config", "/repo/monitoring/deploy/gateway.yaml", "--host", "0.0.0.0"]
+    environment:
+      OPS_AUDIT_LOG: /var/lib/gateway/audit.jsonl
+      # vLLM's own key. Put it in OPS_DEPLOY_TENANTS_DIR and export OPS_API_KEY_FILE=/run/gateway-keys/<file>.
+      OPS_API_KEY_FILE:
     volumes:
       - ../..:/repo:ro
+      - gateway-state:/var/lib/gateway
       - type: bind
         source: ${OPS_DEPLOY_TENANTS_DIR:?Set OPS_DEPLOY_TENANTS_DIR}
         target: /run/gateway-keys
@@ -29,8 +34,11 @@ services:
       CONSOLE_HOST: 0.0.0.0
       PROM_URL: http://host.docker.internal:9090
       OPS_CONSOLE_KEYS_FILE: /run/console-keys/keys
+      OPS_AUDIT_LOG: /var/lib/console/audit.jsonl
+      CONSOLE_AUDIT: /var/lib/console/verdicts.sqlite
     volumes:
       - ../..:/repo:ro
+      - console-state:/var/lib/console
       - type: bind
         source: ${OPS_DEPLOY_CONSOLE_KEYS_DIR:?Set OPS_DEPLOY_CONSOLE_KEYS_DIR}
         target: /run/console-keys
@@ -57,3 +65,8 @@ services:
         bind:
           create_host_path: false
     depends_on: [gateway, console]
+
+# The request log restores the day's token budgets after a restart. The audit logs must outlive the containers too.
+volumes:
+  gateway-state:
+  console-state:
