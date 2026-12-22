@@ -120,3 +120,15 @@ def test_accepted_image_risks_expire_and_name_one_file():
     entries = yaml.safe_load(read("security/trivyignore.yaml"))["vulnerabilities"]
     for entry in entries:
         assert entry["statement"] and entry["paths"] and entry["expired_at"] <= date.today() + timedelta(days=90)
+
+
+def test_secrets_page_lists_every_secret_the_code_reads():
+    page, names = read("docs/secrets.md"), set()
+    for folder in ("audit", "gateway", "console", "incidents", "monitoring", "replay", "scripts", "b200"):
+        for path in (ROOT / folder).rglob("*"):
+            if path.suffix in {".py", ".sh", ".yml"} and path.is_file():
+                text = path.read_text(encoding="utf-8")
+                names |= set(re.findall(r"""read_secret\(["'](\w+)""", text))
+                names |= set(re.findall(r"\b(\w*(?:KEYS_FILE|OIDC_FILE|READ_TOKEN)|OPS_DEPLOY_\w+_DIR)\b", text))
+    assert len(names) >= 8
+    assert {name for name in names if f"`{name}`" not in page} == set()

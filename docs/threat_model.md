@@ -22,22 +22,25 @@ Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, P
 | | Claim another tenant with `X-Group` | Tenant comes from the credential; a mismatch gets 403. Tested. | `auth: off` (demo only) trusts the header. |
 | | Send fake alerts, or acknowledge a real incident as someone else | Keys with separate scopes for people and Alertmanager; the timeline uses the key's name. Without keys the notifier listens on loopback only, unless told otherwise. Tested. | Keys are optional on loopback, so any local user can call it there. |
 | **T**ampering | Edit the audit log | Hash chain, checked by `audit.verify`. Tested. | Someone who can write the file can rebuild the chain. Ship segments off the host. |
-| | Change code or dependencies | Pinned actions, `pip-audit`, `trivy`, `gitleaks`, required tests | One maintainer can merge without a second reviewer. Images are not signed. |
+| | Change code or dependencies | Actions pinned by commit, images by digest, the container's packages and the Prometheus binaries by hash. `pip-audit`, `trivy` on every image, `gitleaks`, and a [bill of materials](supply_chain.md) that shows package changes in review. Tested. | **`main` is not protected on GitHub**, so one account can push past every check. Images are not signed. The DGX environment is installed by version, without hashes. |
 | **R**epudiation | Deny a sign-in or a rejected request | Audit records for rejections, key reloads, sign-ins and sign-outs, and for the configuration at each start | Successful API calls are in the request log, not in the audit chain. |
-| | Hide slow or failed requests from the SLO figures | None | Any client may send `X-Probe: 1`. It does not get around limits. |
+| | Hide slow or failed requests from the SLO figures | `X-Probe` counts only for a key with the `probe` scope, and the TLS proxy removes it. Tested. | `auth: off` accepts it from anyone. It does not get around limits. |
 | **I**nformation disclosure | Read prompts from logs | The request log and traces hold sizes and timings, never text | vLLM's own logs are outside this repository. |
 | | Read another tenant's metrics | Tenant-scoped Console keys. Tested. | `/metrics` lists tenant names without a key. |
-| | Read traffic on the wire | TLS proxy | Plain HTTP between the proxy, the Gateway and vLLM |
-| **D**enial of service | One tenant floods the GPU | Per-tenant in-flight caps, tokens and requests per minute, and daily token budgets. The caps were tested on mocks, a T4 and a B200, the rest on mocks. | Limits are counted in one Gateway process. |
-| | Exhaust the Gateway | Body and header limits; bounded metrics and audit records; the proxy drops slow headers after 10 s. Tested. | No limit on connections per client |
+| | Learn another tenant's prompts by timing the shared prefix cache | The Gateway sets a separate vLLM `cache_salt` for each tenant. Tested on a mock, not on a GPU. | Traffic that skips the Gateway, and `auth: off` |
+| | Read traffic on the wire | TLS proxy: TLS 1.2 or later, forward secrecy only. Tested. | Plain HTTP between the proxy, the Gateway and vLLM |
+| **D**enial of service | One tenant floods the GPU | Per-tenant in-flight caps, tokens and requests per minute, and daily token budgets. In-flight limits count every sequence, and a client that hangs up still pays for the tokens it received. The caps were tested on mocks, a T4 and a B200, the rest on mocks. | Limits are counted in one Gateway process. A chat without `max_tokens` reserves 1 token unless `default_max_tokens` is set. |
+| | Exhaust the Gateway | Body and header limits; bounded metrics and audit records; the proxy drops slow headers after 10 s and allows 100 requests at once per address. Tested. | Idle connections are not counted. Users behind one address share the limit. |
+| | Lock other people out of the Console | Unfinished sign-ins use no server memory. A full session table drops sessions of whoever has the most. Tested. | |
 | | Fill the disk with request logs | The Gateway serves on without its log and opens a ticket. `log_keep_days` deletes old files. Tested. | Lost rows are missing from usage and cost reports. |
 | | One vLLM replica dies | Requests move to another replica. Tested on kind. | Streams on the dead replica fail. The Gateway itself is a single point of failure. |
 | **E**levation of privilege | A viewer uses operator or admin routes | Role check on every route; CSRF token for browser changes. Tested. | |
-| | Break out of a container | Non-root, read-only root, no capabilities, no service-account token. Tested. | |
-| | Skip the Gateway and call vLLM directly | Kubernetes network policy. Tested on kind. | **On a shared host any local user can reach vLLM's port** unless vLLM has its own key. |
+| | Break out of a container | Our containers: non-root, read-only root, no capabilities, no service-account token. Third-party ones in Compose: read-only root, no capabilities. Tested. | Promtail runs as root in its container. |
+| | Skip the Gateway and call vLLM directly | On Kubernetes, all traffic is closed unless a policy opens it. Tested on kind. Elsewhere, [a key for vLLM](secrets.md#give-vllm-its-own-key). | **On a shared host any local user can reach vLLM's port** until that key is set. |
 
 ## Most important gaps
 
-1. Set a vLLM API key, and notifier keys, wherever other people share the host.
-2. Give vLLM, Prometheus and Alertmanager a private network of their own outside Kubernetes too.
-3. Get a review from someone who did not write the code.
+1. [Protect `main`](branch_protection.md) on GitHub. Every check in CI is advice until then.
+2. Set [a vLLM API key](secrets.md#give-vllm-its-own-key), and notifier keys, wherever other people share the host.
+3. Give vLLM, Prometheus and Alertmanager a private network of their own outside Kubernetes too.
+4. Get a review from someone who did not write the code.

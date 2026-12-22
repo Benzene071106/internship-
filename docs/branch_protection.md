@@ -1,18 +1,31 @@
 # Protecting main on GitHub
 
-After the CI workflow checks have appeared at least once, open **Settings ? Rules ? Rulesets ? New branch ruleset**.
+**State on 2026-12-22:** `main` has no protection and no ruleset, so anyone with write access can push to it without a pull request or a green check. The repository is public, and GitHub's own secret scanning and push protection are off. Only the owner can change this; nothing in the repository can.
 
-1. Name it `main-review`, set **Enforcement status** to **Active**, and set **Target branches** to **Include by pattern** `main`. Leave the bypass list empty.
-2. Enable **Require a pull request before merging**. Set **Required approvals** to **1**, enable **Dismiss stale pull request approvals when new commits are pushed**, and enable **Require approval of the most recent reviewable push**.
-3. Enable **Require status checks to pass**, select **Require branches to be up to date before merging**, and add both GitHub Actions checks from the **CI** workflow: `Test (ubuntu-latest, Python 3.11)` and `Test (windows-latest, Python 3.11)`. Choose GitHub Actions as the expected source when the picker offers it.
-4. Enable **Block force pushes** and **Restrict deletions**. Save the ruleset.
+## Do this now (one person, 5 minutes)
 
-## Preventing self-merge
+Open **Settings → Rules → Rulesets → New branch ruleset**.
 
-An approval requirement blocks self-approval. GitHub does not offer a native per-PR check that the merger differs from the author. Keep a separate active `main-merge-actors` ruleset targeting `main` with **Restrict updates** enabled. Give bypass for this ruleset only to a designated merge team whose members do not author PRs, or a dedicated merge GitHub App. Choose **For pull requests only**. Keep the `main-review` ruleset above active with no bypass so the designated actor still needs approval and CI.
+1. Name it `main`, set **Enforcement status** to **Active**, and add the default branch as target. Leave the bypass list empty.
+2. Enable **Restrict deletions** and **Block force pushes**.
+3. Enable **Require a pull request before merging** with **0** required approvals. GitHub does not let you approve your own pull request, so 1 would lock a single maintainer out.
+4. Enable **Require status checks to pass** and add these checks from GitHub Actions:
+   - `Test (ubuntu-latest, Python 3.11)`
+   - `Test (windows-latest, Python 3.11)`
+   - `Ops dependency import check`
+   - `F2 preflight gate on proposed serving changes`
+   - `Prometheus rule checks and unit tests`
+   - `Dependency audit (pip-audit)`
+   - `Image scan and bill of materials (trivy)`
+   - `Secret scan (gitleaks)`
 
-For a personal repository, or when maintainers also author PRs, enforcing this mechanically requires an App that checks the PR author against the requesting merger, rejects a match, and merges approved PRs through GitHub. Until that exists, assign someone else to perform the merge and verify the author and merger differ in the PR timeline.
+   Do not add the Docker and Kubernetes smoke tests. They run only when certain files change, and a required check that never starts blocks the pull request.
 
-This repository only contains the workflow and these instructions. No repository settings are changed here.
+Then open **Settings → Advanced Security** and enable **Secret Protection** with **Push protection**. It stops a known kind of key before it reaches GitHub. Our gitleaks job sees it only afterwards.
 
-[GitHub ruleset rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) ? [Create a ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) ? [Required reviews](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/approving-a-pull-request-with-required-reviews)
+## When a second maintainer joins
+
+- Set required approvals to **1**, enable **Dismiss stale pull request approvals when new commits are pushed** and **Require approval of the most recent reviewable push**.
+- An approval requirement blocks self-approval, but GitHub has no rule that the merger must differ from the author. Agree that the reviewer merges.
+
+[Rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) · [Create a ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) · [Push protection](https://docs.github.com/en/code-security/secret-scanning/introduction/about-push-protection)
