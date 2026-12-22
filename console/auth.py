@@ -1,5 +1,6 @@
 """Authentication and route policy for the Ops Console."""
 import asyncio
+from collections import Counter as Tally
 from dataclasses import dataclass, field
 from hashlib import sha256
 from hmac import compare_digest
@@ -144,12 +145,12 @@ class ConsoleAuth:
             return await self.oidc_key(identity, token)
         return self.api_key(headers)
 
-    async def oidc_key(self, identity, token):
+    async def oidc_key(self, identity, owner):
         tenant, roles = identity
         role = max(roles, key=ROLES.index, default=None)
         if role is None:
             await self.reject("role")
-        return Key(role, None if tenant == "-" else tenant, sha256(token.encode()).digest())
+        return Key(role, None if tenant == "-" else tenant, sha256(owner.encode()).digest())
 
     async def health(self, request):
         return web.Response(body=b"console_up 1\n" + generate_latest(self.registry),
@@ -178,7 +179,9 @@ class ConsoleAuth:
         now = monotonic()
         self.sessions = {sid: session for sid, session in self.sessions.items() if session.expires > now}
         if len(self.sessions) >= MAX_SESSIONS:
-            del self.sessions[next(iter(self.sessions))]
+            # Drop the oldest session of whoever has the most, so that one key cannot sign the others out.
+            owner = Tally(session.key.digest for session in self.sessions.values()).most_common(1)[0][0]
+            del self.sessions[next(sid for sid, session in self.sessions.items() if session.key.digest == owner)]
         sid, csrf = token_urlsafe(), token_urlsafe()
         self.sessions[sid] = Session(key, now + seconds, csrf, sso)
         await self.audit.record(key.actor, "sign_in", "ok")
@@ -201,7 +204,7 @@ class ConsoleAuth:
                 identity = self.oidc.identity(claims)
             except OidcError as error:
                 await self.reject(error.reason)
-            key = await self.oidc_key(identity, request.query["state"])
+            key = await self.oidc_key(identity, str(claims.get("sub")))
         except web.HTTPException as error:
             error.content_type = "text/html"
             error.text = SSO_FAILED[error.status]

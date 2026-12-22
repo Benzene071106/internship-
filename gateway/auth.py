@@ -91,17 +91,18 @@ def match_credential(credentials, token):
 
 
 def authenticate(credentials, token, claimed_groups, now):
+    """Return (tenant, rejection reason or None, key digest, scopes)."""
     matched, digest = match_credential(credentials, token)
     if matched is None:
-        return None, "unknown", digest
+        return None, "unknown", digest, frozenset()
     if matched.revoked:
-        return None, "revoked", digest
+        return None, "revoked", digest, frozenset()
     if ((matched.not_before is not None and now < matched.not_before)
             or (matched.not_after is not None and now >= matched.not_after)):
-        return None, "expired", digest
+        return None, "expired", digest, frozenset()
     if "infer" not in matched.scopes:
-        return matched.tenant, "scope", digest
+        return matched.tenant, "scope", digest, matched.scopes
     if any(group != matched.tenant for group in claimed_groups):
-        return matched.tenant, "group_mismatch", digest
-    return matched.tenant, None, digest
+        return matched.tenant, "group_mismatch", digest, matched.scopes
+    return matched.tenant, None, digest, matched.scopes
 

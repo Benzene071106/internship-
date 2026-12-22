@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from hashlib import sha256
+import json
 import logging
 from pathlib import Path
 from secrets import token_urlsafe
@@ -67,6 +68,8 @@ def vault(tmp_path, caplog, monkeypatch):
 class Upstream:
     def __init__(self):
         self.bodies, self.headers = [], []
+        self.arrived, self.sent = asyncio.Event(), asyncio.Event()
+        self.gate = self.events = None  # Optional: hold every answer, after sending these events.
 
     def app(self):
         async def complete(request):
@@ -74,6 +77,12 @@ class Upstream:
             self.headers.append(request.headers.copy())
             response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
             await response.prepare(request)
+            self.arrived.set()
+            if self.gate is not None:
+                for event in self.events or ():
+                    await response.write(b"data: " + json.dumps(event).encode() + b"\n\n")
+                self.sent.set()
+                await self.gate.wait()
             for chunk in stream_bytes(request.path.endswith("/chat/completions")):
                 await response.write(chunk)
             return response

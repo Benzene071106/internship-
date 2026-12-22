@@ -1,9 +1,9 @@
 """Browser sign-in through an OIDC provider: authorization code flow with PKCE, state and nonce."""
 import base64
 from hashlib import sha256
-from hmac import compare_digest
+from hmac import compare_digest, digest
 import json
-from secrets import token_urlsafe
+from secrets import token_bytes, token_urlsafe
 from time import monotonic
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -15,7 +15,7 @@ from gateway.oidc import OidcError
 FIELDS = {"client_id", "authorization_endpoint", "token_endpoint", "redirect_uri", "scopes"}
 CALLBACK = "/login/oidc/callback"
 PENDING_SECONDS = 600
-MAX_PENDING = 1024
+MAX_USED = 1024
 MAX_REPLY_BYTES = 1 << 20
 
 
@@ -45,16 +45,19 @@ class Sso:
             raise ValueError("oidc.login.scopes must be a list that includes openid")
         self.oidc = oidc
         self.secret = read_secret("OPS_CONSOLE_OIDC_CLIENT_SECRET")  # None for a public client; PKCE is always used.
-        self.pending = {}
+        self.key = token_bytes(32)
+        self.used = {}
+
+    def secrets(self, state):
+        """The nonce and PKCE verifier of a state. Anyone may start a sign-in, so nothing is stored for it: a table could be
+        flooded until it drops the sign-ins of others. A state with a changed time or text gives a wrong nonce."""
+        return tuple(base64.urlsafe_b64encode(digest(self.key, f"{use} {state}".encode(), "sha256")).rstrip(b"=").decode()
+                     for use in ("nonce", "verifier"))
 
     def start(self):
-        """Remember a new sign-in and return (state, URL to send the browser to)."""
-        now = monotonic()
-        self.pending = {state: entry for state, entry in self.pending.items() if entry[2] > now}
-        if len(self.pending) >= MAX_PENDING:
-            del self.pending[next(iter(self.pending))]
-        state, nonce, verifier = token_urlsafe(32), token_urlsafe(32), token_urlsafe(48)
-        self.pending[state] = nonce, verifier, now + PENDING_SECONDS
+        """Return (state, URL to send the browser to)."""
+        state = f"{int(monotonic()) + PENDING_SECONDS}.{token_urlsafe(32)}"
+        nonce, verifier = self.secrets(state)
         challenge = base64.urlsafe_b64encode(sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         query = urlencode({"response_type": "code", "client_id": self.client_id, "redirect_uri": self.redirect_uri,
                            "scope": " ".join(self.scopes), "state": state, "nonce": nonce,
@@ -68,14 +71,20 @@ class Sso:
             raise OidcError("invalid")
         if not compare_digest(cookie_state, state):
             raise OidcError("invalid")
-        nonce, verifier, expires = self.pending.pop(state, ("", "", 0.0))
-        if expires <= monotonic():
+        now, end = monotonic(), state.partition(".")[0]
+        if not (end.isdecimal() and len(end) < 16 and now < int(end) <= now + PENDING_SECONDS) or state in self.used:
             raise OidcError("invalid")
+        nonce, verifier = self.secrets(state)
         claims = await self.oidc.decode(await self.exchange(code, verifier), self.client_id)
         if not isinstance(claims.get("nonce"), str) or not compare_digest(claims["nonce"].encode(), nonce.encode()):
             raise OidcError("invalid")
         if isinstance(claims["aud"], list) and len(claims["aud"]) > 1 and claims.get("azp") != self.client_id:
             raise OidcError("invalid")
+        # Only a completed sign-in is remembered. The provider also accepts each code once.
+        self.used = {old: expires for old, expires in self.used.items() if expires > now}
+        if len(self.used) >= MAX_USED:
+            del self.used[next(iter(self.used))]
+        self.used[state] = int(end)
         return claims
 
     async def exchange(self, code, verifier):
