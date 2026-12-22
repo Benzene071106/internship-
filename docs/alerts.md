@@ -1,0 +1,67 @@
+# Alerts
+
+Every production alert, in one place. A **page** wakes a person. A **ticket** waits for the next working day. The rules are in [`availability.yml`](../monitoring/rules/availability.yml), [`predictive.yml`](../monitoring/rules/predictive.yml) and the output of [`render_rules.py`](../monitoring/render_rules.py), which reads the targets from [`slos.yaml`](../configs/slos.yaml). How well they work is measured in the [fault scorecard](scorecard.md).
+
+## Users are affected
+
+| Alert | Tier | Fires when | |
+|---|---|---|---|
+| `GatewayDown` | page | The Gateway did not answer most scrapes of the last 2 minutes, or its target is gone | [Runbook](runbooks/GatewayDown.md) |
+| `GatewayServerErrors` | page | More than 5% of a tenant's requests fail with a 5xx | [Runbook](runbooks/GatewayServerErrors.md) |
+| `GatewayStalled` | page | A tenant's requests are running and vLLM has sent nothing for 2 minutes | [Runbook](runbooks/GatewayStalled.md) |
+| `VLLMStalled` | page | One replica has requests running and has made no token for 2 minutes | [Runbook](runbooks/GatewayStalled.md) |
+| `SyntheticProbeFailing` | page | A one-token test request has failed for 4 minutes and nothing above explains it | [Runbook](runbooks/SyntheticProbeFailing.md) |
+| `GatewayTTFTSlow` | page | More than half of a tenant's requests miss the first-token target now | [Runbook](runbooks/GatewayTTFTBurn.md) |
+| `GatewayTTFTBurn` | page, ticket or info | The first-token error budget burns 14.4, 6 or 1 times too fast | [Runbook](runbooks/GatewayTTFTBurn.md) |
+| `GatewayITLSlow` | ticket | More than half of a tenant's requests miss the inter-token target now | [Runbook](runbooks/GatewayTTFTBurn.md) |
+
+## Users will be affected soon
+
+| Alert | Tier | Fires when | |
+|---|---|---|---|
+| `KVCacheWillSaturateIn10m` | page | The KV cache is over 60% and on course for 95% within 10 minutes | [Runbook](runbooks/KVCacheWillSaturateIn10m.md) |
+| `RequestQueueBuilding` | ticket | More than 8 requests wait in vLLM and the queue has grown for 5 minutes | [Runbook](runbooks/RequestQueueBuilding.md) |
+| `HostMemoryWillExhaustIn1h` | ticket | Under 20% free and on course for zero within an hour | [Runbook](runbooks/HostMemoryWillExhaustIn1h.md) |
+| `HostDiskWillFillIn4h` | ticket | Under 25% free and on course for full within 4 hours | [Runbook](runbooks/HostDiskWillFillIn4h.md) |
+| `GatewayReplicaDown` | ticket | One replica refuses connections; the Gateway routes around it | [Runbook](runbooks/GatewayReplicaDown.md) |
+
+## The GPU
+
+| Alert | Tier | Fires when | |
+|---|---|---|---|
+| `GPUHardwareError` | page | XID 48, 64, 79 or 95, or a new uncorrectable memory error | [Runbook](runbooks/GPUHardwareError.md) |
+| `GPUUnreadable` | page | NVML cannot read the GPU | [Runbook](runbooks/GPUHardwareError.md) |
+| `GPUDriverError` | ticket | Any other XID except 45, which is ordinary process cleanup | [Runbook](runbooks/GPUHardwareError.md) |
+
+## Monitoring itself
+
+| Alert | Tier | Fires when | |
+|---|---|---|---|
+| `Watchdog` | info | Always. An outside service raises the alarm when it stops. | [Runbook](runbooks/Watchdog.md) |
+| `NotifierRejectingAlerts` | page | The notifier refused a request, so an alert may have reached nobody | [Runbook](incident_lifecycle.md) |
+| `IncidentStoreFailing` | ticket | Incidents are kept in memory only | [Runbook](incident_lifecycle.md) |
+| `ScrapeTargetDown` | ticket | A source of metrics has been silent for 5 minutes | [Runbook](runbooks/ScrapeTargetDown.md) |
+| `GatewayAuditDropping` | ticket | Audit records were lost | [Runbook](runbooks/GatewayAuditDropping.md) |
+| `GatewayAuditRotating` | ticket | The audit log rotated more than three times in a day | [Runbook](runbooks/GatewayAuditRotating.md) |
+| `GatewayAuthReloadFailed` | ticket | A changed key file could not be loaded; the old keys still apply | [Runbook](runbooks/GatewayAuthReloadFailed.md) |
+
+## One fault, one page
+
+- **Alertmanager** holds an alert back when another one explains it. A hung replica silences the stall alerts of the tenants that wait for it. The probe pages only if no other alert is open for the same reason.
+- **The notifier** puts the same alert for several tenants into [one incident](incident_lifecycle.md#one-fault-one-incident).
+
+## The synthetic probe
+
+Most alerts on vLLM need user traffic, so a hang at night would wait for the first user. The probe sends one tiny request through the Gateway every 30 seconds:
+
+```bash
+python -m monitoring.probe --url http://127.0.0.1:8001 --key-file /run/secrets/probe-key
+```
+
+Leave out `--key-file` if the Gateway does not require keys. Give the probe its own tenant. Its requests carry `X-Probe: 1`, which keeps them out of the SLO figures, and cost one output token each. Prometheus reads it on port 9410. Do not run it during a GPU measurement that needs an idle server.
+
+## Known gaps
+
+- The first-token rules count only finished requests, so they cannot see one that never starts. The stall and error alerts cover that.
+- `X-Probe` is accepted from any client. A tenant could use it to keep its own requests out of the SLO figures. It cannot avoid its limits that way.
+- Nothing watches answer quality.

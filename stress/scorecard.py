@@ -24,6 +24,7 @@ import yaml
 
 from gateway.app import create_app, load_config
 from incidents.notify import FileChannel, IncidentBook, Notifier, create_app as notifier_app
+from monitoring.probe import Probe
 from monitoring.render_rules import render
 from scripts.drills import get, port, process, until
 
@@ -56,6 +57,8 @@ NEW_LANES = (
      Event("errors-for-one-tenant", "page")),
     (Event("just-inside-the-target", "none", 600), Event("gateway-crash-loop", "page"), Event("gpu-exporter-dies", "ticket", 480),
      Event("tokens-come-slowly", "ticket", 600)),
+    (Event("one-minute-burst", "none"), Event("hang-without-traffic", "page"), Event("one-replica-restarts-for-90-s", "none"),
+     Event("uncorrectable-memory-error", "page")),
 )
 PLANS = {"original": LANES, "new": NEW_LANES}
 
@@ -176,7 +179,8 @@ class Lane:
         self.notifications = self.folder / "notifications.jsonl"
         book = IncidentBook(postmortems=self.folder / "postmortems", state=self.folder / "incidents.sqlite")
         notifier = Server(lambda: notifier_app(Notifier([FileChannel(self.notifications)], book, max_per_minute=1000)))
-        for server in (*self.backends, exporter, self.gateway, notifier):
+        probe = Server(lambda: Probe(f"http://{self.gateway.address}").app())
+        for server in (*self.backends, exporter, self.gateway, notifier, probe):
             await server.start()
             stack.push_async_callback(server.stop)
 
@@ -192,7 +196,7 @@ class Lane:
                 hook["url"] = f"http://{notifier.address}/alerts"
         am, self.prom = port(), f"http://127.0.0.1:{(prom_port := port())}"
         (self.folder / "alertmanager.yml").write_text(yaml.safe_dump(routing), encoding="utf-8")
-        jobs = {"gateway": [self.gateway], "vllm": self.backends, "nvml": [exporter], "notifier": [notifier]}
+        jobs = {"gateway": [self.gateway], "vllm": self.backends, "nvml": [exporter], "notifier": [notifier], "probe": [probe]}
         (self.folder / "prometheus.yml").write_text(yaml.safe_dump({
             "global": {"scrape_interval": "15s", "evaluation_interval": "15s"},
             "rule_files": [str((rules / "*.yml").resolve())],
@@ -284,6 +288,19 @@ class Lane:
             await self.gateway.stop()
             await asyncio.sleep(min(40, remaining()))
             await self.gateway.start()
+        elif name == "one-minute-burst":
+            self.rate = 10.0
+            await asyncio.sleep(min(60, remaining()))
+            self.rate = 1.0
+        elif name == "hang-without-traffic":
+            self.rate = 0
+            modes("hang")
+        elif name == "one-replica-restarts-for-90-s":
+            await self.backends[1].stop()
+            await asyncio.sleep(min(90, remaining()))
+            await self.backends[1].start()
+        elif name == "uncorrectable-memory-error":
+            self.gpu.ecc.labels("uncorrected").inc()
         elif name == "one-replica-hangs":
             self.replicas[1].mode = "hang"
         elif name == "long-non-streaming-answer":

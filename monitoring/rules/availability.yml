@@ -57,6 +57,17 @@ groups:
           summary: "vLLM on {{ $labels.instance }} has requests running but has produced no token for 2 minutes"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayStalled.md
 
+      - alert: SyntheticProbeFailing
+        # The only alert on vLLM that works without user traffic. Slower than the specific alerts on purpose:
+        # Alertmanager holds it back when one of them already explains the failure.
+        expr: max_over_time(synthetic_probe_success[2m]) == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "A one-token test request through the Gateway has failed for 4 minutes"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/SyntheticProbeFailing.md
+
       - alert: ScrapeTargetDown
         # When a source of metrics dies, every alert built on it goes silent.
         expr: up{job!="gateway"} == 0

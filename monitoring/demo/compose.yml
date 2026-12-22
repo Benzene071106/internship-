@@ -39,6 +39,16 @@ services:
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
     depends_on: [demo, notifier]
+  probe:
+    <<: *owned
+    build: .
+    command: ["python", "-u", "-m", "monitoring.probe", "--url", "http://demo:8001", "--host", "0.0.0.0"]
+    working_dir: /repo
+    volumes:
+      - ../..:/repo:ro
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    depends_on: [demo]
   jaeger:
     image: jaegertracing/all-in-one:1.76.0
     ports:
@@ -109,7 +119,7 @@ services:
       - ./rules.yml:/etc/prometheus/rules.yml:ro
       - ../rules/predictive.yml:/etc/prometheus/predictive.yml:ro
       - ../rules/availability.yml:/etc/prometheus/availability.yml:ro
-    depends_on: [demo, node-exporter, alertmanager, notifier]
+    depends_on: [demo, probe, node-exporter, alertmanager, notifier]
   loki:
     image: grafana/loki:3.2.0
     ports:
