@@ -68,7 +68,7 @@ class Quotas:
         return group in self.budgets
 
     def reserve(self, group, amount):
-        """Hold a request's output cap while it runs, so concurrent requests cannot all pass the
+        """Hold a request's estimated prompt and output cap while it runs, so concurrent requests cannot all pass the
         budget check before any of them is counted (stress finding GW-ST-06)."""
         if group not in self.budgets:
             return 0

@@ -135,3 +135,20 @@ def test_simulated_burst_hurts_the_quiet_team_less():
     worst = [max(first - row[0] for row, _, first, _ in dispatch(QUIET + BURSTS["many chats"], limit) if row[3] == "quiet")
              for limit in (None, 16384)]
     assert worst[1] < worst[0] / 2
+
+
+def test_a_request_that_gave_up_costs_its_tenant_nothing():
+    queue = FairQueue(limit=10)
+    queue.add("other", 10, 0, "running")
+    assert queue.ready() == ["running"]
+    for item in ("a", "gone", "b"):
+        queue.add("impatient", 10, 90, item)
+    for index in range(3):
+        queue.add("other", 10, 90, index)
+    queue.discard("impatient", "gone")
+    queue.done(10)
+    order = []
+    while queue.lines:
+        order += queue.ready()
+        queue.done(10)
+    assert order == ["a", 0, "b", 1, 2]

@@ -451,7 +451,7 @@ class Gateway:
         admitted = 0
         held = 0
         usage_so_far = None
-        output_cap = None
+        charged = None
         leave = None
         try:
             retry = self.quotas.retry_after(group, time())
@@ -503,12 +503,13 @@ class Gateway:
                 most = body["max_tokens"] = fallback
             requested_max = most if "max_tokens" in body or "max_completion_tokens" in body else None
             cap = parallel * (most if most and most > 0 else 1)
-            wait = self.rates.admit(group, cap, monotonic())
+            prompt = prompt_tokens(body)
+            wait = self.rates.admit(group, prompt + cap, monotonic())
             if wait:
                 headers["Retry-After"] = str(wait)
                 return error(429, "Per-minute limit reached")
-            output_cap = cap
-            held = self.quotas.reserve(group, cap)
+            charged = prompt + cap
+            held = self.quotas.reserve(group, charged)
             streaming = body.get("stream", False)
             body.update(stream=True, stream_options=dict(options or {}, include_usage=True))
             if metered:
@@ -522,7 +523,7 @@ class Gateway:
             if self.turnstile:
                 queued = perf_counter()
                 try:
-                    leave = await self.turnstile.enter(group, prompt_tokens(body), cap, self.config.timeout_s)
+                    leave = await self.turnstile.enter(group, prompt, cap, self.config.timeout_s)
                 finally:
                     record["queued_s"] = perf_counter() - queued
             async with self.replicas.post(self.session, request.path, body, spans.start_upstream) as (replica, upstream):
@@ -609,8 +610,8 @@ class Gateway:
             if record["ttft_s"] is not None and record["output_tokens"] is not None:
                 record["itl_mean_s"] = (record["e2e_s"] - record["ttft_s"]) / max(record["output_tokens"] - 1, 1)
             self.quotas.release(group, held)
-            if output_cap is not None:
-                self.rates.settle(group, output_cap, used_tokens(record))
+            if charged is not None:
+                self.rates.settle(group, charged, used_tokens(record))
             if admitted:
                 self.group_active[group] -= admitted
             inflight.dec()

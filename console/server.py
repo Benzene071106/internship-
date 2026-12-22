@@ -224,15 +224,15 @@ async def read_state(app, tenant):
     prom: Prometheus = app["prom"]
     session = app["session"]
     names = INSTANT if tenant is None else ()
-    values = await asyncio.gather(*(prom.instant(session, INSTANT[name]) for name in names))
     vector_names = [key for key in VECTORS if tenant is None or key != "predictive"]
-    vectors = dict(zip(vector_names, await asyncio.gather(
-        *(prom.instant(session, VECTORS[key]) for key in vector_names)
-    )))
-    ranges = dict(zip(RANGES, await asyncio.gather(
-        *(prom.range(session, e) for e in RANGES.values())
-    ))) if tenant is None else {}
-    up = await prom.instant(session, "up")
+    range_names = RANGES if tenant is None else ()
+    # All at once: one after another, a Prometheus that hangs would keep the reader waiting for every timeout in turn.
+    values, vectors, ranges, up = await asyncio.gather(
+        asyncio.gather(*(prom.instant(session, INSTANT[name]) for name in names)),
+        asyncio.gather(*(prom.instant(session, VECTORS[key]) for key in vector_names)),
+        asyncio.gather(*(prom.range(session, RANGES[key]) for key in range_names)),
+        prom.instant(session, "up"))
+    vectors, ranges = dict(zip(vector_names, vectors)), dict(zip(range_names, ranges))
     reachable = up is not None
     jobs = sorted({r["metric"].get("job", "") for r in up or []}) if tenant is None else []
     out = {"source": prom.label, "reachable": reachable, "jobs": jobs, "time": time.time(),
@@ -254,7 +254,7 @@ async def read_state(app, tenant):
                          for labels in out["alerts"] if labels.get("group") == tenant]
         out["slos"] = {tenant: out["slos"][tenant]} if tenant in out["slos"] else {}
     for key, rows in ranges.items():
-        out["history"][key] = [[float(t), float(v)] for t, v in rows[0]["values"]] if rows else []
+        out["history"][key] = [[float(t), float(v)] for t, v in rows[0]["values"] if math.isfinite(float(v))] if rows else []
     return out
 
 

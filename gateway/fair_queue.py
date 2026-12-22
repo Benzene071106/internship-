@@ -77,8 +77,16 @@ class FairQueue:
             del self.lines[tenant]
 
     def discard(self, tenant, item):
-        line = self.lines.get(tenant, ())
-        kept = deque(entry for entry in line if entry[2] is not item)
+        """Take out a request that was not served, and move the tenant's later ones up as if it had never come."""
+        line, kept, refund = self.lines.get(tenant, ()), deque(), 0.0
+        ends = [entry[0] for entry in line][1:] + [self.last.get(tenant, 0.0)]
+        for (start, prompt, waiting), end in zip(line, ends):
+            if waiting is item:
+                refund = end - start
+            else:
+                kept.append((start - refund, prompt, waiting))
+        if refund:
+            self.last[tenant] -= refund
         if kept:
             self.lines[tenant] = kept
         else:
