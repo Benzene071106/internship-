@@ -41,7 +41,7 @@ The pods run as UID 10001 with read-only root filesystems, no capabilities and n
 
 ### What the CI test checks
 
-[`k8s.yml`](../.github/workflows/k8s.yml) runs `smoke.py` on a fresh kind cluster: authentication, an even split over two replicas, seven allowed or blocked network paths, read-only roots, no failed requests after a replica is removed, traffic returning when it comes back, and the request log surviving a Gateway pod replacement. The replicas are mocks, so it says nothing about GPU scheduling, real vLLM behaviour or performance.
+[`k8s.yml`](../.github/workflows/k8s.yml) runs `smoke.py` on a fresh kind cluster: authentication, an even split over two replicas, eight allowed or blocked network paths, read-only roots, no failed requests after a replica is removed, traffic returning when it comes back, and the request log surviving a Gateway pod replacement. The replicas are mocks, so it says nothing about GPU scheduling, real vLLM behaviour or performance.
 
 ## What still assumes one
 
