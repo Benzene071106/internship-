@@ -1,0 +1,44 @@
+import yaml
+
+from stress.scorecard import EVENT_S, GRACE_S, LANES, RECOVERY_S, ROOT, markdown, score
+
+
+def lane(events, opened, ok=100):
+    return {"seed": 1, "events": [{"name": name, "tier": tier, "start": start, "end": start + 300, "seconds": 300}
+                                  for name, tier, start in events],
+            "opened": [{"at": at, "alert": "A", "group": "g", "severity": severity} for at, severity in opened],
+            "warm_up": {"requests": 100, "ok": ok}}
+
+
+EVENTS = [("quiet", "none", 0), ("fault", "page", 1000), ("second", "page", 2000), ("degraded", "ticket", 3000)]
+
+
+def test_perfect_run_passes():
+    result, events, stray = score([lane(EVENTS, [(1100, "page"), (2400, "page"), (3050, "ticket"), (100, "ticket")])])
+    assert (result["recall"], result["precision"], result["pages_per_incident"], result["verdict"], result["valid"]) == (1, 1, 1, "PASS", True)
+    assert result["seconds_to_page"] == [100, 400] and stray == []
+    assert [row["detected"] for row in events] == [None, True, True, True]
+
+
+def test_misses_false_pages_and_duplicates_are_counted():
+    opened = [(50, "page"), (1100, "page"), (1110, "page"), (1120, "critical"), (2300 + GRACE_S + 1, "page"), (3010, "page")]
+    result, events, stray = score([lane(EVENTS, opened)])
+    assert (result["detected"], result["faults"], result["true_pages"], result["false_pages"]) == (1, 2, 3, 3)
+    assert result["precision"] == 0.5 and result["pages_per_incident"] == 3 and result["verdict"] == "FAIL"
+    assert len(stray) == 1 and events[3]["detected"] is False
+    text = markdown(result, events, stray)
+    assert "**FALSE PAGE**" in text and "**MISSED**" in text and "Recall (faults that paged) | 1/2" in text
+
+
+def test_silence_and_an_unhealthy_start():
+    result, events, stray = score([lane(EVENTS, [], ok=98)])
+    assert result["recall"] == 0 and result["precision"] is None and result["verdict"] == "FAIL" and not result["valid"]
+    assert "INVALID" in markdown(result, events, stray)
+
+
+def test_plan_matches_the_document():
+    events = [event for events in LANES for event in events]
+    assert [sum(event.tier == tier for event in events) for tier in ("page", "ticket", "none")] == [7, 1, 8]
+    assert GRACE_S < RECOVERY_S and EVENT_S == 300
+    rules = yaml.safe_load((ROOT / "monitoring/rules/availability.yml").read_text(encoding="utf-8"))
+    assert {rule["labels"]["severity"] for group in rules["groups"] for rule in group["rules"]} <= {"page", "ticket"}
