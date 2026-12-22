@@ -91,6 +91,18 @@ The daily usage export aggregates requests, tokens and rejections by tenant acro
 | F3 interference matrix on the B200 | **v1 FAIL, v2 PASS (both preregistered, scored once).** v1 did not model the server's sequence cap: at the heavy flood the modeled AIML rise from CSE was [4.48 s](evidence/f3_interference_result.md) against [15.09 s](evidence/f3_interference_result.md) measured, a ratio of [0.297](evidence/f3_interference_result.md). v2 models the cap and was tested on new floods: CSE was the top aggressor for AIML and OPS in both measured and modeled results, and the modeled over measured AIML rise was [0.627](evidence/f3_interference_v2_result.md) and [0.840](evidence/f3_interference_v2_result.md), inside the preregistered band. The model under-predicts the harm, and light-load solo TTFT is still over-predicted. One GPU, one model, one vLLM configuration. [v2 preregistration](evidence/f3_interference_v2_prereg.md) · [Result](evidence/f3_interference_v2_result.md) |
 | F4 forecasting | **Negative result.** On onset-only test origins, ROC-AUC was [0.5000](f4_v2_results.md) for every group except ChatGPT-API, and [0.5455](f4_v2_results.md) for ChatGPT-API. No validation alarm rule was found for any group. The onset labels used formula-generated TTFT on chronological FIT data. [Forecast evidence](f4_v2_results.md) |
 
+### Built since then, waiting for the GPU
+
+Everything here is **SIMULATED or scored on data that was seen while building**. None of it is a DGX pass. The tests are written down before their runs, and [their order](dgx_day.md) is fixed.
+
+| Part | What is known | Next test |
+|---|---|---|
+| [Engine simulator](engine_sim.md) and F1 v2 | Median TTFT p95 error of [3.8%](evidence/engine_sim_prereg.md) on [65](evidence/engine_sim_prereg.md) measured cells, against [22.4%](evidence/engine_sim_prereg.md) for F1 v1. The cells were seen while it was built. | [J7 and J8](evidence/engine_sim_prereg.md) |
+| F2 v4 | Uses the simulator and may answer BORDERLINE. | [J7](evidence/f2_v4_prereg.md), [J8](evidence/f2_rate_prereg.md), [J9](evidence/f2_new_shapes_prereg.md) |
+| F3 v4 | Named the right team in [48](evidence/f3_v4_fairness_check.md) of [54](evidence/f3_v4_fairness_check.md) old B200 trials. Its constants came from the same logs. | [J6](evidence/f3_v4_prereg.md) |
+| F4 v3 | **FAIL in all three blind tests** on new simulated traffic. Do not page anyone with it. [Result](f4_v3.md) | [J3](f4_j3_plan.md) |
+| Fair queueing between teams | Off by default. Helps a quiet team in the simulation. [Limits](fair_queue.md) | Not planned yet |
+
 ## Limits
 
 - The gateway and incident drills used a CPU mock. Fairness evidence includes separate CPU mock and measured Kaggle T4 runs. The Kaggle form check also used measured T4 inputs. The historical B200 sweep is separate evidence used for model fitting. The only new B200 serving runs are the fairness launches, whose raw archives are committed.
