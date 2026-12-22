@@ -28,7 +28,19 @@ What the build may pull in, and the checks that watch it. Three jobs in [`ci.yml
 
 [`security/sbom.cdx.json`](../security/sbom.cdx.json) lists every Debian and Python package in the image that runs the Gateway and the Console, in CycloneDX format with licences. CI scans the built image and fails when the two differ, so a new package shows up as a line in the pull request. Timestamps and random ids are left out to make that comparison possible.
 
-It covers this one image, built for x86. It does not cover the third-party images, the DGX environments or the model weights.
+It covers this one image, built for x86. It does not cover the third-party images or the DGX environments.
+
+## Model weights
+
+The serving configuration names the model but no version of it, so a new download may bring different files. [`verify_model.py`](../security/verify_model.py) checks a downloaded copy. It only reads files, uses no GPU, and should take one to two minutes for a 32 GB model on a fast disk.
+
+```bash
+model=$(ls -d ~/.cache/huggingface/hub/models--Qwen--Qwen3-32B-FP8/snapshots/*)
+python security/verify_model.py "$model" --record ~/qwen3-32b-fp8.json   # once
+python security/verify_model.py "$model" --check ~/qwen3-32b-fp8.json    # before serving
+```
+
+It fails on damaged, replaced, missing or added files, and on formats that can run code when loaded, such as pickle. Compare the recorded commit and hashes once with the model's page on Hugging Face: the first record trusts what is on the disk. It has been tested on small made-up files, not on the DGX. To pin the version, start vLLM with `--revision <commit>`.
 
 ## Update something
 
