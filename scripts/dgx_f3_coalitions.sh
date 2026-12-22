@@ -65,12 +65,19 @@ until [[ -s $ready ]]; do
   (( SECONDS < deadline )) || fail "vLLM readiness timed out; see $out/launcher.log"
   sleep 2
 done
-read -r upstream < "$ready"
+mapfile -t server < "$ready"
+upstream=${server[0]}
 [[ $upstream == "http://127.0.0.1:${PORT:-8000}" ]] || fail "Unexpected vLLM URL in $ready"
 
 status=0
+if [[ ${CASES:-0} == 1 ]]; then  # J6: known-answer cases for F3 v4
+  [[ ${server[2]} =~ ^[0-9]+$ ]] || fail "No vLLM PID in $ready"
+  python3 scripts/f3_cases.py run --upstream "$upstream" --model "$model" --pid "${server[2]}" \
+    --out "$out/coalitions" > "$out/coalitions.log" 2>&1 || status=1
+else
 python3 scripts/f3_coalitions.py --upstream "$upstream" --model "$model" --floods $floods --repeats 3 \
   --max-tokens 128 --prompt-words 256 --out "$out/coalitions" > "$out/coalitions.log" 2>&1 || status=1
+fi
 
 stop_server
 sample_gpu > "$out/gpu-after.csv"
