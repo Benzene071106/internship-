@@ -1,4 +1,4 @@
-# F4 v3 as a Prometheus rule (docs/f4_v3.md). Proven in simulation only, so no configuration in this repository loads it
+# F4 v3 as a Prometheus rule (docs/f4_v3.md). Simulation only, and it failed on new traffic, so no configuration here loads it
 # yet. To run it beside the other rules without paging anyone, add it to `rule_files`: severity is `info`.
 # Needs scrape_interval and evaluation_interval of 5 s, as in monitoring/prometheus.yml.
 groups:

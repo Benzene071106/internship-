@@ -106,7 +106,7 @@ def test_forecast_warns_while_the_shared_cache_fills_and_forgets_after_a_failed_
     shots = [at(tick * 10, kv) for tick, kv in enumerate([(.2, .1), (.35, .1), (.5, .1), (.65, .1), (.8, .1), (), (.9, .1)])]
     rows = [model.frame(before, after)["forecast"] for before, after in zip(shots, shots[1:])]
     assert [row and row["warning"] for row in rows] == [False, False, False, True, None, False]
-    assert rows[3]["eta_s"] == pytest.approx(13.3, abs=0.1) and rows[3]["evidence"] == "simulation only"
+    assert rows[3]["eta_s"] == pytest.approx(13.3, abs=0.1) and rows[3]["evidence"].startswith("simulation only")
 
 
 def test_explicitly_stale_prometheus_samples_are_unusable():

@@ -64,3 +64,7 @@ Two mistakes in the scoring were found and fixed on the way, both with a test: a
 ```bash
 python -m forecast.evaluate blind --blind data/BurstGPT_3.csv --small-cache --out docs/f4_v3_blind3.json
 ```
+
+## Result of the third blind test: FAIL
+
+([file](f4_v3_blind3.json)) 14 of the 20 cache breaches were warned about, which meets that mark, and the median warning came 32.5 s before. But only 32 of 220 alarms were right (15%, needed 65%), and ROC-AUC was 0.58 on all calm ticks and 0.72 on the busy ones (needed 0.80). 126 of the 146 breaches came without a full cache, even on servers with a quarter of it. No rival did better: the plain cache level had 218 false alarms, the TTFT trend 999.

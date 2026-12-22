@@ -246,7 +246,7 @@ class LiveFrames:
         gate, blame = live_models(groups, concurrency, width, self.gate, self.blame if include_blame else None)
         early = self.watcher.observe(current.tick, fullest_kv(current.vllm))
         if early is not None:
-            early["evidence"] = "simulation only"  # until J3 has measured it on the GPU (docs/f4_v3.md)
+            early["evidence"] = "simulation only, failed on new traffic"  # until J3 has measured it on the GPU (docs/f4_v3.md)
         return {"t": datetime.fromtimestamp(current.epoch, timezone.utc).isoformat().replace("+00:00", "Z"),
                 "source": "live", "speedup": 1, "window_s": width, "stale": not (gateway_ready and vllm_ready),
                 "groups": groups, "alerts": alerts, "gate": gate, "blame": blame,
