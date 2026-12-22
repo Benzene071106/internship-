@@ -1,5 +1,4 @@
 """F4 v3: warn from the state of the server (KV cache, queue, traffic) before users wait too long."""
-import json
 
 import numpy as np
 import pytest
@@ -17,19 +16,13 @@ def series(kv, *, waiting=None, arrived=None, running=None, ttft=None):
                   zeros + 0.3 if ttft is None else np.asarray(ttft, float))
 
 
-def test_features_never_look_ahead():
+def test_projection_never_looks_ahead_and_survives_a_missing_scrape():
     kv = np.linspace(0, 0.9, 60)
     changed = kv.copy()
-    changed[40:] = 0
-    before, after = core.features(series(kv)), core.features(series(changed))
-    assert np.array_equal(before[:40], after[:40]) and not np.array_equal(before[40:], after[40:])
-
-
-def test_features_are_finite_when_a_scrape_is_missing():
-    kv = np.full(30, 0.5)
-    kv[10:13] = np.nan
-    ttft = np.full(30, np.nan)
-    assert np.isfinite(core.features(series(kv, ttft=ttft))).all()
+    changed[40:] = np.nan
+    before, after = core.projected_kv(series(kv)), core.projected_kv(series(changed))
+    assert np.array_equal(before[:40], after[:40]) and np.isfinite(after).all()
+    assert before[-1] == pytest.approx(0.9 + 0.9 / 59 * 12)  # 12 more ticks at the same speed
 
 
 def test_eta_is_the_time_until_the_cache_is_full():
@@ -92,22 +85,6 @@ def test_auc_matches_known_values():
     assert core.roc_auc(np.array([4, 3, 2, 1.0]), event) == 0
 
 
-def test_model_learns_and_survives_a_round_trip(tmp_path):
-    rng = np.random.default_rng(1)
-    x = rng.normal(size=(4000, len(core.FEATURES)))
-    y = x[:, 0] + 0.5 * x[:, 3] > 1.5
-    model = core.Model.fit(x, y)
-    assert core.roc_auc(model.risk(x), y) > 0.98
-    path = tmp_path / "model.json"
-    model.save(path)
-    assert np.allclose(core.Model.load(path).risk(x), model.risk(x))
-    data = json.loads(path.read_text())
-    data["features"] = data["features"][::-1]
-    path.write_text(json.dumps(data))
-    with pytest.raises(ValueError, match="features"):
-        core.Model.load(path)
-
-
 def test_alarm_starts_after_two_ticks_and_stops_lower_than_it_starts():
     risk = np.array([0, .9, 0, .9, .9, .6, .6, .1, .1, .9])
     assert core.alarm(risk, on=0.8, off=0.5).tolist() == [False] * 4 + [True] * 3 + [False] * 3
@@ -134,3 +111,46 @@ def test_traffic_is_sped_up_and_never_leaves_its_days():
     rows = [Row(timestamp=t, request_tokens=0, response_tokens=5, group="g") for t in (0, 86399, 86400, 90000)]
     out = simulated.traffic(rows, (1, 2), speed=4, seed=0)
     assert len(out) == 2 and all(0 <= at <= 900.25 and prompt == 1 for at, prompt, _, _ in out)
+
+
+def test_a_lull_during_an_overload_is_not_a_recovery():
+    """With thousands waiting and few new arrivals, the server is still in the same breach."""
+    arrival = np.r_[np.arange(0, 60, 1.0), np.arange(60, 180, 6.0), np.arange(180, 300, 1.0)]
+    slow = np.full(len(arrival), 9.0)
+    at = np.arange(5, 301, 5.0)
+    assert core.breach(at, arrival, slow, target=3.0)[8:].all()
+    calm = np.where(arrival < 60, 9.0, 0.2)
+    assert not core.breach(at, arrival, calm, target=3.0)[at >= 125].any()  # the few that came were fast
+
+
+def test_a_breach_lasts_while_late_requests_still_wait_even_if_nobody_new_comes():
+    arrival = np.arange(0, 60, 1.0)
+    at = np.arange(5, 401, 5.0)
+    slow = core.breach(at, arrival, np.full(60, 250.0), target=3.0)  # the last answer comes at 309 s
+    assert slow[(at >= 25) & (at <= 305)].all() and not slow[at >= 310].any()
+
+
+def test_evaluation_reports_the_model_and_every_baseline_on_the_same_breaches():
+    from forecast import evaluate, simulated
+    n = 600
+    kv = np.full(n, 0.2)
+    kv[288:300], kv[300:330] = np.linspace(0.2, 1.0, 12), 1.0
+    waiting = np.where(kv >= 1, 50.0, 0.0)
+    s = series(kv, waiting=waiting)
+    arrival = np.arange(0, n * core.TICK_S, 1.0)
+    ttft = np.where((arrival >= 1500) & (arrival < 1650), 9.0, 0.2)
+    world = simulated.World(s, arrival, ttft)
+    table = evaluate.compare(0.75, [world], target=3.0)
+    assert set(table) == {"F4 v3", "KV cache above 75%", "8 requests waiting", "TTFT trend"}
+    assert table["F4 v3"]["onsets"] == table["TTFT trend"]["onsets"] == 1
+    assert table["F4 v3"]["warned"] == 1 and table["F4 v3"]["false_alarms"] == 0
+    assert table["8 requests waiting"]["useful_f1"] <= table["F4 v3"]["useful_f1"] == 1
+
+
+def test_sudden_breaches_are_told_apart_from_a_filling_cache():
+    from forecast import evaluate
+    kv = np.full(400, 0.1)
+    kv[90:110] = np.linspace(0.1, 1, 20)
+    slow = np.zeros(400, bool)
+    slow[108:112] = slow[300:304] = True
+    assert evaluate.sudden(series(kv), slow).tolist() == [False, True]

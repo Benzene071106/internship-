@@ -4,6 +4,7 @@ The latencies are SIMULATED. They show whether the method can work, not that it 
 """
 from __future__ import annotations
 
+from array import array
 from dataclasses import dataclass
 
 import numpy as np
@@ -41,14 +42,27 @@ def rolling_p95(at: np.ndarray, first_token: np.ndarray, ttft: np.ndarray) -> np
     return np.array([np.quantile(ttft[a:b], 0.95) if b > a else np.nan for a, b in zip(start, end)])
 
 
+class _Steps:
+    """Takes the simulator's step records and keeps them compact: weeks of traffic make millions."""
+
+    def __init__(self):
+        self.values = array("d")
+
+    def append(self, step) -> None:
+        self.values.extend(step)
+
+    def table(self) -> np.ndarray:
+        return np.frombuffer(self.values).reshape(-1, 7)
+
+
 def run(requests, engine=None) -> World:
     from enginesim.core import Engine, Request, Trace, simulate
 
-    engine, trace = engine or Engine(), Trace()
+    engine, trace = engine or Engine(), Trace(_Steps())
     results = simulate([Request(*request) for request in requests], engine, trace=trace)
     arrival = np.array([r.request.arrival for r in results])
     first = np.array([r.first_token for r in results])
-    steps = np.array(trace.steps)
+    steps = trace.steps.table()
     t = np.arange(1, int(max(r.finish for r in results) / core.TICK_S) + 2) * core.TICK_S
     step = np.searchsorted(steps[:, 0], t, "right") - 1
     busy = (step >= 0) & (t <= steps[step, 0] + steps[step, 1])

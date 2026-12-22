@@ -1,0 +1,101 @@
+{
+ "kv_level": 0.4,
+ "fit": {
+  "F4 v3": {
+   "onsets": 77,
+   "warned": 64,
+   "false_alarms": 27,
+   "sudden": 10,
+   "days": 40.69207175925926,
+   "recall": 0.8311688311688312,
+   "precision": 0.7032967032967034,
+   "median_lead_s": 40.0,
+   "useful": 45,
+   "useful_f1": 0.5357142857142857,
+   "auc": 0.9691907123052448,
+   "auc_active": 0.9147323002883292,
+   "by_world": [
+    "7/8, 5 false",
+    "8/8, 4 false",
+    "9/11, 4 false",
+    "4/14, 0 false",
+    "8/8, 2 false",
+    "9/9, 5 false",
+    "10/10, 3 false",
+    "9/9, 4 false"
+   ]
+  },
+  "KV cache above 40%": {
+   "onsets": 77,
+   "warned": 60,
+   "false_alarms": 39,
+   "sudden": 10,
+   "days": 40.69207175925926,
+   "recall": 0.7792207792207793,
+   "precision": 0.6060606060606061,
+   "median_lead_s": 40.0,
+   "useful": 40,
+   "useful_f1": 0.45454545454545453,
+   "auc": 0.9934817939952061,
+   "auc_active": 0.880022107814811,
+   "by_world": [
+    "7/8, 3 false",
+    "7/8, 8 false",
+    "7/11, 8 false",
+    "7/14, 1 false",
+    "7/8, 2 false",
+    "8/9, 9 false",
+    "8/10, 3 false",
+    "9/9, 5 false"
+   ]
+  },
+  "8 requests waiting": {
+   "onsets": 77,
+   "warned": 7,
+   "false_alarms": 14,
+   "sudden": 10,
+   "days": 40.69207175925926,
+   "recall": 0.09090909090909091,
+   "precision": 0.3333333333333333,
+   "median_lead_s": 40.0,
+   "useful": 5,
+   "useful_f1": 0.10204081632653061,
+   "auc": 0.6003958941318135,
+   "auc_active": 0.5910924371537192,
+   "by_world": [
+    "0/8, 13 false",
+    "0/8, 0 false",
+    "0/11, 0 false",
+    "1/14, 0 false",
+    "3/8, 1 false",
+    "0/9, 0 false",
+    "1/10, 0 false",
+    "2/9, 0 false"
+   ]
+  },
+  "TTFT trend": {
+   "onsets": 77,
+   "warned": 62,
+   "false_alarms": 105,
+   "sudden": 10,
+   "days": 40.69207175925926,
+   "recall": 0.8051948051948052,
+   "precision": 0.3712574850299401,
+   "median_lead_s": 40.0,
+   "useful": 43,
+   "useful_f1": 0.3524590163934426,
+   "auc": 0.9696496319570049,
+   "auc_active": 0.8119517190022436,
+   "by_world": [
+    "6/8, 10 false",
+    "8/8, 21 false",
+    "9/11, 17 false",
+    "11/14, 16 false",
+    "5/8, 5 false",
+    "9/9, 13 false",
+    "7/10, 11 false",
+    "7/9, 12 false"
+   ]
+  }
+ }
+}
