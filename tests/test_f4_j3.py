@@ -7,6 +7,12 @@ import pytest
 
 from forecast import j3
 
+@pytest.fixture(autouse=True)
+def alone_on_the_gpu(monkeypatch):
+    """That check has its own tests in test_dgx_faults.py."""
+    monkeypatch.setattr(j3, "require_alone", lambda _: None)
+
+
 
 def test_episodes_are_cut_around_breaches_and_near_misses():
     pytest.importorskip("enginesim")
@@ -81,7 +87,6 @@ def run_folder(tmp_path, *, status="COMPLETE", errors=0):
     with (tmp_path / "scrapes.jsonl").open("w") as file:
         for t in range(5, 481, 5):
             file.write(json.dumps({"episode": 0, "t": t + 0.01, "kv": min(1, max(0.2, 0.2 + (t - 300) / 75)), "running": 9, "waiting": 0}) + "\n")
-    (tmp_path / "gpu_samples.jsonl").write_text('{"ts": "t", "cell": "c", "compute_apps": ["GPU-1, 100, 150000"]}\n', encoding="utf-8")
     (tmp_path / "f1_grid_manifest.json").write_text(json.dumps(
         {"status": status, "replay": {"status": "complete"}, "settings": {"commit": "abc"}}))
     return [{"requests": requests}]

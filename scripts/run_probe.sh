@@ -47,9 +47,9 @@ idle || fail "the GPU is in use: $(nvidia-smi -i 0 --query-gpu=memory.used,utili
 out=$HOME/sweeps/$probe-$(git rev-parse --short=7 HEAD)
 mkdir -p "$HOME/sweeps"
 mkdir "$out" || fail "$out is left from a stopped run; look at it, then move it away"
-launcher=
+launcher= watcher=
 stop_server() { [[ -z $launcher ]] || { kill -TERM "$launcher" 2>/dev/null || true; wait "$launcher" 2>/dev/null || true; launcher=; }; }
-trap stop_server EXIT
+trap '[[ -z $watcher ]] || kill "$watcher" 2>/dev/null || true; stop_server' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -64,11 +64,23 @@ until [[ -s $out/server/queue-server.ready ]]; do
 done
 mapfile -t server < "$out/server/queue-server.ready"  # URL, alias, PID, GPU index, GPU UUID, log, ...
 nvidia-smi -i 0 --query-compute-apps=pid,used_memory --format=csv > "$out/gpu-apps-before.csv"
+# Processes of other containers are not in that list, but their memory counts.
+while :; do nvidia-smi -i 0 --query-gpu=memory.used --format=csv,noheader,nounits; sleep "${SAMPLE_S:-5}"; done > "$out/gpu-memory.txt" &
+watcher=$!
 python3 "scripts/$script" --base "${server[0]}" --model "$model" --vllm-log "${server[5]}" --out "$out"
 nvidia-smi -i 0 --query-compute-apps=pid,used_memory --format=csv > "$out/gpu-apps-after.csv"
+kill "$watcher"; watcher=
 stop_server
-cmp -s <(cut -d, -f1 "$out/gpu-apps-before.csv") <(cut -d, -f1 "$out/gpu-apps-after.csv") || {
+alone() {  # The same processes, memory that stood still, and an empty GPU once our server is gone.
+  cmp -s <(cut -d, -f1 "$out/gpu-apps-before.csv") <(cut -d, -f1 "$out/gpu-apps-after.csv") || return 1
+  awk '!/^[0-9]+$/ {bad = 1} NR == 1 {low = high = $1} $1 < low {low = $1} $1 > high {high = $1} END {exit bad || !NR || high - low > 400}' \
+    "$out/gpu-memory.txt" || return 1
+  local try
+  for try in 1 2 3 4; do if idle; then return 0; fi; sleep "${SAMPLE_S:-5}"; done
+  return 1
+}
+alone || {
   mv "$out/$result" "$out/invalid-$result"
-  fail "another process came or went on the GPU: the run is INVALID, and its result is now called invalid-$result"
+  fail "another process may have used the GPU: the run is INVALID, and its result is now called invalid-$result; see gpu-*.csv and gpu-memory.txt"
 }
 echo "Result: $out/$result"

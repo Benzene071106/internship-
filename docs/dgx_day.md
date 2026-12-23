@@ -16,6 +16,14 @@ bash monitoring/dgx/status.sh
 
 The branch `twin/all-night` is PR 200. It has this page and everything below before the merge. After the merge, leave out `-b twin/all-night`.
 
+**Will our scoring accept a run? (one minute)** In December nvidia-smi inside our container did not list other people's processes. So the scorers look at GPU memory instead: it must stand still during a sweep, and be the same as in another sweep of the same server. See how the older sweeps look:
+
+```bash
+python3 scripts/gpu_alone.py --look ~/sweeps
+```
+
+Send Claude the output **before J7 is scored**. Good: memory moves by at most 400 MiB within `onerun-*` and `j5-*`, and is within 400 MiB of each other between them. If not, the check would refuse even a clean J7, and its limit must be looked at first. "Process IDs in 0 of N samples" is fine.
+
 ## 2. Rehearse without the GPU (5 min)
 
 This uses a stand-in for vLLM. It shows that Python packages, Prometheus and Alertmanager are in place. The result says `NOT SCORED`, and that is right.
@@ -74,7 +82,7 @@ git clone -q https://github.com/Benzene071106/internship- ~/gpu-run && cd ~/gpu-
 bash scripts/run_probe.sh align
 ```
 
-First check that nobody else used the GPU during J7. The v3 scorer is frozen and does not look. If this prints INVALID, score nothing and ask:
+First check that nobody else used the GPU during J7. The v3 scorer is frozen and does not look. Unless this prints OK, score nothing and ask. INVALID means that someone was there, NOT CONFIRMED that nobody can tell:
 
 ```bash
 cd ~/gpu-run && python3 scripts/gpu_alone.py ~/sweeps/j7-*
@@ -116,7 +124,7 @@ It was rehearsed with shortened runs, a fake vLLM and a fake GPU: a full night, 
 
 #### The next day
 
-Score, once each. The scorers leave the ten sealed J8 cells closed; do not open them by hand. If another process used the GPU during a sweep, they say INVALID and score nothing. That run has no verdict.
+Score, once each. The scorers leave the ten sealed J8 cells closed; do not open them by hand. If another process used the GPU during a sweep, or that cannot be ruled out, they say so and score nothing. That run has no verdict. Keep its folder and ask.
 
 ```bash
 cd ~/gpu-run && j8=$(ls -d ~/sweeps/j8-*) j9=$(ls -d ~/sweeps/j9-*) j3=$(ls -d ~/sweeps/j3-*) j6=$(ls -dt ~/sweeps/dgx-f3-coalitions-*/ | head -1)

@@ -13,6 +13,7 @@ from pathlib import Path
 import aiohttp
 import pytest
 
+from scripts.gpu_alone import require_alone
 from tests.test_night import night  # noqa: F401
 from tests.test_run_probe import dgx, run  # noqa: F401
 
@@ -85,31 +86,68 @@ def test_an_invalid_probe_leaves_no_verdict_behind(dgx):
     assert [path.name for path in (dgx / "sweeps/prefix-abc1234").glob("*result.json")] == ["invalid-result.json"]
 
 
-def test_a_run_shared_with_another_process_is_not_scored(tmp_path):
-    """open_loop_prereg.md: INVALID if another process used the GPU during the run. gpu_samples.jsonl shows one; J8 is scored anyway."""
-    import csv
-    from b200 import f1_clean_sweep as job
-    from scripts import open_loop_score as scorer
-    cells = {}
-    for cell in job.schedule(443_536, "G"):
-        point = tmp_path / "cells" / cell.key / "point.csv"
-        point.parent.mkdir(parents=True)
-        with point.open("w", newline="") as file:
-            csv.writer(file).writerows([["kv_capacity_seqs", "ttft_p95_s_client"], [cell.capacity, 2.0]])
-        cells[cell.key] = {"status": "complete", "point": str(point.relative_to(tmp_path))}
-    (tmp_path / "f1_grid_manifest.json").write_text(json.dumps(
-        {"status": "COMPLETE", "settings": {"tier": "G"}, "kv_cache_tokens": 443_536, "cells": cells}))
-    ours, shared = ["GPU-1, 100, 150000"], ["GPU-1, 100, 150000", "GPU-1, 777, 16000"]
+SERVER = {"model": "m", "max_num_seqs": 2048, "batch_tokens": 8192}
 
-    def samples(*lists):
-        rows = [{"ts": "t", "cell": cell, "compute_apps": apps} for cell, apps in ((None, []), *(("c", apps) for apps in lists))]
-        (tmp_path / "gpu_samples.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
-    samples(ours, [], ["GPU-1, 100, 160000"])  # one failed reading and more memory of our own are fine
-    assert len(scorer.load(tmp_path)) == 20
-    for wrong in ((ours, shared, ours), (shared, ours), ([], [])):
-        samples(*wrong)
-        with pytest.raises(ValueError, match="nothing is scored"):
-            scorer.load(tmp_path)
+
+def sweep(folder, memory, apps=lambda index: [], **settings):
+    """A sweep folder: two samples while the server starts, then one for every number in `memory`."""
+    folder.mkdir()
+    (folder / "f1_grid_manifest.json").write_text(json.dumps({"status": "COMPLETE", "settings": {**SERVER, **settings}}))
+    rows = [{"cell": None, "memory_mib": 936, "compute_apps": []}] * 2
+    rows += [{"cell": "c", "memory_mib": mib, "compute_apps": apps(index)} for index, mib in enumerate(memory)]
+    (folder / "gpu_samples.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    return folder
+
+
+def test_a_clean_run_is_confirmed_with_and_without_process_ids(tmp_path):
+    sweep(tmp_path / "j5-a", [157_000] * 9)
+    require_alone(sweep(tmp_path / "j7-hidden", [157_100, 157_150, 157_120]))
+    require_alone(sweep(tmp_path / "j7-listed", [157_100, 157_150], lambda index: ["GPU-1, 100, 156000"] if index else []))
+
+
+@pytest.mark.parametrize(("memory", "apps", "message"), [
+    ([157_000, 157_000, 158_000, 157_000], lambda index: [], "NOT CONFIRMED, GPU memory moved"),
+    ([172_300, 157_000], lambda index: [], "NOT CONFIRMED, GPU memory moved"),
+    ([172_300] * 5, lambda index: [], "no other sweep"),  # came while the server was starting, and stayed
+    ([157_000] * 5, lambda index: ["GPU-1, 100, 9"] + ["GPU-1, 777, 9"] * (index > 2), "INVALID, the GPU processes changed"),
+    ([], lambda index: [], "no GPU sample"),
+])
+def test_a_run_that_may_have_been_shared_is_not_scored(tmp_path, memory, apps, message):
+    sweep(tmp_path / "j5-a", [157_000] * 9)
+    with pytest.raises(ValueError, match=message):
+        require_alone(sweep(tmp_path / "j7-a", memory, apps))
+
+
+def test_only_a_steady_sweep_of_the_same_server_counts_for_comparison(tmp_path):
+    sweep(tmp_path / "other-model", [157_000] * 5, model="n")
+    sweep(tmp_path / "restless", [150_000, 157_000, 157_000])
+    with pytest.raises(ValueError, match="no other sweep"):
+        require_alone(sweep(tmp_path / "j7-a", [157_000] * 5))
+
+
+def test_the_scorers_ask_first(tmp_path):
+    """The J8 scorer on a COMPLETE sweep whose memory moved. The others call the same check at the same place."""
+    from b200 import f1_clean_sweep as job
+    from scripts import engine_sim_score, f2_rate_score, open_loop_score
+    folder = sweep(tmp_path / "j8-a", [157_000, 172_000])
+    cells = {cell.key: {"status": "complete"} for cell in job.schedule(443_536, "G")}
+    (folder / "f1_grid_manifest.json").write_text(json.dumps(
+        {"status": "COMPLETE", "settings": {**SERVER, "tier": "G"}, "kv_cache_tokens": 443_536, "cells": cells}))
+    for ask in (open_loop_score.load, engine_sim_score.score, f2_rate_score.load):
+        with pytest.raises(ValueError, match="memory moved"):
+            ask(folder)
+
+
+def test_a_probe_that_shared_memory_with_a_hidden_process_is_invalid(dgx):
+    """The process list stays the same, because another container is not in it. Only the memory shows the visitor."""
+    (dgx / "bin/nvidia-smi").write_text(
+        '#!/bin/bash\ncase "$*" in *compute-apps*) echo "1, 9" ;; *memory.used\\ *) cut -d, -f1 "$HOME/gpu" ;; *) cat "$HOME/gpu" ;; esac\n')
+    (dgx / "clone/scripts/prefix_sweep.py").write_text(
+        "import sys, time\nfrom pathlib import Path\na = dict(zip(sys.argv[1::2], sys.argv[2::2]))\ngpu = Path.home() / 'gpu'\n"
+        "for text in ('500, 0', '0, 0'):\n    time.sleep(0.3)\n    gpu.write_text(text + chr(10))\n"
+        "Path(a['--out'], 'result.json').write_text('{}')\n")
+    result = run(dgx, "run_probe.sh", "prefix")
+    assert "INVALID" in result.stderr and (dgx / "sweeps/prefix-abc1234/invalid-result.json").exists()
 
 
 def test_a_chat_cannot_hide_its_size_behind_a_short_prompt_field(tmp_path):

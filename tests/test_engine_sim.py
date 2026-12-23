@@ -14,6 +14,12 @@ from scripts import engine_sim_score as scorer
 ROOT = Path(__file__).resolve().parents[1]
 FLAT = Engine(ingest_s=0, ingest_token_s=0)
 
+@pytest.fixture(autouse=True)
+def alone_on_the_gpu(monkeypatch):
+    """That check has its own tests in test_dgx_faults.py."""
+    monkeypatch.setattr(scorer, "require_alone", lambda _: None)
+
+
 
 def test_one_request_takes_one_prompt_step_and_one_step_per_further_token():
     result, = simulate([Request(1.0, 100, 3)], FLAT)
@@ -97,7 +103,6 @@ def _sweep(tmp_path, tier, scale):
         if predicted is not None:
             (tmp_path / f"{i}.csv").write_text(f"ttft_p95_s_client\n{predicted * scale}\n", encoding="utf-8")
         recorded[str(i)] = {"shape": shape, "concurrency": level, "rate": level, "status": "complete", "point": f"{i}.csv"}
-    (tmp_path / "gpu_samples.jsonl").write_text('{"ts": "t", "cell": "c", "compute_apps": ["GPU-1, 100, 150000"]}\n', encoding="utf-8")
     (tmp_path / "f1_grid_manifest.json").write_text(json.dumps(
         {"status": "COMPLETE", "settings": {"tier": tier}, "kv_cache_tokens": scorer.STARTUP_KV, "cells": recorded}), encoding="utf-8")
 

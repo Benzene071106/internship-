@@ -13,6 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVING = json.loads((ROOT / "configs/serving_b200.json").read_text(encoding="utf-8"))
 CONFIG = v4.load_config()
 
+@pytest.fixture(autouse=True)
+def alone_on_the_gpu(monkeypatch):
+    """That check has its own tests in test_dgx_faults.py."""
+    monkeypatch.setattr(arrivals, "require_alone", lambda _: None)
+
+
 
 def evaluate(tmp_path, shape=(256, 512), concurrency=16, group="ChatGPT-API log", config=None, load=None, **serving):
     path = v4.CONFIG
@@ -159,7 +165,6 @@ def test_random_arrival_plans_and_scorer(tmp_path, tier, document):
             if key in simulated:  # the sealed cells have no file: the scorer must not look
                 ttft, itl = (simulated[key][m].point * scale for m in ("ttft", "itl"))
                 (tmp_path / f"{cell.key}.csv").write_text(f"valid,ttft_p95_s_client,itl_p95_s_client\nTrue,{ttft},{itl}\n", encoding="utf-8")
-        (tmp_path / "gpu_samples.jsonl").write_text('{"ts": "t", "cell": "c", "compute_apps": ["GPU-1, 100, 150000"]}\n', encoding="utf-8")
         manifest = {"status": status, "settings": {"tier": tier}, "kv_cache_tokens": 443_536, "cells": cells}
         (tmp_path / "f1_grid_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         return tmp_path

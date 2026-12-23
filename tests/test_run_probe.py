@@ -32,7 +32,7 @@ echo "$MODEL $MAX_SEQS" > "$HOME/launched"
 printf '%s\\n' http://127.0.0.1:8000 alias 1 0 GPU-1 /the/vllm.log > "$OUT/queue-server.ready"
 while :; do sleep 0.05; done
 """)
-    for name, body in {"vllm": "exit 0", "nvidia-smi": 'cat "$HOME/gpu"', "pgrep": 'cat "$HOME/jobs" 2>/dev/null',
+    for name, body in {"vllm": "exit 0", "nvidia-smi": 'if [[ $* == *memory.used\ * ]]; then cut -d, -f1 "$HOME/gpu"; else cat "$HOME/gpu"; fi', "pgrep": 'cat "$HOME/jobs" 2>/dev/null',
                        "git": "[[ $1 == status ]] || echo abc1234"}.items():
         path = tmp_path / "bin" / name
         path.parent.mkdir(exist_ok=True)
