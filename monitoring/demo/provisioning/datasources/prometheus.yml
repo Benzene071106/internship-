@@ -11,4 +11,7 @@ datasources:
       timeInterval: 5s
       # The dots on the TTFT panel: click one to open its trace.
       exemplarTraceIdDestinations:
-        - {name: trace_id, datasourceUid: ops-demo-jaeger, urlDisplayLabel: Open trace}
+        # A URL, because Grafana's own link to a data source uses a Tempo query, and Jaeger answers it with no data.
+        - name: trace_id
+          urlDisplayLabel: Open trace
+          url: "/explore?schemaVersion=1&orgId=1&panes=%7B%22trace%22%3A%7B%22datasource%22%3A%22ops-demo-jaeger%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22query%22%3A%22$${__value.raw}%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
