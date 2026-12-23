@@ -7,6 +7,12 @@ import pytest
 
 from forecast import j3
 
+@pytest.fixture(autouse=True)
+def alone_on_the_gpu(monkeypatch):
+    """That check has its own tests in test_dgx_faults.py."""
+    monkeypatch.setattr(j3, "require_alone", lambda _: None)
+
+
 
 def test_episodes_are_cut_around_breaches_and_near_misses():
     pytest.importorskip("enginesim")

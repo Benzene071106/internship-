@@ -38,12 +38,13 @@ sample_gpu > "$out/gpu-before.csv"
 while IFS=, read -r memory utilization; do
   memory=${memory//[[:space:]]/}
   utilization=${utilization//[[:space:]]/}
-  (( 10#$memory <= 2048 && 10#$utilization < 30 )) ||
+  (( 10#$memory <= ${SHARED_BASELINE_MIB:-1648} + 400 && 10#$utilization < 30 )) ||
     fail "GPU preflight refused: $memory MiB, $utilization% utilization"
 done < "$out/gpu-before.csv"
 
-launcher_pid=
+launcher_pid= watcher=
 stop_server() {
+  if [[ -n $watcher ]]; then kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true; watcher=; fi
   if [[ -n $launcher_pid ]]; then
     if [[ $(jobs -p) == "$launcher_pid" ]]; then
       kill -TERM "$launcher_pid" 2>/dev/null || true
@@ -65,15 +66,34 @@ until [[ -s $ready ]]; do
   (( SECONDS < deadline )) || fail "vLLM readiness timed out; see $out/launcher.log"
   sleep 2
 done
-read -r upstream < "$ready"
+mapfile -t server < "$ready"
+upstream=${server[0]}
 [[ $upstream == "http://127.0.0.1:${PORT:-8000}" ]] || fail "Unexpected vLLM URL in $ready"
 
 status=0
+if [[ ${CASES:-0} == 1 ]]; then  # J6: known-answer cases for F3 v4
+  [[ ${server[2]} =~ ^[0-9]+$ ]] || fail "No vLLM PID in $ready"
+  # Our container does not see other people's processes, but their memory counts.
+  memory() { nvidia-smi -i "$selector" --query-gpu=memory.used --format=csv,noheader,nounits; }
+  memory > "$out/gpu-memory.txt"
+  while sleep "${SAMPLE_S:-5}"; do memory; done >> "$out/gpu-memory.txt" &
+  watcher=$!
+  python3 scripts/f3_cases.py run --upstream "$upstream" --model "$model" --pid "${server[2]}" \
+    --out "$out/coalitions" > "$out/coalitions.log" 2>&1 || status=1
+else
 python3 scripts/f3_coalitions.py --upstream "$upstream" --model "$model" --floods $floods --repeats 3 \
   --max-tokens 128 --prompt-words 256 --out "$out/coalitions" > "$out/coalitions.log" 2>&1 || status=1
+fi
 
 stop_server
 sample_gpu > "$out/gpu-after.csv"
+if [[ ${CASES:-0} == 1 ]]; then
+  cat "$out/gpu-before.csv" "$out/gpu-after.csv" | cut -d, -f1 > "$out/gpu-memory-idle.txt"
+  for file in gpu-memory.txt gpu-memory-idle.txt; do
+    python3 scripts/gpu_alone.py --memory "$out/$file" ||
+      { echo "INVALID: someone else may have used the GPU, see $out/$file" >&2; status=1; }
+  done
+fi
 python3 - "$out" "$model" "$status" "$floods" <<'PY'
 import json
 from pathlib import Path

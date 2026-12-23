@@ -24,7 +24,7 @@ The rule and its levels are those of [f4_v3_plan.md](f4_v3_plan.md): on at 100% 
 4. ROC-AUC at least 0.80 on calm ticks.
 5. A higher useful F1 than the plain 40% cache level, the 8-requests-waiting rule and the TTFT trend.
 
-With fewer than 5 breaches with a full cache there is no verdict. If more than 1% of the requests fail, the run is not valid. It is scored once.
+With fewer than 5 breaches with a full cache there is no verdict. If more than 1% of the requests fail, or another process may have used the GPU during the replay, the run is not valid. (The second reason was added on 23 December, before any run.) It is scored once.
 
 Mark 2 is lower than the 65% of the simulated tests because the traffic was picked to be hard: 9 of the 24 episodes are near misses. In ordinary traffic near misses are rarer.
 

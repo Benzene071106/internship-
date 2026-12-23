@@ -14,6 +14,7 @@ import math
 import os
 from pathlib import Path
 import random
+import signal
 import subprocess
 import sys
 import time
@@ -21,6 +22,7 @@ import time
 import numpy as np
 
 from forecast import core, evaluate, simulated
+from scripts.gpu_alone import require_alone
 
 EPISODES = evaluate.ROOT / "docs/f4_j3_episodes.json.gz"
 BEFORE_S, AFTER_S = 240.0, 90.0   # an episode is four minutes before the moment and a minute and a half after
@@ -160,6 +162,7 @@ def score(out: Path, planned: list[dict]) -> dict:
     manifest = json.loads((out / "f1_grid_manifest.json").read_text(encoding="utf-8"))
     if manifest["status"] != "COMPLETE" or manifest.get("replay", {}).get("status") != "complete":
         raise ValueError("the run is not COMPLETE: nothing is scored")
+    require_alone(out)
     errors = [json.loads(line)["error"] for line in (out / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
     if (failed := sum(error is not None for error in errors)) > 0.01 * len(errors):
         raise ValueError(f"{failed} of {len(errors)} requests failed: the run is not valid")
@@ -186,6 +189,7 @@ def collect(args) -> None:
     from b200 import f1_clean_sweep as sweep
     if os.environ.get("FORCE") == "1" or os.environ.get("DRY_RUN") == "1":
         raise ValueError("this run needs ordinary launch settings")
+    signal.signal(signal.SIGTERM, sweep._interrupt)  # vLLM has its own session, so only this process can stop it.
     commit, _ = sweep.git_preflight(False)
     gpu_uuid, _, _ = sweep.gpu_plane(args.gpu_index)
     out = args.out.resolve()
@@ -197,6 +201,7 @@ def collect(args) -> None:
     try:
         sweep.require_idle(manifest)
         server = manager.start()
+        manifest.current = "replay"  # marks the GPU samples that count
         sweep.script_phase(manifest, manager, server, "replay", [
             sys.executable, "-m", "forecast.j3", "replay", "--base", server["base"], "--model", sweep.MODEL,
             "--out", str(out)], 5 * 3600, "replay.json")

@@ -4,6 +4,7 @@ Like vLLM it has an API process and an engine process. If the engine is stopped,
 while no token is made. The numbers it produces mean nothing.
 """
 import asyncio
+import json
 import multiprocessing
 import os
 from pathlib import Path
@@ -27,7 +28,7 @@ def engine(pipe):
 def serve(port):
     ours, theirs = multiprocessing.Pipe()
     multiprocessing.Process(target=engine, args=(theirs,), daemon=True).start()
-    state = {"running": 0, "waiting": 0, "tokens": 0}
+    state, cached = {"running": 0, "waiting": 0, "tokens": 0, "asked": 0, "hits": 0}, set()
 
     async def run(app):
         tick = app["tick"] = asyncio.Condition()
@@ -56,10 +57,20 @@ def serve(port):
                 await step(request.app)
             response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
             await response.prepare(request)
-            for _ in range(body.get("max_tokens", 16)):
+            prompt = body.get("prompt") or ""
+            key = body.get("cache_salt"), str(prompt)
+            state["asked"] += len(prompt)
+            state["hits"] += len(prompt) if key in cached else 0
+            cached.add(key)
+            chat, each = "messages" in body, (body.get("stream_options") or {}).get("continuous_usage_stats")
+            for made in range(1, body.get("max_tokens", 16) + 1):
                 await step(request.app)
-                state["tokens"] += 1
-                await response.write(b'data: {"choices":[{"index":0,"text":"x"}]}\n\n')
+                for index in range(body.get("n", 1)):
+                    state["tokens"] += 1
+                    event = {"choices": [{"index": index, **({"delta": {"content": "x"}} if chat else {"text": "x"})}]}
+                    if each:
+                        event["usage"] = {"prompt_tokens": 8, "completion_tokens": made}
+                    await response.write(b"data: %s\n\n" % json.dumps(event).encode())
             await response.write(b'data: {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":%d}}\n\ndata: [DONE]\n\n'
                                  % body.get("max_tokens", 16))
             return response
@@ -72,10 +83,12 @@ def serve(port):
 
     async def metrics(_):
         return web.Response(text=f"vllm:num_requests_running {state['running']}\nvllm:num_requests_waiting {state['waiting']}\n"
+                                 f"vllm:prefix_cache_queries_total {state['asked']}\nvllm:prefix_cache_hits_total {state['hits']}\n"
                                  f"vllm:generation_tokens_total {state['tokens']}\nvllm:kv_cache_usage_perc {state['running'] / SLOTS / 2}\n")
     app = web.Application(client_max_size=2 ** 24)
     app.cleanup_ctx.append(run)
     app.router.add_post("/v1/completions", complete)
+    app.router.add_post("/v1/chat/completions", complete)
     app.router.add_get("/health", health)
     app.router.add_get("/metrics", metrics)
     web.run_app(app, host="127.0.0.1", port=port, access_log=None, handler_cancellation=True, print=None)

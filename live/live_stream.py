@@ -325,6 +325,7 @@ def main(argv=None):
     parser.add_argument("--gate", type=Path, default=Path("configs/f1_gate_state.json"))
     parser.add_argument("--lock", type=Path, default=Path("configs/f1_deployment_lock.json"))
     parser.add_argument("--f3-mechanism", type=Path)
+    parser.add_argument("--f3-engine", type=Path, help="server settings for F3 v4, used instead of --f3-mechanism")
     args = parser.parse_args(argv)
     if args.f2_serving and not args.audit:
         parser.error("--f2-serving requires --audit")

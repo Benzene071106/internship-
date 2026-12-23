@@ -18,6 +18,7 @@ The three finished sweeps with F1 predictions (30 first-confirmation cells in ti
 
 - **Not noise.** The two replicates of a tier A cell differ by at most 0.037 in measured over predicted. J5 is not a run of bad luck.
 - **Not contamination.** The GPU samples of all 25 J5 cells show one compute-application set, utilisation 100%, and no other tenant.
+  *Corrected on 23 December: this is wrong. GPU memory shows somebody else during 18 of the 25 cells, see [J5](j5_shared_gpu.md). The rule and the bars for J7 are unchanged.*
 - **The cause is the v2 rule, not the F1 model.** v2 used one factor per load, set from the largest ratio seen in 55 cells of 8 shapes. The ratio depends on the shape. At load 1.5 and 2.0 its log correlates with log output length at 0.85 and 0.78 across the 13 shapes (longer outputs, larger underprediction). At load 1.0 it correlates with log prompt length at 0.57. J5's shapes had longer outputs and prompts than most of the 8 shapes behind the v2 factors, so a load-only factor from those 8 was too small.
 - **Check of this reading.** Fitting the v2 rule (factor = largest ratio per load, times 1.10) on tiers A and C and scoring tier E reproduces the three real J5 misses exactly.
 - Output length and concurrency are not fully separable in this grid, because concurrency at a given load falls as total tokens rise. The data support "output length drives the overload misses"; they do not prove the mechanism.
