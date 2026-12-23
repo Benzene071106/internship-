@@ -2,6 +2,7 @@
 import json
 
 import numpy as np
+import pytest
 
 from forecast import burst
 
@@ -46,10 +47,15 @@ def test_a_warning_without_a_slow_request_is_false():
 
 def test_j6_leaves_out_the_pause_cases_and_failed_requests_are_slow(tmp_path):
     rows = [{"tenant": "a", "arrival": 1.0, "prompt": 7, "output": 1, "ttft": None}, {"tenant": "a", "arrival": 0.0, "prompt": 9, "output": 1, "ttft": 1.0}]
-    log = tmp_path / "f3_cases.jsonl"
+    log = tmp_path / "coalitions/f3_cases.jsonl"
+    log.parent.mkdir()
+    (tmp_path / "manifest.json").write_text('{"status": "completed"}')
     log.write_text("".join(json.dumps({"case": case, "subset": ["a"], "repeat": 0, "rows": rows}) + "\n" for case in ("pause-5", "flood-180")))
     run, = burst.j6_runs(log)
     assert run[0].tolist() == [0, 1] and run[2].tolist() == [9, 7] and burst.judge([run])["slow"] == 1
+    (tmp_path / "manifest.json").write_text('{"status": "failed"}')
+    with pytest.raises(ValueError, match="nothing is scored"):
+        burst.j6_runs(log)
 
 
 def test_pass_marks():

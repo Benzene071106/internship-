@@ -125,6 +125,8 @@ def dgx_runs():
 
 def j6_runs(path: Path) -> list:
     """Every trial of J6 except the four pause cases: nothing at the Gateway can know that a server is about to stop."""
+    if json.loads((path.parents[1] / "manifest.json").read_text(encoding="utf-8"))["status"] != "completed":
+        raise ValueError("INVALID J6 run: its manifest is not completed, nothing is scored")
     runs = []
     for line in path.read_text(encoding="utf-8").splitlines():
         trial = json.loads(line)
