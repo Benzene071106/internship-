@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import shutil
@@ -65,3 +66,26 @@ def test_a_gpu_in_use_is_never_touched(night, tmp_path):
     (tmp_path / "gpu").write_text("16000, 0\n")
     ran, summary = night(WAIT_HOURS="0")
     assert ran == [] and summary.count("skipped") == 4
+
+
+def test_j8_may_follow_an_older_sweep_when_j7_stopped(night, tmp_path):
+    (tmp_path / "sweeps/j7-a/f1_grid_manifest.json").write_text('{"status": "INCOMPLETE"}')
+    (tmp_path / "sweeps/onerun-a").mkdir()
+    (tmp_path / "sweeps/onerun-a/f1_grid_manifest.json").write_text('{"status": "COMPLETE"}')
+    assert night()[0][:4] == ["j8", "j6", "j3", "j9"]
+
+
+@pytest.mark.parametrize(("status", "starts"), [("COMPLETE", False), ("INCOMPLETE", True)])
+def test_the_fallback_waits_for_j7_and_starts_only_if_it_stopped(tmp_path, status, starts):
+    (tmp_path / "clone/scripts").mkdir(parents=True)
+    shutil.copy(SCRIPT.with_name("if_j7_stops.sh"), tmp_path / "clone/scripts")
+    (tmp_path / "clone/scripts/night.sh").write_text("echo night started\n")
+    (tmp_path / "sweeps/j7-a").mkdir(parents=True)
+    (tmp_path / "sweeps/j7-a/f1_grid_manifest.json").write_text(json.dumps({"status": status}))
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/pgrep").write_text('#!/bin/bash\necho x >> "$HOME/asked"; (( $(wc -l < "$HOME/asked") < 3 ))\n')
+    (tmp_path / "bin/pgrep").chmod(0o755)
+    result = subprocess.run(["bash", tmp_path / "clone/scripts/if_j7_stops.sh"], capture_output=True, text=True, timeout=30,
+                            env={**os.environ, "HOME": str(tmp_path), "PATH": f"{tmp_path}/bin:/usr/bin:/bin", "POLL_S": "0"})
+    assert result.returncode == 0 and ("night started" in result.stdout) == starts
+    assert (tmp_path / "asked").read_text().count("x") == 3
