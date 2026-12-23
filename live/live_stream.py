@@ -14,6 +14,7 @@ import aiohttp
 from prometheus_client.parser import text_string_to_metric_families
 import yaml
 
+from forecast.core import Watcher
 from live.signals import evaluate_burn_alerts, live_models, model_callbacks, rules_for, trend_for
 
 
@@ -155,6 +156,15 @@ def group_kv(metrics, group):
     return None
 
 
+def fullest_kv(metrics):
+    """The KV cache of the fullest engine, whoever its requests belong to."""
+    for name in KV_METRICS:
+        readings = [value for value in series(metrics, name).values() if value <= 1]
+        if readings:
+            return max(readings)
+    return None
+
+
 class LiveFrames:
     def __init__(self, slos, window, *, compression=1, gate=None, blame=None):
         self.targets = slos["targets"]
@@ -165,6 +175,7 @@ class LiveFrames:
         self.rules = tuple(rules_for(slos, compression))
         self.history = deque()
         self.horizon = max((rule[4] for rule in self.rules), default=0)
+        self.watcher = Watcher()
         self.forecast = {group: deque(maxlen=TREND_WINDOWS) for group in self.targets}
 
     def burn_fraction(self, group, metric, now, seconds):
@@ -233,11 +244,14 @@ class LiveFrames:
         if concurrency is not None:
             concurrency = int(concurrency) if float(concurrency).is_integer() else None
         gate, blame = live_models(groups, concurrency, width, self.gate, self.blame if include_blame else None)
+        early = self.watcher.observe(current.tick, fullest_kv(current.vllm))
+        if early is not None:
+            early["evidence"] = "simulation only, failed on new traffic"  # until J3 has measured it on the GPU (docs/f4_v3.md)
         return {"t": datetime.fromtimestamp(current.epoch, timezone.utc).isoformat().replace("+00:00", "Z"),
                 "source": "live", "speedup": 1, "window_s": width, "stale": not (gateway_ready and vllm_ready),
                 "groups": groups, "alerts": alerts, "gate": gate, "blame": blame,
                 "blame_basis": "modeled uniform arrivals from completed shape counts" if blame is not None else None,
-                "trend": trend_for(self.forecast, self.targets, self.window)}
+                "trend": trend_for(self.forecast, self.targets, self.window), "forecast": early}
 
 
 async def scrape(client, base, max_age):
