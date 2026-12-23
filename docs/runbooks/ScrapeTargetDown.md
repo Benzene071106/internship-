@@ -1,5 +1,7 @@
 # ScrapeTargetDown
 
+In Grafana Cloud, `NVMLExporterDown` is this alert for the GPU exporter.
+
 **Meaning:** Prometheus has not been able to read one source of metrics for 5 minutes. Users may not notice, but every alert built on that source is blind: without the NVML exporter there are no GPU alerts, without vLLM there are no KV-cache or queue alerts.
 
 1. Read `job` and `instance` in the alert, and ask that address for its metrics from the Prometheus host: `curl -s -m 5 http://<instance>/metrics | head`.

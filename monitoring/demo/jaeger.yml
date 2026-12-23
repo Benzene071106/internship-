@@ -23,7 +23,7 @@ extensions:
     backends:
       memory:
         memory:
-          max_traces: 20000  # Without a limit it would grow until it is killed.
+          max_traces: 50000  # About 20 minutes of demo traffic. Without a limit it would grow until it is killed.
 receivers:
   otlp:
     protocols:
