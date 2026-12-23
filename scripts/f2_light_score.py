@@ -12,6 +12,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from b200.f1_clean_sweep import PAIRS, schedule  # noqa: E402
 from scripts.engine_sim_score import STARTUP_KV  # noqa: E402
+from scripts.gpu_alone import require_alone  # noqa: E402
 from twinloop import f2_v4 as v4, f2_v4b as v4b  # noqa: E402
 
 TARGETS = {"ttft": (3.0, 5.0), "itl": (0.05, 0.1)}  # configs/slos.yaml
@@ -28,6 +29,7 @@ def load(sweep):
     if (manifest["status"] != "COMPLETE" or "reason" in manifest or manifest["settings"]["tier"] != "I"
             or any(c["status"] != "complete" for c in cells) or {(tuple(c["shape"]), c["concurrency"]) for c in cells} != planned):
         raise ValueError("needs a COMPLETE tier I sweep: nothing is scored")
+    require_alone(sweep)
     measured = {}
     for cell in cells:
         with (sweep / cell["point"]).open(encoding="utf-8-sig", newline="") as file:

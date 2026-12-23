@@ -8,6 +8,12 @@ from enginesim import Engine, closed_loop, measured_window, quantile
 from scripts import f2_light_score as light
 from twinloop import f2_v4 as v4, f2_v4b as v4b
 
+@pytest.fixture(autouse=True)
+def nobody_else_on_the_gpu(monkeypatch):
+    """The made-up sweep here has no GPU samples; tests/test_dgx_faults.py tests the check itself."""
+    monkeypatch.setattr(light, "require_alone", lambda _: None)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = v4.load_config()
 
@@ -70,3 +76,18 @@ def test_scorer_reads_only_a_complete_sweep(tmp_path, simulated):
         path.write_text(json.dumps({**manifest, **change}), encoding="utf-8")
         with pytest.raises(ValueError, match="COMPLETE"):
             light.load(tmp_path)
+
+
+def test_scorer_refuses_a_run_that_someone_else_may_have_disturbed(tmp_path, monkeypatch, simulated):
+    def refuse(_):
+        raise ValueError("NOT CONFIRMED")
+    test_scorer_reads_only_a_complete_sweep(tmp_path, simulated)
+    path = tmp_path / "f1_grid_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["cells"] = {c.key: {"shape": list(c.shape), "concurrency": c.concurrency, "status": "complete", "point": f"{c.key}.csv"}
+                         for c in job.schedule(light.STARTUP_KV, "I")}
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    light.load(tmp_path)
+    monkeypatch.setattr(light, "require_alone", refuse)
+    with pytest.raises(ValueError, match="NOT CONFIRMED"):
+        light.load(tmp_path)

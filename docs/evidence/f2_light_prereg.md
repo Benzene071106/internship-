@@ -45,7 +45,7 @@ It was built and checked with the same simulator, so only the GPU can say whethe
 
 ## Run
 
-Only if the alignment probe (`align_probe_prereg.md`, in PR 194 and PR 200) finds that unaligned steps are slower. If it does not, v4b is dropped and this run is not needed.
+Only if the [alignment probe](align_probe_prereg.md) finds that unaligned steps are slower. If it does not, v4b is dropped and this run is not needed.
 
 Tier I: 16 cells, eight new shapes with fixed clients, each run a second time with one more prompt token. Seed 71, shuffled, server and timing of tier F. About 1 h 30 min. It is the last job to queue and the first to drop:
 
@@ -54,13 +54,13 @@ git clone -q https://github.com/Benzene071106/internship- ~/j10-run && cd ~/j10-
 JOB=j10 TIER=I nohup setsid bash scripts/queue_open_loop.sh "$(ls -d ~/sweeps/j9-*)" > ~/j10_queue.log 2>&1 < /dev/null &
 ```
 
-It needs this plan on main and the tag `j10-approved` on that commit. When its manifest is COMPLETE, once:
+It needs this plan on main and the tag `j10-approved` on that commit. **Merge this plan only after J9 has started:** an earlier merge moves main past the J8 and J9 tags, and those jobs would never start. When its manifest is COMPLETE, once:
 
 ```bash
 cd ~/j10-run && python3 scripts/f2_light_score.py "$(ls -d ~/sweeps/j10-*)" --json-out ~/f2_light_score.json
 ```
 
-The run is INVALID under the rules of tier F.
+The run is INVALID under the rules of tier F. The scorer also refuses it if GPU memory does not rule out another user (`scripts/gpu_alone.py`).
 
 ## Pass marks (all three)
 
