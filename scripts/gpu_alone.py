@@ -61,6 +61,9 @@ def require_alone(sweep):
     rows = measured(sweep)
     if not rows:
         raise ValueError("no GPU sample was taken during the measurements: nothing is scored")
+    manifest = json.loads((Path(sweep) / "f1_grid_manifest.json").read_text(encoding="utf-8"))
+    if seen := manifest.get("others_computed"):
+        raise ValueError(f"INVALID, someone else computed between two cells, first at {seen[0]['ts']}: nothing is scored")
     listed = {tuple(sorted(app.split(",")[1].strip() for app in row["compute_apps"])) for row in rows if row["compute_apps"]}
     if len(listed) > 1:
         raise ValueError(f"INVALID, the GPU processes changed: {sorted(listed)}: nothing is scored")
