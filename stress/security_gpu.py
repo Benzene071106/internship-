@@ -32,7 +32,7 @@ from stress.mock_vllm import serve
 from stress.scorecard_gpu import START_S, Vllm, gate
 
 PROMPT, CUT_AFTER, LONGEST = 1024, 40, 1500
-RUNNING = r"f1_clean_sweep|dgx_f3_coalitions|run_probe\.sh|night\.sh|stress\.scorecard_gpu|forecast\.j3"
+RUNNING = r"start_j7_shared|f1_clean_sweep|dgx_f3_coalitions|run_probe\.sh|night\.sh|stress\.scorecard_gpu|forecast\.j3"
 WAITING = r"queue_j7|queue_open_loop"
 
 

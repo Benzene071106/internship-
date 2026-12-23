@@ -5,8 +5,8 @@
 
 From inside our container nvidia-smi does not list processes of other containers (docs/evidence/gpu_access.md), so an
 unchanged process list proves nothing. The memory in use counts everybody's. vLLM takes all of its memory before the first
-cell. So during a sweep the memory must stand still, and it must be what the same server held in another sweep: that also
-shows someone who came while the server was starting and stayed.
+cell. So during a sweep the memory must stand still, and our server must hold what it held in another sweep: that also
+shows someone who came while the server was starting and stayed. What the GPU already held at the start is subtracted.
 
 The launchers of the probes and of J6 use --memory <file>: a list of MiB readings that must stand still.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 from statistics import median
 import sys
 
-LIMIT_MIB = 400  # less than a CUDA program takes just to start
+LIMIT_MIB = 400  # Clean sweeps did not move at all; one with a visitor moved by 18 GB (docs/evidence/shared_gpu_amendment.md).
 SERVER = ("model", "max_num_seqs", "batch_tokens")
 
 
@@ -31,6 +31,14 @@ def steady_level(rows):
     return median(memory) if memory and max(memory) - min(memory) <= LIMIT_MIB else None
 
 
+def own_level(sweep):
+    """What our server holds: the steady level minus what the GPU held before it started."""
+    level = steady_level(measured(sweep))
+    with (Path(sweep) / "gpu_samples.jsonl").open(encoding="utf-8") as file:
+        first = json.loads(file.readline())
+    return level and level - (first["memory_mib"] if first["cell"] is None else 0)
+
+
 def server(sweep):
     settings = json.loads((Path(sweep) / "f1_grid_manifest.json").read_text(encoding="utf-8"))["settings"]
     return tuple(settings.get(key) for key in SERVER)
@@ -41,7 +49,7 @@ def others(sweep):
     sweep, found = Path(sweep).resolve(), {}
     for path in sorted(sweep.parent.glob("*/gpu_samples.jsonl")):
         try:
-            if path.parent != sweep and server(path.parent) == server(sweep) and (level := steady_level(measured(path.parent))):
+            if path.parent != sweep and server(path.parent) == server(sweep) and (level := own_level(path.parent)):
                 found[path.parent.name] = level
         except (OSError, ValueError, KeyError):
             continue
@@ -60,9 +68,9 @@ def require_alone(sweep):
     if level is None:
         memory = [row["memory_mib"] for row in rows]
         raise ValueError(f"NOT CONFIRMED, GPU memory moved between {min(memory)} and {max(memory)} MiB: nothing is scored")
-    same = others(sweep)
+    level, same = own_level(sweep), others(sweep)
     if not any(abs(level - other) <= LIMIT_MIB for other in same.values()):
-        raise ValueError(f"NOT CONFIRMED, {level:.0f} MiB in use, and no other sweep of the same server held that ({same}): nothing is scored")
+        raise ValueError(f"NOT CONFIRMED, our server seems to hold {level:.0f} MiB, and no other sweep of the same server held that ({same}): nothing is scored")
 
 
 def memory_file_moved(path):

@@ -35,10 +35,10 @@ tagged() {  # J8 and J9 would wait for this tag for hours, on an idle GPU.
   [[ -n $main && $main == "$tag" ]] || { say "WARNING: the tag $1-approved is not on the newest main, so ${1^^} will be skipped"; return 1; }
 }
 idle() {
-  local used busy
+  local used busy base=${SHARED_BASELINE_MIB:-0}  # docs/evidence/shared_gpu_amendment.md
   for _ in 1 2 3 4; do
     IFS=, read -r used busy < <(nvidia-smi -i 0 --query-gpu=memory.used,utilization.gpu --format=csv,noheader,nounits) || return 1
-    (( used <= 954 && busy < 5 )) || return 1
+    (( busy < 5 && (base ? used >= base - 400 && used <= base + 400 : used <= 954) )) || return 1
     sleep "${SAMPLE_S:-15}"
   done
 }

@@ -4,6 +4,8 @@ Written on 23 December 2026, before any J7 cell was measured. Tiwari decided it 
 
 **It changes only when a run may start and when it is INVALID. Predictions, cells, seeds, scorers and pass rules stay as they were frozen.** The original gate of 954 MiB and under 5% stays the default for every launcher. This one applies only if `SHARED_BASELINE_MIB` is set, and the run's manifest records it as `shared_baseline_mib`. Results must be reported as "measured beside 15 GB held by another tenant".
 
+**Which tests.** J7 as in the table. J8, J9 and J3 use the same sweep code or server, so the gate, the scorers' memory check and, for J8 and J9, the KV and between-cells checks apply too. The alignment probe, the prefix sweep, J4, J6 and the fault scorecard get the changed start level only; the probes and J6 already refuse memory that moves.
+
 | | Original | With this amendment (J7) |
 |---|---|---|
 | Start | at most 954 MiB, under 5% use, 4 samples | 15,324 MiB, 400 more or less, under 5% use, 30 samples over 5 minutes |

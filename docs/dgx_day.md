@@ -4,7 +4,9 @@ What to run, in which order, and what to do if the GPU is taken. The DGX is reac
 
 **Rules that do not bend:** never `FORCE=1`, never a looser gate, never a dummy GPU process. Stop only programs that we started, by PID. Leave `~/f3-run`, `~/phase2-run`, `~/j5-run` and `~/j7-run` alone. Score every test once.
 
-**Until J7 starts, nothing that touches `b200`, `scripts`, `twin`, `twinloop`, `configs` or `docs/evidence` is merged:** its launcher would refuse. J7 stops waiting on Thursday 24 December at about 15:16 IST.
+**Changed on 23 December:** someone has held 15,324 MiB at 0% use since 21 December, and Tiwari decided to run beside it. J7 starts with `scripts/start_j7_shared.sh` ([why, and what it weakens](evidence/shared_gpu_amendment.md)). While that memory is there, run `export SHARED_BASELINE_MIB=15324` in the terminal before you start any later test, `night.sh` included. If the GPU is free again, `unset SHARED_BASELINE_MIB`: the 954 MiB gate then applies.
+
+**Until J7 starts, nothing that touches `b200`, `scripts`, `twin`, `twinloop`, `configs` or `docs/evidence` is merged:** its launcher would refuse.
 
 ## 1. Look first (5 min)
 
@@ -36,10 +38,11 @@ python3 -m stress.scorecard_gpu --rehearse --scale 0.03 --out /tmp/rehearsal-$$ 
 
 | The GPU shows | Do |
 |---|---|
-| 954 MiB or less | **J7 starts by itself.** Its log says so within a few minutes. Go to A. |
-| More, and someone owns it | Ask the owner or the lab to free it. Go to B while you wait. |
+| 15,324 MiB, 400 more or less, under 5% | Start J7 with `scripts/start_j7_shared.sh`. Go to A. |
+| 954 MiB or less | Ask Claude: J7 can then run on a GPU of our own, with its original gate. |
+| Anything else, and someone owns it | Ask the owner or the lab to free it. Go to B while you wait. |
 
-If J7 gives up on 24 December, its queue must be started again. **J7 comes first, whatever else is ready:** most later tests wait for it, and until it starts nothing may be merged that they need.
+**J7 comes first, whatever else is ready:** most later tests wait for it, and until it starts nothing may be merged that they need.
 
 ### A. The GPU is free
 
@@ -47,7 +50,7 @@ All tests together need **about 16 GPU hours**: one day and one night, plus 1.5 
 
 | Order | Test | Time | Starts only after | Needs PR 200 on main | If the GPU is taken |
 |---:|---|---:|---|---|---|
-| 1 | **J7**: F2 on new shapes, also scores the simulator | 2 h 30 min | nothing | no; **no merge before it starts** | waits until 24 December, 15:16 |
+| 1 | **J7**: F2 on new shapes, also scores the simulator | 2 h 30 min | nothing | no; **no merge before it starts** | waits up to 24 h |
 | 2 | **Alignment**: are steps slow when tokens are not a multiple of 4? | 5 to 25 min | J7 | yes | stops at once; run it again later |
 | 3 | **Fault scorecard** on real vLLM | 1 h 55 min | nothing, but no queue of ours may be waiting | no | stops at once; or use B |
 | 4 | **J8**: random arrivals, for F1 and F2 | 2 h 40 min | J7, tag `j8-approved` | yes | waits up to 24 h |
