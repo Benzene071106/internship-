@@ -239,3 +239,24 @@ def test_runbooks_do_not_send_people_to_a_policy_the_gateway_ignores():
     for path in (ROOT / "docs/runbooks").glob("Gateway*.md"):
         assert "burst_cap" not in path.read_text(encoding="utf-8"), path.name
 
+
+
+def test_the_real_stack_reads_every_service_that_the_demo_reads():
+    """The demo's Prometheus read the notifier and the real one did not, so its two alerts could never fire."""
+    real, demo = ({job["job_name"] for job in yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))["scrape_configs"]}
+                  for path in ("monitoring/prometheus.yml", "monitoring/demo/prometheus.yml"))
+    assert demo <= real
+
+
+def test_nothing_that_serves_or_pages_imports_the_twin():
+    for folder in ("gateway", "incidents", "monitoring", "exporter", "audit"):
+        for path in (ROOT / folder).rglob("*.py"):
+            assert not re.search(r"^\s*(?:from|import) (?:twin|twinloop|twinpipe|forecast|enginesim)\b",
+                                 path.read_text(encoding="utf-8"), re.M), path
+
+
+def test_the_architecture_page_names_alerts_that_exist():
+    listed = set(re.findall(r"`(\w+)`", (ROOT / "docs/alerts.md").read_text(encoding="utf-8")))
+    failures = (ROOT / "docs/architecture.md").read_text(encoding="utf-8").split("## What happens when a part dies")[1]
+    named = set(re.findall(r"`([A-Z]\w+)`", failures))
+    assert named and named <= listed
