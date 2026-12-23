@@ -180,6 +180,7 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_VIEWERS_CAN_EDIT: "true"  # Opens Explore, where the trace links lead. Viewers still cannot save.
       GF_USERS_DEFAULT_THEME: dark
       # Open straight on the Fleet dashboard instead of the dashboard list.
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/demo-dashboards/fleet.json
