@@ -58,11 +58,11 @@ def mock_app(delay=True, release_first=None, timings=None, received=None):
         response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
         await response.prepare(request)
         if body.get("model") == "timeout":
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(3)  # longer than the timeout of any test that asks for this
             return response
         if body.get("model") == "partial":
             await response.write(stream_bytes(False)[1])
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(3)  # longer than the timeout of any test that asks for this
             return response
         for index, data in enumerate(stream_bytes(request.path.endswith("/chat/completions"))):
             if delay and 1 <= index <= N:
@@ -219,7 +219,7 @@ def test_sse_reaches_client_before_upstream_finishes(tmp_path):
 
 def test_errors_keep_status_and_flush_logs(tmp_path):
     async def run():
-        async with setup(tmp_path, timeout=0.035) as (_, gateway, log_path), aiohttp.ClientSession() as client:
+        async with setup(tmp_path, timeout=1) as (_, gateway, log_path), aiohttp.ClientSession() as client:
             for model, expected in (("error", 500), ("timeout", 504)):
                 async with client.post(gateway + "/v1/completions",
                                        json={"model": model, "stream": True}) as response:
