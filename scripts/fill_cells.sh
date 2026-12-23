@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measure again the cells of J7 and J8 that a visitor disturbed, and only those. Rule: docs/evidence/cell_rule_amendment.md
+# Measure again the cells of J7, J8 and J9 that a visitor disturbed, and only those. Rule: docs/evidence/cell_rule_amendment.md
 #   nohup setsid bash scripts/fill_cells.sh > ~/fill_cells.log 2>&1 < /dev/null &
 # Run it from a clean clone of main, with the ops venv active. It waits for running sweeps, stops nothing and scores nothing.
 set -euo pipefail
@@ -26,7 +26,7 @@ wait_quiet() {
   done
 }
 
-for job in j7:F j8:G; do
+for job in j7:F j8:G j9:H; do
   name=${job%:*} tier=${job#*:}
   for round in 1 2 3; do
     wait_quiet
