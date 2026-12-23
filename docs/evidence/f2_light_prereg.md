@@ -22,26 +22,24 @@ Written before any tier I cell was run. Everything under "Findings" is **simulat
 - **A server 2 times slower**, for example on a shared GPU. No margin should cover that. Keep the check that the GPU is ours alone.
 - **One old cell.** With margins that do not know its shape, v4 passes the 3 s target for prompt 256, output 64, 32 clients (upper 2.83 s, measured 3.31 s). That GPU was shared and the cell finished about 40% fewer requests than simulated, so interference is likely but not proven. The frozen margins include this cell and answer BORDERLINE. **v4b does not explain it.**
 
-**3. What makes 18% of the answers on the 65 clean cells BORDERLINE.** Taking parts away one at a time:
+**3. What makes 18% of the answers on the 65 confirmation cells BORDERLINE.** Mostly the simulator's own spread, and an upper margin that comes from a disturbed run. [Somebody else used the GPU in 18 of the 25 tier E cells](j5_shared_gpu.md), and all five cells that need an upper margin are among them. The 18 were picked by GPU memory, not by their latency.
 
-| Range | BORDERLINE | Wrong PASS |
-|---|---:|---:|
-| v4 | 18.3% | 0 |
-| without the lower margin | 16.2% | 0 |
-| without the upper margin | 12.5% | 5 |
-| without both margins | 10.4% | 5 |
-| p95 only, no p97, margins refitted | 17.9% | 0 |
-| no ±5% load spread, margins refitted | 16.3% | 0 |
+| Range, margins from the other shapes | BORDERLINE, all 65 cells | Wrong PASS | BORDERLINE, 47 undisturbed cells | Wrong PASS |
+|---|---:|---:|---:|---:|
+| v4 | 18.3% | 0 | 12.4% | 0 |
+| without the lower margin | 16.2% | 0 | 10.0% | 0 |
+| without the upper margin | 12.5% | 5 | 12.4% | 0 |
+| without both margins | 10.4% | 5 | 10.0% | 0 |
 
-A little over half is the simulator's own spread, the rest is mostly the upper margin. Five cells of three shapes need that margin (1.07 to 1.29); the other 60 need none. Dropping p97 or the load spread only moves the width into the margins. **No setting makes it go away: the simulator has to become right on those five cells.**
+Without the 18 cells the upper TTFT margin would be 1.0 instead of 1.287, every cell stays covered, and all 823 decided answers are right. So v4's frozen margin is wider than a clean GPU needs. That makes it answer BORDERLINE too often, not PASS too often. **v4 stays frozen for J7.** A narrower margin is a later version and needs its own blind test: this look back was made after the values were known.
 
-At light load the margins matter more: they come from the shared GPU. With the margins of the clean cells BORDERLINE for TTFT would fall from 86% to 48%, and without any margin it would still be 32%. Clean cells are the only honest way to get there.
+At light load the margins matter more: they come from the shared GPU of 8 December. In the simulated cases above, BORDERLINE for TTFT would fall from 86% to 48% with v4's margins for higher loads, and to 33% with margins from the undisturbed cells. Without any margin it is 32%. Only clean cells at light load can show which one is right.
 
 ## Candidate v4b
 
 [`twinloop/f2_v4b.py`](../../twinloop/f2_v4b.py): the upper estimate is the highest over the stated prompt length and the next three. Nothing else changes, and no gate uses it. In the simulation it removes every wrong PASS from a fixed offset. One remains when lengths are mixed and the server is 20% slower. PASS answers drop from 7.7% to 6.6% for TTFT and from 32.8% to 30.8% for inter-token latency.
 
-It was built and checked with the same simulator, so only the GPU can say whether the effect exists for whole requests.
+Tier E plays no part in v4b: the effect comes from the simulator and the step times of 18 December, and stays the same without those cells. It was built and checked with the same simulator, so only the GPU can say whether the effect exists for whole requests.
 
 ## Run
 

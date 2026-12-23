@@ -5,7 +5,7 @@ import pytest
 
 from b200 import f1_clean_sweep as job
 from enginesim import Engine, closed_loop, measured_window, quantile
-from scripts import f2_light_score as light
+from scripts import f2_light_score as light, f2_light_study as study, f2_v4_fit as fit
 from twinloop import f2_v4 as v4, f2_v4b as v4b
 
 @pytest.fixture(autouse=True)
@@ -91,3 +91,10 @@ def test_scorer_refuses_a_run_that_someone_else_may_have_disturbed(tmp_path, mon
     monkeypatch.setattr(light, "require_alone", refuse)
     with pytest.raises(ValueError, match="NOT CONFIRMED"):
         light.load(tmp_path)
+
+
+def test_the_upper_margin_of_v4_comes_from_disturbed_cells_only():
+    cells = study.undisturbed_cells()
+    assert len(cells) == 47 and fit.margins(cells, "ttft") == [0.929, 1.0]
+    checked = fit.left_out(cells, "ttft", fit.GRID)
+    assert (checked["covered"], checked["wrong_pass"], checked["wrong_risky"], checked["borderline_share"]) == (47, 0, 0, 0.1245)

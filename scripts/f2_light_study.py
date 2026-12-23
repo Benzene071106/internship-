@@ -8,6 +8,7 @@ from dataclasses import replace
 from multiprocessing import Pool
 from pathlib import Path
 import random
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -65,13 +66,28 @@ def light():
                 print(f"    {world}: wrong PASS {wrong}, above the upper estimate {above}/{len(results)}")
     margins = v4.load_config()["margins"]
     print(f"  simulated TTFT p95 between 3 and 5 s: {sum(3 < r['ttft'].point <= 5 for r, _, _ in results) / len(results):.0%}")
-    for name, (low, high) in (("light", margins["light"]["ttft"]), ("clean-cell", margins["measured"]["ttft"]), ("no", (1, 1))):
+    for name, (low, high) in (("light", margins["light"]["ttft"]), ("clean-cell", margins["measured"]["ttft"]), ("undisturbed", fit.margins(undisturbed_cells(), "ttft")), ("no", (1, 1))):
         share = sum(r["ttft"].lower * low <= t < r["ttft"].upper * high for r, _, _ in results for t in TARGETS["ttft"])
         print(f"  TTFT BORDERLINE with {name} margins: {share / len(results) / 2:.0%}")
 
 
-def clean():
-    """The 18% BORDERLINE of the 65 clean cells, with parts of the range taken away. Margins from the other shapes, as in f2_v4_fit."""
+def disturbed():
+    """(shape, load) of the tier E cells during which someone else held more GPU memory: docs/evidence/j5_shared_gpu.md."""
+    text = (Path(__file__).resolve().parents[1] / "docs/evidence/j5_shared_gpu.md").read_text(encoding="utf-8")
+    rows = [[x.strip() for x in line.split("|")[1:-1]] for line in text.splitlines() if re.match(r"\| \d+ \| \d+ \|", line)]
+    found = {(f"p{r[0]}_o{r[1]}", float(r[3])) for r in rows if r[6] == "yes"}
+    if (len(rows), len(found)) != (25, 18):
+        raise ValueError("the tier E table changed")
+    return found
+
+
+def undisturbed_cells():
+    bad = disturbed()
+    return [c for c in fit.clean_cells() if (c[0], min((0.5, 0.75, 1.0, 1.5, 2.0), key=lambda x: abs(x - c[1]))) not in bad]
+
+
+def clean(load_cells):
+    """The BORDERLINE answers on measured cells, with parts of the range taken away. Margins from the other shapes, as in f2_v4_fit."""
     def share(cells, low=None, high=None):
         borderline = wrong = 0
         for shape, _, measured, r in cells:
@@ -81,15 +97,16 @@ def clean():
             wrong += sum(b <= t < measured["ttft"] for t in fit.GRID)
         return f"BORDERLINE {borderline / len(cells) / len(fit.GRID):.1%}, wrong PASS {wrong}"
 
-    cells = fit.clean_cells()
-    print("clean cells, load 0.5 to 2")
+    cells = load_cells()
+    print(f"{len(cells)} cells, load 0.5 to 2, TTFT margins {fit.margins(cells, 'ttft')}")
+    print("  leave one shape out:", fit.left_out(cells, "ttft", fit.GRID))
     for name, args in (("v4", {}), ("without both margins", {"low": 1, "high": 1}), ("without the upper margin", {"high": 1}), ("without the lower margin", {"low": 1})):
         print(f"  {name}: {share(cells, **args)}")
     kept = v4.UPPER_Q, v4.NEARBY
     for name, tail, near in (("p95 only, margins refitted", 0.95, kept[1]), ("no load spread, margins refitted", kept[0], (1.0,))):
         v4.UPPER_Q, v4.NEARBY = tail, near
         v4.raw.cache_clear()
-        print(f"  {name}: {share(fit.clean_cells())}")
+        print(f"  {name}: {share(load_cells())}")
     v4.UPPER_Q, v4.NEARBY = kept
     v4.raw.cache_clear()
     ratios = sorted(((c[2]["ttft"] / c[3]["ttft"].upper, c[0], round(c[1], 2)) for c in cells), reverse=True)
@@ -98,4 +115,5 @@ def clean():
 
 if __name__ == "__main__":
     light()
-    clean()
+    clean(fit.clean_cells)
+    clean(undisturbed_cells)
