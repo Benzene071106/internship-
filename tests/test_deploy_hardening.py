@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
@@ -10,6 +11,7 @@ import ssl
 import subprocess
 
 import aiohttp
+from aiohttp import web
 import pytest
 import yaml
 
@@ -72,56 +74,136 @@ def test_both_stacks_give_the_console_a_key_file_and_the_proxy_passes_its_routes
     assert {path for path in routes if not any(pattern.search(path) for pattern in allowed)} == {"/healthz"}
 
 
-@pytest.mark.skipif(not shutil.which("nginx") or not shutil.which("openssl"), reason="nginx and openssl required")
-def test_console_sign_in_and_out_through_the_real_proxy(tmp_path, monkeypatch):
-    key = token_urlsafe(32)
-    (tmp_path / "keys").write_text(f"viewer - {sha256(key.encode()).hexdigest()}\n", encoding="utf-8")
-    monkeypatch.setenv("OPS_CONSOLE_KEYS_FILE", str(tmp_path / "keys"))
-    subprocess.run(["bash", str(DEPLOY / "dev-cert.sh"), str(tmp_path)], check=True, capture_output=True)
+needs_nginx = pytest.mark.skipif(not shutil.which("nginx") or not shutil.which("openssl"), reason="nginx and openssl required")
+
+
+@asynccontextmanager
+async def real_proxy(folder, console="http://127.0.0.1:9", gateway="http://127.0.0.1:9"):
+    """The deployment's nginx.conf in a real nginx. Yields its HTTPS address and a client that trusts it."""
+    subprocess.run(["bash", str(DEPLOY / "dev-cert.sh"), str(folder)], check=True, capture_output=True)
     with socket.socket() as plain, socket.socket() as tls:
         plain.bind(("127.0.0.1", 0))
         tls.bind(("127.0.0.1", 0))
         ports = plain.getsockname()[1], tls.getsockname()[1]
+    config = (DEPLOY / "nginx.conf").read_text(encoding="utf-8")
+    # /tmp/ goes first, because the folder itself usually contains it.
+    for old, new in {"/tmp/": f"{folder}/", "listen 8080;": f"listen 127.0.0.1:{ports[0]};", "listen 8443 ssl;": f"listen 127.0.0.1:{ports[1]} ssl;",
+                     "/tls/": f"{folder}/", "http://console:13001": console, "http://gateway:8001": gateway}.items():
+        assert old in config
+        config = config.replace(old, new)
+    (folder / "nginx.conf").write_text(config, encoding="utf-8")
+    proxy = await asyncio.create_subprocess_exec("nginx", "-c", str(folder / "nginx.conf"), "-g", "daemon off;")
+    context = ssl.create_default_context(cafile=str(folder / "dev.crt"))
+    base = f"https://localhost:{ports[1]}"
+    try:
+        async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=context, limit=0)) as client:
+            async with asyncio.timeout(10):
+                while True:
+                    try:
+                        async with client.get(base + "/nowhere"):
+                            break
+                    except aiohttp.ClientConnectorError:
+                        await asyncio.sleep(0.05)
+            yield base, client
+    finally:
+        if proxy.returncode is None:
+            proxy.terminate()
+            await proxy.wait()
+
+
+@needs_nginx
+def test_console_sign_in_and_out_through_the_real_proxy(tmp_path, monkeypatch):
+    key = token_urlsafe(32)
+    (tmp_path / "keys").write_text(f"viewer - {sha256(key.encode()).hexdigest()}\n", encoding="utf-8")
+    monkeypatch.setenv("OPS_CONSOLE_KEYS_FILE", str(tmp_path / "keys"))
 
     async def run():
-        async with serve(console.server.create_app()) as upstream:
-            config = (DEPLOY / "nginx.conf").read_text(encoding="utf-8")
-            # /tmp/ goes first, because tmp_path itself usually contains it.
-            for old, new in {"/tmp/": f"{tmp_path}/", "listen 8080;": f"listen 127.0.0.1:{ports[0]};", "listen 8443 ssl;": f"listen 127.0.0.1:{ports[1]} ssl;",
-                             "/tls/": f"{tmp_path}/", "http://console:13001": upstream,
-                             "http://gateway:8001": "http://127.0.0.1:9"}.items():
-                assert old in config
-                config = config.replace(old, new)
-            (tmp_path / "nginx.conf").write_text(config, encoding="utf-8")
-            proxy = await asyncio.create_subprocess_exec("nginx", "-c", str(tmp_path / "nginx.conf"), "-g", "daemon off;")
-            try:
-                base = f"https://localhost:{ports[1]}"
-                context = ssl.create_default_context(cafile=str(tmp_path / "dev.crt"))
-                async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=context)) as client:
-                    async def call(method, path, **options):
-                        async with client.request(method, base + path, **options) as reply:
-                            return reply.status, await reply.text()
-                    async with asyncio.timeout(10):
-                        while True:
-                            try:
-                                assert (await call("GET", "/"))[0] == 401
-                                break
-                            except aiohttp.ClientConnectorError:
-                                await asyncio.sleep(0.05)
-                    assert (await call("GET", "/login"))[0] == 200
-                    assert (await call("POST", "/login", json={"key": "wrong"}))[0] == 401
-                    assert (await call("POST", "/login", json={"key": key}))[0] == 200
-                    status, page = await call("GET", "/")
-                    assert status == 200 and "console-sign-out" in page
-                    assert (await call("POST", "/logout"))[0] == 204
-                    assert (await call("GET", "/"))[0] == 401
-                    for path in ("/healthz", "/metrics", "/health", "/login/x"):
-                        assert (await call("GET", path))[0] == 404
-            finally:
-                if proxy.returncode is None:
-                    proxy.terminate()
-                    await proxy.wait()
+        async with serve(console.server.create_app()) as upstream, real_proxy(tmp_path, console=upstream) as (base, client):
+            async def call(method, path, **options):
+                async with client.request(method, base + path, **options) as reply:
+                    return reply.status, await reply.text()
+            assert (await call("GET", "/"))[0] == 401
+            assert (await call("GET", "/login"))[0] == 200
+            assert (await call("POST", "/login", json={"key": "wrong"}))[0] == 401
+            assert (await call("POST", "/login", json={"key": key}))[0] == 200
+            status, page = await call("GET", "/")
+            assert status == 200 and "console-sign-out" in page
+            assert (await call("POST", "/logout"))[0] == 204
+            assert (await call("GET", "/"))[0] == 401
+            for path in ("/healthz", "/metrics", "/health", "/login/x"):
+                assert (await call("GET", path))[0] == 404
     asyncio.run(run())
+
+
+@needs_nginx
+def test_proxy_drops_client_claims_and_limits_connections(tmp_path):
+    seen, waiting = [], asyncio.Event()
+
+    async def upstream(request):
+        seen.append(request.headers)
+        if len(seen) > 1:
+            await waiting.wait()
+        return web.json_response({})
+
+    async def run():
+        app = web.Application()
+        app.router.add_post("/v1/completions", upstream)
+        async with serve(app) as gateway, real_proxy(tmp_path, gateway=gateway) as (base, client):
+            async def post_one():
+                async with client.post(base + "/v1/completions", json={}, headers={
+                        "X-Probe": "1", "X-Forwarded-For": "10.9.9.9", "X-Real-IP": "10.9.9.9", "Forwarded": "for=10.9.9.9"}) as reply:
+                    return reply.status, reply.headers
+            status, headers = await post_one()
+            assert status == 200 and headers["Server"] == "nginx"
+            # X-Probe hides a request from the SLO figures, so only the internal probe may send it.
+            assert "X-Probe" not in seen[0] and "Forwarded" not in seen[0]
+            assert seen[0]["X-Forwarded-For"] == seen[0]["X-Real-IP"] == "127.0.0.1"
+            calls = [asyncio.create_task(post_one()) for _ in range(110)]
+            async with asyncio.timeout(10):
+                while sum(call.done() for call in calls) < 10:
+                    await asyncio.sleep(0.02)
+            waiting.set()
+            statuses = [status for status, _ in await asyncio.gather(*calls)]
+            assert statuses.count(429) == 10 and statuses.count(200) == 100
+            async with client.post(base + "/v1/completions", data=b"x" * (1024 * 1024 + 1)) as reply:
+                assert reply.status == 413
+        assert len(seen) == 101
+    asyncio.run(run())
+
+
+@needs_nginx
+def test_proxy_offers_only_forward_secret_authenticated_ciphers(tmp_path):
+    async def run():
+        async with real_proxy(tmp_path) as (base, _):
+            port = int(base.rsplit(":", 1)[1])
+            def connect(ciphers):
+                context = ssl.create_default_context(cafile=str(tmp_path / "dev.crt"))
+                context.maximum_version = ssl.TLSVersion.TLSv1_2
+                context.set_ciphers(ciphers)
+                with socket.create_connection(("localhost", port), 5) as raw, context.wrap_socket(raw, server_hostname="localhost") as tls:
+                    return tls.cipher()[0]
+            assert await asyncio.to_thread(connect, "ECDHE-RSA-AES128-GCM-SHA256") == "ECDHE-RSA-AES128-GCM-SHA256"
+            for weak in ("AES128-GCM-SHA256", "ECDHE-RSA-AES128-SHA"):
+                with pytest.raises(ssl.SSLError):
+                    await asyncio.to_thread(connect, weak)
+    asyncio.run(run())
+
+
+def test_deployment_keeps_quotas_and_audit_across_restarts():
+    compose = yaml.safe_load((DEPLOY / "compose.yml").read_text(encoding="utf-8"))
+    config = yaml.safe_load((DEPLOY / "gateway.yaml").read_text(encoding="utf-8"))
+    dockerfile = (ROOT / "monitoring/demo/Dockerfile").read_text(encoding="utf-8")
+    for name in ("gateway", "console"):
+        service, state = compose["services"][name], f"/var/lib/{name}"
+        assert f"{name}-state:{state}" in service["volumes"] and f"{name}-state" in compose["volumes"]
+        assert service["environment"]["OPS_AUDIT_LOG"] == f"{state}/audit.jsonl"
+        assert state in dockerfile  # A new volume takes its owner from the image.
+    assert config["log_path"].startswith("/var/lib/gateway/")
+    # Without it, a chat that sets no cap reserves one token of its tenant's budget.
+    assert config["default_max_tokens"] == 2048
+    assert compose["services"]["console"]["environment"]["CONSOLE_AUDIT"].startswith("/var/lib/console/")
+    # vLLM's own key: passed on only when the operator sets it.
+    assert compose["services"]["gateway"]["environment"]["OPS_API_KEY_FILE"] is None
 
 
 def test_gateway_reload_alert_matches_counter():
@@ -215,3 +297,35 @@ def test_kubernetes_manifests_match_the_code(tmp_path):
     config.update(tenants_file=str(keys), slos_path=str(ROOT / "configs/slos.yaml"))
     (tmp_path / "gateway.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
     assert gateway.app.load_config(tmp_path / "gateway.yaml").upstream_urls == tuple(config["upstream_urls"])
+
+
+def test_kubernetes_network_is_closed_unless_a_policy_opens_it():
+    policies = {item["metadata"]["name"]: item["spec"] for item in
+                yaml.safe_load_all((ROOT / "deploy/k8s/base/network.yaml").read_text(encoding="utf-8"))}
+    assert policies["default-deny"] == {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}
+    def peers(name, direction):
+        return [(peer, [port["port"] for port in rule["ports"]]) for rule in policies[name].get(direction, []) for peer in rule[
+            "from" if direction == "ingress" else "to"]]
+    def app(name):
+        return {"podSelector": {"matchLabels": {"app": name}}}
+    clients = {"namespaceSelector": {"matchLabels": {"ops-preflight/clients": "true"}}}
+    assert peers("vllm", "ingress") == [(app("gateway"), [8000]), (app("prometheus"), [8000])]
+    assert peers("gateway", "ingress") == [(clients, [8001]), (app("prometheus"), [8001])]
+    assert peers("gateway", "egress") == [(app("vllm"), [8000])]
+    assert peers("console", "ingress") == [(clients, [13001])]
+    assert peers("console", "egress") == [(app("prometheus"), [9090])]
+    for spec in policies.values():
+        for rule in spec.get("ingress", []) + spec.get("egress", []):
+            assert rule["ports"] and (rule.get("from") or rule.get("to")), "an empty rule opens everything"
+
+
+def test_kubernetes_console_keeps_its_audit_log():
+    console_yaml = list(yaml.safe_load_all((ROOT / "deploy/k8s/base/console.yaml").read_text(encoding="utf-8")))
+    pod = console_yaml[0]["spec"]["template"]["spec"]
+    env = {item["name"]: item["value"] for item in pod["containers"][0]["env"]}
+    mounts = {mount["name"]: mount["mountPath"] for mount in pod["containers"][0]["volumeMounts"]}
+    claims = {volume["name"]: volume["persistentVolumeClaim"]["claimName"] for volume in pod["volumes"] if "persistentVolumeClaim" in volume}
+    assert claims == {"state": "console-state"} and console_yaml[0]["spec"]["strategy"] == {"type": "Recreate"}
+    for name in ("OPS_AUDIT_LOG", "CONSOLE_AUDIT"):
+        assert env[name].startswith(mounts["state"] + "/")
+    assert any(item["kind"] == "PersistentVolumeClaim" and item["metadata"]["name"] == "console-state" for item in console_yaml)

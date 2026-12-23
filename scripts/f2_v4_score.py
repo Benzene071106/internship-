@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import f1_clean_score as f1  # noqa: E402
 from scripts.engine_sim_score import STARTUP_KV, F_SHAPES  # noqa: E402
+from scripts.gpu_alone import require_alone  # noqa: E402
 from b200.f1_clean_sweep import schedule  # noqa: E402
 from twinloop import f2_v4 as v4  # noqa: E402
 
@@ -64,6 +65,7 @@ def main(argv=None):
         return 0
     if args.sweep is None:
         parser.error("give a sweep directory or --plan")
+    require_alone(args.sweep)
     rows = [(p.shape, p.c, p.load, p.ttft, v4.predict(p.prompt, p.output, p.c, config, round(p.cap * (p.prompt + p.output)))["ttft"])
             for p in f1.load_clean(args.sweep, tier="F", expected=25)]
     result = verdict(rows)

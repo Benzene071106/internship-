@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from b200.f1_clean_sweep import F2_FRACTIONS, F2_LOOP  # noqa: E402
 from enginesim import Engine  # noqa: E402
 from scripts.engine_sim_score import G_FRACTIONS, G_SHAPES, STARTUP_KV  # noqa: E402
+from scripts.gpu_alone import require_alone  # noqa: E402
 from twinloop import f2_v4 as v4  # noqa: E402
 
 TARGETS = {"ttft": (3.0, 5.0), "itl": (0.05, 0.1)}  # configs/slos.yaml
@@ -61,6 +62,7 @@ def load(sweep):
     if (tier not in GRID or manifest["status"] != "COMPLETE" or "reason" in manifest
             or any(c["status"] != "complete" for c in manifest["cells"].values())):
         raise ValueError("needs a COMPLETE tier G or tier H sweep: nothing is scored")
+    require_alone(sweep)
     points = {(tuple(c["shape"]), c["rate"]): c["point"] for c in manifest["cells"].values()}
     cells = []
     for shape, rate, simulated in plan(tier, manifest["kv_cache_tokens"]):

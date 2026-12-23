@@ -168,7 +168,7 @@ groups:
           severity: page
         annotations:
           summary: "The notifier rejected requests. If they came from Alertmanager, alerts are being lost."
-          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/NotifierRejectingAlerts.md
 
       - alert: IncidentStoreFailing
         expr: (increase(incident_store_failures_total[5m]) > 0) or (increase(incident_postmortem_failures_total[5m]) > 0)
@@ -176,7 +176,7 @@ groups:
           severity: ticket
         annotations:
           summary: "The notifier cannot write incidents or postmortems to disk"
-          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/IncidentStoreFailing.md
 
   # Not problems. The notifier writes them into the timelines of incidents, and dashboards mark them.
   - name: changes

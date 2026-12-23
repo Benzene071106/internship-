@@ -183,9 +183,9 @@ footer{color:var(--dim);font-size:12px;margin-top:50px}
         <div class="note" id="wreason"></div></div>
     </div>
     <div class="grid g2" style="margin-top:14px">
-      <div class="card"><div class="ch"><h3>F3 · Who caused the breach</h3><span class="badge syn"><span class="dot syn"></span>synthetic</span></div>
+      <div class="card"><div class="ch"><h3>F3 · Who made it slow</h3><span class="badge syn"><span class="dot syn"></span>recorded</span></div>
         <div id="blame" class="empty">loading…</div>
-        <div class="note">Shapley attribution of predicted excess latency across tenants, on the demo fixture. Not yet run on a measured incident.</div></div>
+        <div class="note">One recorded DGX trial of 18 December, not live. Waiting times are measured; the split between teams is modeled and has not passed its own GPU test yet.</div></div>
       <div class="card"><div class="ch"><h3>F4 · Breach forecast</h3><span class="badge off"><span class="dot off"></span>not demonstrated</span></div>
         <div class="big" style="font-size:26px;color:var(--amber)">AUC ≈ 0.50</div>
         <div class="note">On chronological BurstGPT test days the forecaster ranked breach onsets no better than chance, and no alarm rule passed validation. Reported as a negative result (<a href="https://github.com/Benzene071106/internship-/blob/main/docs/f4_v2_results.md" target="_blank" rel="noopener">evidence</a>). Proactive alerts above use trend rules instead.</div></div>
@@ -336,7 +336,7 @@ function drawCurve() {
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const xs = [...cv.measured.map(p=>p.c), ...cv.model.map(p=>p.c)];
   const slo = (window.__slos || {})[$("wgroup").value] ?? Math.min(...Object.values(window.__slos || {"x":3}));
-  const ys = [...cv.measured.map(p=>p.p95), ...cv.model.map(p=>p.upper), slo];
+  const ys = [...cv.measured.map(p=>p.p95), ...cv.model.map(p=>p.upper), ...(Number.isFinite(slo) ? [slo] : [])];  // A tenant may have no SLO.
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys) * 1.08;
   const X = c => P.l + (c - x0) / (x1 - x0 || 1) * (W - P.l - P.r), Y = v => H - P.b - v / y1 * (H - P.t - P.b);
   let g = "";
@@ -347,8 +347,8 @@ function drawCurve() {
   const dots = cv.measured.map(p=>`<circle cx="${X(p.c)}" cy="${Y(p.p95)}" r="3.6" fill="#0a0a0d" stroke="#ececf1" stroke-width="1.5"><title>measured c=${p.c}: ${p.p95.toFixed(2)} s</title></circle>`).join("");
   const wc = +$("wc").value, inRange = wc >= x0 && wc <= x1;
   svg.innerHTML = `${g}
-    <line x1="${P.l}" x2="${W-P.r}" y1="${Y(slo)}" y2="${Y(slo)}" stroke="${C.red}" stroke-dasharray="6 6" opacity=".8"/>
-    <text x="${W-P.r}" y="${Y(slo)-6}" text-anchor="end" fill="${C.red}" font-size="10.5" font-family="ui-monospace,monospace">SLO ${slo}s</text>
+    ${!Number.isFinite(slo)?"":`<line x1="${P.l}" x2="${W-P.r}" y1="${Y(slo)}" y2="${Y(slo)}" stroke="${C.red}" stroke-dasharray="6 6" opacity=".8"/>
+    <text x="${W-P.r}" y="${Y(slo)-6}" text-anchor="end" fill="${C.red}" font-size="10.5" font-family="ui-monospace,monospace">SLO ${slo}s</text>`}
     <path d="${band}" fill="${C.violet}" opacity=".16"/><path d="${line}" fill="none" stroke="${C.violet}" stroke-width="2.2"/>${dots}
     ${inRange?`<line x1="${X(wc)}" x2="${X(wc)}" y1="${P.t}" y2="${H-P.b}" stroke="${C.amber}" stroke-dasharray="3 4"/><text x="${X(wc)+5}" y="${P.t+10}" fill="${C.amber}" font-size="10.5" font-family="ui-monospace,monospace">what-if c=${wc}</text>`:""}
     <text x="${P.l}" y="${H-1}" fill="${C.dim}" font-size="10">concurrency →</text>`;
@@ -363,7 +363,8 @@ function whatif() {
   clearTimeout(wtimer);
   wtimer = setTimeout(async () => {
     const cv = CURVES.curves[SHAPE];
-    const q = new URLSearchParams({prompt: cv.prompt, output: cv.output, concurrency: $("wc").value, group: $("wgroup").value});
+    const q = new URLSearchParams({prompt: cv.prompt, output: cv.output, concurrency: $("wc").value});
+    if ($("wgroup").value) q.set("group", $("wgroup").value);
     try {
       const response = await consoleRequest("/api/twin/whatif?" + q);
       if (!response?.ok) {
@@ -401,13 +402,18 @@ async function initTwin() {
       return;
     }
     const b = await response.json();
-    const shares = b.shares_s || {}, total = b.excess_s || 0;
+    if (!b.victims) { $("blame").textContent = b.reason || "unavailable"; return; }
+    const [victim, v] = Object.entries(b.victims).sort((x,y) => y[1].observed_ttft_p95_s/y[1].target_s - x[1].observed_ttft_p95_s/x[1].target_s)[0];
+    const parts = [[victim + " itself", v.own_s], ...Object.entries(v.rise_s)].map(([k,s]) => [k, Math.max(0, s)]);
+    const total = parts.reduce((sum,[,s]) => sum + s, 0);
+    const says = {OK:"within target", SELF:"its own load", NON_LOAD:"not the load: check the server", UNSURE:"not sure"}[v.answer] || v.answer;
     $("blame").className = "";
-    $("blame").innerHTML = `<div class="kv"><div><span>Predicted excess TTFT</span><span>${fmt(b.excess_s,3," s")}</span></div>
-      <div><span>Not explained by load</span><span>${fmt(b.non_load_excess_s,3," s")}</span></div>
-      <div><span>Confidence</span><span>${esc(b.confidence||"—")}</span></div></div>
-      ${Object.entries(shares).map(([k,v])=>`<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${esc(k)}</span><span style="font-family:var(--mono)">${(v).toFixed(3)} s · ${total?Math.round(v/total*100):0}%</span></div>
-      <div class="bar" style="margin-top:5px"><i style="width:${total?v/total*100:0}%;background:${C.amber}"></i></div></div>`).join("")}`;
+    $("blame").innerHTML = `<div class="kv"><div><span>Slow team</span><span>${esc(victim)}</span></div>
+      <div><span>Cause</span><span>${esc(says)}</span></div>
+      <div><span>Measured TTFT p95</span><span>${fmt(v.observed_ttft_p95_s,1," s")}</span></div>
+      <div><span>Target</span><span>${fmt(v.target_s,1," s")}</span></div></div>
+      ${parts.map(([k,s])=>`<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${esc(k)}</span><span style="font-family:var(--mono)">${s.toFixed(1)} s · ${total?Math.round(s/total*100):0}%</span></div>
+      <div class="bar" style="margin-top:5px"><i style="width:${total?s/total*100:0}%;background:${C.amber}"></i></div></div>`).join("")}`;
   } catch { $("blame").textContent = "unavailable"; }
 }
 

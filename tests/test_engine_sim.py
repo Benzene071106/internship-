@@ -14,6 +14,12 @@ from scripts import engine_sim_score as scorer
 ROOT = Path(__file__).resolve().parents[1]
 FLAT = Engine(ingest_s=0, ingest_token_s=0)
 
+@pytest.fixture(autouse=True)
+def alone_on_the_gpu(monkeypatch):
+    """That check has its own tests in test_dgx_faults.py."""
+    monkeypatch.setattr(scorer, "require_alone", lambda _: None)
+
+
 
 def test_one_request_takes_one_prompt_step_and_one_step_per_further_token():
     result, = simulate([Request(1.0, 100, 3)], FLAT)

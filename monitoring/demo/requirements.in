@@ -1,0 +1,12 @@
+# What the container image runs. Versions come from requirements-ops.txt; security/lock.py writes requirements.txt.
+aiohttp
+prometheus-client
+PyYAML
+PyJWT[crypto]
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
+# The Ops Console runs the F1/F2 twin, which needs the numeric stack.
+numpy
+scipy
+pandas
+pydantic

@@ -1,9 +1,10 @@
-FROM python:3.12-slim
-RUN python -m pip install --no-cache-dir aiohttp==3.14.5 prometheus-client==0.24.1 PyYAML==6.0.3 \
-    opentelemetry-sdk==1.46.1 opentelemetry-exporter-otlp-proto-http==1.46.1
-# The Ops Console runs the F1/F2 twin, which needs the numeric stack.
-RUN python -m pip install --no-cache-dir numpy==2.2.6 scipy==1.15.3 pandas==2.3.3 pydantic==2.11.9
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+COPY requirements.txt /tmp/requirements.txt
+# Nothing installs packages at run time, so pip goes too.
+RUN python -m pip install --no-cache-dir --require-hashes --only-binary :all: -r /tmp/requirements.txt \
+    && python -m pip uninstall --yes pip && rm /tmp/requirements.txt
 RUN groupadd --gid 10001 ops && useradd --uid 10001 --gid 10001 --no-create-home ops \
-    && install -d -o 10001 -g 10001 /var/log/fleet/gateway /var/log/fleet/mock-backend /var/log/fleet/notifier
+    && install -d -o 10001 -g 10001 /var/log/fleet/gateway /var/log/fleet/mock-backend /var/log/fleet/notifier \
+        /var/lib/gateway /var/lib/console
 ENV PYTHONDONTWRITEBYTECODE=1
 USER 10001:10001

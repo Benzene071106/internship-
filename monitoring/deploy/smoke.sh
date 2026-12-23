@@ -171,7 +171,7 @@ ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 PY
 )
 check "start stdlib mock upstream on host port $port" docker run --rm -d --name "$mock" \
-  --read-only --cap-drop ALL --user 10001:10001 -p "$bind:$port:8000" python:3.12-slim \
+  --read-only --cap-drop ALL --user 10001:10001 -p "$bind:$port:8000" "$project-demo-demo" \
   python -uc "$mock_code"
 mock_started=1
 check "mock upstream health" wait_for curl --fail --silent "http://127.0.0.1:$port/health"

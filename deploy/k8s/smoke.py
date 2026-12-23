@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLUSTER = "ops-smoke"
 KUBECTL = ["kubectl", "--context", f"kind-{CLUSTER}", "--namespace", "ops-preflight"]
 GATEWAY, CONSOLE = "http://127.0.0.1:28001", "http://127.0.0.1:23001"
-CONNECT = "import socket,sys; socket.create_connection((sys.argv[1], 8000), 4).close()"
+CONNECT = "import socket,sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 4).close()"
 
 
 def run(*command, **options):
@@ -79,8 +79,8 @@ def forward(service, ports):
     return subprocess.Popen([*KUBECTL, "port-forward", f"service/{service}", ports], stdout=subprocess.DEVNULL)
 
 
-def connects(deployment, host):
-    return subprocess.run([*KUBECTL, "exec", f"deployment/{deployment}", "--", "python", "-c", CONNECT, host],
+def connects(workload, host, port, namespace="ops-preflight"):
+    return subprocess.run([*KUBECTL, "--namespace", namespace, "exec", workload, "--", "python", "-c", CONNECT, host, str(port)],
                           capture_output=True).returncode == 0
 
 
@@ -117,8 +117,19 @@ def test(keys, forwards):
     print("accepted per replica:", served, flush=True)
     check("both replicas served requests", served == {"vllm-0": 10, "vllm-1": 10})
 
-    check("gateway pod can reach vLLM", connects("gateway", "vllm-0.vllm"))
-    check("network policy blocks the console pod from vLLM", wait_for(lambda: not connects("console", "vllm-0.vllm"), 30))
+    check("gateway pod can reach vLLM", connects("deployment/gateway", "vllm-0.vllm", 8000))
+    for workload, host, port in (("deployment/console", "vllm-0.vllm", 8000), ("deployment/console", "gateway", 8001),
+                                 ("deployment/gateway", "kubernetes.default", 443), ("statefulset/vllm", "gateway", 8001)):
+        check(f"network policy blocks {workload} from {host}:{port}", wait_for(lambda: not connects(workload, host, port), 30))
+    outside = dict(namespace="default")
+    gateway_name, vllm_name = "gateway.ops-preflight", "vllm-0.vllm.ops-preflight"
+    kubectl("--namespace", "default", "run", "outsider", "--image=ops-preflight:dev", "--command", "--", "sleep", "3600")
+    kubectl("--namespace", "default", "wait", "--for=condition=Ready", "pod/outsider", "--timeout=60s")
+    check("a pod in an unlabelled namespace cannot reach the gateway",
+          wait_for(lambda: not connects("outsider", gateway_name, 8001, **outside), 30))
+    kubectl("label", "namespace", "default", "ops-preflight/clients=true")
+    check("a pod in a labelled namespace reaches the gateway", wait_for(lambda: connects("outsider", gateway_name, 8001, **outside), 30))
+    check("a pod in a labelled namespace cannot reach vLLM", not connects("outsider", vllm_name, 8000, **outside))
     for name in ("gateway", "console"):
         failed = subprocess.run([*KUBECTL, "exec", f"deployment/{name}", "--", "touch", "/x"], capture_output=True, text=True)
         check(f"{name} root filesystem is read-only", "Read-only file system" in failed.stderr)

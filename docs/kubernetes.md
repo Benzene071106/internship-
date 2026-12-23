@@ -34,13 +34,14 @@ For a real cluster:
    ```
 
 3. Run vLLM as a StatefulSet with a headless Service named `vllm` and the pod label `app: vllm`, or change `upstream_urls` and the network policy to match yours. This repository has no vLLM GPU manifest, because none has been tested.
-4. Put an HTTPS ingress in front. The Console's session cookie needs HTTPS.
+4. Put an HTTPS ingress in front. The Console's session cookie needs HTTPS. Label its namespace, or nothing can reach the services: `kubectl label namespace <name> ops-preflight/clients=true`.
+5. Label your Prometheus pod `app: prometheus` in this namespace, so that it may scrape the Gateway and the Console may query it. Signing in with OIDC or sending traces needs a network policy of your own for that address.
 
-The pods run as UID 10001 with read-only root filesystems, no capabilities and no service-account token, in a namespace that enforces the `restricted` pod security level. The network policy lets only the Gateway reach vLLM. It has no effect on a cluster whose network plugin ignores NetworkPolicy.
+The pods run as UID 10001 with read-only root filesystems, no capabilities and no service-account token, in a namespace that enforces the `restricted` pod security level. All network traffic is closed unless a policy in [`network.yaml`](../deploy/k8s/base/network.yaml) opens it: only the Gateway and Prometheus reach vLLM, and the Gateway cannot call out to anything but vLLM. This has no effect on a cluster whose network plugin ignores NetworkPolicy.
 
 ### What the CI test checks
 
-[`k8s.yml`](../.github/workflows/k8s.yml) runs `smoke.py` on a fresh kind cluster: authentication, an even split over two replicas, the network policy, read-only roots, no failed requests after a replica is removed, traffic returning when it comes back, and the request log surviving a Gateway pod replacement. The replicas are mocks, so it says nothing about GPU scheduling, real vLLM behaviour or performance.
+[`k8s.yml`](../.github/workflows/k8s.yml) runs `smoke.py` on a fresh kind cluster: authentication, an even split over two replicas, eight allowed or blocked network paths, read-only roots, no failed requests after a replica is removed, traffic returning when it comes back, and the request log surviving a Gateway pod replacement. The replicas are mocks, so it says nothing about GPU scheduling, real vLLM behaviour or performance.
 
 ## What still assumes one
 

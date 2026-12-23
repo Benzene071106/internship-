@@ -240,7 +240,28 @@ def model_callbacks(args, slos):
             chosen = min(results, key=lambda row: ("BLOCK", "RISKY", "UNKNOWN", "PASS").index(row["verdict"]))
             return {"last_verdict": chosen["verdict"], "reason": chosen["reason"]}
 
-    if args.f3_mechanism:
+    if args.f3_engine:
+        from enginesim import Engine
+        from twinloop.f3_incident import Logged, explain
+
+        settings = json.loads(args.f3_engine.read_text(encoding="utf-8"))
+        engine = Engine(**{key: settings[key] for key in ("kv_tokens", "max_num_seqs", "batch_tokens")})
+        limits = {g: v["ttft_p95_s"] for g, v in slos["targets"].items()}
+
+        def blame(rows, width):
+            """Shares of the delay of the group furthest over its target; None when nobody is."""
+            if any(number(row.get(field)) is None or row[field] <= 0 for _, row in rows
+                   for field in ("prompt_tokens", "requested_output_tokens")):
+                return None
+            victims = explain([Logged(row["group"], at, row["prompt_tokens"], row["requested_output_tokens"])
+                               for at, row in rows], limits, engine)["victims"]
+            late = {g: v["modeled_ttft_p95_s"] / v["target_s"] for g, v in victims.items() if v["answer"] != "OK"}
+            if not late:
+                return None
+            group = max(late, key=late.get)
+            parts = {g: max(0.0, s) for g, s in ({group: victims[group]["own_s"]} | victims[group]["rise_s"]).items()}
+            return {g: s / sum(parts.values()) for g, s in parts.items()}
+    elif args.f3_mechanism:
         from twinloop.f3_blame import explain_replay
 
         model = SimulatorMechanism.model_validate_json(args.f3_mechanism.read_text(encoding="utf-8"))
@@ -274,6 +295,7 @@ def main(argv=None):
     parser.add_argument("--gate", type=Path, default=Path("configs/f1_gate_state.json"))
     parser.add_argument("--lock", type=Path, default=Path("configs/f1_deployment_lock.json"))
     parser.add_argument("--f3-mechanism", type=Path)
+    parser.add_argument("--f3-engine", type=Path, help="server settings for F3 v4, used instead of --f3-mechanism")
     args = parser.parse_args(argv)
     if args.f2_serving and not args.audit:
         parser.error("--f2-serving requires --audit")

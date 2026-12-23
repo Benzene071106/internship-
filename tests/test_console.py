@@ -86,3 +86,19 @@ def test_state_reads_a_live_prometheus(console_key):
     body = asyncio.run(run())
     assert body["reachable"] is True and body["jobs"] == ["node"]
     assert body["now"]["cpu"] == 42.5 and body["now"]["gpu_util"] is None
+
+
+def test_state_stays_readable_when_prometheus_has_no_number(console_key):
+    async def query(request):
+        rows = {"values": [[1, "NaN"], [2, "5"]]} if request.path.endswith("range") else {"value": [1, "NaN"]}
+        return web.json_response({"status": "success", "data": {"result": [{"metric": {"group": "a"}, **rows}]}})
+
+    async def run():
+        prometheus = web.Application()
+        prometheus.router.add_get("/api/v1/{name}", query)
+        async with serve(prometheus) as url:
+            async with serve(create_app(Prometheus(url))) as console, aiohttp.ClientSession() as client:
+                async with client.get(console + "/api/state", headers=console_key) as response:
+                    return await response.text()
+    text = asyncio.run(run())
+    assert "NaN" not in text and '"cpu": [[2.0, 5.0]]' in text

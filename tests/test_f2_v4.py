@@ -13,6 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVING = json.loads((ROOT / "configs/serving_b200.json").read_text(encoding="utf-8"))
 CONFIG = v4.load_config()
 
+@pytest.fixture(autouse=True)
+def alone_on_the_gpu(monkeypatch):
+    """That check has its own tests in test_dgx_faults.py."""
+    monkeypatch.setattr(arrivals, "require_alone", lambda _: None)
+
+
 
 def evaluate(tmp_path, shape=(256, 512), concurrency=16, group="ChatGPT-API log", config=None, load=None, **serving):
     path = v4.CONFIG

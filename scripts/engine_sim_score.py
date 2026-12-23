@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from b200.loadtest import poisson_schedule  # noqa: E402
 from enginesim import Engine, Request, closed_loop, measured_window, quantile, simulate  # noqa: E402
+from scripts.gpu_alone import require_alone  # noqa: E402
 
 DURATION = 240
 STARTUP_KV = 443_536
@@ -56,6 +57,7 @@ def score(sweep):
     if (tier not in BAR or manifest["status"] != "COMPLETE" or "reason" in manifest
             or any(cell["status"] != "complete" for cell in recorded.values())):
         raise ValueError("needs a COMPLETE tier F or tier G sweep: nothing is scored")
+    require_alone(sweep)
     actual = {}
     for cell in recorded.values():
         shape, level = tuple(cell["shape"]), cell["rate"] if tier == "G" else cell["concurrency"]

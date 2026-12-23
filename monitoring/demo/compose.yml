@@ -9,6 +9,13 @@ x-owned: &owned
   security_opt: [no-new-privileges:true]
   tmpfs: [/tmp]
 
+# The same limits for images that others publish. Their volumes and /tmp stay writable.
+x-vendor: &vendor
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
 services:
   demo:
     <<: *owned
@@ -54,14 +61,15 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
     depends_on: [demo]
   jaeger:
-    image: jaegertracing/all-in-one:1.76.0
+    <<: *vendor
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
     mem_limit: 512m
     cpus: 1
     ports:
       - "127.0.0.1:16686:16686"
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
-      MEMORY_MAX_TRACES: "20000"  # It keeps traces in memory and would otherwise grow until it is killed.
+    command: ["--config", "/etc/jaeger/config.yml"]
+    volumes:
+      - ./jaeger.yml:/etc/jaeger/config.yml:ro
   console:
     <<: *owned
     build: .
@@ -86,11 +94,13 @@ services:
       - "127.0.0.1:13001:13001"
     depends_on: [prometheus]
   node-exporter:
-    image: prom/node-exporter:v1.9.1
+    <<: *vendor
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     mem_limit: 128m
     cpus: 0.5
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    <<: *vendor
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     mem_limit: 128m
     cpus: 0.5
     command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
@@ -118,7 +128,8 @@ services:
     ports:
       - "127.0.0.1:18010:8010"
   prometheus:
-    image: prom/prometheus:v3.5.0
+    <<: *vendor
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     mem_limit: 1g
     cpus: 1
     command:
@@ -134,7 +145,8 @@ services:
       - ../rules/availability.yml:/etc/prometheus/availability.yml:ro
     depends_on: [demo, probe, node-exporter, alertmanager, notifier]
   loki:
-    image: grafana/loki:3.2.0
+    <<: *vendor
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     mem_limit: 512m
     cpus: 1
     ports:
@@ -142,8 +154,10 @@ services:
     command: ["-config.file=/etc/loki/local-config.yaml"]
     volumes:
       - ./loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
   promtail:
-    image: grafana/promtail:3.2.0
+    <<: *vendor
+    image: grafana/promtail:3.6.11@sha256:a761cb834cfaeee29745440d4884d6748f0a08d8f68928db1d707018c1dcfbe9
     mem_limit: 256m
     cpus: 0.5
     command: ["-config.file=/etc/promtail/config.yml"]
@@ -155,8 +169,9 @@ services:
       - promtail-positions:/var/lib/promtail:rw
     depends_on: [loki]
   grafana:
-    image: grafana/grafana:12.2.0
-    mem_limit: 512m
+    <<: *vendor
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    mem_limit: 768m
     cpus: 1
     ports:
       - "127.0.0.1:13000:3000"
@@ -165,6 +180,7 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_VIEWERS_CAN_EDIT: "true"  # Opens Explore, where the trace links lead. Viewers still cannot save.
       GF_USERS_DEFAULT_THEME: dark
       # Open straight on the Fleet dashboard instead of the dashboard list.
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/demo-dashboards/fleet.json
@@ -173,6 +189,7 @@ services:
     volumes:
       - ./provisioning:/etc/grafana/provisioning:ro
       - ./dashboards:/var/lib/grafana/demo-dashboards:ro
+      - grafana-data:/var/lib/grafana
     depends_on: [prometheus, loki, jaeger]
 
 volumes:
@@ -180,3 +197,5 @@ volumes:
   fleet-logs-notifier:
   fleet-logs-mock-backend:
   promtail-positions:
+  loki-data:
+  grafana-data:

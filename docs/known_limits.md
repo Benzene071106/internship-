@@ -9,5 +9,5 @@
 - The replay operator stream plays back captured traffic. It is not a live GPU feed.
 - The operator app reads frames from its configured browser data source. [Operator app](app.md)
 - The ITL targets are provisional.
-- Daily token budgets reserve each running request's output cap, but prompt tokens are counted only after the upstream reports them, so simultaneous requests can exceed a budget by their prompt tokens. [Stress review](reviews/stress-2026-12-17.md)
+- Daily token budgets reserve each running request's output cap for every completion it asks for (1 token for a chat without a cap, unless [`default_max_tokens`](tenant_quotas.md#what-counts) is set) and an estimate of its prompt at four characters per token. Other scripts such as Hindi are undercounted until the upstream reports the real number, and the last request that is let in can still exceed the budget. [Stress review](reviews/stress-2026-12-17.md)
 - With `auth: off`, as in the demo config, tenant identity is the unauthenticated `X-Group` header, so a client can claim another tenant. The recorded fairness runs used this mode and assume trusted callers. With `auth: required` the tenant comes from the credential. [Hardening roadmap](roadmap_hardening.md)

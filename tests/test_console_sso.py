@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 import pytest
 import yaml
 
-from console import server as console, sso
+from console import auth, server as console, sso
 from test_gateway import serve
 from test_oidc import jwk, make, settings
 
@@ -232,18 +232,17 @@ def test_bad_answers_from_the_token_endpoint(setup, reply):
     asyncio.run(run())
 
 
-def test_pending_sign_ins_are_bounded(setup, monkeypatch):
-    """Abuse: starting sign-ins without end."""
-    monkeypatch.setattr(sso, "MAX_PENDING", 3)
+def test_remembered_sign_ins_are_bounded(setup, monkeypatch):
+    """Abuse: finished sign-ins are remembered to refuse a replay, but not without end."""
+    monkeypatch.setattr(sso, "MAX_USED", 2)
+    flow = []
+    monkeypatch.setattr(auth, "Sso", lambda *args: flow.append(sso.Sso(*args)) or flow[0])
 
     async def run():
         async with setup() as (browser, _):
-            first = await browser.to_callback()
-            cookies = dict(browser.cookies)
-            for _ in range(3):
-                await browser.get("/login/oidc")
-            browser.cookies = cookies
-            assert (await browser.get(first))[0].status == 401
+            for _ in range(4):
+                assert (await browser.get(await browser.to_callback()))[0].status == 200
+            assert len(flow[0].used) == 2
     asyncio.run(run())
 
 

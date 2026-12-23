@@ -7,6 +7,7 @@ import logging
 import math
 import os
 from pathlib import Path
+import re
 from time import monotonic, perf_counter, time
 from uuid import uuid4
 
@@ -21,9 +22,11 @@ from audit.trail import AuditTrail
 from b200.functional_mode import MARKERS
 
 from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
+from .demand import MAX_COUNT, Usage, isolate, output_cap as cap_of, sequences
+from .fair_queue import Turnstile, parse_fair_queue, prompt_tokens
 from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas, tokens as used_tokens
-from .rates import Rates, parse_rates
+from .rates import Rates, parse_limits, parse_rates
 from .replicas import CONNECT_SECONDS, Replicas, replica_urls
 from .request_log import RequestLog
 from .sse import Completion, Events, decode_event, has_text
@@ -32,6 +35,9 @@ from .tracing import RequestTrace
 
 LATENCIES = ("ttft", "itl", "e2e")
 TRACE_HEADER = "X-Trace-Id"
+TRACE_ID = re.compile(r"[A-Za-z0-9._:/-]{1,128}")
+MAX_NAME = 128  # Of an unauthenticated group.
+MAX_MODEL = 256
 AUTH_RELOAD_SECONDS = 5
 
 
@@ -56,6 +62,10 @@ class Config:
     upstream_urls: tuple[str, ...] = ()  # Set only with several replicas; upstream_url is then the first one.
     log_keep_days: int | None = None  # With a number: one file per UTC day, deleted after this many days.
     digest: str = "unknown"  # Of the configuration, SLO and policy files. Tenant keys are left out.
+    max_output_tokens: dict[str, int] = field(default_factory=dict)  # Longest answer a tenant may ask for.
+    default_max_tokens: int | None = None  # For tenants with a token limit, when a request sets no cap itself.
+    isolate_prefix_cache: bool = True  # With auth: required, one cache salt for each tenant.
+    fair_queue: tuple | None = None  # (max_pending_tokens, weights)
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -156,12 +166,20 @@ def load_config(path):
     keep_days = data.get("log_keep_days")
     if keep_days is not None and (type(keep_days) is not int or keep_days < 1):
         raise ValueError("log_keep_days must be a positive whole number")
+    default_cap = data.get("default_max_tokens")
+    if default_cap is not None and (type(default_cap) is not int or not 1 <= default_cap <= MAX_COUNT):
+        raise ValueError("default_max_tokens must be a positive whole number")
+    isolated = data.get("isolate_prefix_cache", True)
+    if type(isolated) is not bool:
+        raise ValueError("isolate_prefix_cache must be true or false")
     files = [path, slos, *([path.parent / data["policy_path"]] if data.get("policy_path") else [])]
     digest = sha256(b"\0".join(file.read_bytes() for file in files)).hexdigest()[:12]
     return Config(urls[0], int(data.get("port", 8001)),
                   timeout, Path(data["log_path"]), buckets, group_limits, budgets,
                   auth, credentials, path, version, keys_path, keys_version,
-                  Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), keep_days, digest)
+                  Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), keep_days, digest,
+                  parse_limits(policy, "max_output_tokens"), default_cap, isolated,
+                  fair_queue=parse_fair_queue(data.get("fair_queue")))
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -227,6 +245,13 @@ class Gateway:
                                 ("group",), registry=self.registry)
         self.inflight = Gauge("gateway_inflight", "In-flight requests", ("group",),
                               registry=self.registry)
+
+        self.turnstile = None
+        if config.fair_queue:
+            self.known_groups |= set(config.fair_queue[1])
+            waiting = Gauge("gateway_fair_queue_waiting", "Requests held in the Gateway by fair queueing", ("group",),
+                            registry=self.registry)
+            self.turnstile = Turnstile(*config.fair_queue, lambda group: waiting.labels(self.metric_group(group)))
 
     async def reload_tenants(self):
         path = self.config.source
@@ -343,7 +368,11 @@ class Gateway:
         digest_hex = None
         if self.config.auth == "off":
             group = request_headers.get("X-Group") or "default"
+            scopes = {"probe"}
+            if len(group) > MAX_NAME or not group.isprintable():  # A name that is not valid text would break /metrics.
+                return web.json_response({"error": {"message": "Invalid X-Group"}}, status=400)
         else:
+            scopes = frozenset()
             supplied = request_headers.getall("Authorization", [])
             token = bearer(supplied)
             if token is None:
@@ -360,7 +389,7 @@ class Gateway:
                 except OidcError as error:
                     group, reason = None, "unknown" if error.reason == "invalid" else "tenant"
             else:
-                group, reason, digest = authenticate(
+                group, reason, digest, scopes = authenticate(
                     self.credentials, token, request_headers.getall("X-Group", []), time())
                 digest_hex = digest.hex()
             if reason is not None:
@@ -381,8 +410,10 @@ class Gateway:
                 return value
             return None
 
-        probe = "1" if request_headers.get("X-Probe") == "1" else "0"
-        trace = loggable(request_headers.get(TRACE_HEADER)) or str(uuid4())
+        probe = "1" if request_headers.get("X-Probe") == "1" and "probe" in scopes else "0"
+        trace = loggable(request_headers.get(TRACE_HEADER))
+        if trace is None or not TRACE_ID.fullmatch(trace):
+            trace = str(uuid4())
         headers = {TRACE_HEADER: trace}
         record = dict(schema_version="1", trace_id=trace, ts_start=time(), group=group, probe=probe,
                       model=None, prompt_tokens=None, output_tokens=None, ttft_s=None, itl_mean_s=None,
@@ -417,9 +448,11 @@ class Gateway:
             return web.json_response({"error": {"message": message}}, status=status, headers=headers)
 
         limit = self.config.group_limits.get(group)
-        admitted = False
+        admitted = 0
         held = 0
-        output_cap = None
+        usage_so_far = None
+        charged = None
+        leave = None
         try:
             retry = self.quotas.retry_after(group, time())
             if retry is not None:
@@ -429,7 +462,7 @@ class Gateway:
                 if self.group_active[group] >= limit:
                     return error(429, "Group in-flight limit reached")
                 self.group_active[group] += 1
-                admitted = True
+                admitted = 1
             try:
                 body = await request.json()
                 if not isinstance(body, dict) or not isinstance(body.get("stream", False), bool):
@@ -437,30 +470,62 @@ class Gateway:
                 options = body.get("stream_options")
                 if options is not None and not isinstance(options, dict):
                     raise ValueError
-            except (ValueError, RecursionError, web.HTTPBadRequest):
-                return error(400, "Expected a JSON object with valid stream options")
+                parallel, each = sequences(body)
+                most = cap_of(body, request.path.endswith("/chat/completions"))
+                if self.config.auth == "required":
+                    if body.get("priority") not in (None, 0):
+                        raise ValueError
+                    if self.config.isolate_prefix_cache:
+                        isolate(body, group)
+            except (ValueError, LookupError, RecursionError, web.HTTPBadRequest):
+                return error(400, "Expected a JSON object with valid options")
             except web.HTTPRequestEntityTooLarge:
                 return error(413, "Request body too large")
 
-            record["model"] = loggable(body.get("model"))
-            requested_max = body.get("max_completion_tokens", body.get("max_tokens"))
+            model = loggable(body.get("model"))
+            record["model"] = model if model is None or len(model) <= MAX_MODEL else None
+            if limit is not None and parallel > 1:
+                if parallel > limit:
+                    return error(400, f"This request runs {parallel} completions at once, but the group's limit is {limit}")
+                if self.group_active[group] + parallel - 1 > limit:
+                    return error(429, "Group in-flight limit reached")
+                self.group_active[group] += parallel - 1
+                admitted = parallel
             retry = self.quotas.retry_after(group, time())
             if retry is not None:
                 headers["Retry-After"] = str(retry)
                 return error(429, "Daily token budget exhausted")
-            cap = requested_max if type(requested_max) is int and requested_max > 0 else 1
-            wait = self.rates.admit(group, cap, monotonic())
+            metered = self.quotas.limits(group) or self.rates.limits_tokens(group)
+            ceiling = self.config.max_output_tokens.get(group)
+            if ceiling and most and most > ceiling:
+                return error(400, f"max_tokens may be at most {ceiling}")
+            if not most and (fallback := min(filter(None, (ceiling, metered and self.config.default_max_tokens)), default=None)):
+                most = body["max_tokens"] = fallback
+            requested_max = most if "max_tokens" in body or "max_completion_tokens" in body else None
+            cap = parallel * (most if most and most > 0 else 1)
+            prompt = prompt_tokens(body, request.path.endswith("/chat/completions"))
+            wait = self.rates.admit(group, prompt + cap, monotonic())
             if wait:
                 headers["Retry-After"] = str(wait)
                 return error(429, "Per-minute limit reached")
-            output_cap = cap
-            held = self.quotas.reserve(group, cap)
+            charged = prompt + cap
+            held = self.quotas.reserve(group, charged)
             streaming = body.get("stream", False)
             body.update(stream=True, stream_options=dict(options or {}, include_usage=True))
+            if metered:
+                # A client that hangs up never gets the final report, so ask for the count with every piece.
+                body["stream_options"]["continuous_usage_stats"] = True
+                usage_so_far = Usage(each)
             completion = None if streaming else Completion(request.path.endswith("/chat/completions"))
             events = Events()
             if self.test_delay_s:
                 await sleep(self.test_delay_s)
+            if self.turnstile:
+                queued = perf_counter()
+                try:
+                    leave = await self.turnstile.enter(group, prompt, cap, self.config.timeout_s)
+                finally:
+                    record["queued_s"] = perf_counter() - queued
             async with self.replicas.post(self.session, request.path, body, spans.start_upstream) as (replica, upstream):
                 if len(self.replicas.items) > 1:
                     record["replica"] = replica.name
@@ -498,10 +563,15 @@ class Gateway:
                             return error(502, "Upstream sent an SSE error")
                         if event.get("choices"):
                             saw_choice = True
+                            if leave:
+                                leave()
                         if record["ttft_s"] is None and any(has_text(choice) for choice in event.get("choices", [])):
                             record["ttft_s"] = received - start
                             spans.first_token()
                         usage = event.get("usage") or {}
+                        if usage_so_far and usage and event.get("choices"):
+                            usage_so_far.add(event)
+                            usage = {}
                         for field, key in (("prompt_tokens", "prompt_tokens"), ("completion_tokens", "output_tokens")):
                             count = usage.get(field)
                             if type(count) is int and count >= 0:
@@ -529,15 +599,21 @@ class Gateway:
         except (aiohttp.ClientError, ConnectionError, ValueError, TypeError, AttributeError, KeyError, RecursionError):
             return error(502, "Upstream request failed")
         finally:
+            if leave:
+                leave()
             if record["e2e_s"] is None:
                 record["e2e_s"] = perf_counter() - start
+            if usage_so_far:
+                for field, key in (("prompt_tokens", "prompt_tokens"), ("completion_tokens", "output_tokens")):
+                    if record[key] is None:
+                        record[key] = usage_so_far.total(field)
             if record["ttft_s"] is not None and record["output_tokens"] is not None:
                 record["itl_mean_s"] = (record["e2e_s"] - record["ttft_s"]) / max(record["output_tokens"] - 1, 1)
             self.quotas.release(group, held)
-            if output_cap is not None:
-                self.rates.settle(group, output_cap, used_tokens(record))
+            if charged is not None:
+                self.rates.settle(group, charged, used_tokens(record))
             if admitted:
-                self.group_active[group] -= 1
+                self.group_active[group] -= admitted
             inflight.dec()
             group_inflight.dec()
             self.record(record, requested_max, server_error)

@@ -114,3 +114,17 @@ def test_reservation_is_released_after_each_request(tmp_path):
             return quotas
     quotas = asyncio.run(exercise())
     assert quotas.reserved["a"] == 0 and quotas.used["a"] > 0
+
+
+def test_long_prompts_at_the_same_time_cannot_overshoot_the_budget(tmp_path):
+    async def exercise():
+        async with serve(app(Knobs(latency=0.3))) as backend:
+            config = replace(load_config("configs/gateway.yaml"), upstream_url=backend,
+                             log_path=tmp_path / "requests.jsonl", daily_token_budget={"a": 1000})
+            async with serve(create_app(config)) as gateway, aiohttp.ClientSession() as session:
+                async def send():
+                    async with session.post(gateway + "/v1/completions", headers={"X-Group": "a"},
+                                            json={"prompt": "word" * 600, "max_tokens": 1}) as response:
+                        return response.status
+                assert sorted(await asyncio.gather(*(send() for _ in range(5)))) == [200, 200, 429, 429, 429]
+    asyncio.run(exercise())

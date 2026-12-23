@@ -14,6 +14,12 @@ from scripts import open_loop_score as scorer
 
 TOKENS = 443_536
 
+@pytest.fixture(autouse=True)
+def alone_on_the_gpu(monkeypatch):
+    """That check has its own tests in test_dgx_faults.py."""
+    monkeypatch.setattr(scorer, "require_alone", lambda _: None)
+
+
 
 def test_schedule_has_the_preregistered_cells_and_rates(tmp_path):
     cells = job.schedule(TOKENS, "G")

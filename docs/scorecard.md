@@ -5,7 +5,10 @@
 | 1 | as they were | 5 of 7 | 1 | 1.60 | **FAIL** |
 | 2, original events | changed after run 1 was planned | 7 of 7 | 0 | 1.71 | **FAIL** |
 | 2, new events | the same | 7 of 7 | 1 | 1.29 | **PASS** |
-| 3 | changed after run 2 | | | | planned |
+| 3, original events | changed after run 2 | 7 of 7 | 0 | 1.00 | **PASS** |
+| 3, new events | the same | 7 of 7 | 0 | 1.00 | **PASS** |
+
+Run 3 repeats events that the rules had already seen, so its pass is a regression check.
 
 Do the production alerts page for real faults, and stay quiet otherwise? The [drills](evidence/drills.md) load one rule for each fault, so they cannot show a false alarm. This run loads all of them.
 
@@ -184,4 +187,68 @@ Run 3 repeats all 32 events with other random gaps between the requests (`--firs
 
 ## Run 3: result
 
-Not finished yet.
+**PASS on both parts, with no false page.** 22 December 2026, commit `634dd3a` on a GitHub runner ([log](https://github.com/Benzene071106/internship-/actions/runs/51132066847)). As the plan says, this is a regression check and not new evidence.
+
+### The original events ([data](scorecard_data/run3_original.json))
+
+| Lane | Event | Must | Result | Notified after | Pages | Tickets | What opened |
+|---:|---|---|---|---:|---:|---:|---|
+| 101 | quiet | stay quiet | quiet |  | 0 | 0 | nothing |
+| 101 | gateway-crash | page | detected | 87 s | 1 | 0 | GatewayDown (-) |
+| 101 | clients-give-up | stay quiet | quiet |  | 0 | 0 | nothing |
+| 101 | errors-30-percent | page | detected | 87 s | 1 | 0 | GatewayServerErrors (ChatGPT-API log) |
+| 102 | rolling-restart | stay quiet | quiet |  | 0 | 1 | GatewayReplicaDown (-) |
+| 102 | hang | page | detected | 192 s | 1 | 0 | VLLMStalled (-) |
+| 102 | no-traffic | stay quiet | quiet |  | 0 | 0 | nothing |
+| 102 | kv-cache-climbs | page | detected | 474 s | 1 | 0 | KVCacheWillSaturateIn10m (-) |
+| 103 | tenant-over-cap | stay quiet | quiet |  | 0 | 0 | nothing |
+| 103 | all-replicas-down | page | detected | 101 s | 1 | 1 | GatewayReplicaDown (-), GatewayServerErrors (ChatGPT-API log) |
+| 103 | process-cleanup-xid | stay quiet | quiet |  | 0 | 0 | nothing |
+| 103 | slow-first-token | page | detected | 317 s | 1 | 0 | GatewayTTFTBurn (ChatGPT-API log), GatewayTTFTSlow (ChatGPT-API log) |
+| 104 | one-long-generation | stay quiet | quiet |  | 0 | 0 | nothing |
+| 104 | gpu-critical-xid | page | detected | 12 s | 1 | 0 | GPUHardwareError (-) |
+| 104 | traffic-triples | stay quiet | quiet |  | 0 | 0 | nothing |
+| 104 | one-replica-lost | ticket, no page | detected | 91 s | 0 | 1 | GatewayReplicaDown (-) |
+
+Outside every event: 0 incidents opened.
+
+| Score | Result | Pass mark |
+|---|---:|---:|
+| Recall (faults that paged) | 7/7 = 1.00 | 0.90 |
+| Precision (pages that belong to a fault) | 7/7 = 1.00 | 0.80 |
+| Pages per detected fault | 1.00 | 1.5 |
+
+### The new events ([data](scorecard_data/run3_new.json))
+
+| Lane | Event | Must | Result | Notified after | Pages | Tickets | What opened |
+|---:|---|---|---|---:|---:|---:|---|
+| 105 | gateway-restart-40-s | stay quiet | quiet |  | 0 | 0 | nothing |
+| 105 | one-replica-hangs | page | detected | 192 s | 1 | 0 | VLLMStalled (-) |
+| 105 | long-non-streaming-answer | stay quiet | quiet |  | 0 | 0 | nothing |
+| 105 | one-tenant-slow | page | detected | 309 s | 1 | 0 | GatewayTTFTBurn (GPT-4-API log), GatewayTTFTSlow (GPT-4-API log) |
+| 106 | invalid-requests | stay quiet | quiet |  | 0 | 0 | nothing |
+| 106 | vllm-crash-loop | page | detected | 102 s | 1 | 1 | GatewayReplicaDown (-), GatewayServerErrors (ChatGPT-API log) |
+| 106 | slow-night-trickle | stay quiet | quiet |  | 0 | 0 | nothing |
+| 106 | errors-for-one-tenant | page | detected | 102 s | 1 | 0 | GatewayServerErrors (GPT-4-API log) |
+| 107 | just-inside-the-target | stay quiet | quiet |  | 0 | 0 | nothing |
+| 107 | gateway-crash-loop | page | detected | 130 s | 1 | 0 | GatewayDown (-) |
+| 107 | gpu-exporter-dies | ticket, no page | detected | 309 s | 0 | 1 | ScrapeTargetDown (-) |
+| 107 | tokens-come-slowly | ticket, no page | detected | 309 s | 0 | 1 | GatewayITLSlow (GPT-4-API log) |
+| 108 | one-minute-burst | stay quiet | quiet |  | 0 | 0 | nothing |
+| 108 | hang-without-traffic | page | detected | 216 s | 1 | 0 | SyntheticProbeFailing (-) |
+| 108 | one-replica-restarts-for-90-s | stay quiet | quiet |  | 0 | 1 | GatewayReplicaDown (-) |
+| 108 | uncorrectable-memory-error | page | detected | 18 s | 1 | 0 | GPUHardwareError (-) |
+
+Outside every event: 0 incidents opened.
+
+| Score | Result | Pass mark |
+|---|---:|---:|
+| Recall (faults that paged) | 7/7 = 1.00 | 0.90 |
+| Precision (pages that belong to a fault) | 7/7 = 1.00 | 0.80 |
+| Pages per detected fault | 1.00 | 1.5 |
+
+## The same events with fair queueing on
+
+**PASS on both parts: 14 of 14 faults paged, no false page.** 22 December 2026, branch `scorecard/fair-queue` on a GitHub runner ([log](https://github.com/Benzene071106/internship-/actions/runs/51162290869), data: [original](scorecard_data/fair_queue_original.json), [new](scorecard_data/fair_queue_new.json)). The [fair queue](fair_queue.md) had a limit of 8 tokens, far below the suggested 16384, so that it could hold requests during the faults.
+
+The original events gave 1.29 pages per fault, against 1.00 in run 3 without the queue. The two extra pages came when the first token took 8 s, because waiting in the queue made it later still. The mark is 1.5.

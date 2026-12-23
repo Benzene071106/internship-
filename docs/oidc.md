@@ -35,7 +35,7 @@ login:
   scopes: [openid, profile]                                   # openid is required
 ```
 
-It uses the authorization code flow with PKCE. `state` is bound to the browser by a cookie, lives 10 minutes and works once, and the ID token must carry the matching `nonce` and be issued to `client_id`. For a confidential client, set `OPS_CONSOLE_OIDC_CLIENT_SECRET`, or `OPS_CONSOLE_OIDC_CLIENT_SECRET_FILE`. Tenant and role come from the same claims as below, so the **ID token** must contain them. The session ends when the ID token expires, or after an hour if that is sooner.
+It uses the authorization code flow with PKCE. `state` is bound to the browser by a cookie, lives 10 minutes and works once. An unfinished sign-in uses no memory on the server, so starting many cannot block others. The provider also returns a signed ID token, which must carry the matching `nonce` and be issued to `client_id`. For a confidential client, set `OPS_CONSOLE_OIDC_CLIENT_SECRET`, or `OPS_CONSOLE_OIDC_CLIENT_SECRET_FILE`. Tenant and role come from the same claims as below, so the **ID token** must contain them. The session ends when the ID token expires, or after an hour if that is sooner.
 
 Signing out ends the Console session, not the session at the provider. If someone loses access at the provider, their Console session lasts until it expires.
 
@@ -55,10 +55,13 @@ environment:
   GF_AUTH_GENERIC_OAUTH_API_URL: https://idp.example/realms/ops/userinfo
   GF_AUTH_GENERIC_OAUTH_SCOPES: openid profile email
   GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
-  GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: "contains(roles[*], 'ops') && 'Editor' || 'Viewer'"
+  GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: "contains(roles[*], 'ops') && 'Editor' || contains(roles[*], 'view') && 'Viewer'"
+  GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_STRICT: "true"   # Without a mapped role there is no access.
 ```
 
-This block has **not been tested** in this repository, because no identity provider is available to it. Prometheus, Alertmanager and Jaeger have no sign-in of their own. Keep them on a private network, or put a signing-in proxy in front.
+On 2026-12-22 this block was tested with Grafana 12.2.0 and a local Keycloak 26.8.4 (`tests/keycloak_check.py --grafana`): nobody gets in without signing in, `ops` becomes Editor, `view` becomes Viewer, and an account without a role is refused. An earlier version of this block made every account of the provider a Viewer.
+
+**Grafana does not separate tenants.** Everyone who gets in can see the figures of all tenants. Give these roles only to people who may, and send tenants to the Console. Prometheus, Alertmanager and Jaeger have no sign-in of their own. Keep them on a private network, or put a signing-in proxy in front.
 
 ## What is checked
 
@@ -79,5 +82,5 @@ The JWKS is cached. An unknown `kid` or an expired cache triggers a refetch, at 
 - There is no token revocation list or introspection. A stolen token works until `exp`.
 - The OIDC configuration is read at start-up. Changing it needs a restart, unlike the tenant key file.
 - The Gateway grants the `infer` scope to every mapped tenant. Other scopes are not mapped from claims.
-- Tested only with locally generated RSA and EC keys and a fake JWKS server. It has not been run against Keycloak or another real issuer.
+- CI uses locally generated keys and a fake provider. On 2026-12-22 the checks also passed against a real **Keycloak 26.8.4** in development mode, over HTTP on localhost: 12 of 12, plus one sign-in with Chromium. Run them with [`tests/keycloak_check.py`](../tests/keycloak_check.py), which also shows the Keycloak claim mappers this configuration needs. No other provider has been tried.
 - The `PyJWT` and `cryptography` pins in `requirements-ops.txt` were not read from the DGX venv.
