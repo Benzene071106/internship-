@@ -50,3 +50,4 @@ Each entry maps a claim in [RESULTS.md](../RESULTS.md) to the underlying evidenc
 | Plans for the alignment probe, another model, the prefix cache and random arrivals | [Probe](align_probe_prereg.md) · [Model](model_sweep_prereg.md) · [Prefix](prefix_sweep_prereg.md) · [Arrivals](open_loop_prereg.md) | MODELED | Plans only. |
 | Fault scorecard, three runs | [Scorecard](../scorecard.md) | MEASURED on a mock | Run 3 repeats events that the rules had seen. |
 | Gateway, limits, fair queue and Console under combined faults | [Stress report](../stress_report.md#combined-system-23-december-2026) | MEASURED on a mock | No GPU, one machine. |
+| J5 (F2 v2 on the B200) ran while another tenant used the GPU, so it has no valid verdict | [Memory and latency of each cell](j5_shared_gpu.md) | MEASURED memory and latency, MODELED comparison | It shows more memory and slower cells together. Who used the GPU is unknown. |

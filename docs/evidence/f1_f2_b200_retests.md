@@ -6,7 +6,7 @@ Two runs on one B200 (Qwen3-32B-FP8, vLLM 0.11.1), each with five shapes never m
 |---|---|---|---|
 | F1, second confirmation | 19 Dec 2026, `onerun-20f4408` | **PASS.** Median TTFT p95 error 21.24% (bar 30%) | [Plan](one_run_prereg.md) |
 | F2 calibrated bound (v1) | same run | **FAIL.** 21 of 25 cells covered (bar 23) | [Plan](one_run_prereg.md) |
-| F2 v2 | 21 Dec 2026, `j5-6d9bf46` | **FAIL.** 22 of 25 cells covered (bar 23) | [Plan](f2_v2_prereg.md) |
+| F2 v2 | 21 Dec 2026, `j5-6d9bf46` | **FAIL.** 22 of 25 cells covered (bar 23). Found INVALID on 23 December: [somebody else used the GPU](j5_shared_gpu.md) | [Plan](f2_v2_prereg.md) |
 
 **The F2 upper bound has now failed twice on shapes it had not seen.** F2 v3 is [preregistered](f2_v3_prereg.md) and has not been run. Until it passes, treat an F2 PASS as unproven.
 
