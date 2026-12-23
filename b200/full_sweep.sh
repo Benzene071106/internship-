@@ -48,6 +48,11 @@ commit=$(git -C "$HERE" rev-parse HEAD) || fail "Could not identify the Git revi
 selector=${CUDA_VISIBLE_DEVICES:-0}
 [[ $selector =~ ^([0-9]+|GPU-[[:xdigit:]-]+)$ ]] || fail "Select one GPU in CUDA_VISIBLE_DEVICES by index or GPU UUID"
 limit=2048
+if [[ -n ${SHARED_BASELINE_MIB:-} ]]; then  # Someone else's idle memory: docs/evidence/shared_gpu_amendment.md
+  [[ $SHARED_BASELINE_MIB =~ ^[1-9][0-9]{2,4}$ ]] && (( SHARED_BASELINE_MIB > 954 && SHARED_BASELINE_MIB <= 24576 )) ||
+    fail "SHARED_BASELINE_MIB must be a whole number from 955 to 24576"
+  limit=$((SHARED_BASELINE_MIB + 400))
+fi
 if [[ ${FUNCTIONAL:-0} == 1 ]]; then
   [[ ${FORCE:-0} != 1 ]] || fail "FORCE=1 is refused in functional mode"
   [[ ${DRY_RUN:-0} != 1 && ! -v DRY_GPU_MEMORY_LIMIT_MIB ]] ||
