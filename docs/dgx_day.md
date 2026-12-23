@@ -168,6 +168,15 @@ nohup setsid python3 -m stress.scorecard_gpu --functional --out ~/sweeps/functio
 tail -f ~/scorecard_gpu.log
 ```
 
+**Two security checks on real vLLM (about 10 minutes)** run under the same conditions: 90,000 MiB free, and whoever holds the GPU agrees. They test that tenants do not share the prefix cache, and that a client who hangs up is still charged. The script refuses if the GPU is free and J7 is waiting, because J7 goes first. If the GPU is freed meanwhile, J7 starts after it.
+
+```bash
+cd ~/day-run && git pull -q
+python3 -m stress.security_gpu --out ~/sweeps/functional-security-$(date +%H%M)
+```
+
+It has run only against a stand-in for vLLM so far.
+
 If the GPU is freed in the evening, J7 starts by itself.
 
 ## 4. Without the GPU, at any time
