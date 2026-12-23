@@ -19,7 +19,7 @@ def test_j7_starts_only_after_a_quiet_stretch_and_without_the_old_watcher(tmp_pa
     tools.mkdir()
     shutil.copy(ROOT / "scripts/start_j7_shared.sh", clone)
     (tmp_path / "readings").write_text("\n".join(readings) + "\n")
-    commands = {"nvidia-smi": 'head -1 "$HOME/readings"; sed -i 1d "$HOME/readings"', "git": "echo abc1234", "vllm": ":",
+    commands = {"nvidia-smi": 'line=$(head -1 "$HOME/readings"); sed -i 1d "$HOME/readings"; echo "$line"', "git": "echo abc1234", "vllm": ":",
                 "pgrep": "echo 7 queue_j7.sh" if watcher else "exit 1", "python3": 'echo "$SHARED_BASELINE_MIB $*" > "$HOME/started"'}
     for name, text in commands.items():
         (tools / name).write_text("#!/bin/bash\n" + text + "\n")
