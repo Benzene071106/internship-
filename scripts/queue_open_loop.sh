@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start an open-loop sweep (tier G, or tier H with JOB=j9 TIER=H) once, after another sweep is COMPLETE and when the GPU is idle.
+# Start an open-loop sweep (tier G, tier H with JOB=j9 TIER=H, or the fixed-client tier I with JOB=j10 TIER=I) once, after another sweep is COMPLETE and when the GPU is idle.
 #   nohup setsid bash scripts/queue_open_loop.sh ~/sweeps/j7-<commit> > ~/j8_queue.log 2>&1 < /dev/null &
 # Run it from a clean clone of its own. It needs the tag <job>-approved on the current main. It never forces anything.
 set -euo pipefail
@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 after=${1:?Give the directory of the sweep to wait for}
 job=${JOB:-j8} tier=${TIER:-G}
-[[ $job:$tier == j8:G || $job:$tier == j9:H ]] || { echo "unknown job $job with tier $tier"; exit 1; }
+[[ $job:$tier == j8:G || $job:$tier == j9:H || $job:$tier == j10:I ]] || { echo "unknown job $job with tier $tier"; exit 1; }
 deadline=$((SECONDS + ${WAIT_HOURS:-24} * 3600))
 say() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 fail() { say "STOP: $*"; exit 1; }
