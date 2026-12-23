@@ -6,6 +6,8 @@ What to run, in which order, and what to do if the GPU is taken. The DGX is reac
 
 **Changed on 23 December:** someone has held 15,324 MiB at 0% use since 21 December, and Tiwari decided to run beside it. J7 starts with `scripts/start_j7_shared.sh` ([why, and what it weakens](evidence/shared_gpu_amendment.md)). While that memory is there, run `export SHARED_BASELINE_MIB=15324` in the terminal before you start any later test, `night.sh` included. If the GPU is free again, `unset SHARED_BASELINE_MIB`: the 954 MiB gate then applies.
 
+**Changed again on 23 December, 15:07 IST:** J7 and J8 are judged cell by cell ([rule](evidence/cell_rule_amendment.md)). `scripts/fill_cells.sh` measures the disturbed cells again. Then build one folder per test and score that folder instead of the run, once: `python3 -m b200.clean_cells --out ~/sweeps/cells-j7 ~/sweeps/*j7-*` and the same with `j8`.
+
 **Until J7 starts, nothing that touches `b200`, `scripts`, `twin`, `twinloop`, `configs` or `docs/evidence` is merged:** its launcher would refuse.
 
 ## 1. Look first (5 min)
