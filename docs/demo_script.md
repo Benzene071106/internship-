@@ -28,7 +28,7 @@ Several teams share one GPU server. One of them sends a flood, everyone gets slo
 ## 2. From a slow graph to one request (3 min)
 
 1. On the Fleet dashboard, go to **TTFT p95 by group**. The line above its dashed target is `ChatGPT-Conversation log`.
-2. Point at a dot near that spell and click **Open trace**. A new tab shows where that request spent its time.
+2. Point at a high dot in its **newest** slow spell and click **Open trace**. A new tab shows where that request spent its time. Traces are kept for about 20 minutes, so an old dot opens an empty page.
 3. Click **Related logs**. The log line of the same request opens beside the trace.
 
 **Say:** "From a slow graph to the exact request in two clicks. The log has the team, the token counts and the timings. It has no prompt text."
@@ -41,7 +41,7 @@ Several teams share one GPU server. One of them sends a flood, everyone gets slo
 docker compose -p ops-preflight-demo pause demo
 ```
 
-The page takes about a minute and a half. While you wait, open [the alert catalogue](alerts.md) and [the runbook for this alert](runbooks/GatewayDown.md). Then reload the incidents tab and find `GatewayDown`, with its summary, runbook link and timeline. A `GatewayTTFT` incident beside it is the slow tenant from step 2.
+The page arrives after about a minute and a half. While you wait, open [the alert catalogue](alerts.md) and [the runbook for this alert](runbooks/GatewayDown.md). Then reload the incidents tab and find `GatewayDown`, with its summary, runbook link and timeline. A `GatewayTTFT` incident beside it is the slow tenant from step 2.
 
 Bring the service back. The incident resolves by itself in a little over a minute:
 
