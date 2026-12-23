@@ -240,7 +240,7 @@ def gate(functional):
         used, total, busy = map(int, subprocess.run(
             ["nvidia-smi", "-i", "0", "--query-gpu=memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=10, check=True).stdout.split(","))
-        enough = total - used >= 90000 if functional else used <= 2048
+        enough = total - used >= 90000 if functional else used <= int(os.environ.get("SHARED_BASELINE_MIB") or 1648) + 400
         if not enough or busy >= 30:
             raise SystemExit(f"GPU gate refused: {used} MiB used, {busy}% busy")
     return {"memory_used_mib": used, "utilization_percent": busy}

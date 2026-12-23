@@ -89,11 +89,11 @@ def test_an_invalid_probe_leaves_no_verdict_behind(dgx):
 SERVER = {"model": "m", "max_num_seqs": 2048, "batch_tokens": 8192}
 
 
-def sweep(folder, memory, apps=lambda index: [], **settings):
+def sweep(folder, memory, apps=lambda index: [], before=936, **settings):
     """A sweep folder: two samples while the server starts, then one for every number in `memory`."""
     folder.mkdir()
     (folder / "f1_grid_manifest.json").write_text(json.dumps({"status": "COMPLETE", "settings": {**SERVER, **settings}}))
-    rows = [{"cell": None, "memory_mib": 936, "compute_apps": []}] * 2
+    rows = [{"cell": None, "memory_mib": before, "compute_apps": []}] * 2
     rows += [{"cell": "c", "memory_mib": mib, "compute_apps": apps(index)} for index, mib in enumerate(memory)]
     (folder / "gpu_samples.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
     return folder
@@ -102,6 +102,7 @@ def sweep(folder, memory, apps=lambda index: [], **settings):
 def test_a_clean_run_is_confirmed_with_and_without_process_ids(tmp_path):
     sweep(tmp_path / "j5-a", [157_000] * 9)
     require_alone(sweep(tmp_path / "j7-hidden", [157_100, 157_150, 157_120]))
+    require_alone(sweep(tmp_path / "j7-shared", [171_400] * 3, before=15_324))
     require_alone(sweep(tmp_path / "j7-listed", [157_100, 157_150], lambda index: ["GPU-1, 100, 156000"] if index else []))
 
 

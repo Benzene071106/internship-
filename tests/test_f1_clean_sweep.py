@@ -206,3 +206,23 @@ def test_f3_phase_runs_command_on_the_running_server(tmp_path, monkeypatch):
     assert manifest.data["f3"]["status"] == "complete"
     assert seen["command"][seen["command"].index("--upstream") + 1] == "http://127.0.0.1:8000"
     assert seen["command"][seen["command"].index("--floods") + 1:seen["command"].index("--floods") + 3] == ["150", "350"]
+
+
+def test_shared_gate_wants_the_agreed_memory_and_nobody_computing(monkeypatch):
+    monkeypatch.setattr(job, "sleep", lambda _: None)
+    sample = {}
+    manifest = SimpleNamespace(sample=lambda: sample)
+    monkeypatch.setenv("SHARED_BASELINE_MIB", "15324")
+    for memory, util, starts in ((15324, 0, True), (15724, 4, True), (15725, 0, False), (14923, 0, False), (936, 0, False), (15324, 5, False)):
+        sample.update(memory_mib=memory, util_pct=util)
+        if starts:
+            job.require_idle(manifest)
+        else:
+            with pytest.raises(ValueError, match="gate failed"):
+                job.require_idle(manifest)
+    with pytest.raises(RuntimeError, match="someone else"):
+        job.require_quiet(manifest)
+    for wrong in ("954", "24577", "15k", "-1"):
+        monkeypatch.setenv("SHARED_BASELINE_MIB", wrong)
+        with pytest.raises(ValueError):
+            job.require_idle(manifest)

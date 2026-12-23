@@ -38,7 +38,7 @@ sample_gpu > "$out/gpu-before.csv"
 while IFS=, read -r memory utilization; do
   memory=${memory//[[:space:]]/}
   utilization=${utilization//[[:space:]]/}
-  (( 10#$memory <= 2048 && 10#$utilization < 30 )) ||
+  (( 10#$memory <= ${SHARED_BASELINE_MIB:-1648} + 400 && 10#$utilization < 30 )) ||
     fail "GPU preflight refused: $memory MiB, $utilization% utilization"
 done < "$out/gpu-before.csv"
 

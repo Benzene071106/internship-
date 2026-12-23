@@ -12,8 +12,8 @@ df -h "$HOME" | tail -1
 section "GPU: used MiB, total MiB, busy %"
 nvidia-smi -i 0 --query-gpu=memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits
 used=$(nvidia-smi -i 0 --query-gpu=memory.used --format=csv,noheader,nounits)
-if (( used <= 954 )); then echo "FREE: J7 can start"; elif (( used <= 2048 )); then echo "scorecard gate open, J7 gate closed"
-else echo "BUSY: J7 cannot start"; fi
+if (( used <= 954 )); then echo "FREE"; elif (( used >= 14924 && used <= 15724 )); then echo "SHARED: the agreed 15,324 MiB of someone else (SHARED_BASELINE_MIB=15324)"; elif (( used <= 2048 )); then echo "only the scorecard and J6 would start"
+else echo "BUSY: nothing of ours can start"; fi
 
 section "Who holds the GPU: PID, MiB, owner, age, command"
 nvidia-smi --query-compute-apps=pid,used_gpu_memory --format=csv,noheader,nounits | while IFS=', ' read -r pid mib; do
@@ -24,8 +24,8 @@ nvidia-smi --query-compute-apps=pid,used_gpu_memory --format=csv,noheader,nounit
 done
 
 section "J7"
-tail -n 3 "$HOME/j7_queue.log" 2>/dev/null || echo "no queue log"
-pgrep -af 'queue_j7|queue_open_loop' || echo "no queue is waiting"
+tail -n 3 "$HOME/j7_shared.log" 2>/dev/null || echo "no J7 log"
+pgrep -af 'queue_j7|start_j7_shared|queue_open_loop' || echo "no queue is waiting"
 
 section "Sweeps: newest five"
 # shellcheck disable=SC2012
