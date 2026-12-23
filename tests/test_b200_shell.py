@@ -73,7 +73,7 @@ def test_full_sweep_exports_a_numeric_cuda_device(selector, expected, stays_busy
     assert completed.stdout.strip() == expected
     assert completed.stdout.strip().isdigit()
 
-@pytest.mark.parametrize(("dry_run", "limit"), [(None, 2048), ("0", 2048), ("1", 4096)])
+@pytest.mark.parametrize(("dry_run", "limit"), [(None, 2048), ("0", 2048), ("1", 4096), ("shared", 15724)])
 @pytest.mark.parametrize("over_limit", [False, True])
 def test_full_sweep_applies_dry_run_memory_limit(dry_run, limit, over_limit):
     script = Path(__file__).resolve().parents[1] / "b200" / "full_sweep.sh"
@@ -89,7 +89,9 @@ def test_full_sweep_applies_dry_run_memory_limit(dry_run, limit, over_limit):
     env = dict(os.environ, CUDA_VISIBLE_DEVICES="0", MOCK_USED=str(used))
     env.pop("FORCE", None)
     env.pop("DRY_RUN", None)
-    if dry_run is not None:
+    if dry_run == "shared":
+        env["SHARED_BASELINE_MIB"] = "15324"
+    elif dry_run is not None:
         env["DRY_RUN"] = dry_run
 
     completed = subprocess.run([str(require_bash()), "-c", harness, script.as_posix()],

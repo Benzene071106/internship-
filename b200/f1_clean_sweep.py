@@ -47,6 +47,8 @@ F2_FRACTIONS = (0.3, 0.5, 0.7, 0.9)
 H_SEED = 67
 MIN_OPEN_LOOP_REQUESTS = 100  # The slowest tier G cell gets only 160 arrivals; a closed-loop cell needs 200.
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
+SHARED_BAND_MIB = 400
+CLEAN_KV_TOKENS = 443_536  # Startup KV cache of this server (max_num_seqs 2048) in tiers C and E.
 WARMUP = 30
 MEASUREMENT = 240
 BATCH_TOKENS = "8192"
@@ -199,13 +201,34 @@ class GridManifest:
         self.save()
 
 
+def shared_baseline():
+    """MiB that someone else holds without computing, or None for a GPU of our own (docs/evidence/shared_gpu_amendment.md)."""
+    text = os.environ.get("SHARED_BASELINE_MIB")
+    if not text:
+        return None
+    if not text.isdecimal() or not 954 < int(text) <= 24576:  # vLLM's 85% would not fit beside more.
+        raise ValueError("SHARED_BASELINE_MIB must be a whole number from 955 to 24576")
+    return int(text)
+
+
 def require_idle(manifest):
+    baseline = shared_baseline()
     for number in range(3):
         row = manifest.sample()
-        if row["memory_mib"] > 954 or row["util_pct"] >= 5:
+        if baseline and (abs(row["memory_mib"] - baseline) > SHARED_BAND_MIB or row["util_pct"] >= 5):
+            raise ValueError(f"shared gate failed; requires {baseline} MiB within {SHARED_BAND_MIB} and <5% utilization")
+        if not baseline and row["memory_mib"] > 954 or row["util_pct"] >= 5:
             raise ValueError("clean idle gate failed; requires <=954 MiB and <5% utilization")
         if number != 2:
             sleep(5)
+
+
+def require_quiet(manifest):
+    """Between cells our server has nothing to do, so any work on the GPU is someone else's."""
+    for _ in range(2):
+        sleep(5)
+        if manifest.sample()["util_pct"] >= 5:
+            raise RuntimeError("someone else computed on the GPU between two cells")
 
 
 class CleanServer(SharedServer):
@@ -280,6 +303,8 @@ def collect_cell(manifest, manager, server, cell):
         manifest.record(cell, drained_before=before)
         if not before:
             raise RuntimeError("pre-cell drain timed out")
+        if shared_baseline():
+            require_quiet(manifest)
         code = run_child(command, dict(os.environ, CUDA_VISIBLE_DEVICES=server["gpu_index"], PIP_USER="0"),
                          path / "run.log", manager, server, WARMUP + MEASUREMENT + 1250)
         manifest.record(cell, exit_code=code)
@@ -407,7 +432,8 @@ def collect(args):
     out.mkdir(parents=True, exist_ok=False)
     settings = {"tier": args.tier, "commit": commit, "gpu_uuid": gpu_uuid, "gpu_index": args.gpu_index,
                 "allocation": args.allocation, "max_num_seqs": args.max_seqs, "batch_tokens": BATCH_TOKENS,
-                "model": MODEL, "warmup_s": WARMUP, "measurement_s": MEASUREMENT, "port": args.port}
+                "model": MODEL, "warmup_s": WARMUP, "measurement_s": MEASUREMENT, "port": args.port,
+                "shared_baseline_mib": shared_baseline()}
     manifest = GridManifest(out, settings)
     manager = CleanServer(manifest, args.port, BATCH_TOKENS)
     try:
@@ -416,6 +442,8 @@ def collect(args):
         tokens = parse_kv_cache_tokens(server["log"])
         if previous_tokens is not None and tokens != previous_tokens:
             raise ValueError("Tier B startup KV capacity differs from Tier A")
+        if shared_baseline() and tokens != CLEAN_KV_TOKENS:
+            raise ValueError(f"vLLM has {tokens} KV tokens, not the {CLEAN_KV_TOKENS} it has on a GPU of its own")
         cells = schedule(tokens, args.tier)
         manifest.plan(tokens, cells, args.max_seqs)
         for cell in cells:
