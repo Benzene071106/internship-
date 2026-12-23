@@ -220,9 +220,18 @@ def test_shared_gate_wants_the_agreed_memory_and_nobody_computing(monkeypatch):
         else:
             with pytest.raises(ValueError, match="gate failed"):
                 job.require_idle(manifest)
-    with pytest.raises(RuntimeError, match="someone else"):
-        job.require_quiet(manifest)
     for wrong in ("954", "24577", "15k", "-1"):
         monkeypatch.setenv("SHARED_BASELINE_MIB", wrong)
         with pytest.raises(ValueError):
             job.require_idle(manifest)
+
+
+def test_a_sweep_goes_on_and_notes_when_someone_else_computed(tmp_path, monkeypatch):
+    monkeypatch.setattr(job, "sleep", lambda _: None)
+    manifest = job.GridManifest(tmp_path, {})
+    use = iter((0, 4, 0, 60))
+    monkeypatch.setattr(manifest, "sample", lambda: {"ts": "t", "cell": "c", "util_pct": next(use)})
+    job.look_for_others(manifest)
+    assert "others_computed" not in json.loads((tmp_path / "f1_grid_manifest.json").read_text())
+    job.look_for_others(manifest)
+    assert json.loads((tmp_path / "f1_grid_manifest.json").read_text())["others_computed"] == [{"ts": "t", "cell": "c", "util_pct": 60}]

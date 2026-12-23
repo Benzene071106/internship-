@@ -231,12 +231,14 @@ def require_idle(manifest):
             sleep(5)
 
 
-def require_quiet(manifest):
-    """Between cells our server has nothing to do, so any work on the GPU is someone else's."""
+def look_for_others(manifest):
+    """Between cells our server has nothing to do, so any work on the GPU is someone else's. The sweep goes on, but is not scored."""
     for _ in range(2):
         sleep(5)
-        if manifest.sample()["util_pct"] >= 5:
-            raise RuntimeError("someone else computed on the GPU between two cells")
+        row = manifest.sample()
+        if row["util_pct"] >= 5:
+            manifest.data.setdefault("others_computed", []).append({key: row[key] for key in ("ts", "cell", "util_pct")})
+            manifest.save()
 
 
 class CleanServer(SharedServer):
@@ -312,7 +314,7 @@ def collect_cell(manifest, manager, server, cell):
         if not before:
             raise RuntimeError("pre-cell drain timed out")
         if shared_baseline():
-            require_quiet(manifest)
+            look_for_others(manifest)
         code = run_child(command, dict(os.environ, CUDA_VISIBLE_DEVICES=server["gpu_index"], PIP_USER="0"),
                          path / "run.log", manager, server, WARMUP + MEASUREMENT + 1250)
         manifest.record(cell, exit_code=code)

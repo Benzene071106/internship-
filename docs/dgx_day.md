@@ -64,6 +64,16 @@ All tests together need **about 16 GPU hours**: one day and one night, plus 1.5 
 
 Plans: [alignment](evidence/align_probe_prereg.md), [fault scorecard](scorecard_gpu.md), [prefix sweep](evidence/prefix_sweep_prereg.md), [J4](evidence/model_sweep_prereg.md). The others: [J3](f4_j3_plan.md), [J6](evidence/f3_v4_prereg.md), [J8](evidence/open_loop_prereg.md), [J9](evidence/f2_new_shapes_prereg.md).
 
+#### J8 right after J7 (decided on 23 December)
+
+Tiwari wants J8 to start as soon as J7 ends, whether J7 finished or stopped. J8's plan does not need J7. The alignment probe moves behind J8. Start this once while J7 runs, after the merge and the tags below. It starts J8 and nothing else:
+
+```bash
+source ~/venvs/ops/bin/activate
+git clone -q https://github.com/Benzene071106/internship- ~/gpu-run && cd ~/gpu-run &&
+SHARED_BASELINE_MIB=15324 nohup setsid bash scripts/j8_after_j7.sh > ~/j8_queue.log 2>&1 < /dev/null &
+```
+
 #### While J7 runs: merge, then tag, then leave main alone
 
 1. Merge **only [PR 200](https://github.com/Benzene071106/internship-/pull/200)**. Mark it ready for review first, then choose "Create a merge commit", not squash. It contains 186, 190, 192, 193, 194, 196, 198 and 199, and GitHub then marks those as merged by itself. Do not merge them separately.

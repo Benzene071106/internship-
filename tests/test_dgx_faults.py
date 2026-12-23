@@ -106,6 +106,15 @@ def test_a_clean_run_is_confirmed_with_and_without_process_ids(tmp_path):
     require_alone(sweep(tmp_path / "j7-listed", [157_100, 157_150], lambda index: ["GPU-1, 100, 156000"] if index else []))
 
 
+def test_a_sweep_in_which_someone_else_computed_is_not_scored(tmp_path):
+    sweep(tmp_path / "j5-a", [157_000] * 3)
+    run = sweep(tmp_path / "j8-a", [157_000] * 3)
+    path = run / "f1_grid_manifest.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "others_computed": [{"ts": "10:00", "cell": "c", "util_pct": 60}]}))
+    with pytest.raises(ValueError, match="INVALID, someone else computed"):
+        require_alone(run)
+
+
 @pytest.mark.parametrize(("memory", "apps", "message"), [
     ([157_000, 157_000, 158_000, 157_000], lambda index: [], "NOT CONFIRMED, GPU memory moved"),
     ([172_300, 157_000], lambda index: [], "NOT CONFIRMED, GPU memory moved"),

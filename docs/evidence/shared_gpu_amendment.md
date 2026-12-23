@@ -13,6 +13,8 @@ Written on 23 December 2026, before any J7 cell was measured. Tiwari decided it 
 | Before each cell | server drained | also 2 samples, 5 s apart, under 5% use; otherwise the run stops and is not scored |
 | Memory during the cells | another process makes it INVALID | the same, seen as memory that moves by more than 400 MiB, or that differs from an earlier clean sweep of the same server by more than 400 MiB after each run's own starting level is subtracted |
 
+**Changed on 23 December at 10:45 IST, after J7 had started and before any other run:** Tiwari wants no run to be stopped because of somebody else. For every run after J7, use of 5% or more between two cells is written into the manifest as `others_computed`. The sweep runs to its end, and the scorers then refuse it as INVALID. J7 itself still has the old behaviour and stops. What counts as INVALID is the same in both. No J7 latency had been read at that time.
+
 **Why the predictions still apply.** vLLM 0.11.1 reserves 85% of the card's total memory and subtracts only its own use. Memory held before it starts does not make its cache smaller, if it does not change during the start. The check of 443,536 tokens tests this in every run.
 
 **Is 400 MiB a sensible limit?** Four of five earlier sweeps on this host stood at 159,142 MiB in every sample. The fifth, J5, rose to 177,120 MiB: 18 GB of somebody else's. So a clean server does not move at all, and 400 MiB leaves room only for noise.

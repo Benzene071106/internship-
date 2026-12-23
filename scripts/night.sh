@@ -61,14 +61,15 @@ ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)"
 say "PID $$"
 summary=()
 tagged j9 || true  # Said now, while someone may still be reading.
-if ! j7=$(complete j7); then
-  summary+=("J8: skipped, J7 is not COMPLETE")
+# J8's plan does not need J7. If J7 stopped, J8 may follow the older sweep of the same server instead.
+if ! before=$(complete j7 || complete onerun); then
+  summary+=("J8: skipped, neither J7 nor onerun is COMPLETE")
 elif complete j8 >/dev/null; then
   summary+=("J8: already COMPLETE, not repeated")
 elif ! tagged j8; then
   summary+=("J8: skipped, no tag on the newest main")
 else
-  job J8 j8 bash scripts/queue_open_loop.sh "$j7"
+  job J8 j8 bash scripts/queue_open_loop.sh "$before"
 fi
 if completed_j6; then summary+=("J6: already completed, not repeated"); else job J6 j6 env CASES=1 bash scripts/dgx_f3_coalitions.sh; fi
 if complete j3 >/dev/null; then summary+=("J3: already COMPLETE, not repeated"); else

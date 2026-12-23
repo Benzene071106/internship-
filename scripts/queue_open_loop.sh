@@ -32,9 +32,10 @@ idle() {
   local used busy base=${SHARED_BASELINE_MIB:-0}  # docs/evidence/shared_gpu_amendment.md
   for _ in 1 2 3 4; do
     IFS=, read -r used busy < <(nvidia-smi -i 0 --query-gpu=memory.used,utilization.gpu --format=csv,noheader,nounits) || return 1
-    (( busy < 5 && (base ? used >= base - 400 && used <= base + 400 : used <= 954) )) || return 1
+    (( busy < 5 && (used <= 954 || (used >= base - 400 && used <= base + 400)) )) || return 1
     sleep "${SAMPLE_S:-15}"
   done
+  if (( used <= 954 )); then unset SHARED_BASELINE_MIB; fi  # The other tenant has left: the original gate applies.
 }
 wait_for "$after to be COMPLETE" finished
 wait_for "the tag $job-approved on the current main" approved
