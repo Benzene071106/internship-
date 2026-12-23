@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from b200.f1_clean_sweep import OPEN_LOOP, schedule  # noqa: E402
 from scripts.f1_clean_score import GATE, frozen_model  # noqa: E402
+from scripts.gpu_alone import require_alone  # noqa: E402
 from twin import f1_nested as nested, f1_validation as audit  # noqa: E402
 
 SEALED = ((1024, 256), (512, 128))
@@ -52,6 +53,7 @@ def load(sweep):
     if (manifest["status"] != "COMPLETE" or "reason" in manifest or manifest["settings"]["tier"] != "G"
             or set(cells) != set(planned) or any(cell["status"] != "complete" for cell in cells.values())):
         raise ValueError("Tier G sweep is not COMPLETE: nothing is scored")
+    require_alone(sweep)
     rows = []
     for key, cell in planned.items():
         if cell.shape in SEALED:

@@ -57,6 +57,7 @@ def test_scores_the_twenty_cells_and_never_opens_the_sealed_ones(tmp_path):
                 writer.writeheader()
                 writer.writerow({"kv_capacity_seqs": cell.capacity, "ttft_p95_s_client": 2.0})
         cells[cell.key] = {"status": "complete", "point": str(point.relative_to(tmp_path))}
+    (tmp_path / "gpu_samples.jsonl").write_text('{"ts": "t", "cell": "c", "compute_apps": ["GPU-1, 100, 150000"]}\n', encoding="utf-8")
     manifest = {"status": "COMPLETE", "settings": {"tier": "G"}, "kv_cache_tokens": TOKENS, "cells": cells}
     (tmp_path / "f1_grid_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     rows = scorer.load(tmp_path)

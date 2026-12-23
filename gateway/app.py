@@ -503,7 +503,7 @@ class Gateway:
                 most = body["max_tokens"] = fallback
             requested_max = most if "max_tokens" in body or "max_completion_tokens" in body else None
             cap = parallel * (most if most and most > 0 else 1)
-            prompt = prompt_tokens(body)
+            prompt = prompt_tokens(body, request.path.endswith("/chat/completions"))
             wait = self.rates.admit(group, prompt + cap, monotonic())
             if wait:
                 headers["Retry-After"] = str(wait)

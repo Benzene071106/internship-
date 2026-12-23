@@ -74,7 +74,13 @@ git clone -q https://github.com/Benzene071106/internship- ~/gpu-run && cd ~/gpu-
 bash scripts/run_probe.sh align
 ```
 
-Score J7, once each:
+First check that nobody else used the GPU during J7. The v3 scorer is frozen and does not look. If this prints INVALID, score nothing and ask:
+
+```bash
+cd ~/gpu-run && python3 scripts/gpu_alone.py ~/sweeps/j7-*
+```
+
+Then score J7, once each:
 
 ```bash
 cd ~/score-run && git fetch -q origin --tags && git checkout -q j7-approved
@@ -96,7 +102,7 @@ To stop it early, `kill <PID>` of the `stress.scorecard_gpu` process. It then st
 
 #### Before you leave: the night, about 9 hours
 
-`scripts/night.sh` runs J8, J6, J3, J9 and the prefix sweep, one after the other. If one fails, the next still runs. If someone takes the GPU, it waits up to 3 hours before each job, then skips that job. The end of the log lists how each job ended.
+`scripts/night.sh` runs J8, J6, J3, J9 and the prefix sweep, one after the other. If one fails, the next still runs. If someone takes the GPU, it waits up to 3 hours before each job, then skips that job. The end of the log lists how each job ended. **If the first lines warn about a missing tag, stop it, set the tags and start again:** without them J8 and J9 are skipped.
 
 ```bash
 cd ~/gpu-run && source ~/venvs/ops/bin/activate
@@ -110,7 +116,7 @@ It was rehearsed with shortened runs, a fake vLLM and a fake GPU: a full night, 
 
 #### The next day
 
-Score, once each. The scorers leave the ten sealed J8 cells closed; do not open them by hand.
+Score, once each. The scorers leave the ten sealed J8 cells closed; do not open them by hand. If another process used the GPU during a sweep, they say INVALID and score nothing. That run has no verdict.
 
 ```bash
 cd ~/gpu-run && j8=$(ls -d ~/sweeps/j8-*) j9=$(ls -d ~/sweeps/j9-*) j3=$(ls -d ~/sweeps/j3-*) j6=$(ls -dt ~/sweeps/dgx-f3-coalitions-*/ | head -1)

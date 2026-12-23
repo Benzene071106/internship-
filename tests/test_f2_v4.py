@@ -159,6 +159,7 @@ def test_random_arrival_plans_and_scorer(tmp_path, tier, document):
             if key in simulated:  # the sealed cells have no file: the scorer must not look
                 ttft, itl = (simulated[key][m].point * scale for m in ("ttft", "itl"))
                 (tmp_path / f"{cell.key}.csv").write_text(f"valid,ttft_p95_s_client,itl_p95_s_client\nTrue,{ttft},{itl}\n", encoding="utf-8")
+        (tmp_path / "gpu_samples.jsonl").write_text('{"ts": "t", "cell": "c", "compute_apps": ["GPU-1, 100, 150000"]}\n', encoding="utf-8")
         manifest = {"status": status, "settings": {"tier": tier}, "kv_cache_tokens": 443_536, "cells": cells}
         (tmp_path / "f1_grid_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         return tmp_path

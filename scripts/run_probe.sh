@@ -67,6 +67,8 @@ nvidia-smi -i 0 --query-compute-apps=pid,used_memory --format=csv > "$out/gpu-ap
 python3 "scripts/$script" --base "${server[0]}" --model "$model" --vllm-log "${server[5]}" --out "$out"
 nvidia-smi -i 0 --query-compute-apps=pid,used_memory --format=csv > "$out/gpu-apps-after.csv"
 stop_server
-cmp -s <(cut -d, -f1 "$out/gpu-apps-before.csv") <(cut -d, -f1 "$out/gpu-apps-after.csv") ||
-  fail "another process came or went on the GPU: the run is INVALID"
+cmp -s <(cut -d, -f1 "$out/gpu-apps-before.csv") <(cut -d, -f1 "$out/gpu-apps-after.csv") || {
+  mv "$out/$result" "$out/invalid-$result"
+  fail "another process came or went on the GPU: the run is INVALID, and its result is now called invalid-$result"
+}
 echo "Result: $out/$result"
