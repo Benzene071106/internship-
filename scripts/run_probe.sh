@@ -65,7 +65,9 @@ done
 mapfile -t server < "$out/server/queue-server.ready"  # URL, alias, PID, GPU index, GPU UUID, log, ...
 nvidia-smi -i 0 --query-compute-apps=pid,used_memory --format=csv > "$out/gpu-apps-before.csv"
 # Processes of other containers are not in that list, but their memory counts.
-while :; do nvidia-smi -i 0 --query-gpu=memory.used --format=csv,noheader,nounits; sleep "${SAMPLE_S:-5}"; done > "$out/gpu-memory.txt" &
+memory() { nvidia-smi -i 0 --query-gpu=memory.used --format=csv,noheader,nounits; }
+memory > "$out/gpu-memory.txt"
+while sleep "${SAMPLE_S:-5}"; do memory; done >> "$out/gpu-memory.txt" &
 watcher=$!
 python3 "scripts/$script" --base "${server[0]}" --model "$model" --vllm-log "${server[5]}" --out "$out"
 nvidia-smi -i 0 --query-compute-apps=pid,used_memory --format=csv > "$out/gpu-apps-after.csv"
