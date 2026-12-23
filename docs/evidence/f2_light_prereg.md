@@ -39,7 +39,7 @@ At light load the margins matter more: they come from the shared GPU of 8 Decemb
 
 [`twinloop/f2_v4b.py`](../../twinloop/f2_v4b.py): the upper estimate is the highest over the stated prompt length and the next three. Nothing else changes, and no gate uses it. In the simulation it removes every wrong PASS from a fixed offset. One remains when lengths are mixed and the server is 20% slower. PASS answers drop from 7.7% to 6.6% for TTFT and from 32.8% to 30.8% for inter-token latency.
 
-Tier E plays no part in v4b: the effect comes from the simulator and the step times of 18 December, and stays the same without those cells. It was built and checked with the same simulator, so only the GPU can say whether the effect exists for whole requests.
+Tier E plays no part in v4b: the effect comes from the simulator and the step times of 18 December, and stays the same without those cells. It was built and checked with the same simulator, so only the GPU can say whether the effect exists for whole requests. The GPU was idle before and after [each run of 18 December](dgx_fairness_distinct.md), but nothing sampled its memory in between, so a short visitor cannot be ruled out: one more reason to need the alignment probe first.
 
 ## Run
 
