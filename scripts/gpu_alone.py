@@ -7,6 +7,8 @@ From inside our container nvidia-smi does not list processes of other containers
 unchanged process list proves nothing. The memory in use counts everybody's. vLLM takes all of its memory before the first
 cell. So during a sweep the memory must stand still, and it must be what the same server held in another sweep: that also
 shows someone who came while the server was starting and stayed.
+
+The launchers of the probes and of J6 use --memory <file>: a list of MiB readings that must stand still.
 """
 import json
 from pathlib import Path
@@ -63,9 +65,22 @@ def require_alone(sweep):
         raise ValueError(f"NOT CONFIRMED, {level:.0f} MiB in use, and no other sweep of the same server held that ({same}): nothing is scored")
 
 
+def memory_file_moved(path):
+    """True if the readings moved or one is missing."""
+    readings = Path(path).read_text(encoding="utf-8").split()
+    if not readings or not all(reading.isdecimal() for reading in readings):
+        return True
+    memory = [int(reading) for reading in readings]
+    return max(memory) - min(memory) > LIMIT_MIB
+
+
 def look(folder):
     for path in sorted(Path(folder).glob("*/gpu_samples.jsonl")):
-        rows = measured(path.parent)
+        try:
+            rows = measured(path.parent)
+        except (ValueError, KeyError):
+            print(f"{path.parent.name}: skipped, its samples cannot be read (a stopped sweep?)")
+            continue
         if rows:
             memory = [row["memory_mib"] for row in rows]
             print(f"{path.parent.name}: process IDs in {sum(bool(row['compute_apps']) for row in rows)} of {len(rows)} samples, "
@@ -75,6 +90,8 @@ def look(folder):
 if __name__ == "__main__":
     if sys.argv[1] == "--look":
         look(sys.argv[2])
+    elif sys.argv[1] == "--memory":
+        raise SystemExit(memory_file_moved(sys.argv[2]))
     else:
         try:
             require_alone(sys.argv[1])

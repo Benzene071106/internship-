@@ -18,7 +18,7 @@ def dgx(tmp_path):
     clone = tmp_path / "clone"
     (clone / "scripts").mkdir(parents=True)
     (clone / "b200").mkdir()
-    for name in ("run_probe.sh", "align_probe.sh"):
+    for name in ("run_probe.sh", "align_probe.sh", "gpu_alone.py"):
         shutil.copy(ROOT / "scripts" / name, clone / "scripts")
     for name, result in {"align_probe": "align_probe.json", "prefix_sweep": "result.json", "model_sweep": "result.json"}.items():
         (clone / f"scripts/{name}.py").write_text(

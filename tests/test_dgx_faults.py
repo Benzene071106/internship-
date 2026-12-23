@@ -13,7 +13,7 @@ from pathlib import Path
 import aiohttp
 import pytest
 
-from scripts.gpu_alone import require_alone
+from scripts.gpu_alone import look, require_alone
 from tests.test_night import night  # noqa: F401
 from tests.test_run_probe import dgx, run  # noqa: F401
 
@@ -201,7 +201,54 @@ def test_fair_queue_survives_random_use():
 def test_night_without_its_tags_does_not_wait_on_an_idle_gpu(night, tmp_path):
     git = tmp_path / "bin/git"
     git.write_text('#!/bin/bash\ncase "$*" in *heads/main) echo "new x" ;; ls-remote*) echo "old x" ;; *) echo abc1234 ;; esac\n')
+    ran, summary = night()
+    assert ran == ["j6", "j3"] and "J8: skipped, no tag on the newest main" in summary
     (tmp_path / "sweeps/j8-a").mkdir()
     (tmp_path / "sweeps/j8-a/f1_grid_manifest.json").write_text('{"status": "COMPLETE"}')
     ran, summary = night()
-    assert ran == ["j6", "j3", "prefix"] and summary.count("no tag on the newest main") == 2
+    assert ran[2:] == ["j6", "j3", "prefix"] and "J9: skipped, no tag on the newest main" in summary
+
+
+def test_a_second_night_repeats_nothing_and_clears_the_way_for_stopped_jobs(night, tmp_path):
+    def manifest(folder, name, status):
+        (tmp_path / "sweeps" / folder).mkdir(parents=True)
+        (tmp_path / "sweeps" / folder / name).write_text(json.dumps({"status": status}))
+    manifest("j8-abc1234", "f1_grid_manifest.json", "INCOMPLETE")
+    manifest("j3-abc1234", "f1_grid_manifest.json", "COMPLETE")
+    manifest("dgx-f3-coalitions-old", "manifest.json", "completed")  # an older F3 test, without cases
+    assert night()[0] == ["j8", "j6", "j9", "prefix"]
+    left = sorted(path.name for path in (tmp_path / "sweeps").iterdir())
+    assert "j8-abc1234" not in left and sum(name.startswith("stopped-") and name.endswith("j8-abc1234") for name in left) == 1
+    manifest("dgx-f3-coalitions-new", "manifest.json", "completed")
+    (tmp_path / "sweeps/dgx-f3-coalitions-new/coalitions").mkdir()
+    (tmp_path / "sweeps/dgx-f3-coalitions-new/coalitions/f3_cases.jsonl").touch()
+    ran, summary = night()
+    assert ran[4:] == ["j9", "prefix"] and summary.count("not repeated") == 3
+
+
+def test_look_goes_on_after_a_sweep_with_a_cut_line(tmp_path, capsys):
+    broken = sweep(tmp_path / "a-stopped", [157_000])
+    with (broken / "gpu_samples.jsonl").open("a") as file:
+        file.write('{"cell": "c", "mem')
+    sweep(tmp_path / "j5-a", [157_000, 157_020])
+    look(tmp_path)
+    assert capsys.readouterr().out.splitlines() == [
+        "a-stopped: skipped, its samples cannot be read (a stopped sweep?)",
+        "j5-a: process IDs in 0 of 2 samples, memory 157000 to 157020 MiB"]
+
+
+@pytest.mark.parametrize(("during", "after", "status"), [(157_000, 0, "completed"), (157_600, 0, "failed"), (157_000, 600, "failed")])
+def test_j6_is_not_completed_if_someone_else_may_have_used_the_gpu(dgx, during, after, status):
+    shutil.copy(ROOT / "scripts/dgx_f3_coalitions.sh", dgx / "clone/scripts")
+    server = dgx / "clone/b200/full_sweep.sh"
+    server.write_text(server.read_text().replace("&& $HF_HUB_OFFLINE == 1 ", "").replace("&& $CUDA_VISIBLE_DEVICES == 0 ", "")
+                      .replace("trap 'touch", f"trap 'echo \"{after}, 0\" > \"$HOME/gpu\"; touch")
+                      .replace("printf", "echo '157000, 0' > \"$HOME/gpu\"; printf", 1))
+    (dgx / "clone/scripts/f3_cases.py").write_text(
+        f"import time\nfrom pathlib import Path\ntime.sleep(0.3)\n(Path.home() / 'gpu').write_text('{during}, 0\\n')\ntime.sleep(0.3)\n")
+    (dgx / "bin/sleep").write_text("#!/bin/bash\nexec /bin/sleep 0.05\n")
+    (dgx / "bin/sleep").chmod(0o755)
+    result = run(dgx, "dgx_f3_coalitions.sh", CASES="1")
+    manifest, = (dgx / "sweeps").glob("dgx-f3-coalitions-*/manifest.json")
+    assert json.loads(manifest.read_text())["status"] == status, result.stderr
+    assert (result.returncode == 0) == (status == "completed") and ("INVALID" in result.stderr) == (status == "failed")

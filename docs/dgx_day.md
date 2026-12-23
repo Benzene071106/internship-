@@ -85,18 +85,20 @@ bash scripts/run_probe.sh align
 First check that nobody else used the GPU during J7. The v3 scorer is frozen and does not look. Unless this prints OK, score nothing and ask. INVALID means that someone was there, NOT CONFIRMED that nobody can tell:
 
 ```bash
-cd ~/gpu-run && python3 scripts/gpu_alone.py ~/sweeps/j7-*
+cd ~/gpu-run && finished() { dirname "$(grep -ls '"status": "COMPLETE"' ~/sweeps/"$1"-*/f1_grid_manifest.json | head -1)"; }
+j7=$(finished j7) && echo "$j7"
+python3 scripts/gpu_alone.py "$j7"
 ```
 
-Then score J7, once each:
+Then score J7 in the same terminal, once each:
 
 ```bash
 cd ~/score-run && git fetch -q origin --tags && git checkout -q j7-approved
-python3 scripts/f2_v3_score.py ~/sweeps/j7-* --json-out ~/f2_v3_score.json
+python3 scripts/f2_v3_score.py "$j7" --json-out ~/f2_v3_score.json
 cd ~/gpu-run
-python3 scripts/f2_v4_score.py ~/sweeps/j7-* --json-out ~/f2_v4_score.json
-python3 scripts/engine_sim_score.py ~/sweeps/j7-* --json-out "$(ls -d ~/sweeps/j7-*)/engine_sim_score.json"
-python3 scripts/f1_sim_band_score.py ~/sweeps/j7-* --json-out ~/f1_band_j7.json
+python3 scripts/f2_v4_score.py "$j7" --json-out ~/f2_v4_score.json
+python3 scripts/engine_sim_score.py "$j7" --json-out "$j7/engine_sim_score.json"
+python3 scripts/f1_sim_band_score.py "$j7" --json-out ~/f1_band_j7.json
 ```
 
 Then the fault scorecard. **Do not queue J8 before it is done:** the scorecard kills its own vLLM on purpose for 5 minutes, and a waiting queue would take the free GPU.
@@ -110,7 +112,7 @@ To stop it early, `kill <PID>` of the `stress.scorecard_gpu` process. It then st
 
 #### Before you leave: the night, about 9 hours
 
-`scripts/night.sh` runs J8, J6, J3, J9 and the prefix sweep, one after the other. If one fails, the next still runs. If someone takes the GPU, it waits up to 3 hours before each job, then skips that job. The end of the log lists how each job ended. **If the first lines warn about a missing tag, stop it, set the tags and start again:** without them J8 and J9 are skipped.
+`scripts/night.sh` runs J8, J6, J3, J9 and the prefix sweep, one after the other. If one fails, the next still runs. If someone takes the GPU, it waits up to 3 hours before each job, then skips that job. The end of the log lists how each job ended. **If the first lines warn about a missing tag, stop it, set the tags and start again:** without them J8 and J9 are skipped. A second start repeats no finished job. It renames the folder of a stopped J8, J3, J9 or prefix sweep to `stopped-...` and runs that job from the beginning.
 
 ```bash
 cd ~/gpu-run && source ~/venvs/ops/bin/activate
@@ -127,7 +129,9 @@ It was rehearsed with shortened runs, a fake vLLM and a fake GPU: a full night, 
 Score, once each. The scorers leave the ten sealed J8 cells closed; do not open them by hand. If another process used the GPU during a sweep, or that cannot be ruled out, they say so and score nothing. That run has no verdict. Keep its folder and ask.
 
 ```bash
-cd ~/gpu-run && j8=$(ls -d ~/sweeps/j8-*) j9=$(ls -d ~/sweeps/j9-*) j3=$(ls -d ~/sweeps/j3-*) j6=$(ls -dt ~/sweeps/dgx-f3-coalitions-*/ | head -1)
+cd ~/gpu-run
+finished() { dirname "$(grep -ls '"status": "COMPLETE"' ~/sweeps/"$1"-*/f1_grid_manifest.json | head -1)"; }
+j8=$(finished j8) j9=$(finished j9) j3=$(finished j3) j6=$(ls -dt ~/sweeps/dgx-f3-coalitions-*/ | head -1)
 python3 scripts/open_loop_score.py $j8 --json-out ~/open_loop_score.json
 python3 scripts/engine_sim_score.py $j8 --json-out $j8/engine_sim_score.json
 python3 scripts/f1_sim_band_score.py $j8 --json-out ~/f1_band_j8.json

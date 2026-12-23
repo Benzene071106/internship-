@@ -265,6 +265,9 @@ def main(argv=None):
                           "unsure_truth": sorted(c["case"] for r in results for c in r["cases"] if c["truth"] == "UNSURE")},
                          indent=2))
         return 0
+    manifest = json.loads((args.data.parents[1] / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["status"] != "completed":
+        raise SystemExit("INVALID run: its manifest is not completed, nothing is scored")
     result = judge(load(args.data))
     text = json.dumps(result, indent=2, allow_nan=False) + "\n"
     if args.json_out:

@@ -75,8 +75,7 @@ kill "$watcher"; watcher=
 stop_server
 alone() {  # The same processes, memory that stood still, and an empty GPU once our server is gone.
   cmp -s <(cut -d, -f1 "$out/gpu-apps-before.csv") <(cut -d, -f1 "$out/gpu-apps-after.csv") || return 1
-  awk '!/^[0-9]+$/ {bad = 1} NR == 1 {low = high = $1} $1 < low {low = $1} $1 > high {high = $1} END {exit bad || !NR || high - low > 400}' \
-    "$out/gpu-memory.txt" || return 1
+  python3 scripts/gpu_alone.py --memory "$out/gpu-memory.txt" || return 1
   local try
   for try in 1 2 3 4; do if idle; then return 0; fi; sleep "${SAMPLE_S:-5}"; done
   return 1
