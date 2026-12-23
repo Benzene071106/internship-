@@ -315,3 +315,61 @@ groups:
       severity: info
     annotations:
       runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/Watchdog.md
+- name: error-budgets
+  rules:
+  - record: gateway:error_budget_left:ratio
+    expr: 1 - ((sum by (group) (increase(gateway_server_errors_total{probe="0"}[10080s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[10080s])))
+      / ((sum by (group) (increase(gateway_server_errors_total{probe="0"}[10080s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[10080s])))
+      + (sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[10080s])) or 0 * sum by (group) (increase(gateway_server_errors_total{probe="0"}[10080s])))))
+      / 0.005
+    labels:
+      slo: availability
+  - record: gateway:error_budget_left:ratio
+    expr: 1 - (1 - sum by (group) (increase(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-API log",le="3.0"}[10080s])) / sum by (group) (increase(gateway_ttft_seconds_count{probe="0",group="ChatGPT-API
+      log"}[10080s]))) / 0.05
+    labels:
+      slo: ttft
+      group: ChatGPT-API log
+  - record: gateway:error_budget_left:ratio
+    expr: 1 - (1 - sum by (group) (increase(gateway_ttft_seconds_bucket{probe="0",group="ChatGPT-Conversation log",le="3.0"}[10080s])) / sum by (group) (increase(gateway_ttft_seconds_count{probe="0",group="ChatGPT-Conversation
+      log"}[10080s]))) / 0.05
+    labels:
+      slo: ttft
+      group: ChatGPT-Conversation log
+  - record: gateway:error_budget_left:ratio
+    expr: 1 - (1 - sum by (group) (increase(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-API log",le="5.0"}[10080s])) / sum by (group) (increase(gateway_ttft_seconds_count{probe="0",group="GPT-4-API
+      log"}[10080s]))) / 0.05
+    labels:
+      slo: ttft
+      group: GPT-4-API log
+  - record: gateway:error_budget_left:ratio
+    expr: 1 - (1 - sum by (group) (increase(gateway_ttft_seconds_bucket{probe="0",group="GPT-4-Conversation log",le="5.0"}[10080s])) / sum by (group) (increase(gateway_ttft_seconds_count{probe="0",group="GPT-4-Conversation
+      log"}[10080s]))) / 0.05
+    labels:
+      slo: ttft
+      group: GPT-4-Conversation log
+  - alert: GatewayErrorsOverBudget
+    expr: '(((sum by (group) (increase(gateway_server_errors_total{probe="0"}[360s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[360s])))
+      / ((sum by (group) (increase(gateway_server_errors_total{probe="0"}[360s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[360s])))
+      + (sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[360s])) or 0 * sum by (group) (increase(gateway_server_errors_total{probe="0"}[360s])))))
+      > 0.030 and ((sum by (group) (increase(gateway_server_errors_total{probe="0"}[30s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[30s])))
+      / ((sum by (group) (increase(gateway_server_errors_total{probe="0"}[30s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[30s])))
+      + (sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[30s])) or 0 * sum by (group) (increase(gateway_server_errors_total{probe="0"}[30s])))))
+      > 0.030 and (sum by (group) (increase(gateway_server_errors_total{probe="0"}[360s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[360s])))
+      >= 10)
+
+      or
+
+      (((sum by (group) (increase(gateway_server_errors_total{probe="0"}[4320s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[4320s])))
+      / ((sum by (group) (increase(gateway_server_errors_total{probe="0"}[4320s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[4320s])))
+      + (sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[4320s])) or 0 * sum by (group) (increase(gateway_server_errors_total{probe="0"}[4320s])))))
+      > 0.005 and ((sum by (group) (increase(gateway_server_errors_total{probe="0"}[360s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[360s])))
+      / ((sum by (group) (increase(gateway_server_errors_total{probe="0"}[360s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[360s])))
+      + (sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[360s])) or 0 * sum by (group) (increase(gateway_server_errors_total{probe="0"}[360s])))))
+      > 0.005 and (sum by (group) (increase(gateway_server_errors_total{probe="0"}[4320s])) or 0 * sum by (group) (increase(gateway_requests_total{probe="0",status="ok"}[4320s])))
+      >= 10)'
+    labels:
+      severity: ticket
+    annotations:
+      summary: '{{ $labels.group }}: failing requests use up the 99.5% availability target too fast'
+      runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayErrorsOverBudget.md

@@ -1741,19 +1741,171 @@
     },
     {
       "id": 23,
+      "title": "Error budget left: requests served",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Target: 99.5% of requests end without a 5xx. 100% means that nothing was used, 0% that the target is just met, below 0% that it is missed. Over the last 7 days, or 84 minutes in the demo",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 0.25
+              }
+            ]
+          },
+          "noValue": "No traffic",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "min": -1,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "gateway:error_budget_left:ratio{slo=\"availability\"}",
+          "legendFormat": "{{group}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "title": "Error budget left: first token",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Target: 95% of requests meet the time in configs/slos.yaml. 100% means that nothing was used, 0% that the target is just met, below 0% that it is missed. Over the last 7 days, or 84 minutes in the demo",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 0.25
+              }
+            ]
+          },
+          "noValue": "No traffic",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "min": -1,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "gateway:error_budget_left:ratio{slo=\"ttft\"}",
+          "legendFormat": "{{group}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
       "type": "row",
       "title": "Alerts and incidents",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 35,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 24,
+      "id": 26,
       "title": "Firing alerts",
       "type": "table",
       "datasource": {
@@ -1763,7 +1915,7 @@
       "description": "Firing page and ticket alerts, one row per alert, severity and group. Runbooks are linked from each alert's notification.",
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 36,
         "w": 9,
         "h": 9
       },
@@ -1873,7 +2025,7 @@
       ]
     },
     {
-      "id": 25,
+      "id": 27,
       "title": "Predictive alerts",
       "type": "state-timeline",
       "datasource": {
@@ -1883,7 +2035,7 @@
       "description": "Trend alerts from monitoring/rules/predictive.yml: amber = pending, red = firing",
       "gridPos": {
         "x": 9,
-        "y": 29,
+        "y": 36,
         "w": 9,
         "h": 9
       },
@@ -1947,7 +2099,7 @@
       }
     },
     {
-      "id": 26,
+      "id": 28,
       "title": "MTTA p50 (24 h)",
       "type": "stat",
       "datasource": {
@@ -1957,7 +2109,7 @@
       "description": "Median time from opening to acknowledgement",
       "gridPos": {
         "x": 18,
-        "y": 29,
+        "y": 36,
         "w": 6,
         "h": 4
       },
@@ -2033,7 +2185,7 @@
       }
     },
     {
-      "id": 27,
+      "id": 29,
       "title": "MTTR p50 (24 h)",
       "type": "stat",
       "datasource": {
@@ -2043,7 +2195,7 @@
       "description": "Median time from opening to resolution",
       "gridPos": {
         "x": 18,
-        "y": 33,
+        "y": 40,
         "w": 6,
         "h": 5
       },
@@ -2119,20 +2271,20 @@
       }
     },
     {
-      "id": 28,
+      "id": 30,
       "type": "row",
       "title": "Tenant governance",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 45,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 29,
+      "id": 31,
       "title": "Tokens by tenant (selected range)",
       "type": "barchart",
       "datasource": {
@@ -2142,7 +2294,7 @@
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 46,
         "w": 8,
         "h": 8
       },
@@ -2196,7 +2348,7 @@
       ]
     },
     {
-      "id": 30,
+      "id": 32,
       "title": "Token rate by tenant",
       "type": "timeseries",
       "datasource": {
@@ -2206,7 +2358,7 @@
       "description": "Prompt + output tokens per second",
       "gridPos": {
         "x": 8,
-        "y": 39,
+        "y": 46,
         "w": 8,
         "h": 8
       },
@@ -2257,7 +2409,7 @@
       }
     },
     {
-      "id": 31,
+      "id": 33,
       "title": "Server errors and policy rejections by tenant",
       "type": "timeseries",
       "datasource": {
@@ -2267,7 +2419,7 @@
       "description": "5xx = outage signal. Rejected = 429 caps/quotas and client errors (policy working)",
       "gridPos": {
         "x": 16,
-        "y": 39,
+        "y": 46,
         "w": 8,
         "h": 8
       },
@@ -2339,20 +2491,20 @@
       }
     },
     {
-      "id": 32,
+      "id": 34,
       "type": "row",
       "title": "Logs",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 54,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 33,
+      "id": 35,
       "title": "Fleet logs (gateway, notifier, mock-backend)",
       "type": "logs",
       "datasource": {
@@ -2361,7 +2513,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 55,
         "w": 24,
         "h": 8
       },

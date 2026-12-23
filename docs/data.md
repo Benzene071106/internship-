@@ -10,7 +10,7 @@ No prompt or completion text is stored anywhere in this list. Tenant names are. 
 | Postmortems | The timeline and a person's notes | `postmortems` of the notifier | For ever |
 | Pre-flight verdicts | Proposed changes and what F2 said | The SQLite file given to `scripts/f2_gate.py` | For ever |
 | Metrics | Counts and latencies by tenant | Prometheus | 7 days with `monitoring/stack.sh`, 15 days in the demo |
-| Traces | Tenant, timings and status, no text | Jaeger | The demo keeps the last 20,000 in memory. A real deployment needs its own storage. |
+| Traces | Tenant, timings and status, no text | Jaeger | The demo keeps the last 50,000 in memory. A real deployment needs its own storage. |
 
 ## The request log
 
