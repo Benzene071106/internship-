@@ -13,6 +13,8 @@ Decided by Tiwari on 23 December 2026 at 15:07 IST, and written before any laten
 5. If an undisturbed cell failed by itself, nothing is scored.
 6. `python -m b200.clean_cells --out <folder> <runs>` puts the counting cells into one folder and lists what was left out and why. The scorers then run on that folder, once each.
 
+**J9 too.** Added on 23 December 2026 at 22:50 IST, before any cell of J9 was run: the same rule applies to J9.
+
 **What does not change.** Predictions, cells, seeds, scorers, pass marks and the two sealed shapes of J8.
 
 **How to report it.** "Measured beside 15 GB held by another tenant, judged cell by cell under a rule changed after the runs had started and before any result was read." Under the first rule J7 is INVALID, and that is said next to the result.
