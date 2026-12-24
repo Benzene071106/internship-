@@ -28,3 +28,5 @@ Every card shows where its numbers come from: **live** (Prometheus now), **model
 twin fitted on the historical B200 sweep), **synthetic** (demo fixture) or **not connected**.
 Missing sources are shown as not connected, never filled in. F2 verdicts use the same
 `twinloop.f2_preflight.evaluate` as the CI gate.
+
+The **Twin Studio** compares Gateway policies for several teams and holds their approval: [policies and model life cycle](twin_lifecycle.md).

@@ -1,0 +1,108 @@
+"""Shadow mode: predict what the server has just done, compare, and decide nothing.
+
+The accepted requests of the Gateway's log are replayed on the simulated server. The real arrivals and lengths go in, so
+a busier day is no error of the model. What is left over is a server that behaves differently from the model.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+from pathlib import Path
+from typing import Iterable
+
+from enginesim import Engine, quantile
+from twinloop.f2_v4 import OUTPUT, PROMPT, load_config
+from twinloop.policy_sim import Policy, dispatch
+
+MIN_REQUESTS = 100  # fewer have no stable p95
+WINDOW_S = 300.0
+KNEE = (0.8, 1.2)  # share of the KV cache that the requests in flight need when finished
+MAX_OUTSIDE = 0.05  # a window with more requests outside the measured lengths is not scored
+
+
+@dataclass(frozen=True)
+class Served:
+    team: str
+    arrival: float
+    prompt: int
+    output: int
+    ttft: float
+    finish: float
+
+
+def read_served(paths: Iterable[Path]) -> list[Served]:
+    """Requests that the server answered, in order of arrival."""
+    rows, replicas = [], set()
+    for path in paths:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            if (r.get("status") == "ok" and str(r.get("probe", "0")) == "0" and r.get("prompt_tokens") and r.get("output_tokens")
+                    and r.get("ttft_s") and r.get("e2e_s")):
+                rows.append(Served(r["group"], r["ts_start"], r["prompt_tokens"], r["output_tokens"], r["ttft_s"], r["ts_start"] + r["e2e_s"]))
+                replicas.add(r.get("replica"))
+    if len(replicas) > 1:
+        raise ValueError("the log has requests from more than one replica: give one replica's requests at a time")
+    return sorted(rows, key=lambda r: (r.arrival, r.team))
+
+
+def segments(rows: Iterable[Served]) -> list[list[Served]]:
+    """Cut wherever nothing was running, so that every replay starts with an empty server, as the real one did."""
+    out, busy_until = [], float("-inf")
+    for row in sorted(rows, key=lambda r: r.arrival):
+        if row.arrival > busy_until:
+            out.append([])
+        out[-1].append(row)
+        busy_until = max(busy_until, row.finish)
+    return out
+
+
+def peak_loads(results, engine: Engine, window) -> dict[int, float]:
+    """Per window: the largest share of the KV cache that the simulated requests in flight would need."""
+    events = sorted([(r.admitted, 1, r) for r in results] + [(r.finish, 0, r) for r in results], key=lambda e: e[:2])
+    held, peaks = 0, {}
+    for now, starts, r in events:
+        held += (1 if starts else -1) * (r.request.prompt + r.request.output)
+        peaks[window(now)] = max(peaks.get(window(now), 0), held / engine.kv_tokens)
+    return peaks
+
+
+def shadow(rows: Iterable[Served], engine: Engine, margins: dict | None = None, *, policy: Policy = Policy(),
+           window_s: float = WINDOW_S, min_requests: int = MIN_REQUESTS) -> list[dict]:
+    """One pair per team and window with enough requests: the predicted and the observed TTFT p95.
+
+    `policy`: only its fair queue matters, because a rejected request never reached the server."""
+    low, high = (margins or load_config()["margins"]["light"])["ttft"]
+    queue_only = Policy(policy.name, {}, policy.fair_queue)
+    parts = segments(rows)
+    if not parts:
+        return []
+    begin = parts[0][0].arrival
+
+    def window(at):
+        return int((at - begin) // window_s)
+
+    windows, peaks = {}, {}
+    for segment in parts:
+        ordered = sorted(segment, key=lambda r: (r.arrival, r.prompt, r.output, r.team))
+        done = [r for _, r in dispatch([(r.arrival, r.prompt, r.output, r.team) for r in ordered], queue_only, engine)]
+        for number, load in peak_loads(done, engine, window).items():
+            peaks[number] = max(peaks.get(number, 0.0), load)
+        for real, model in zip(ordered, done):
+            windows.setdefault(window(real.arrival), []).append((real, model))
+    pairs = []
+    for number, inside in sorted(windows.items()):
+        strange = sum(not (PROMPT[0] <= r.prompt <= PROMPT[1] and OUTPUT[0] <= r.output <= OUTPUT[1]) for r, _ in inside)
+        load = peaks.get(number, 0.0)
+        for team in sorted({r.team for r, _ in inside}):
+            mine = [(r, m) for r, m in inside if r.team == team]
+            if len(mine) < min_requests:
+                continue
+            predicted = quantile([m.first_token - r.arrival for r, m in mine], 0.95)
+            observed = quantile([r.ttft for r, _ in mine], 0.95)
+            pairs.append({"start": begin + number * window_s, "team": team, "requests": len(mine), "predicted": predicted,
+                          "lower": predicted * low, "upper": predicted * high, "observed": observed,
+                          "inside": predicted * low <= observed <= predicted * high,
+                          "load": load, "knee": KNEE[0] <= load <= KNEE[1],
+                          "outside": f"{strange} of {len(inside)} requests have lengths that were never measured"
+                          if strange > MAX_OUTSIDE * len(inside) else None})
+    return pairs
