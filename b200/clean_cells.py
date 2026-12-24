@@ -4,6 +4,9 @@
     python -m b200.clean_cells --out <new folder> <run> ...    # one sweep folder of the counting cells, for the scorers
 
 Only GPU samples and run records are read here, never a latency.
+
+Tiers I and J (docs/evidence/j11_prereg.md) may take several nights, so a cell that was cut off by a stop is measured again.
+In tier J a cell that failed by itself is kept as failed, is never measured again, and counts as a miss in every score.
 """
 import argparse
 import json
@@ -32,18 +35,32 @@ def read(run):
     return manifest, samples
 
 
+def cut_off(cell):
+    """The run was stopped from outside during this cell. "running": it was killed and could not write that down."""
+    return cell["status"] == "running" or cell["status"] == "incomplete" and cell.get("reason") == "interrupted"
+
+
+def failed(manifest, key):
+    """A tier J cell that failed by itself."""
+    cell = manifest["cells"][key]
+    return manifest["settings"]["tier"] == "J" and cell["status"] not in ("complete", "pending") and not cut_off(cell)
+
+
 def disturbed(manifest, samples, own):
     """Cell key -> why it does not count, for every cell that was started."""
     start = next(row["memory_mib"] for row in samples if row["cell"] is None)
     order, reasons = list(manifest["cells"]), {}
     for key in order:
-        memory = [row["memory_mib"] for row in samples if row["cell"] == key]
-        strangers = {process(app) for row in samples if row["cell"] == key for app in row["compute_apps"]} - own
+        rows = [row for row in samples if row["cell"] == key]
+        if failed(manifest, key):  # Less memory than our server holds is our server going down, not a visitor.
+            rows = [row for row in rows if row["memory_mib"] >= start + OWN_MIB - LIMIT_MIB]
+        memory = [row["memory_mib"] for row in rows]
+        strangers = {process(app) for row in rows for app in row["compute_apps"]} - own
         if memory and (max(memory) - min(memory) > LIMIT_MIB or any(abs(m - start - OWN_MIB) > LIMIT_MIB for m in memory)):
             reasons[key] = f"memory {min(memory)} to {max(memory)} MiB"
         elif strangers:
             reasons[key] = f"GPU process {', '.join(sorted(strangers))} is not our server"
-        elif memory and len(memory) < MIN_SAMPLES:
+        elif memory and len(memory) < MIN_SAMPLES and not failed(manifest, key):
             reasons[key] = f"only {len(memory)} GPU samples"
     for look in manifest.get("others_computed", []):  # Seen just before this cell, so the cell before it is in doubt too.
         at = order.index(look["cell"])
@@ -66,7 +83,11 @@ def choose(runs):
             wanted[key] = None
             if key in chosen or key in bad or cell["status"] == "pending":
                 continue
-            if cell["status"] != "complete":  # Dropping it would be a choice by result.
+            tier = manifest["settings"]["tier"]
+            if tier in ("I", "J") and cut_off(cell):
+                rejected[run, key] = "the run was stopped during it"
+                continue
+            if cell["status"] != "complete" and not failed(manifest, key):  # Dropping it would be a choice by result.
                 raise ValueError(f"{run}: undisturbed cell {key} is {cell['status']}: nothing is scored")
             chosen[key] = run
     return chosen, [key for key in wanted if key not in chosen], rejected

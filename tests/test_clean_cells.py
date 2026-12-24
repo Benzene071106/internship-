@@ -72,3 +72,48 @@ def test_a_process_that_is_not_our_server_voids_the_cell(tmp_path):
     assert missing == ["b"] and "77" in rejected[run, "b"]
     (run / "server/vllm.log").write_text("no process here")
     assert cc.choose([run])[1] == list(KEYS)
+
+
+def with_tier(run, tier, **reasons):
+    path = run / "f1_grid_manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["settings"]["tier"] = tier
+    for key, reason in reasons.items():
+        manifest["cells"][key]["reason"] = reason
+    path.write_text(json.dumps(manifest))
+    return run
+
+
+def test_long_tiers_measure_a_cut_off_cell_again(tmp_path):
+    for tier in ("I", "J"):
+        root = tmp_path / tier
+        root.mkdir()
+        first = with_tier(make(root, "first", "1", status={"a": "incomplete", "b": "running", "c": "pending"}), tier, a="interrupted")
+        assert cc.choose([first])[1] == list(KEYS)
+        chosen, missing, _ = cc.choose([first, with_tier(make(root, "second", "2"), tier)])
+        assert not missing and {run.name for run in chosen.values()} == {"second"}
+    with pytest.raises(ValueError, match="undisturbed"):  # J7 to J9 keep their rule.
+        cc.choose([with_tier(make(tmp_path, "old", "1", status={"a": "incomplete"}), "H", a="interrupted")])
+
+
+def test_tier_j_keeps_a_cell_that_failed_by_itself_as_failed(tmp_path):
+    first = with_tier(make(tmp_path, "first", "1", status={"a": "incomplete", "b": "invalid"}), "J", a="vLLM exited", b="too few samples")
+    second = with_tier(make(tmp_path, "second", "2"), "J")
+    out = tmp_path / "cells"
+    cc.combine([second, first], out)
+    manifest = json.loads((out / "f1_grid_manifest.json").read_text())
+    assert manifest["status"] == "COMPLETE"
+    assert {key: cell["status"] for key, cell in manifest["cells"].items()} == {"a": "incomplete", "b": "invalid", "c": "complete"}
+    with pytest.raises(ValueError, match="undisturbed"):  # Tier I has no rule for a miss.
+        cc.choose([with_tier(make(tmp_path, "third", "3", status={"a": "incomplete"}), "I", a="vLLM exited")])
+
+
+def test_a_load_that_takes_the_server_down_is_a_miss_unless_a_visitor_was_there(tmp_path):
+    for name, extra, counts in (("alone", 0, True), ("visited", 9000, False)):
+        run = with_tier(make(tmp_path, name, "1", status={"a": "incomplete", "b": "pending", "c": "pending"}), "J", a="vLLM exited during the job")
+        path = run / "gpu_samples.jsonl"
+        rows = [json.loads(line) for line in path.read_text().splitlines()][:13]  # Fewer samples than a whole cell has.
+        rows[6]["memory_mib"] += extra
+        rows[-1].update(memory_mib=15324, compute_apps=[])
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        assert ("a" in cc.choose([run])[0]) == counts

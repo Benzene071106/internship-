@@ -45,20 +45,18 @@ Tier E plays no part in v4b: the effect comes from the simulator and the step ti
 
 Only if the [alignment probe](align_probe_prereg.md) finds that unaligned steps are slower. If it does not, v4b is dropped and this run is not needed.
 
-Tier I: 16 cells, eight new shapes with fixed clients, each run a second time with one more prompt token. Seed 71, shuffled, server and timing of tier F. About 1 h 30 min. It is the last job to queue and the first to drop:
+Tier I: 16 cells, eight new shapes with fixed clients, each run a second time with one more prompt token. Seed 71, shuffled, server and timing of tier F. About 1 h 45 min. It is the last job and the first to drop.
+
+`bash scripts/holiday_sweeps.sh` starts it after [J11](j11_prereg.md), and only if a result of the alignment probe says CONFIRMED or MIXED. With REFUTED or without a result it is skipped. **Merge this plan only after J9 has started:** an earlier merge moves main past J9's tag, and J9 would never start.
+
+The [cell rule of J7 to J9](cell_rule_amendment.md) applies, and a cell that a stop cut off is measured again. If an undisturbed cell fails by itself, nothing is scored. Once, when every cell counts:
 
 ```bash
-git clone -q https://github.com/Benzene071106/internship- ~/j10-run && cd ~/j10-run
-JOB=j10 TIER=I nohup setsid bash scripts/queue_open_loop.sh "$(ls -d ~/sweeps/j9-*)" > ~/j10_queue.log 2>&1 < /dev/null &
+python3 -m b200.clean_cells --out ~/sweeps/cells-j10 ~/sweeps/j10-*
+python3 scripts/f2_light_score.py ~/sweeps/cells-j10 --json-out ~/f2_light_score.json
 ```
 
-It needs this plan on main and the tag `j10-approved` on that commit. **Merge this plan only after J9 has started:** an earlier merge moves main past the J8 and J9 tags, and those jobs would never start. When its manifest is COMPLETE, once:
-
-```bash
-cd ~/j10-run && python3 scripts/f2_light_score.py "$(ls -d ~/sweeps/j10-*)" --json-out ~/f2_light_score.json
-```
-
-The run is INVALID under the rules of tier F. The scorer also refuses it if GPU memory does not rule out another user (`scripts/gpu_alone.py`).
+*(Changed on 24 December 2026, before any tier I cell was run: how it is started, and judged cell by cell instead of as a whole run. Cells, estimates and pass marks are the same.)*
 
 ## Pass marks (all three)
 
