@@ -14,7 +14,7 @@ Written on 24 December 2026, before the run. It runs once, in the night from Sun
 | 4 | `crash-in-overload` | vLLM is killed, 60 s later the Gateway too. 60 s later both start again, while every client keeps asking | until vLLM is back, and 120 s | the flood ends, 600 s |
 | 5 | `sudden-flood` | clients of team `evals` (1024 in, 64 out) all start at once, 0.75 times the KV cache | 300 s | 600 s |
 
-With warm-up and two starts of vLLM it takes about 70 to 100 minutes. If the Gateway attack of `stress/gateway_worst.py` is ready, it runs from event 2 on against the same vLLM.
+With warm-up and two starts of vLLM it takes about 70 to 100 minutes. From event 2 on, the [Gateway attack](../gateway_worst.md) runs for 25 minutes against the same vLLM, through a second Gateway of its own. It adds up to 8 short requests per second (64 tokens in, 32 out). F3 does not see them, because they are not in the log of the first Gateway.
 
 ## Pass marks
 
@@ -28,7 +28,7 @@ Each part has its own verdict. The whole test passes only if every part does.
 | F2 | v4 says PASS for the traffic of event 1 and RISKY for both floods, at a TTFT target of 3 s, and the measurement agrees each time |
 | F3 | v4 names `research` in event 2 and `evals` in event 5, for both ordinary teams |
 | F4 | v3 gives no warning before event 2, and in event 2 it warns before the ordinary teams' TTFT p95 first exceeds 3 s |
-| Gateway | the verdict of its own attack test, if that ran |
+| Gateway | the attack test passes by its own marks |
 
 The run is not scored if fewer than 99% of the requests succeed in the warm-up. Scored once with `python -m stress.worst_case --score DIR`.
 

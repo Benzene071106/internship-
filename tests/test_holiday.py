@@ -123,3 +123,20 @@ def test_a_busy_gpu_is_not_touched_and_an_empty_one_uses_the_original_gate(dgx):
     (home / "one").unlink()
     (home / "one").write_text('echo "{}" > "$out/result.json"\n')
     assert run()[0][0] == "one http://127.0.0.1:8000 none"
+
+
+def test_a_test_of_several_rounds_is_called_again_and_knows_when_the_worst_case_comes(dgx):
+    home, run = dgx
+    (home / "clone/configs/holiday_tests.txt").write_text("sweeps|0|210|bash job rounds\n")
+    (home / "rounds").write_text('date -d "$END_BY" +%s >> "$HOME/end_by"; (( $(wc -l < "$HOME/end_by") >= 5 )) || exit 3; echo "{}" > "$out/result.json"\n')
+    now = int(subprocess.check_output(["date", "+%s"], text=True))
+    ran, out = run(NIGHT=f"{now + 6000} {now + 9000}")  # A whole round would run into the night, but it measures what fits.
+    assert len(ran) == 5 and "no result" not in out, out
+    assert set((home / "end_by").read_text().split()) == {str(now + 6000 - 3600)}
+
+
+def test_a_test_that_only_asks_for_another_round_ends_some_time(dgx):
+    home, run = dgx
+    (home / "clone/configs/holiday_tests.txt").write_text("two|0|10|bash job two\n")
+    (home / "two").write_text("exit 3\n")
+    assert len(run(seconds=12)[0]) == 20

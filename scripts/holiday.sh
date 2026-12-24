@@ -45,7 +45,7 @@ quiet() {  # Five minutes in a row, beside the known 15,324 MiB or on an empty G
     sleep "$pause"
   done
 }
-launcher= child=
+launcher= child= code=
 stop_all() {
   if [[ -n $child ]]; then kill -TERM -- "-$child" 2>/dev/null; wait "$child" 2>/dev/null; child=; fi
   if [[ -n $launcher ]]; then kill -TERM "$launcher" 2>/dev/null; wait "$launcher" 2>/dev/null; launcher=; fi
@@ -87,6 +87,8 @@ run() {  # name, max_num_seqs, minutes, command. Leaves result.json in the folde
     (( SECONDS < limit )) || { say "$1: took too long"; break; }
     sleep "${WATCH_S:-5}"
   done
+  code=143
+  if ! kill -0 "$child" 2>/dev/null; then wait "$child"; code=$?; fi
   stop_all
 }
 
@@ -98,8 +100,12 @@ while IFS='|' read -r name seqs minutes command <&3; do
   now=$(date +%s) from=${night% *} until=${night#* }
   if [[ -s $out/result.json ]]; then continue; fi
   if (( $(grep -c "$(git rev-parse HEAD)" "$out/failed" 2>/dev/null) >= 3 )); then continue; fi  # A repaired version may try again.
+  if (( $(grep -c "$(git rev-parse HEAD)" "$out/rounds" 2>/dev/null) >= 20 )); then continue; fi
+  room=$minutes END_BY=@$end
+  if (( now < from )); then END_BY=@$((from - 3600)); fi
+  if [[ $name == sweeps ]]; then export END_BY; room=65; fi  # It measures only what fits before END_BY.
   if [[ $name == worst* ]]; then (( now >= from && now < until )) || continue
-  elif (( now < from && now + (minutes + 25) * 60 > from )); then continue; fi  # It would run into the worst case.
+  elif (( now < from && now + (room + 25) * 60 > from )); then continue; fi  # It would run into the worst case.
   say "$name: waiting for a quiet GPU"
   quiet || break
   gate
@@ -108,6 +114,7 @@ while IFS='|' read -r name seqs minutes command <&3; do
   run "$name" "$seqs" "$minutes" "$command" 3<&-
   log=$out/run-$(wc -l < "$out/starts").log
   if [[ -s $out/result.json ]]; then say "$name: measured"
+  elif (( code == 3 || code == 4 )); then say "$name: a round has ended, the next one follows"; git rev-parse HEAD >> "$out/rounds"
   elif [[ -e $out/visitor ]] || grep -qs PAUSED "$log"; then say "$name: goes on when the GPU is quiet again"
   elif grep -qs INVALID "$log"; then say "$name: INVALID, not repeated"; for _ in 1 2 3; do git rev-parse HEAD; done >> "$out/failed"
   else say "$name: no result, see $log"; git rev-parse HEAD >> "$out/failed"; fi
