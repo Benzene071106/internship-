@@ -70,6 +70,8 @@ The simulation picked the better policy for the AIML team in 9 of 9 comparisons.
 | every step made 0.6 times as long | DRIFT | 43.8% | 12.3% |
 | every step made 1.5 times as long | DRIFT | 62.2% | 10.6% |
 
+A [second reading of the F3 tests](evidence/policy_mix_prereg.md) will compare the simulation with fresh B200 measurements of several teams. Its predictions and pass marks were published before those tests ran.
+
 ## Limits
 
 - No mix of teams and no fair queue has been compared with a GPU in a test planned beforehand, so the best verdict is `PASS (provisional)`. The latency margins were calibrated on one team at a time.
