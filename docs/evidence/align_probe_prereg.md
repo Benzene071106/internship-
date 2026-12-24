@@ -19,7 +19,7 @@ In the logs of 18 December, GPU steps whose token count was not a multiple of 4 
 Run it after J7 is COMPLETE and **before J8 is queued**, because the launcher refuses while J8 waits. *(Changed on 23 December, before either run: J8 goes first and the probe follows it. The two do not use each other's data.)*
 
 ```bash
-git clone -q -b claude/project-thread-ixukjo https://github.com/Benzene071106/internship- ~/align-run && cd ~/align-run
+git clone -q https://github.com/Benzene071106/internship- ~/align-run && cd ~/align-run
 source ~/venvs/ops/bin/activate
 bash scripts/align_probe.sh
 ```

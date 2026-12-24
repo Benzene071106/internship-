@@ -11,7 +11,7 @@ fail() { echo "STOP: $*" >&2; exit 1; }
 
 probe=${1:-}
 model=Qwen/Qwen3-32B-FP8
-complete() { grep -qs '"status": "COMPLETE"' "$HOME"/sweeps/"$1"-*/f1_grid_manifest.json || fail "${1^^} is not COMPLETE; it goes first"; }
+complete() { grep -qs '"status": "COMPLETE"' "$HOME"/sweeps/{,disturbed-}"$1"-*/f1_grid_manifest.json || fail "${1^^} is not COMPLETE; it goes first"; }
 case $probe in
   align) script=align_probe.py; result=align_probe.json; seqs=512 ;;
   prefix) script=prefix_sweep.py; result=result.json; seqs=2048 ;;

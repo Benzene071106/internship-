@@ -58,7 +58,7 @@ I expect PASS, but not with much room. A change of 5% in step time moves the pre
 After J7, the alignment probe and J8. About 65 minutes. The launcher refuses if one of them is missing, if another job of ours waits or runs, or if anyone uses the GPU.
 
 ```bash
-git clone -q -b claude/project-thread-ixukjo https://github.com/Benzene071106/internship- ~/prefix-run && cd ~/prefix-run
+git clone -q https://github.com/Benzene071106/internship- ~/prefix-run && cd ~/prefix-run
 source ~/venvs/ops/bin/activate
 nohup setsid bash scripts/run_probe.sh prefix > ~/prefix_run.log 2>&1 < /dev/null &
 tail -f ~/prefix_run.log
