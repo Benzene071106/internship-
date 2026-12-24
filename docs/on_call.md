@@ -70,4 +70,4 @@ Write the postmortem within three working days, from the draft. Blame no one. In
 
 ## SLOs
 
-TTFT and inter-token targets for each tenant are in [`configs/slos.yaml`](../configs/slos.yaml), and the burn-rate rules are generated from them. The inter-token targets are [provisional](itl_slo_rationale.md). Review all of them each quarter, or when the model or GPU changes. No one owns them yet.
+TTFT and inter-token targets for each tenant are in [`configs/slos.yaml`](../configs/slos.yaml), and the burn-rate rules are generated from them. The inter-token targets are [provisional](itl_slo_rationale.md). The availability target is 99.5% of requests served without a 5xx, for every tenant. It is a proposal, set in [`render_rules.py`](../monitoring/render_rules.py). The Fleet dashboard shows how much of each error budget is left over the last 7 days, which is as long as metrics are kept. Review all of them each quarter, or when the model or GPU changes. No one owns them yet.

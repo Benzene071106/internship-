@@ -77,3 +77,37 @@ def test_an_empty_or_unlinked_folder_fails(tmp_path, capsys):
     (snapshot / "plain.json").write_bytes(b"{}")
     code, out = run(capsys, snapshot)
     assert code == 1 and "plain.json: not a link into the cache" in out
+
+
+def published(files, revision="a" * 40):
+    """The answer of Hugging Face: a Git blob id for each file, and a SHA-256 for the large ones."""
+    entries = []
+    for name, content in files.items():
+        entry = {"rfilename": name, "blobId": sha1(b"blob %d\0" % len(content) + content).hexdigest()}
+        if name.endswith(".safetensors"):
+            entry = {"rfilename": name, "blobId": "0" * 40, "lfs": {"sha256": sha256(content).hexdigest()}}
+        entries.append(entry)
+    return {"sha": revision, "siblings": entries}
+
+
+@pytest.mark.parametrize("theirs, message", [
+    ({"model.safetensors": WEIGHTS, "config.json": CONFIG}, None),
+    ({"model.safetensors": WEIGHTS, "config.json": CONFIG, "README.md": b"docs"}, None),  # vLLM does not download it.
+    ({"model.safetensors": WEIGHTS, "config.json": CONFIG, "two.safetensors": b"2"}, "two.safetensors: published, but not here"),
+    ({"model.safetensors": b"official", "config.json": CONFIG}, "model.safetensors: differs from the published file"),
+    ({"model.safetensors": WEIGHTS, "config.json": b"official"}, "config.json: differs from the published file"),
+    ({"model.safetensors": WEIGHTS}, "config.json: not among the published files"),
+])
+def test_hub_compares_with_the_published_hashes(tmp_path, capsys, monkeypatch, theirs, message):
+    asked = []
+    monkeypatch.setattr(verify, "ask_hub", lambda model, revision: asked.append((model, revision)) or published(theirs))
+    code, out = run(capsys, cache(tmp_path), "--hub")
+    assert asked == [("org/name", "a" * 40)]
+    assert (code, message is None or message in out) == (0 if message is None else 1, True)
+
+
+def test_hub_fails_when_it_gets_no_hash_or_another_commit(tmp_path, capsys, monkeypatch):
+    bare = {"sha": "b" * 40, "siblings": [{"rfilename": "model.safetensors"}, {"rfilename": "config.json"}]}
+    monkeypatch.setattr(verify, "ask_hub", lambda *_: bare)
+    code, out = run(capsys, cache(tmp_path), "--hub")
+    assert code == 1 and "config.json: differs" in out and "commit" in out

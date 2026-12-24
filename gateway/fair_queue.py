@@ -29,14 +29,14 @@ def parse_fair_queue(data):
 
 
 def prompt_tokens(body, chat=False):
-    """A rough size of all prompts: exact for token ids, else four characters per token. Only the field that vLLM reads counts."""
+    """A rough size of all prompts: exact for token ids, else four characters per token. Only the fields that vLLM reads count."""
     def size(value):
-        if isinstance(value, list) and value and all(type(item) is int for item in value):
-            return len(value)
+        if isinstance(value, (int, float)):
+            return 1  # vLLM also takes true and 5.0 as token ids.
         if isinstance(value, list):
             return sum(map(size, value))
         return len(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)) // CHARS_PER_TOKEN
-    return max(1, size(body.get("messages" if chat else "prompt") or ""))
+    return max(1, sum(size(body.get(name) or "") for name in (("messages", "tools", "documents") if chat else ("prompt",))))
 
 
 class FairQueue:

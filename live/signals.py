@@ -35,7 +35,7 @@ def rules_for(slos, compression):
     for group in render(slos, compression)["groups"]:
         for rule in group["rules"]:
             # A playback shows the error-budget rules only. The others need evidence that a playback file does not have.
-            if not rule["alert"].endswith("Burn"):
+            if not rule.get("alert", "").endswith("Burn"):
                 continue
             expr = rule["expr"]
             metric, = set(re.findall(r"gateway_(ttft|itl)_seconds_bucket", expr))

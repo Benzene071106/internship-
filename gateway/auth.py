@@ -16,6 +16,11 @@ class Credential:
     not_before: float | None
     not_after: float | None
     revoked: bool
+    key_id: str = ""
+
+    @property
+    def label(self):
+        return f"{self.tenant}/{self.key_id}"
 
 
 def timestamp(value):
@@ -68,7 +73,7 @@ def parse_tenants(raw):
             revoked = timestamp(key.get("revoked_at")) is not None
             seen_ids.add(key_id)
             seen_digests.add(digest)
-            credentials.append(Credential(name, digest, frozenset(scopes), start, end, revoked))
+            credentials.append(Credential(name, digest, frozenset(scopes), start, end, revoked, key_id))
     return tuple(credentials)
 
 

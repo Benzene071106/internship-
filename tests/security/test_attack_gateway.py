@@ -160,8 +160,8 @@ def test_identity_comes_only_from_the_key(gateway):
             for name in ("X-Forwarded-For", "X-Forwarded-User", "X-Forwarded-Group", "X-Real-IP", "Forwarded", "X-Tenant",
                          "X-User", "X-Remote-User", "Remote-User", "X_Group", "Tenant"):
                 assert (await post(client, url, {**bearer(keys["alpha"]), name: "beta"}))[0] == 200
-            for field in ("group", "tenant", "user", "X-Group"):
-                assert (await post(client, url, bearer(keys["alpha"]), {"prompt": "x", field: "beta"}))[0] == 200
+            for field, status in {"group": 400, "tenant": 400, "X-Group": 400, "user": 200}.items():
+                assert (await post(client, url, bearer(keys["alpha"]), {"prompt": "x", field: "beta"}))[0] == status
             async with client.get(url + "/metrics") as reply:
                 metrics = await reply.text()
             for headers in upstream.headers:

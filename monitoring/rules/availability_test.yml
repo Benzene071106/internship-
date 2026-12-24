@@ -74,6 +74,8 @@ tests:
         values: '0+0x4 1+0x3'
       - series: 'gateway_audit_rotation_failures_total{instance="failures"}'
         values: '0+0x4 1+0x3'
+      - series: 'notifier_audit_dropped_total{instance="notifier"}'
+        values: '0+0x4 1+0x3'
     alert_rule_test:
       - eval_time: 4m
         alertname: GatewayAuditDropping
@@ -86,9 +88,11 @@ tests:
               summary: "Gateway audit records dropped or rotation failed"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditDropping.md
           - exp_labels: {instance: failures, severity: ticket}
-            exp_annotations:
+            exp_annotations: &dropping
               summary: "Gateway audit records dropped or rotation failed"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayAuditDropping.md
+          - exp_labels: {instance: notifier, severity: ticket}
+            exp_annotations: *dropping
 
   - interval: 1h
     input_series:

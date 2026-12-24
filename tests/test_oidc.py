@@ -146,7 +146,7 @@ def test_unknown_kid_refreshes_but_is_rate_limited(good, rogue):
     assert flood == ["invalid"] * 20 and len(calls) == 2
 
 
-def test_failed_refresh_keeps_previous_keys(good):
+def test_failed_refresh_keeps_previous_keys(good, caplog):
     doc = {"doc": {"keys": [jwk(good, "k1")]}}
     verifier, calls = oidc(doc, jwks_ttl_s=0, jwks_min_refresh_s=0)
     assert check(verifier, make(good)) == ("alpha", {"operator"})
@@ -154,6 +154,8 @@ def test_failed_refresh_keeps_previous_keys(good):
         doc["doc"] = failure
         assert check(verifier, make(good)) == ("alpha", {"operator"})
     assert len(calls) == 4
+    assert [record.getMessage() for record in caplog.records] == [
+        f"OIDC signing keys could not be loaded from https://idp.example/jwks: {name}" for name in ("OSError", "ValueError", "ValueError")]
 
 
 @pytest.mark.parametrize("change", [
