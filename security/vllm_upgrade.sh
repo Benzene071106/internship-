@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 export PIP_USER=0
 stop() { echo "STOP: $*" >&2; exit 1; }
 [[ ! -e $new ]] || stop "$new exists already"
-ours='scripts/(after_j9|j9_after_fill|fill_cells)\.sh|security/dgx_check\.sh|security_last\.sh|stress\.(security|scorecard)_gpu|b200[./]f1_clean_sweep'
+ours='scripts/(after_j9|j9_after_fill|fill_cells|holiday)\.sh|holiday_slot\.sh|security/dgx_check\.sh|security_last\.sh|stress\.(security|scorecard)_gpu|b200[./]f1_clean_sweep'
 ! pgrep -f "$ours" > /dev/null || stop "one of our DGX jobs is running or waiting"
 driver=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1) || stop "nvidia-smi does not answer"
 echo "driver $driver"

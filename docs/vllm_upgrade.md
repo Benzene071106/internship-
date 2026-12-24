@@ -16,7 +16,7 @@ vLLM 0.33.0 and later need CUDA 13, and that normally needs driver 580. NVIDIA's
 
 ## Steps
 
-Start only when no GPU test is running or waiting, and nobody else needs the GPU.
+Start only when no GPU test is running or waiting, the holiday tests and the worst-case test of 27 December included, and nobody else needs the GPU.
 
 **1. Install into a new environment.** `~/venvs/ops` stays as it is. This downloads about 4 GB and needs about 10 GB of disk.
 
