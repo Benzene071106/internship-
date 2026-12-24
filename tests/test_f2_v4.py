@@ -50,8 +50,19 @@ def test_judge_answers_borderline_when_the_target_is_inside_the_range():
 def test_safe_change_passes_only_after_the_gpu_test(tmp_path):
     waiting = evaluate(tmp_path, config={"status": "CANDIDATE"})
     assert waiting["verdict"] == "UNKNOWN" and "GPU test" in waiting["reason"]
-    assert evaluate(tmp_path, config={"status": "PASS"})["verdict"] == "PASS"
+    assert evaluate(tmp_path, load={"rate_per_s": 2.49})["verdict"] == "PASS" and CONFIG["status"] == "PASS"
+    assert evaluate(tmp_path, load={"rate_per_s": 2.49}, config={"status": "CANDIDATE"})["verdict"] == "UNKNOWN"
     assert evaluate(tmp_path, config={"status": "FAIL"})["verdict"] == "BLOCK"
+
+
+def test_fixed_clients_pass_only_where_a_gpu_test_covers_them(tmp_path):
+    light = evaluate(tmp_path)
+    assert all(c["verdict"] == "PASS" for c in light["checks"].values())
+    assert light["verdict"] == "UNKNOWN" and "no GPU test covers fixed clients below half" in light["reason"]
+    assert v4.not_gpu_tested(0.75, {"ttft": 20.0}, False) is None
+    assert "inter-token" in v4.not_gpu_tested(0.75, {"ttft": 20.0, "itl": 0.5}, False)
+    assert v4.not_gpu_tested(0.1, {"ttft": 3.0, "itl": 0.05}, True) is None
+    assert evaluate(tmp_path, (1024, 256), 400)["verdict"] == "RISKY"  # a warning is never withheld
 
 
 def test_shape_never_measured_gets_an_answer_and_a_safe_alternative(tmp_path):
@@ -59,7 +70,8 @@ def test_shape_never_measured_gets_an_answer_and_a_safe_alternative(tmp_path):
     assert result["verdict"] == "RISKY" and "TTFT" in result["reason"]
     safe = result["highest_safe_load"]
     assert 0 < safe < 400
-    assert evaluate(tmp_path, (1024, 256), safe, config={"status": "PASS"})["verdict"] == "PASS"
+    below = evaluate(tmp_path, (1024, 256), safe)
+    assert all(c["verdict"] == "PASS" for c in below["checks"].values())
 
 
 def test_token_latency_alone_can_fail_a_change(tmp_path):
