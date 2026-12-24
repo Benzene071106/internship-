@@ -7,6 +7,7 @@ Plan, predictions and pass marks: docs/evidence/f4_trouble_prereg.md. J3 replays
   python -m forecast.trouble --base URL --model NAME --pid PID --vllm-log FILE --out DIR    # DGX, about 70 minutes
   python -m forecast.trouble --score DIR                                             # once
 
+A stopped measurement goes on with the missing episodes if --resume is added.
 It pauses and resumes only the server with that PID. If it is killed itself, a second process resumes the server.
 """
 from __future__ import annotations
@@ -30,6 +31,7 @@ import numpy as np
 
 from forecast import core, j3, simulated
 from forecast.burst import RIGHT, SECONDS_PER_TOKEN, ordered, unread
+from scripts.gpu_parts import missing, part, require_idle_gpu
 
 SECONDS, TARGET_S = 300.0, 3.0
 STALL_AT, STALL_S = 120.0, 90.0
@@ -47,6 +49,7 @@ REHEARSED = (8, 10)
 USEFUL_S, SOON_S = 30.0, 120.0
 MIN_BREACHES, WARNED, FAILED = 4, 0.8, 0.01
 MIN_FLAGS = 50
+FOLDER = "episode-{:02d}"
 
 
 def requests(number: int) -> list[tuple[float, int, int]]:
@@ -169,8 +172,10 @@ def paused(pid: int, longest: float):
         helper.wait()
 
 
-async def measure(base: str, model: str, pid: int, out: Path, numbers: list[int], scale: float = 1.0) -> None:
-    """Every request at its time, whatever the server does. `scale` below 1 shortens everything for a rehearsal."""
+async def measure(base: str, model: str, pid: int, out: Path, numbers: list[int], scale: float = 1.0, check_gpu: bool = True) -> None:
+    """The episodes that `out` does not have yet. Every request goes out at its time, whatever the server does.
+
+    `scale` below 1 shortens everything for a rehearsal."""
     import aiohttp
     from b200.loadtest import GAUGE, fetch_metrics, scalar
     clock, tick = time.perf_counter, core.TICK_S * scale
@@ -222,39 +227,47 @@ async def measure(base: str, model: str, pid: int, out: Path, numbers: list[int]
         for _ in range(300):
             values = await gauges(session)
             if values["running"] == values["waiting"] == 0:
+                if check_gpu:
+                    await require_idle_gpu()
                 return
             await asyncio.sleep(1)
         raise RuntimeError("the server did not become idle within five minutes")
 
+    async def episode(session, number, folder):
+        with (folder / "requests.jsonl").open("w", encoding="utf-8") as sent, (folder / "scrapes.jsonl").open("w", encoding="utf-8") as seen:
+            start = clock() + 0.2
+            tasks = [asyncio.create_task(send(session, number, index, row, start, sent)) for index, row in enumerate(requests(number))]
+            try:
+                await asyncio.gather(watch(session, number, start, seen), *([stall(start)] if EPISODES[number][0] == "stall" else []))
+                await asyncio.sleep(AFTER_S * scale)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+
     limits = {"timeout": aiohttp.ClientTimeout(total=900), "connector": aiohttp.TCPConnector(limit=0)}
-    with (out / "requests.jsonl").open("w", encoding="utf-8") as sent, (out / "scrapes.jsonl").open("w", encoding="utf-8") as seen:
-        async with aiohttp.ClientSession(**limits) as session:
-            for number in numbers:
-                await idle(session)
-                start = clock() + 0.2
-                tasks = [asyncio.create_task(send(session, number, index, row, start, sent)) for index, row in enumerate(requests(number))]
-                try:
-                    await asyncio.gather(watch(session, number, start, seen), *([stall(start)] if EPISODES[number][0] == "stall" else []))
-                    await asyncio.sleep(AFTER_S * scale)
-                finally:
-                    for task in tasks:
-                        task.cancel()
-                    await asyncio.gather(*tasks, return_exceptions=True)
-                sent.flush()
+    left = missing(out, [FOLDER.format(number) for number in numbers])
+    async with aiohttp.ClientSession(**limits) as session:
+        await idle(session)
+        for number in numbers:
+            if FOLDER.format(number) in left:
+                with part(out, FOLDER.format(number)) as folder:
+                    await episode(session, number, folder)
+                    await idle(session)  # An episode does not count if the server died in it or somebody else came.
                 print(f"episode {number}: {EPISODES[number][0]} done", flush=True)
 
 
 def load(out: Path) -> dict[int, World]:
-    sizes: dict[int, list] = {}
-    for line in (out / "requests.jsonl").read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
-        sizes.setdefault(row["episode"], []).append(row)
-    worlds = {number: World(world.series, world.arrival, world.ttft, np.array([row["prompt"] for row in sizes[number]], float))
-              for number, world in zip(sorted(sizes), j3.load(out))}
-    for number, rows in sizes.items():
+    worlds, everything = {}, []
+    for number in range(len(EPISODES)):
+        if not (folder := out / FOLDER.format(number)).exists():
+            continue
+        rows = [json.loads(line) for line in (folder / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
         if len(rows) != len(requests(number)):
             raise ValueError(f"requests are missing in episode {number}: nothing is scored")
-    everything = [row for rows in sizes.values() for row in rows]
+        (world,) = j3.load(folder)
+        worlds[number] = World(world.series, world.arrival, world.ttft, np.array([row["prompt"] for row in rows], float))
+        everything += rows
     if (failed := sum(row["error"] not in (None, "cut") for row in everything)) > FAILED * len(everything):
         raise ValueError(f"INVALID: {failed} of {len(everything)} requests failed")
     for number, world in worlds.items():
@@ -296,7 +309,7 @@ async def rehearse(out: Path, scale: float = 0.1) -> None:
                 raise RuntimeError("the stand-in did not start")
             await asyncio.sleep(0.1)
         lines = ready.read_text(encoding="utf-8").splitlines()
-        await measure(lines[0], "stand-in", int(lines[2]), out, list(REHEARSED), scale)
+        await measure(lines[0], "stand-in", int(lines[2]), out, list(REHEARSED), scale, check_gpu=False)
     finally:
         server.terminate()
         server.wait()
@@ -313,6 +326,7 @@ def main(argv=None) -> int:
     parser.add_argument("--pid", type=int)
     parser.add_argument("--vllm-log", type=Path, help="not used here; the runner starts every test in the same way")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--resume", action="store_true", help="go on with the episodes that a stopped start did not finish")
     args = parser.parse_args(argv)
     if args.plan:
         rows = [judge(EPISODES[number][0], predict(number)) for number in range(len(EPISODES))]
@@ -331,6 +345,8 @@ def main(argv=None) -> int:
         return 0
     if args.out is None or args.base and (args.pid is None or urlsplit(args.base).hostname not in ("127.0.0.1", "localhost")):
         parser.error("--out is needed, and with --base also --pid and an address on this machine")
+    if not args.resume and any(args.out.glob("*/times.json")):
+        parser.error(f"{args.out} holds episodes of an earlier start: use --resume, or a new folder")
     args.out.mkdir(parents=True, exist_ok=True)
     asyncio.run(interruptible(rehearse(args.out) if args.rehearse else measure(args.base.rstrip("/"), args.model, args.pid, args.out, order())))
     (args.out / "result.json").write_text(json.dumps({"source": "REHEARSAL, not a GPU" if args.rehearse else "vLLM", "complete": True}) + "\n",

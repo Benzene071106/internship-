@@ -15,6 +15,14 @@ Written 24 December 2026, before the run and before J3 has a result. Predictions
 
 The KV cache is read every 5 s, like the live server reads it. The live rule (`forecast.core.Watcher`) decides.
 
+**If the run is stopped** (added 24 December 2026, before any start): it goes on with the episodes that are missing, on a new start of the same server. Every episode begins on an idle server, so it does not matter which start it comes from. An episode is measured again from its beginning if
+
+- a stop, a visitor or a crash cut it off,
+- the runner noted a visitor in it or in the minute after it,
+- or the GPU was not idle right after it, while our own server had nothing to do.
+
+Time and GPU decide this, never a result. The number of starts is reported with the result, and the folder keeps the log of every start.
+
 ## Pass marks
 
 A warning is right if TTFT p95 breaks 3 s, or the cache is at least 95% full, within two minutes. Otherwise it is false.
@@ -60,5 +68,7 @@ On simulated servers 20% slower, 15% faster and with 10% less cache, the slow-ri
 python3 -m forecast.trouble --base URL --model NAME --pid PID --vllm-log FILE --out DIR
 python3 -m forecast.trouble --score DIR      # afterwards, once
 ```
+
+With `--resume` it goes on where a stopped start ended. Without it, a folder that already has episodes is refused.
 
 `PID` must be our own server. It is resumed when the test ends or is stopped with `kill`. If the test is killed with `kill -9`, a helper process resumes it at most 2 minutes after the pause began. `DIR/result.json` appears only when the measurement is complete, and holds no result.

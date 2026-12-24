@@ -13,6 +13,14 @@ Written 24 December 2026, before the run and before J6 has a result. Predictions
 
 The prompts are English text from the Python manual. Prompt sizes in the plan are characters divided by four. The real sizes are in the log, and the ratio is reported.
 
+**If the run is stopped** (added 24 December 2026, before any start): it goes on with the bursts that are missing, on a new start of the same server. A burst always has both of its Gateways on the same start. It is sent again, through both, if
+
+- a stop, a visitor or a crash cut it off,
+- the runner noted a visitor in it or in the minute after it,
+- or the GPU was not idle right after it, while our own server had nothing to do.
+
+Time and GPU decide this, never a result. The number of starts is reported with the result, and the folder keeps the log of every start.
+
 ## Pass marks
 
 The target is a first token within 3 s. TTFT is taken from the Gateway's log.
@@ -47,4 +55,6 @@ python3 -m scripts.late_probe --base URL --model NAME --pid PID --vllm-log FILE 
 python3 -m scripts.late_probe --score DIR      # afterwards, once
 ```
 
-It starts two Gateways of its own on free local ports and stops them. `DIR/result.json` appears only when the measurement is complete, and holds no result.
+With `--resume` it goes on where a stopped start ended. Without it, a folder that already has bursts is refused.
+
+For every burst it starts two Gateways of its own on free local ports and stops them. `DIR/result.json` appears only when the measurement is complete, and holds no result.

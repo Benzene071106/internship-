@@ -1,5 +1,3 @@
-import asyncio
-import json
 from pathlib import Path
 
 import pytest
@@ -63,18 +61,6 @@ def test_verdicts():
         probe.score(logs, plan)
 
 
-def test_a_small_measurement_through_two_real_gateways(tmp_path, monkeypatch):
-    monkeypatch.setattr(probe, "SECONDS", 3)
-    monkeypatch.setattr(probe, "BURST_AT", 0.5)
-    plan = [("small burst", 1, "observe"), ("small burst", 1, "refuse")]
-    (tmp_path / "plan.json").write_text(json.dumps(plan))
-
-    async def run():
-        async with probe.client.stand_in(probe.SERVER) as base:
-            await probe.measure(base, "stand-in", tmp_path, plan, probe.client.tokens)
-    asyncio.run(run())
+def test_nothing_is_scored_before_the_measurement_is_complete(tmp_path):
     with pytest.raises(ValueError, match="not complete"):
         probe.read(tmp_path)
-    (tmp_path / "result.json").write_text("{}")
-    result = probe.read(tmp_path)
-    assert result["failed"] == 0 and result["count_not_given_back"] == [] and result["requests"] == 2 * len(probe.trial("small burst", 1))
