@@ -59,7 +59,6 @@ def test_refuses_what_is_not_the_whole_plan(sweep):
     write, cells = sweep
     first = next(iter(cells))
     for changes in ({"status": "INCOMPLETE"}, {"reason": "interrupted"}, {"settings": {"tier": "F"}},
-                    {"cells": {**cells, first: {**cells[first], "status": "invalid"}}},
                     {"cells": {key: cell for key, cell in cells.items() if key != first}}):
         with pytest.raises(ValueError, match="nothing is scored"):
             scorer.score(write(**changes))
@@ -69,11 +68,24 @@ def test_refuses_what_is_not_the_whole_plan(sweep):
         scorer.score(folder)
 
 
-def test_the_plan_of_j9_is_the_one_in_its_document():
-    text = (scorer.ROOT / "docs/evidence/f1_j9_prereg.md").read_text(encoding="utf-8")
-    planned = scorer.predictions("H", scorer.CLEAN_KV_TOKENS)
+@pytest.mark.parametrize(("tier", "document"), [("H", "f1_j9_prereg.md"), ("J", "f1_holiday_prereg.md")])
+def test_the_document_holds_the_predictions(tier, document):
+    text = (scorer.ROOT / "docs/evidence" / document).read_text(encoding="utf-8")
+    planned = scorer.predictions(tier, scorer.CLEAN_KV_TOKENS)
     assert all(scorer.table_row(row) in text for row in planned)
     exact = [{**row, "actual_p95_s": row["simulated_p95_s"]} for row in planned]
-    assert scorer.verdict("H", exact)["simulator"] == "PASS"
+    assert scorer.verdict(tier, exact)["simulator"] == "PASS"
     slow = [{**row, "actual_p95_s": 1.3 * row["simulated_p95_s"]} for row in planned]
-    assert scorer.verdict("H", slow)["simulator"] == "FAIL"
+    assert scorer.verdict(tier, slow)["simulator"] == "FAIL"
+
+
+def test_a_cell_that_failed_by_itself_is_a_miss_on_the_holiday_sweep_and_stops_j9(sweep):
+    write, cells = sweep
+    first = next(iter(cells))
+    failed = {**cells, first: {"status": "invalid"}}
+    result = scorer.score(write(cells=failed))
+    assert result["groups"]["random"]["inside"] == 53 and result["groups"]["random"]["above"] == 1
+    with pytest.raises(ValueError, match="nothing is scored"):
+        scorer.score(write(cells=failed, settings={"tier": "H"}))
+    with pytest.raises((ValueError, KeyError)):
+        scorer.score(write(cells={**cells, first: {"status": "pending"}}))

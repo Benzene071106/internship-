@@ -9,6 +9,7 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 import csv
 import json
+import math
 from pathlib import Path
 from statistics import median
 import sys
@@ -68,17 +69,20 @@ def score(sweep):
     manifest = json.loads((sweep / "f1_grid_manifest.json").read_text(encoding="utf-8"))
     tier, recorded = manifest["settings"]["tier"], manifest["cells"]
     if (tier not in CELLS or manifest["status"] != "COMPLETE" or "reason" in manifest
-            or any(cell["status"] != "complete" for cell in recorded.values())):
+            or tier == "H" and any(cell["status"] != "complete" for cell in recorded.values())):
         raise ValueError("needs a COMPLETE tier H or tier J sweep: nothing is scored")
     require_alone(sweep)
     rows = predictions(tier, manifest["kv_cache_tokens"])
     if {row["key"] for row in rows} != set(recorded):
         raise ValueError("the measured cells are not those of the plan: nothing is scored")
     for row in rows:
+        if recorded[row["key"]]["status"] in ("invalid", "incomplete"):  # Tier J: it failed by itself, which counts as a miss.
+            row["actual_p95_s"] = math.inf
+            continue
         with (sweep / recorded[row["key"]]["point"]).open(encoding="utf-8-sig", newline="") as file:
             point, = csv.DictReader(file)
         row["actual_p95_s"] = float(point["ttft_p95_s_client"])
-        if point["valid"] != "True" or not 0 < row["actual_p95_s"] < float("inf"):
+        if point["valid"] != "True" or not 0 < row["actual_p95_s"] < math.inf:
             raise ValueError(f"{row['key']}: invalid cell: nothing is scored")
     return verdict(tier, rows)
 

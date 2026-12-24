@@ -15,7 +15,7 @@ F1 v2's band passed [J7 and J8](f1_sim_prereg.md) exactly at the limit: 21 of 25
 
 The two verdicts are separate, and F2 v4's verdict does not depend on them.
 
-**The band's test here is weak, and a pass must be reported that way.** A band that really holds 80% of cells passes 10 of 12 more than half the time (56%). One that holds 90% passes 89% of the time. In 7 of the 12 cells the upper end is more than 4 times the lower end, so they are easy to hit. The scorer shows the narrow ones apart. A larger sweep in the college holiday (job j11) is meant to decide with more cells.
+**The band's test here is weak, and a pass must be reported that way.** A band that really holds 80% of cells passes 10 of 12 more than half the time (56%). One that holds 90% passes 89% of the time. In 7 of the 12 cells the upper end is more than 4 times the lower end, so they are easy to hit. The scorer shows the narrow ones apart. The [holiday sweep](f1_holiday_prereg.md) is meant to decide with more cells.
 
 ## How the numbers are made
 
