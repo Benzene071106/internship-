@@ -13,11 +13,13 @@ x-python: &python
 services:
   gateway:
     <<: *python
-    command: ["python", "-m", "gateway", "--config", "/repo/monitoring/deploy/gateway.yaml", "--host", "0.0.0.0"]
+    command: ["python", "-m", "gateway", "--config", "${OPS_DEPLOY_GATEWAY_CONFIG:-/repo/monitoring/deploy/gateway.yaml}", "--host", "0.0.0.0"]
     environment:
       OPS_AUDIT_LOG: /var/lib/gateway/audit.jsonl
       # vLLM's own key. Put it in OPS_DEPLOY_TENANTS_DIR and export OPS_API_KEY_FILE=/run/gateway-keys/<file>.
       OPS_API_KEY_FILE:
+      # Bundle with your identity provider's private CA, as a path in the container. Leave unset for a public one.
+      SSL_CERT_FILE: ${OPS_DEPLOY_GATEWAY_CA:-/etc/ssl/certs/ca-certificates.crt}
     volumes:
       - ../..:/repo:ro
       - gateway-state:/var/lib/gateway
@@ -34,6 +36,11 @@ services:
       CONSOLE_HOST: 0.0.0.0
       PROM_URL: http://host.docker.internal:9090
       OPS_CONSOLE_KEYS_FILE: /run/console-keys/keys
+      # Single sign-on: put the file of docs/oidc.md in OPS_DEPLOY_CONSOLE_KEYS_DIR and export its path in the container,
+      # for example OPS_CONSOLE_OIDC_FILE=/run/console-keys/oidc.yaml.
+      OPS_CONSOLE_OIDC_FILE:
+      OPS_CONSOLE_OIDC_CLIENT_SECRET_FILE:
+      SSL_CERT_FILE: ${OPS_DEPLOY_CONSOLE_CA:-/etc/ssl/certs/ca-certificates.crt}
       OPS_AUDIT_LOG: /var/lib/console/audit.jsonl
       CONSOLE_AUDIT: /var/lib/console/verdicts.sqlite
     volumes:

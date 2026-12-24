@@ -1,6 +1,7 @@
 """OIDC bearer JWT verification shared by the Gateway and the Console."""
 import asyncio
 import json
+import logging
 from pathlib import Path
 from time import monotonic
 from urllib.parse import urlsplit
@@ -113,8 +114,10 @@ class Oidc:
                 self.refreshed = now
                 try:
                     self.keys, self.loaded = parse_jwks(await self.fetch(self.jwks_uri)), now
-                except (OSError, ValueError, RecursionError, asyncio.TimeoutError, aiohttp.ClientError):
-                    pass  # Keep serving the previous keys; exp is still enforced.
+                except (OSError, ValueError, RecursionError, asyncio.TimeoutError, aiohttp.ClientError) as error:
+                    # Keep serving the previous keys; exp is still enforced. Without any, every token gets a 401.
+                    logging.getLogger(__name__).warning("OIDC signing keys could not be loaded from %s: %s",
+                                                        self.jwks_uri, type(error).__name__)
             return self.keys.get(kid)
 
     async def verify(self, token):

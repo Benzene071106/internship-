@@ -62,17 +62,20 @@ def serve(port):
             state["asked"] += len(prompt)
             state["hits"] += len(prompt) if key in cached else 0
             cached.add(key)
-            chat, each = "messages" in body, (body.get("stream_options") or {}).get("continuous_usage_stats")
-            for made in range(1, body.get("max_tokens", 16) + 1):
+            chat = "messages" in body
+            cap = (body.get("max_completion_tokens") or body.get("max_tokens") or 1000) if chat else body.get("max_tokens", 16)
+            answers = body.get("n", 1) * (len(prompt) if prompt and isinstance(prompt[0], (list, str)) and isinstance(prompt, list) else 1)
+            each = (body.get("stream_options") or {}).get("continuous_usage_stats")
+            for made in range(1, cap + 1):
                 await step(request.app)
-                for index in range(body.get("n", 1)):
+                for index in range(answers):
                     state["tokens"] += 1
                     event = {"choices": [{"index": index, **({"delta": {"content": "x"}} if chat else {"text": "x"})}]}
                     if each:
                         event["usage"] = {"prompt_tokens": 8, "completion_tokens": made}
                     await response.write(b"data: %s\n\n" % json.dumps(event).encode())
             await response.write(b'data: {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":%d}}\n\ndata: [DONE]\n\n'
-                                 % body.get("max_tokens", 16))
+                                 % (cap * answers))
             return response
         finally:
             state["running"] -= 1

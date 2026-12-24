@@ -65,13 +65,13 @@ def realm():
 
 
 @asynccontextmanager
-async def keycloak(home):
+async def keycloak(home, options=("--http-port=18080",)):
     folder = home / "data" / "import"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "ops-realm.json").write_text(json.dumps(realm()), encoding="utf-8")
     shutil.rmtree(home / "data" / "h2", ignore_errors=True)
     with tempfile.TemporaryFile() as log:
-        process = subprocess.Popen([home / "bin" / "kc.sh", "start-dev", "--http-port=18080", "--import-realm"],
+        process = subprocess.Popen([home / "bin" / "kc.sh", "start-dev", "--import-realm", *options],
                                    stdout=log, stderr=subprocess.STDOUT)
         try:
             async with aiohttp.ClientSession() as client:

@@ -8,7 +8,7 @@ fair_queue:
   weights: {interactive: 2}     # optional; every other team has weight 1
 ```
 
-vLLM reads prompts in order of arrival, so one team's burst makes everyone wait. With this setting, at most `max_pending_tokens` prompt tokens are at vLLM without a first token. Other requests wait in the Gateway, one line per team, and the team that has had the least service for its weight goes next. Service is the prompt plus the largest output the request may produce, over all its parallel completions. Nothing is rejected or dropped. A request that waits longer than `timeout_s` gets a 504.
+vLLM reads prompts in order of arrival, so one team's burst makes everyone wait. With this setting, at most `max_pending_tokens` prompt tokens are at vLLM without a first token. Other requests wait in the Gateway, one line per team, and the team that has had the least service for its weight goes next. The prompt counts `messages`, `tools` and `documents`. Set `default_max_tokens` as well: a chat without a cap otherwise counts as 1 output token. Service is the prompt plus the largest output the request may produce, over all its parallel completions. Nothing is rejected or dropped. A request that waits longer than `timeout_s` gets a 504.
 
 The metric `gateway_fair_queue_waiting` shows who is waiting, and the request log gets `queued_s`. TTFT includes the wait.
 

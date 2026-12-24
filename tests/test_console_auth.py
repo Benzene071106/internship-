@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import os
 from secrets import token_urlsafe
@@ -11,6 +12,7 @@ from aiohttp import web
 from prometheus_client.parser import text_string_to_metric_families
 import pytest
 
+import console.auth as console_auth
 import console.server as console
 from tests.test_gateway import serve
 
@@ -150,6 +152,9 @@ def test_key_command_writes_only_the_digest(tmp_path, monkeypatch):
     for tenant in ("two words", "", " alpha", "tab\t"):
         assert command("viewer", "--tenant", tenant).returncode == 2
     assert command("root").returncode == 2
+    assert command("viewer", "--days", "0").returncode == 2
+    line = command("viewer", "--days", "90").stdout.splitlines()[1].removeprefix("Key file line: ")
+    assert 89 < (datetime.fromisoformat(line.split()[3]) - datetime.now(timezone.utc)).total_seconds() / 86400 <= 90
     monkeypatch.setenv("OPS_CONSOLE_KEYS_FILE", str(path))
 
     async def run():
@@ -158,6 +163,43 @@ def test_key_command_writes_only_the_digest(tmp_path, monkeypatch):
                 async with client.get(url + "/", headers=authorization(key)) as reply:
                     assert reply.status == 200
     asyncio.run(run())
+
+
+def test_keys_and_their_sessions_expire(config, monkeypatch):
+    keys, path = config
+    clock, steps = console_auth.time, [0]
+    monkeypatch.setattr(console_auth, "time", lambda: clock() + steps[0])
+    now = datetime.now(timezone.utc)
+    short, old = token_urlsafe(), token_urlsafe()
+    with path.open("a", encoding="utf-8") as stream:
+        for key, end in ((short, now + timedelta(minutes=5)), (old, now - timedelta(seconds=1))):
+            stream.write(key_line("viewer", "-", key).rstrip() + f" {end.isoformat()}\n")
+
+    async def run():
+        async with serve(console.create_app()) as url, aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as client:
+            async def status(headers):
+                async with client.get(url + "/", headers=headers) as reply:
+                    return reply.status
+            assert await status(authorization(short)) == 200 and await status(authorization(old)) == 401
+            async with client.post(url + "/login", json={"key": old}) as reply:
+                assert reply.status == 401
+            async with client.post(url + "/login", json={"key": short}) as reply:
+                cookie = reply.cookies["__Host-console_session"]
+            assert 290 <= int(cookie["max-age"]) <= 300
+            session = {"Cookie": f"__Host-console_session={cookie.value}"}
+            assert await status(session) == 200
+            steps[0] = 301
+            assert await status(authorization(short)) == 401 and await status(session) == 401
+            assert await status(authorization(keys["viewer"])) == 200
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("end", ["2027-01-01", "2027-01-01T00:00:00", "never"])
+def test_a_key_line_needs_a_full_expiry_time(config, end):
+    _, path = config
+    path.write_text(key_line("viewer", "-", "x").rstrip() + f" {end}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Cannot load Console keys file"):
+        console.create_app()
 
 
 def test_tenant_responses_do_not_leak_other_tenant(config, monkeypatch):

@@ -8,6 +8,17 @@ Point `OPS_DEPLOY_TENANTS_DIR` at a private directory outside the checkout. Give
 
 Point `OPS_DEPLOY_CONSOLE_KEYS_DIR` at another private directory that UID 10001 can read, and create its `keys` file with `python -m console.keys new operator --file "$OPS_DEPLOY_CONSOLE_KEYS_DIR/keys"`. The command prints the key once and stores only its digest. It creates the file with mode 600, so grant UID 10001 read access. The Console container does not start without this file.
 
+To turn on [single sign-on](../../docs/oidc.md), set these variables before `docker compose up`. Paths are inside the containers.
+
+| Variable | Value |
+|---|---|
+| `OPS_CONSOLE_OIDC_FILE` | `/run/console-keys/oidc.yaml`, a file you put in `OPS_DEPLOY_CONSOLE_KEYS_DIR`. Its `redirect_uri` is `https://localhost:18443/login/oidc/callback` |
+| `OPS_CONSOLE_OIDC_CLIENT_SECRET_FILE` | Only for a confidential client, for example `/run/console-keys/client-secret` |
+| `OPS_DEPLOY_GATEWAY_CONFIG` | `/run/gateway-keys/gateway.yaml`, a copy of [gateway.yaml](gateway.yaml) in `OPS_DEPLOY_TENANTS_DIR` with an `oidc` block. Write its `slos_path` as `/repo/configs/slos.yaml` |
+| `OPS_DEPLOY_GATEWAY_CA`, `OPS_DEPLOY_CONSOLE_CA` | Only if the provider's certificate comes from a private CA: `/run/gateway-keys/ca.crt` and `/run/console-keys/ca.crt` |
+
+`python tests/deploy_login_check.py <keycloak folder>` checks all of this with a local Keycloak.
+
 The CPU mock demo keeps its separate auth-off config for the gateway. Its Console makes a new operator key on every start. Read it with `docker compose -f monitoring/demo/compose.yml logs console`, then sign in at <http://localhost:13001/login>. The TLS deployment expects vLLM and Prometheus on the Docker host, with only its internal gateway inference routes proxied to clients. To collect the reload-failure alert, attach a Prometheus instance to the deployment network, scrape `gateway:8001/metrics`, and load [availability.yml](../rules/availability.yml). Gateway metrics are outside the proxy allowlist.
 
 From the repository root, validate the resolved config with `docker compose -f monitoring/deploy/compose.yml config --quiet` and start with `docker compose -f monitoring/deploy/compose.yml up --build`. Open `https://localhost:18443/`. The Python demo services run as UID 10001 with read-only roots and writable temporary or log mounts. Fresh demo log volumes inherit the image's volume-directory ownership. Existing root-owned demo log volumes need an ownership migration before reuse. Third-party observability images in the separate demo retain their vendor settings.

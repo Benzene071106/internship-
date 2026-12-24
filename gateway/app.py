@@ -63,7 +63,7 @@ class Config:
     log_keep_days: int | None = None  # With a number: one file per UTC day, deleted after this many days.
     digest: str = "unknown"  # Of the configuration, SLO and policy files. Tenant keys are left out.
     max_output_tokens: dict[str, int] = field(default_factory=dict)  # Longest answer a tenant may ask for.
-    default_max_tokens: int | None = None  # For tenants with a token limit, when a request sets no cap itself.
+    default_max_tokens: int | None = None  # For tenants with a token limit or a fair queue, when a request sets no cap itself.
     isolate_prefix_cache: bool = True  # With auth: required, one cache salt for each tenant.
     fair_queue: tuple | None = None  # (max_pending_tokens, weights)
 
@@ -499,7 +499,7 @@ class Gateway:
             ceiling = self.config.max_output_tokens.get(group)
             if ceiling and most and most > ceiling:
                 return error(400, f"max_tokens may be at most {ceiling}")
-            if not most and (fallback := min(filter(None, (ceiling, metered and self.config.default_max_tokens)), default=None)):
+            if not most and (fallback := min(filter(None, (ceiling, (metered or self.turnstile) and self.config.default_max_tokens)), default=None)):
                 most = body["max_tokens"] = fallback
             requested_max = most if "max_tokens" in body or "max_completion_tokens" in body else None
             cap = parallel * (most if most and most > 0 else 1)

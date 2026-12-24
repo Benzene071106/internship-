@@ -15,7 +15,7 @@ from aiohttp import web
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, generate_latest
 
 from audit.trail import AuditTrail
-from gateway.auth import bearer, match_credential
+from gateway.auth import bearer, match_credential, timestamp
 from console.sso import PENDING_SECONDS, Sso
 from gateway.oidc import OidcError, looks_like_jwt
 
@@ -38,6 +38,7 @@ class Key:
     role: str
     tenant: str | None
     digest: bytes = field(repr=False)
+    expires: float | None = None
 
     @property
     def actor(self):
@@ -58,13 +59,15 @@ def read_keys(path):
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
-            role, tenant, digest = line.split()
+            role, tenant, digest, *end = line.split()
+            if len(end) > 1:
+                raise ValueError
             if role not in ROLES or not tenant.isprintable() or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
                 raise ValueError
             value = bytes.fromhex(digest)
             if value in keys:
                 raise ValueError
-            keys[value] = Key(role, None if tenant == "-" else tenant, value)
+            keys[value] = Key(role, None if tenant == "-" else tenant, value, timestamp(*end) if end else None)
     except (OSError, ValueError):
         raise ValueError("Cannot load Console keys file") from None
     return keys
@@ -129,7 +132,8 @@ class ConsoleAuth:
         token = bearer(headers)
         if token:
             key, _ = match_credential(self.keys.values(), token)
-            return key
+            if key and (key.expires is None or time() < key.expires):
+                return key
         return None
 
     async def authenticate(self, headers):
@@ -169,9 +173,10 @@ class ConsoleAuth:
         key = self.api_key([f"Bearer {value}"])
         if key is None:
             await self.reject("invalid")
+        seconds = SESSION_SECONDS if key.expires is None else min(SESSION_SECONDS, max(1, key.expires - time()))
         response = web.Response()
         response.content_type = "application/json"
-        response.text = json.dumps({"csrf_token": await self.open_session(response, key, SESSION_SECONDS)})
+        response.text = json.dumps({"csrf_token": await self.open_session(response, key, seconds)})
         return response
 
     async def open_session(self, response, key, seconds, sso=False):
@@ -240,7 +245,7 @@ class ConsoleAuth:
             key = await self.authenticate(headers)
         elif sid:
             session = self.sessions.get(sid)
-            if session and session.expires <= monotonic():
+            if session and (session.expires <= monotonic() or (session.key.expires or time() + 1) <= time()):
                 self.sessions.pop(sid, None)
                 session = None
             key = session.key if session else None

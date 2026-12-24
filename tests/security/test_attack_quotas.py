@@ -176,6 +176,51 @@ def test_only_a_probe_key_may_mark_probes(gateway, vault):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("path, body", [
+    (CHAT, {"messages": [{"role": "user", "content": "x"}], "tools": [{"function": {"description": "x" * 4000}}]}),
+    (CHAT, {"messages": [{"role": "user", "content": "x"}], "documents": [{"text": "x" * 4000}]}),
+    (PATHS[0], {"prompt": [1] * 1000 + [True]}), (PATHS[0], {"prompt": [[1] * 1000 + [5.0]]})])
+def test_a_prompt_cannot_hide_its_size(gateway, tmp_path, path, body):
+    """Quota: moving a long prompt to a field, or a spelling, that vLLM reads and the Gateway does not count."""
+    async def run():
+        async with gateway(**policy(tmp_path, "tokens_per_minute: {alpha: 500}")) as (client, url, keys, upstream, _):
+            upstream.gate = asyncio.Event()
+            first = asyncio.create_task(post(client, url, bearer(keys["alpha"]), {"max_tokens": 1, **body}, path))
+            await asyncio.wait_for(upstream.arrived.wait(), 5)
+            second = await post(client, url, bearer(keys["alpha"]))
+            upstream.gate.set()
+            assert (await first)[0] == 200 and second[0] == 429
+    asyncio.run(run())
+
+
+def test_an_endless_answer_does_not_pass_as_short_in_the_fair_queue(gateway):
+    """Queue: a chat without max_tokens would count as one token of service and go before honest requests."""
+    async def run():
+        async with gateway(default_max_tokens=70, fair_queue={"max_pending_tokens": 100}) as (client, url, keys, upstream, _):
+            assert (await post(client, url, bearer(keys["alpha"]), {"model": "m"}, CHAT))[0] == 200
+            assert upstream.bodies[0]["max_tokens"] == 70
+    asyncio.run(run())
+
+
+def test_hanging_up_in_the_fair_queue_blocks_nobody(gateway):
+    """Queue: joining the line many times and hanging up, to leave places taken that are never given back."""
+    async def run():
+        async with gateway(fair_queue={"max_pending_tokens": 10}) as (client, url, keys, upstream, _):
+            upstream.gate = asyncio.Event()
+            first = asyncio.create_task(post(client, url, bearer(keys["alpha"]), {"prompt": [1] * 10}))
+            await asyncio.wait_for(upstream.arrived.wait(), 5)
+            waiting = [asyncio.create_task(post(client, url, bearer(keys["alpha"]), {"prompt": [1] * 10})) for _ in range(50)]
+            await asyncio.sleep(0.2)
+            for task in (first, *waiting):
+                task.cancel()
+            await asyncio.gather(first, *waiting, return_exceptions=True)
+            upstream.gate.set()
+            assert (await asyncio.wait_for(post(client, url, bearer(keys["beta"]), {"prompt": [1] * 10}), 5))[0] == 200
+            async with client.get(url + "/metrics") as reply:
+                assert 'gateway_fair_queue_waiting{group="alpha"} 0.0' in await reply.text()
+    asyncio.run(run())
+
+
 # Request log and metrics
 
 def test_client_text_in_the_request_log_is_bounded(gateway):
