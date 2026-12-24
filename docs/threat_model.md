@@ -33,14 +33,16 @@ Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, P
 | | Exhaust the Gateway | Body and header limits; bounded metrics and audit records; the proxy drops slow headers after 10 s and allows 100 requests at once per address. Tested. | Idle connections are not counted. Users behind one address share the limit. |
 | | Lock other people out of the Console | Unfinished sign-ins use no server memory. A full session table drops sessions of whoever has the most. Tested. | |
 | | Fill the disk with request logs | The Gateway serves on without its log and opens a ticket. `log_keep_days` deletes old files. Tested. | Lost rows are missing from usage and cost reports. |
+| | Crash vLLM, or read or change another tenant's answer, with a request that uses one of its known flaws | The Gateway passes on only the fields that plain text needs. Tested on a mock. | **vLLM 0.11.1 has [65 known vulnerabilities](vllm_vulnerabilities.md)** until it is upgraded. |
 | | One vLLM replica dies | Requests move to another replica. Tested on kind. | Streams on the dead replica fail. The Gateway itself is a single point of failure. |
 | **E**levation of privilege | A viewer uses operator or admin routes | Role check on every route; CSRF token for browser changes. Tested. | |
 | | Break out of a container | Our containers: non-root, read-only root, no capabilities, no service-account token. Third-party ones in Compose: read-only root, no capabilities. Tested. | |
-| | Skip the Gateway and call vLLM directly | On Kubernetes, all traffic is closed unless a policy opens it. Tested on kind. Elsewhere, [a key for vLLM](secrets.md#give-vllm-its-own-key). | **On a shared host any local user can reach vLLM's port** until that key is set. |
+| | Skip the Gateway and call vLLM directly | On Kubernetes, all traffic is closed unless a policy opens it. Tested on kind. Elsewhere, [a key for vLLM](secrets.md#give-vllm-its-own-key). | **On a shared host any local user can reach vLLM's port** until that key is set, and [CVE-2026-48746](vllm_vulnerabilities.md) gets around the key. |
 
 ## Most important gaps
 
 1. [Protect `main`](branch_protection.md) on GitHub. Every check in CI is advice until then.
-2. Set [a vLLM API key](secrets.md#give-vllm-its-own-key), and notifier keys, wherever other people share the host.
-3. Give vLLM, Prometheus and Alertmanager a private network of their own outside Kubernetes too.
-4. Get a review from someone who did not write the code.
+2. Upgrade [vLLM](vllm_vulnerabilities.md) when the GPU tests have ended.
+3. Set [a vLLM API key](secrets.md#give-vllm-its-own-key), and notifier keys, wherever other people share the host.
+4. Give vLLM, Prometheus and Alertmanager a private network of their own outside Kubernetes too.
+5. Get a review from someone who did not write the code.

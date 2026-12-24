@@ -21,6 +21,7 @@ from audit.secrets import read_secret
 from audit.trail import AuditTrail
 from b200.functional_mode import MARKERS
 
+from . import request_fields
 from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
 from .demand import MAX_COUNT, Usage, isolate, output_cap as cap_of, sequences
 from .fair_queue import Turnstile, parse_fair_queue, prompt_tokens
@@ -66,6 +67,7 @@ class Config:
     default_max_tokens: int | None = None  # For tenants with a token limit, when a request sets no cap itself.
     isolate_prefix_cache: bool = True  # With auth: required, one cache salt for each tenant.
     fair_queue: tuple | None = None  # (max_pending_tokens, weights)
+    request_fields: tuple = (frozenset(), None)  # (fields allowed beyond request_fields.FIELDS, vocabulary size)
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -179,7 +181,7 @@ def load_config(path):
                   auth, credentials, path, version, keys_path, keys_version,
                   Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), keep_days, digest,
                   parse_limits(policy, "max_output_tokens"), default_cap, isolated,
-                  fair_queue=parse_fair_queue(data.get("fair_queue")))
+                  fair_queue=parse_fair_queue(data.get("fair_queue")), request_fields=request_fields.parse_fields(data))
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -475,8 +477,11 @@ class Gateway:
                 if self.config.auth == "required":
                     if body.get("priority") not in (None, 0):
                         raise ValueError
+                    request_fields.check(body, *self.config.request_fields)
                     if self.config.isolate_prefix_cache:
                         isolate(body, group)
+            except request_fields.Refused as refused:
+                return error(400, str(refused))
             except (ValueError, LookupError, RecursionError, web.HTTPBadRequest):
                 return error(400, "Expected a JSON object with valid options")
             except web.HTTPRequestEntityTooLarge:

@@ -12,6 +12,8 @@ Add a replacement key before retiring the old one. Lifecycle timestamps use an e
 
 Two things need more than a key. `X-Probe: 1`, which keeps a request out of the SLO figures, counts only for a tenant with `scopes: [infer, probe]`. Without that scope the request is served and counted as an ordinary one. `priority` other than 0 gets 400, so that no tenant can jump the queue of a vLLM that uses priority scheduling.
 
+A request may use only the fields that plain text needs. Others, such as `tools`, JSON schemas, `logit_bias` and images, get 400, because the vLLM version in use has [known flaws](vllm_vulnerabilities.md) in them. `extra_request_fields` in the Gateway configuration allows a field again. With `auth: off` nothing is refused.
+
 Each tenant has its own part of vLLM's prefix cache: the Gateway sets `cache_salt` from the tenant's name. In a shared cache, a fast first token tells one tenant that another one sent the same prompt. The price is that tenants no longer speed up each other's common system prompts. A client's own `cache_salt` still separates its users within the tenant. Turn this off with `isolate_prefix_cache: false`, for example for a server that rejects the field. vLLM 0.11.1 supports the field according to its source. It has been tested here on a mock only. With `auth: off` nothing is added.
 
 Keep `/metrics` and `/health` on a private network. These endpoints do not require a tenant key. Authenticated quota recovery uses only request records written in authenticated mode. When switching from `auth: off` to `auth: required`, the gateway ignores earlier unauthenticated usage rows. That day's budgets reset once for tenants with only unauthenticated usage. `OPS_API_KEY` remains the separate upstream vLLM credential.

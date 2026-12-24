@@ -77,12 +77,14 @@ bash monitoring/deploy/smoke.sh
 - `pip-audit` data carries no severity, so any known vulnerability fails. The image scan stops only on CRITICAL ones with a fix. HIGH ones are not shown: on 2026-12-22 the third-party images had between 5 and 98 each.
 - The scanner container gets the Docker socket, which gives it full control of the machine it runs on. It is pinned by digest.
 - Pins were taken from the registries on 2026-12-22 and trusted from then on. No publisher signature was checked.
-- vLLM and what it needs are not in the DGX lock, and have not been scanned until `dgx_check.sh` has run there.
+- vLLM and what it needs are not in the DGX lock. vLLM 0.11.1 itself has [65 known vulnerabilities](vllm_vulnerabilities.md). Its other packages have not been scanned until `dgx_check.sh` has run there.
 - Images are built where they are used and not published, so there is nothing to sign yet.
 
 ## Findings
 
-**2026-12-24.** Grafana Alloy 1.23.0 replaced Promtail, which is end of life. With it went the only accepted image vulnerability, CVE-2026-37236. Alloy has no critical finding and runs without root. Its web page has no login, so it listens only inside its own container. The accepted Pillow vulnerability still has no fixed release.
+**2026-12-24.** The first scan of vLLM 0.11.1 found [65 known vulnerabilities](vllm_vulnerabilities.md). CI had left vLLM out, and this page said only that it was not scanned. The Gateway now refuses the requests that could use them.
+
+Grafana Alloy 1.23.0 replaced Promtail, which is end of life. With it went the only accepted image vulnerability, CVE-2026-37236. Alloy has no critical finding and runs without root. Its web page has no login, so it listens only inside its own container. The accepted Pillow vulnerability still has no fixed release.
 
 **2026-12-22, second pass.** Until then only our own image was scanned.
 

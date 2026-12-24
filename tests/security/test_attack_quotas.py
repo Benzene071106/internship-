@@ -16,7 +16,7 @@ def policy(tmp_path, text):
 
 @pytest.mark.parametrize("body", [
     {"prompt": ["x"] * 5}, {"prompt": [[1, 2]] * 5}, {"prompt": "x", "n": 5}, {"prompt": "x", "best_of": 5},
-    {"prompt": ["x"] * 3, "n": 2}, {"prompt_embeds": ["x"] * 5}])
+    {"prompt": ["x"] * 3, "n": 2}])
 def test_one_request_cannot_hold_more_sequences_than_the_limit(gateway, body):
     """Quota: packing many generations into one request, so that an in-flight limit of 4 counts it as one."""
     async def run():

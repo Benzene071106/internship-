@@ -52,6 +52,7 @@ def test_every_compose_service_drops_capabilities_and_new_privileges():
             assert service.get("security_opt") == ["no-new-privileges:true"], name
             assert service.get("read_only") is True, name
             assert not service.get("cap_add") and not service.get("privileged"), name
+            assert re.fullmatch(r"[1-9]\d*:[1-9]\d*", service.get("user", "")), f"{name} could run as root"
 
 
 def test_the_image_installs_only_hash_locked_wheels():
