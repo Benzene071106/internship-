@@ -31,7 +31,8 @@ from scripts.f3_cases import PAUSE_AT_S, PAUSE_S, PREFIX_TOKENS, REPEATS, SERVER
 from scripts.f3_shared_cases import measured_parts, right  # noqa: E402
 from scripts.gpu_alone import LIMIT_MIB  # noqa: E402
 from stress.mock_vllm import loopback  # noqa: E402
-from twinloop.f3_incident import CONSTANTS, Logged, explain, read_log  # noqa: E402
+from twinloop import f3_loop  # noqa: E402
+from twinloop.f3_incident import CONSTANTS, Logged, explain  # noqa: E402
 from twinloop.f3_shared import named, shares  # noqa: E402
 
 MIN_CLEAR, MIN_RIGHT = 20, 0.95        # F3 v4, as in J6
@@ -158,7 +159,7 @@ async def measure(case, subset, base, model, pid):
             done = await asyncio.gather(*(send(*a) for a in arrivals(case, subset)))
             if stopped:
                 await stopped
-        rows = read_log(log)
+        rows = f3_loop.read_log(log)
     failed = sum(ttft is None for _, ttft in done) + abs(len(rows) - len(done))
     return {"failed": failed, "ttft": [ttft for tenant, ttft in done if tenant == VICTIM], "log": [asdict(r) for r in rows]}
 
@@ -252,7 +253,8 @@ def judge(measured):
         real = shares(parts) if parts else {}
         if found["answer"] in case.loads and (everyone <= TARGET_S or real.get(found["answer"], 0.0) < SMALL_SHARE):
             blamed.append(case.name)
-        row = {"case": case.name, "truth": expected, "f3": found["answer"], "measured_shares": {t: round(s, 2) for t, s in real.items()}}
+        row = {"case": case.name, "truth": expected, "f3": found["answer"], "measured_shares": {t: round(s, 2) for t, s in real.items()},
+               "f3_v5": f3_loop.explain([f3_loop.Timed(**vars(r)) for r in log], dict.fromkeys(case.loads, TARGET_S), engine)["victims"][VICTIM]["answer"]}
         if not case.name.startswith(("shared", "random")):
             row |= {"most_requests": rival(log, lambda r: 1), "most_tokens": rival(log, lambda r: r.prompt + r.output)}
             if parts and expected in case.loads:
@@ -282,6 +284,7 @@ def judge(measured):
                              "v4_unsure": len(unsure), "right": correct, "simple_rules_right": simple},
             "random_cases": {"clear_truth": len(drawn), "v4_right": sum(r["f3"] == r["truth"] for r in drawn),
                              "v4_unsure": sum(r["f3"] == "UNSURE" for r in drawn)},
+            "v5_differs_from_v4": [r["case"] for r in clear + several if r["f3_v5"] != r["f3"]],
             "innocent_team_blamed_by_v4": blamed, "cases": clear + several}
 
 
@@ -295,7 +298,7 @@ def load(path):
     for case in clear_cases() + open_cases():
         p95 = {frozenset(s): median(quantile(done[key(case, s, i)]["ttft"], 0.95) for i in range(REPEATS)) for s in subsets(case)}
         row = done[key(case, tuple(case.loads), 0)]
-        out[case.name] = p95, [Logged(**r) for r in row["log"]], replace(SERVER, kv_tokens=row["kv_tokens"])
+        out[case.name] = p95, [f3_loop.Timed(**r) for r in row["log"]], replace(SERVER, kv_tokens=row["kv_tokens"])
     return out
 
 

@@ -34,7 +34,7 @@ INCONCLUSIVE with fewer than 20 scored cases.
 
 INCONCLUSIVE with fewer than 10 UNSURE cases. The product may use shared blame only after a PASS here, and only if J6 did not drop it.
 
-**Reported without a mark:** v4 on the 12 random cases, and every case where v4 named a team that caused less than 10% of the delay.
+**Reported without a mark:** v4 on the 12 random cases, and every case where v4 named a team that caused less than 10% of the delay. Also every case where [v5](f3_v5_prereg.md) answers differently from v4. In such short bursts it should be none.
 
 ## What makes a measurement count
 
