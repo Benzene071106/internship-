@@ -32,6 +32,12 @@ def looks_like_jwt(token):
     return token.count(".") == 2
 
 
+def person(claims):
+    """The name of the signed-in person for an audit log or a timeline, or None."""
+    name = claims.get("preferred_username") or claims.get("sub")
+    return name[:100] if isinstance(name, str) and name.strip() and name.isprintable() else None
+
+
 async def fetch_jwks(uri):
     # A redirect could move the key fetch off the configured https host, so it counts as a failure.
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session, \

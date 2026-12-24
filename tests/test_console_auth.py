@@ -153,6 +153,8 @@ def test_key_command_writes_only_the_digest(tmp_path, monkeypatch):
         assert command("viewer", "--tenant", tenant).returncode == 2
     assert command("root").returncode == 2
     assert command("viewer", "--days", "0").returncode == 2
+    assert command("viewer", "--name", "a b").returncode == 2
+    assert command("viewer", "--name", "asha").stdout.rstrip().endswith(" name=asha")
     line = command("viewer", "--days", "90").stdout.splitlines()[1].removeprefix("Key file line: ")
     assert 89 < (datetime.fromisoformat(line.split()[3]) - datetime.now(timezone.utc)).total_seconds() / 86400 <= 90
     monkeypatch.setenv("OPS_CONSOLE_KEYS_FILE", str(path))

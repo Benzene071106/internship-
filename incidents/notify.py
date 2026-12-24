@@ -24,6 +24,9 @@ import json
 from pathlib import Path
 
 from audit.secrets import read_secret, secret_file
+from audit.trail import AuditTrail, where
+from gateway.auth import bearer
+from gateway.oidc import Oidc, OidcError, looks_like_jwt, person
 from incidents.auth import Keys
 from incidents.store import IncidentStore
 import smtplib
@@ -38,6 +41,7 @@ import yaml
 SEVERITY_RANK = {"info": 0, "ticket": 1, "warning": 1, "page": 2, "critical": 3}
 IGNORED_ALERTS = {"Watchdog"}
 PAGES = ("page", "critical")
+SILENCE_POLL_S = 30
 CHANGE_WINDOW_S = 1800  # A change this long before an incident is worth a look.
 
 
@@ -95,13 +99,14 @@ def _iso(ts):
 class IncidentBook:
     """Pure incident state machine; the clock is injectable for tests."""
 
-    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None, state=None, join_s=600):
+    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None, state=None, join_s=600, keep_days=None):
         self.reminder_s = reminder_s
         self.clock = clock
         self.incidents: dict[tuple, Incident] = {}
         self.by_id = {}
         self.escalate_after_s = escalate_after_s
         self.join_s = join_s
+        self.keep_days, self.pruned = keep_days, None
         self.changes = {}  # Fingerprint -> the last change it reported. Memory only.
         self.postmortems = Path(postmortems) if postmortems is not None else None
         self.registry = CollectorRegistry()
@@ -128,6 +133,25 @@ class IncidentBook:
     def save(self, *incidents):
         if self.store:
             self.store.save([incident.as_row() for incident in incidents])
+
+    def prune(self):
+        """Once an hour, delete what was resolved more than keep_days ago."""
+        now = self.clock()
+        if self.keep_days is None or (self.pruned is not None and now - self.pruned < 3600):
+            return
+        self.pruned, before = now, now - self.keep_days * 86400
+        # A resolved incident whose alert still fires is needed, or the alert would open a second one.
+        kept = {key: incident for key, incident in self.incidents.items()
+                if incident.status == "open" or incident.fingerprints or incident.resolved_at >= before}
+        self.incidents, self.by_id = kept, {incident.id: incident for incident in kept.values()}
+        if self.store:
+            self.store.delete(before, set(self.by_id))
+        try:
+            for note in self.postmortems.glob("*.md") if self.postmortems is not None else ():
+                if note.stem not in self.by_id and note.stat().st_mtime < before:
+                    note.unlink()
+        except OSError as error:
+            print(f"notify: old postmortems were not deleted ({type(error).__name__})", file=sys.stderr, flush=True)
 
     def lookup(self, key):
         return self.by_id[key] if isinstance(key, str) else self.incidents[key]
@@ -451,11 +475,65 @@ class Notifier:
         return events
 
 
-def create_app(notifier, keys=None):
+def silence_events(known, listed):
+    """Compare Alertmanager's silences with the last look. Return their states by ID, and an audit record for each change."""
+    states, events = {}, []
+    for silence in listed:
+        try:
+            name, state, matchers = silence["id"], silence["status"]["state"], silence["matchers"]
+            text = " ".join(f"{m['name']}{'=' if m.get('isEqual', True) else '!='}{'~' * m['isRegex']}{m['value']}" for m in matchers)
+            event = (str(silence["createdBy"])[:100], f"silence_{state}", f"{text[:400]} until {silence['endsAt']}", name)
+        except (KeyError, TypeError):
+            continue
+        states[name] = state
+        if state != known.get(name, "expired"):  # One that had already expired at the first look is history.
+            events.append(event)
+    return states, events
+
+
+def create_app(notifier, keys=None, oidc=None, alertmanager_url=None):
     """With keys, every route except /healthz and /metrics needs one. Without, callers are trusted."""
+    import aiohttp
     from aiohttp import web
 
     tasks = set()
+    trail = AuditTrail("notifier", ("missing", "unknown", "scope"), notifier.book.registry)
+    trail.configure()
+
+    async def silences(_app):
+        async def watch():
+            known, down = {}, False
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as client:
+                while True:
+                    try:
+                        async with client.get(alertmanager_url.rstrip("/") + "/api/v2/silences") as reply:
+                            reply.raise_for_status()
+                            listed = await reply.json()
+                        known, events = silence_events(known, listed if isinstance(listed, list) else [])
+                        for actor, action, outcome, name in events:
+                            await trail.record(actor, action, outcome, request_id=name)
+                        down = False
+                    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as error:
+                        if not down:
+                            print(f"notify: silences could not be read ({type(error).__name__})", file=sys.stderr, flush=True)
+                        down = True
+                    await asyncio.sleep(SILENCE_POLL_S)
+        task = asyncio.create_task(watch())
+        yield
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    async def signed_in(request, token):
+        """Check a token of the identity provider. Return (name, None) or (None, reason)."""
+        try:
+            claims = await oidc.decode(token, oidc.audience)
+            tenant, roles = oidc.identity(claims)
+        except OidcError as error:
+            return None, "unknown" if error.reason == "invalid" else "scope"
+        # Incidents name every tenant, so a role for one tenant is not enough. Viewers may only look.
+        allowed = roles if request.method == "GET" else roles - {"viewer"}
+        name = person(claims)
+        return (name, None) if tenant == "-" and allowed and name and request.path != "/alerts" else (None, "scope")
 
     def background(work):
         task = asyncio.create_task(work)
@@ -467,6 +545,7 @@ def create_app(notifier, keys=None):
             while True:
                 await asyncio.sleep(min(1, max(0.01, notifier.book.escalate_after_s)))
                 background(notifier.deliver(notifier.book.escalate_due()))
+                notifier.book.prune()
         task = asyncio.create_task(tick())
         yield
         task.cancel()
@@ -477,13 +556,27 @@ def create_app(notifier, keys=None):
     async def authenticate(request, handler):
         request["who"] = None
         if keys is not None and request.path not in {"/healthz", "/metrics"}:
-            key, reason = keys.check(request.headers.getall("Authorization", []),
-                                     "alerts" if request.path == "/alerts" else "operator")
+            headers = request.headers.getall("Authorization", [])
+            token = bearer(headers) if headers else None
+            if oidc and token and looks_like_jwt(token):
+                name, reason = await signed_in(request, token)
+                if reason:
+                    keys.rejections.labels(reason).inc()
+            else:
+                key, reason = keys.check(headers, "alerts" if request.path == "/alerts" else "operator")
+                name = key and key.name
+            while keys.reloads:
+                change = keys.reloads.pop(0)
+                await trail.record("service", "key_reload", "ok" if change else "failed")
+                if change:
+                    await trail.key_changes(*({key.digest: (key.name, key) for key in found} for found in change))
+            if reason:
+                await trail.record("anonymous", "auth_rejected", reason, **where(request))
             if reason == "scope":
                 raise web.HTTPForbidden()
             if reason:
                 raise web.HTTPUnauthorized(headers={"WWW-Authenticate": "Bearer"})
-            request["who"] = key.name
+            request["who"] = name
         return await handler(request)
 
     async def action(request):
@@ -507,6 +600,7 @@ def create_app(notifier, keys=None):
             notifier.book.ack(key, who)
         else:
             notifier.book.assign(key, who)
+        await trail.record(who[:100], f"incident_{action_name}", "ok", request_id=key, **where(request))
         return web.json_response(notifier.book.by_id[key].as_dict())
 
     async def metrics(_request):
@@ -537,6 +631,8 @@ def create_app(notifier, keys=None):
     app.router.add_post("/incidents/{id}/{action:ack|assign|resolve}", action)
     app.router.add_get("/metrics", metrics)
     app.cleanup_ctx.append(deadlines)
+    if alertmanager_url:
+        app.cleanup_ctx.append(silences)
     return app
 
 
@@ -550,11 +646,14 @@ def load_config(path):
 
 
 def make_notifier(config):
+    keep_days = config.get("keep_days")
+    if keep_days is not None and (type(keep_days) is not int or keep_days < 1):
+        raise ValueError("keep_days must be a positive whole number")
     return Notifier(build_channels(config), IncidentBook(float(config.get("reminder_minutes", 60)) * 60,
                     escalate_after_s=float(config.get("escalate_after_s", 300)),
                     postmortems=config.get("postmortems", "out/postmortems"),
                     state=config.get("state", "out/incidents.sqlite"),
-                    join_s=float(config.get("join_minutes", 10)) * 60),
+                    keep_days=keep_days, join_s=float(config.get("join_minutes", 10)) * 60),
                     config.get("dashboard_url", ""), int(config.get("max_per_minute", 10)))
 
 
@@ -590,9 +689,12 @@ def main(argv=None):
 
     try:
         keys = api_keys(config, args.host, notifier.book.registry)
+        oidc = Oidc(config["oidc"]) if "oidc" in config else None
+        if oidc and not (keys and oidc.roles):
+            raise ValueError("oidc needs keys_file, because Alertmanager signs in with a key, and roles")
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    web.run_app(create_app(notifier, keys), host=args.host, port=args.port, print=None)
+    web.run_app(create_app(notifier, keys, oidc, config.get("alertmanager_url")), host=args.host, port=args.port, print=None)
     return 0
 
 

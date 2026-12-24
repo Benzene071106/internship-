@@ -18,7 +18,7 @@ Keep `/metrics` and `/health` on a private network. These endpoints do not requi
 
 ## Ops Console authentication
 
-Set `OPS_CONSOLE_KEYS_FILE` to a private, read-only file provisioned outside the repository. Each nonblank line is `<role> <tenant-or-dash> <sha256hex>`, optionally followed by an expiry time with a timezone. A session never outlives its key. Use a dash for access across tenants. `python -m console.keys new operator --file <path>` prints a new key once and appends its digest line (`--tenant <name>` limits it to one tenant, `--days 90` makes it expire). Keep plaintext keys out of the file and logs. The Compose demo is the exception: it prints a throwaway key to its own container log. Without a configured key file, protected routes deny access.
+Set `OPS_CONSOLE_KEYS_FILE` to a private, read-only file provisioned outside the repository. Each nonblank line is `<role> <tenant-or-dash> <sha256hex>`, optionally followed by `name=<person>`, which the audit log shows, and an expiry time with a timezone. A session never outlives its key. Use a dash for access across tenants. `python -m console.keys new operator --file <path>` prints a new key once and appends its digest line (`--tenant <name>` limits it to one tenant, `--name asha` says whose it is, `--days 90` makes it expire). Keep plaintext keys out of the file and logs. The Compose demo is the exception: it prints a throwaway key to its own container log. Without a configured key file, protected routes deny access.
 
 Use an `Authorization: Bearer` header for API clients. Viewers can use GET, while operators can also use What-if and Blame. Admins can use all methods. Tenant-scoped keys see only their tenant's metrics, alerts and SLOs. Their What-if calls use their own tenant. Fleet-wide aggregates and the recorded cross-tenant Blame example are restricted to unscoped keys. Curves contain shared model evidence.
 
@@ -30,7 +30,16 @@ Replace the key file atomically to rotate or revoke keys. The Console checks it 
 
 ## Authentication audit and file-backed secrets
 
-Set `OPS_AUDIT_LOG` to a file in a private writable directory to record authentication rejections and key reload outcomes from the gateway or the Console. At every start the Gateway also records `config_loaded` with the digest of its configuration, SLO and policy files. Use a separate file for each service. Entries use fixed event labels and anonymous, service, or authenticated actors. For the gateway, only scope and group-mismatch rejections include a tenant. The Console also records sign-in and sign-out, and its actors are a role with an optional tenant, such as `viewer` or `operator:alpha`. Successful requests are not recorded. Both services log a generic message if a write fails. Use directory ACLs on Windows and a private directory on Unix, where the audit file uses mode `0600`.
+Set `OPS_AUDIT_LOG` to a file in a private writable directory to record who did what at the Gateway, the Console or the incident notifier. At every start the Gateway also records `config_loaded` with the digest of its configuration, SLO and policy files. Use a separate file for each service. Entries use fixed event labels and anonymous, service, or authenticated actors. For the gateway, only scope and group-mismatch rejections name a tenant as the actor. The Console also records sign-in and sign-out, and its actors are a role with an optional tenant, such as `viewer` or `operator:alpha`. The notifier records each acknowledgement, assignment and resolution, and [silenced alerts](incident_lifecycle.md#silences). Every service records the first use of a key in each hour as `key_used`, not every request. After a key file changes, `key_added`, `key_removed`, `key_revoked` and `key_changed` say what changed. The services log a generic message if a write fails. Use directory ACLs on Windows and a private directory on Unix, where the audit file uses mode `0600`.
+
+| Optional field | Holds |
+|---|---|
+| `key_id` | Gateway: `tenant/id` of the key. Console and notifier: whose key it is, or the person's name at the identity provider |
+| `source` | The caller's address. Behind a proxy, set `OPS_TRUST_PROXY=1` to take it from `X-Real-IP`, and only if the proxy overwrites that header |
+| `route` | The route's own name, never the text that the client typed |
+| `request_id` | Also returned to the client, as `X-Trace-Id` (Gateway) or `X-Request-Id` (Console). For incident actions, the incident's ID |
+
+These are personal data. See [what is kept and how to delete it](data.md).
 
 Each service records at most one rejected request per reason and actor each second per process. Metrics count suppressed records, dropped records, successful rotations, and failed rotations. Reload records bypass throttling. If rotation fails, the service retries on the next write. It can temporarily exceed the cap to preserve reload records. If the active file itself is unwritable, reloads wait in process memory and can be lost if the process exits.
 

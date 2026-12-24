@@ -1,6 +1,7 @@
 """Authentication and route policy for the Ops Console."""
 import asyncio
 from collections import Counter as Tally
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from hashlib import sha256
 from hmac import compare_digest
@@ -10,15 +11,17 @@ from pathlib import Path
 import re
 from secrets import token_urlsafe
 from time import monotonic, time
+from uuid import uuid4
 
 from aiohttp import web
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, generate_latest
 
-from audit.trail import AuditTrail
+from audit.trail import AuditTrail, where
 from gateway.auth import bearer, match_credential, timestamp
 from console.sso import PENDING_SECONDS, Sso
-from gateway.oidc import OidcError, looks_like_jwt
+from gateway.oidc import OidcError, looks_like_jwt, person
 
+REQUEST = ContextVar("console_request")  # The request that this task serves, for the audit log.
 ROLES = ("viewer", "operator", "admin")
 REASONS = ("missing", "invalid", "role", "tenant", "csrf")
 COOKIE = "__Host-console_session"
@@ -39,6 +42,7 @@ class Key:
     tenant: str | None
     digest: bytes = field(repr=False)
     expires: float | None = None
+    name: str | None = None  # Whose key it is, for the audit log.
 
     @property
     def actor(self):
@@ -59,15 +63,17 @@ def read_keys(path):
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
-            role, tenant, digest, *end = line.split()
-            if len(end) > 1:
+            role, tenant, digest, *extra = line.split()
+            names = [part.removeprefix("name=") for part in extra if part.startswith("name=")]
+            end = [part for part in extra if not part.startswith("name=")]
+            if len(end) > 1 or len(names) > 1 or not all(name and name.isprintable() for name in names):
                 raise ValueError
             if role not in ROLES or not tenant.isprintable() or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
                 raise ValueError
             value = bytes.fromhex(digest)
             if value in keys:
                 raise ValueError
-            keys[value] = Key(role, None if tenant == "-" else tenant, value, timestamp(*end) if end else None)
+            keys[value] = Key(role, None if tenant == "-" else tenant, value, timestamp(*end) if end else None, *names)
     except (OSError, ValueError):
         raise ValueError("Cannot load Console keys file") from None
     return keys
@@ -107,7 +113,7 @@ class ConsoleAuth:
                 if current == self.version:
                     continue
                 keys = await asyncio.to_thread(read_keys, self.path)
-                self.keys = keys
+                before, self.keys = self.keys, keys
                 self.sessions = {sid: session for sid, session in self.sessions.items()
                                  if session.sso or keys.get(session.key.digest) == session.key}
                 self.version = current
@@ -118,11 +124,15 @@ class ConsoleAuth:
                 await self.audit.record("service", "key_reload", "failed")
             else:
                 await self.audit.record("service", "key_reload", "ok")
+                await self.audit.key_changes(*({digest: (key.name or key.actor, key) for digest, key in found.items()}
+                                               for found in (before, self.keys)))
 
     async def reject(self, reason, key=None):
         self.rejections.labels(reason).inc()
-        await self.audit.record(key.actor if key else "anonymous", "auth_rejected", reason)
-        headers = {"Cache-Control": "no-store"}
+        request_id = str(uuid4())
+        await self.audit.record(key.actor if key else "anonymous", "auth_rejected", reason,
+                                key_id=key and key.name, request_id=request_id, **where(REQUEST.get()))
+        headers = {"Cache-Control": "no-store", "X-Request-Id": request_id}
         if reason in {"missing", "invalid"}:
             headers["WWW-Authenticate"] = "Bearer"
             raise web.HTTPUnauthorized(headers=headers)
@@ -141,20 +151,21 @@ class ConsoleAuth:
         if token and self.oidc and looks_like_jwt(token):
             # OIDC bearer tokens are checked on every request and never create a session.
             try:
-                identity = await self.oidc.verify(token)
+                claims = await self.oidc.decode(token, self.oidc.audience)
+                identity = self.oidc.identity(claims)
             except OidcError as error:
                 if error.reason == "tenant":
                     await self.reject("tenant")
                 return None
-            return await self.oidc_key(identity, token)
+            return await self.oidc_key(identity, token, claims)
         return self.api_key(headers)
 
-    async def oidc_key(self, identity, owner):
+    async def oidc_key(self, identity, owner, claims):
         tenant, roles = identity
         role = max(roles, key=ROLES.index, default=None)
         if role is None:
             await self.reject("role")
-        return Key(role, None if tenant == "-" else tenant, sha256(owner.encode()).digest())
+        return Key(role, None if tenant == "-" else tenant, sha256(owner.encode()).digest(), name=person(claims))
 
     async def health(self, request):
         return web.Response(body=b"console_up 1\n" + generate_latest(self.registry),
@@ -189,7 +200,7 @@ class ConsoleAuth:
             del self.sessions[next(sid for sid, session in self.sessions.items() if session.key.digest == owner)]
         sid, csrf = token_urlsafe(), token_urlsafe()
         self.sessions[sid] = Session(key, now + seconds, csrf, sso)
-        await self.audit.record(key.actor, "sign_in", "ok")
+        await self.audit.record(key.actor, "sign_in", "ok", key_id=key.name, **where(REQUEST.get()))
         response.headers["Cache-Control"] = "no-store"
         response.set_cookie(COOKIE, sid, max_age=int(seconds), path="/", secure=True, httponly=True, samesite="Strict")
         return csrf
@@ -209,7 +220,7 @@ class ConsoleAuth:
                 identity = self.oidc.identity(claims)
             except OidcError as error:
                 await self.reject(error.reason)
-            key = await self.oidc_key(identity, str(claims.get("sub")))
+            key = await self.oidc_key(identity, str(claims.get("sub")), claims)
         except web.HTTPException as error:
             error.content_type = "text/html"
             error.text = SSO_FAILED[error.status]
@@ -226,13 +237,14 @@ class ConsoleAuth:
         """End the session on the server. SameSite=Strict keeps other sites from sending the cookie here."""
         session = self.sessions.pop(request.cookies.get(COOKIE), None)
         if session:
-            await self.audit.record(session.key.actor, "sign_out", "ok")
+            await self.audit.record(session.key.actor, "sign_out", "ok", key_id=session.key.name, **where(request))
         response = web.Response(status=204, headers={"Cache-Control": "no-store"})
         response.del_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="Strict")
         return response
 
     @web.middleware
     async def middleware(self, request, handler):
+        REQUEST.set(request)
         route = request.match_info.route.name
         if (request.method, route) in {("GET", "healthz"), ("GET", "sign_in"), ("POST", "login"),
                                        ("POST", "logout"), ("GET", "sso_start"), ("GET", "sso_callback")}:
@@ -268,6 +280,8 @@ class ConsoleAuth:
             if len(csrf) != 1 or not csrf[0].isascii() or not compare_digest(csrf[0], session.csrf):
                 await self.reject("csrf", key)
 
+        if headers:
+            await self.audit.used(key.actor, key.name, request)
         request["tenant"] = key.tenant
         response = await handler(request)
         response.headers["Cache-Control"] = "no-store"

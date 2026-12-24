@@ -179,6 +179,7 @@ def test_tenant_key_sees_only_its_own_data(ops_console):
             state = json.loads((await get(client, url + "/api/state", headers))[1])
             assert set(state["groups"]) == {"alpha"} and state["slos"] == {"alpha": 4}
             status, text = await get(client, url + "/healthz")
+            text = "\n".join(line for line in text.splitlines() if "_created" not in line)  # A time can hold any digits.
             assert status == 200 and not any(value in text for value in (*secrets_of_others, "alpha"))
     asyncio.run(run())
 

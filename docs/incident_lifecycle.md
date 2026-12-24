@@ -48,6 +48,14 @@ receivers:
 
 Without `keys_file` the notifier trusts its callers. It then refuses to listen on anything but loopback, unless the YAML says `auth: "off"`.
 
+### Sign-in with an identity provider
+
+With an [`oidc` block](oidc.md#configuration) in the notifier YAML, people can use their access token instead of a key. `keys_file` stays necessary, because Alertmanager signs in with a key. Incidents name every tenant, so the token's tenant has to map to `"-"`. A `viewer` may read incidents. An `operator` or `admin` may also act on them, under the name that the provider gives.
+
+## Silences
+
+Alertmanager has no sign-in and forgets a silence after some days. Set `alertmanager_url: http://127.0.0.1:9093` in the notifier YAML, and the notifier looks every 30 seconds and writes new and ended silences to its [audit log](authentication.md#authentication-audit-and-file-backed-secrets). The name in it is the one that the person typed in Alertmanager, so it proves nothing. A silence that starts and ends while the notifier is down is missed.
+
 ## Using it
 
 Read IDs from `GET /incidents`. Send `{"who":"operator"}` (not needed with a key) to the incident’s `ack` or `assign` endpoint. For `resolve`, also supply `note` with observed facts. Alertmanager can resolve an incident after all tracked alerts clear.

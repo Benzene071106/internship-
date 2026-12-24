@@ -89,7 +89,10 @@ groups:
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayRequestLogFailing.md
 
       - alert: GatewayAuditDropping
-        expr: (increase(gateway_audit_dropped_total[5m]) > 0) or (increase(gateway_audit_rotation_failures_total[5m]) > 0)
+        expr: >
+          (increase(gateway_audit_dropped_total[5m]) > 0) or (increase(gateway_audit_rotation_failures_total[5m]) > 0)
+          or (increase(notifier_audit_dropped_total[5m]) > 0) or (increase(notifier_audit_rotation_failures_total[5m]) > 0)
+          or (increase(console_audit_dropped_total[5m]) > 0) or (increase(console_audit_rotation_failures_total[5m]) > 0)
         labels:
           severity: ticket
         annotations:
