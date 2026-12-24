@@ -7,6 +7,8 @@ times: through a Gateway that only writes down the expected wait, and through on
     python scripts/late_probe.py --rehearse --out DIR     # against a stand-in for vLLM, about two minutes
     python -m scripts.late_probe --base URL --model NAME --pid PID --vllm-log FILE --out DIR    # the real run on the DGX
     python scripts/late_probe.py --score DIR              # once
+
+A stopped measurement goes on with the missing bursts if --resume is added.
 """
 import argparse
 import asyncio
@@ -32,6 +34,7 @@ from forecast.burst_log import outcomes  # noqa: E402
 from forecast.trouble import interruptible  # noqa: E402
 from gateway.late import SECONDS_PER_TOKEN, TARGET_S, LateWarning  # noqa: E402
 from scripts import probe_client as client  # noqa: E402
+from scripts.gpu_parts import missing, part, require_idle_gpu  # noqa: E402
 from scripts.late_sim import replay  # noqa: E402
 from stress.mock_vllm import loopback  # noqa: E402
 
@@ -135,7 +138,7 @@ def score(logs, plan):
             "table": table}
 
 
-async def gateway(stack, arm, base, out):
+async def gateway(stack, http, arm, base, out):
     from stress.scorecard_gpu import Program
     settings = yaml.safe_load((ROOT / "configs/gateway.yaml").read_text(encoding="utf-8"))
     settings.pop("policy_path", None)
@@ -146,7 +149,13 @@ async def gateway(stack, arm, base, out):
     (out / f"gateway-{arm}.yaml").write_text(yaml.safe_dump(settings), encoding="utf-8")
     await program.start()
     stack.push_async_callback(program.stop)
-    return f"http://{program.address}"
+    for _ in range(100):
+        try:
+            async with http.get(f"http://{program.address}/metrics"):
+                return f"http://{program.address}"
+        except aiohttp.ClientError:
+            await asyncio.sleep(0.2)
+    raise RuntimeError("a Gateway did not start")
 
 
 async def send(http, base, model, group, prompt, output, salt):
@@ -159,35 +168,46 @@ async def send(http, base, model, group, prompt, output, salt):
         pass  # the Gateway's log says what happened
 
 
-async def measure(base, model, out, plan, words):
-    """`words(rng, size)` makes a prompt of that size."""
-    async with AsyncExitStack() as stack:
-        http = await stack.enter_async_context(client.session())
-        bases = {arm: await gateway(stack, arm, base, out) for arm in ARMS}
-        for address in bases.values():
-            for _ in range(100):
-                try:
-                    async with http.get(address + "/metrics"):
-                        break
-                except aiohttp.ClientError:
-                    await asyncio.sleep(0.2)
-            else:
-                raise RuntimeError("a Gateway did not start")
-        await asyncio.gather(*(send(http, bases[arm], model, "warm-up", words(random.Random(i), 300), 16, f"{os.getpid()}-{i}")
-                               for i, arm in enumerate(ARMS * 10)))
-        for number, (kind, seed, arm) in enumerate(plan, 1):
-            rng, rows = random.Random(f"text {kind} {seed}"), trial(kind, seed)
-            prompts, salt = [words(rng, row[1]) for row in rows], f"{os.getpid()}-{number}"
-            zero = perf_counter() + 0.5
+def folder_of(kind, seed):
+    return f"{kind.replace(' ', '-')}-{seed}"
 
-            async def one(row, prompt):
-                await asyncio.sleep(max(0, zero + row[0] - perf_counter()))
-                await send(http, bases[arm], model, f"{kind}|{seed}", prompt, row[2], salt)
-            await asyncio.gather(*map(one, rows, prompts))
-            await asyncio.sleep(1)
-            await send(http, bases[arm], model, f"check|{kind}|{seed}", words(rng, CHECK), 16, salt)
-            print(f"{number} of {len(plan)}: {kind}, seed {seed}, {arm}, {perf_counter() - zero:.0f} s", flush=True)
+
+async def measure(base, model, out, plan, words, check_gpu=True):
+    """The bursts that `out` does not have yet, each with both arms and its own two Gateways. `words(rng, size)` makes a prompt."""
+    async def idle(http):
+        if check_gpu:
+            async with http.get(base + "/health") as reply:
+                reply.raise_for_status()
+            await require_idle_gpu()
+
+    async def run(http, address, kind, seed, arm):
+        rng, rows = random.Random(f"text {kind} {seed}"), trial(kind, seed)
+        prompts, salt = [words(rng, row[1]) for row in rows], f"{os.getpid()} {kind} {seed} {arm}"
+        zero = perf_counter() + 0.5
+
+        async def one(row, prompt):
+            await asyncio.sleep(max(0, zero + row[0] - perf_counter()))
+            await send(http, address, model, f"{kind}|{seed}", prompt, row[2], salt)
+        await asyncio.gather(*map(one, rows, prompts))
         await asyncio.sleep(1)
+        await send(http, address, model, f"check|{kind}|{seed}", words(rng, CHECK), 16, salt)
+
+    left = missing(out, dict.fromkeys(folder_of(kind, seed) for kind, seed, _ in plan))
+    async with client.session() as http:
+        await idle(http)
+        for name in left:
+            with part(out, name) as folder:
+                async with AsyncExitStack() as stack:
+                    bases = {arm: await gateway(stack, http, arm, base, folder) for arm in ARMS}
+                    await asyncio.gather(*(send(http, bases[arm], model, "warm-up", words(random.Random(i), 300), 16, f"{os.getpid()}-{name}-{i}")
+                                           for i, arm in enumerate(ARMS * 10)))
+                    for number, (kind, seed, arm) in enumerate(plan, 1):
+                        if folder_of(kind, seed) == name:
+                            began = perf_counter()
+                            await run(http, bases[arm], kind, seed, arm)
+                            print(f"{number} of {len(plan)}: {kind}, seed {seed}, {arm}, {perf_counter() - began:.0f} s", flush=True)
+                    await asyncio.sleep(1)
+                await idle(http)  # A burst does not count if the server died in it or somebody else came.
 
 
 def text(rng, size):
@@ -198,8 +218,9 @@ def text(rng, size):
 def read(out):
     if not (out / "result.json").is_file():
         raise ValueError("the measurement is not complete: nothing is scored")
-    logs = {arm: [json.loads(line) for line in (out / f"{arm}.jsonl").read_text(encoding="utf-8").splitlines()] for arm in ARMS}
     plan = [tuple(entry) for entry in json.loads((out / "plan.json").read_text(encoding="utf-8"))]
+    logs = {arm: [json.loads(line) for kind, seed, other in plan if other == arm
+                  for line in (out / folder_of(kind, seed) / f"{arm}.jsonl").read_text(encoding="utf-8").splitlines()] for arm in ARMS}
     return score(logs, plan)
 
 
@@ -214,6 +235,7 @@ def main(argv=None):
     parser.add_argument("--pid", type=int, help="not used here; the runner starts every test in the same way")
     parser.add_argument("--vllm-log", type=Path, help="not used here")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--resume", action="store_true", help="go on with the bursts that a stopped start did not finish")
     args = parser.parse_args(argv)
     if args.plan:
         print("| Burst | Requests | Late | Flags right | Late found | Refused | In time, observing | In time, refusing |\n"
@@ -230,13 +252,15 @@ def main(argv=None):
     if args.out is None:
         parser.error("--out is needed")
     out = args.out.resolve()
+    if not args.resume and any(out.glob("*/times.json")):
+        parser.error(f"{out} holds bursts of an earlier start: use --resume, or a new folder")
     out.mkdir(parents=True, exist_ok=True)
     plan = schedule(("many chats", "small burst"), (1,)) if args.rehearse else schedule()
     (out / "plan.json").write_text(json.dumps(plan) + "\n", encoding="utf-8")
 
     async def rehearse():
         async with client.stand_in(SERVER) as base:
-            await measure(base, "stand-in", out, plan, client.tokens)
+            await measure(base, "stand-in", out, plan, client.tokens, check_gpu=False)
     asyncio.run(interruptible(rehearse() if args.rehearse else measure(args.base, args.model, out, plan, text)))
     # Only a mark that the measurement is complete: it is scored later, once.
     (out / "result.json").write_text(json.dumps({"source": "REHEARSAL, not a GPU" if args.rehearse else "vLLM", "complete": True}) + "\n",

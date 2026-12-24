@@ -44,15 +44,17 @@ def test_requests_fit_the_server_and_are_the_same_every_time():
         assert all(0 <= at < trouble.SECONDS and prompt + output <= 4096 for at, prompt, output in trouble.requests(number))
 
 
-def write_run(folder, numbers, shift=0.0, error=None):
-    """A measurement as the test would write it, from the simulated server."""
-    with (folder / "requests.jsonl").open("w") as sent, (folder / "scrapes.jsonl").open("w") as seen:
-        for number in numbers:
-            world = trouble.predict(number)
-            for at, ttft, prompt in zip(world.arrival, world.ttft, world.prompt):
-                sent.write(json.dumps({"episode": number, "sent_s": at, "ttft_s": ttft + shift, "prompt": int(prompt), "error": error}) + "\n")
-            for t, kv in zip(world.series.t, world.series.kv):
-                seen.write(json.dumps({"episode": number, "t": t, "kv": kv, "running": 0, "waiting": 0}) + "\n")
+def write_run(out, numbers, error=None):
+    """A measurement as the test would write it, from the simulated server. Returns the folder of the last episode."""
+    for number in numbers:
+        world, folder = trouble.predict(number), out / trouble.FOLDER.format(number)
+        folder.mkdir(parents=True)
+        (folder / "requests.jsonl").write_text("".join(
+            json.dumps({"episode": number, "sent_s": at, "ttft_s": ttft, "prompt": int(prompt), "error": error}) + "\n"
+            for at, ttft, prompt in zip(world.arrival, world.ttft, world.prompt)))
+        (folder / "scrapes.jsonl").write_text("".join(
+            json.dumps({"episode": number, "t": t, "kv": kv, "running": 0, "waiting": 0}) + "\n" for t, kv in zip(world.series.t, world.series.kv)))
+    return folder
 
 
 def test_scoring_a_folder(tmp_path):
@@ -69,19 +71,17 @@ def test_scoring_a_folder(tmp_path):
 
 
 def test_runs_that_prove_nothing_are_refused(tmp_path):
-    write_run(tmp_path, [8], error="ClientError")
+    write_run(tmp_path / "failed", [8], error="ClientError")
     with pytest.raises(ValueError, match="INVALID.*failed"):
-        trouble.load(tmp_path)
-    write_run(tmp_path, [8])
-    lines = (tmp_path / "requests.jsonl").read_text().splitlines()
-    (tmp_path / "requests.jsonl").write_text("\n".join(lines[1:]) + "\n")
+        trouble.load(tmp_path / "failed")
+    file = write_run(tmp_path / "missing", [8]) / "requests.jsonl"
+    file.write_text("\n".join(file.read_text().splitlines()[1:]) + "\n")
     with pytest.raises(ValueError, match="missing"):
-        trouble.load(tmp_path)
-    write_run(tmp_path, [10])
-    rows_ = [json.loads(line) for line in (tmp_path / "requests.jsonl").read_text().splitlines()]
-    (tmp_path / "requests.jsonl").write_text("".join(json.dumps({**row, "ttft_s": 0.1}) + "\n" for row in rows_))
+        trouble.load(tmp_path / "missing")
+    file = write_run(tmp_path / "no stall", [10]) / "requests.jsonl"
+    file.write_text("".join(json.dumps({**json.loads(line), "ttft_s": 0.1}) + "\n" for line in file.read_text().splitlines()))
     with pytest.raises(ValueError, match="went on during the stall"):
-        trouble.load(tmp_path)
+        trouble.load(tmp_path / "no stall")
 
 
 def state(pid):
@@ -114,10 +114,8 @@ def test_the_server_is_resumed_also_when_this_process_is_killed():
 @linux
 def test_a_measurement_with_a_stall_on_the_stand_in(tmp_path, monkeypatch):
     """One short stall episode against stress/fake_vllm.py: every request is written down and none got a token meanwhile."""
-    monkeypatch.setattr(trouble, "SECONDS", 260.0)
-    monkeypatch.setattr(trouble, "EPISODES", [("stall", None, 0.0)])
-    monkeypatch.setattr(trouble, "REHEARSED", (0,))
-    asyncio.run(trouble.rehearse(tmp_path, scale=0.05))
-    (tmp_path / "result.json").write_text('{"source": "vLLM"}')
+    for name, value in {"SECONDS": 40.0, "STALL_AT": 10.0, "STALL_S": 20.0, "EPISODES": [("stall", None, 0.0)], "REHEARSED": (0,)}.items():
+        monkeypatch.setattr(trouble, name, value)
+    asyncio.run(trouble.rehearse(tmp_path))
     world = trouble.load(tmp_path)[0]
-    assert np.isfinite(world.ttft).all() and world.ttft.max() > 60
+    assert np.isfinite(world.ttft).all() and world.ttft.max() > 15
