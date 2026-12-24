@@ -7,6 +7,7 @@ Only GPU samples and run records are read here, never a latency.
 """
 import argparse
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -16,20 +17,32 @@ MIN_SAMPLES = 40  # One every 5 s; a cell lasts at least 270 s.
 SAME = ("tier", "gpu_uuid", "model", "max_num_seqs", "batch_tokens", "warmup_s", "measurement_s")
 
 
+def own_processes(run):
+    """Process IDs that vLLM wrote into this run's own server logs. Nothing else is taken from the logs."""
+    return {pid for log in (run / "server").rglob("*.log") for pid in re.findall(r"\bpid=(\d+)\)", log.read_text(encoding="utf-8", errors="replace"))}
+
+
+def process(app):
+    return app.split(",")[1].strip()
+
+
 def read(run):
     manifest = json.loads((run / "f1_grid_manifest.json").read_text(encoding="utf-8"))
     samples = [json.loads(line) for line in (run / "gpu_samples.jsonl").read_text(encoding="utf-8").splitlines()]
     return manifest, samples
 
 
-def disturbed(manifest, samples):
+def disturbed(manifest, samples, own):
     """Cell key -> why it does not count, for every cell that was started."""
     start = next(row["memory_mib"] for row in samples if row["cell"] is None)
     order, reasons = list(manifest["cells"]), {}
     for key in order:
         memory = [row["memory_mib"] for row in samples if row["cell"] == key]
+        strangers = {process(app) for row in samples if row["cell"] == key for app in row["compute_apps"]} - own
         if memory and (max(memory) - min(memory) > LIMIT_MIB or any(abs(m - start - OWN_MIB) > LIMIT_MIB for m in memory)):
             reasons[key] = f"memory {min(memory)} to {max(memory)} MiB"
+        elif strangers:
+            reasons[key] = f"GPU process {', '.join(sorted(strangers))} is not our server"
         elif memory and len(memory) < MIN_SAMPLES:
             reasons[key] = f"only {len(memory)} GPU samples"
     for look in manifest.get("others_computed", []):  # Seen just before this cell, so the cell before it is in doubt too.
@@ -47,7 +60,7 @@ def choose(runs):
     for run, manifest, samples in loaded:
         if any(manifest["settings"][k] != first["settings"][k] for k in SAME) or manifest.get("kv_cache_tokens") != first["kv_cache_tokens"]:
             raise ValueError(f"{run} ran another server or tier")
-        bad = disturbed(manifest, samples)
+        bad = disturbed(manifest, samples, own_processes(run))
         rejected.update({(run, key): why for key, why in bad.items()})
         for key, cell in manifest["cells"].items():
             wanted[key] = None
@@ -72,13 +85,15 @@ def combine(runs, out):
         shutil.copytree(run / "cells" / key, out / "cells" / key)
         cells[key] = {**loaded[run][0]["cells"][key], "measured_in": run.name}
     # Each run started beside its own amount of foreign memory, so the samples are put on the level of the first run.
+    # Each run also had its own server process. choose() has checked that every process in these cells was that server.
     with (out / "gpu_samples.jsonl").open("w", encoding="utf-8") as file:
         file.write(json.dumps(start) + "\n")
         for key, run in chosen.items():
             own_start = next(row["memory_mib"] for row in loaded[run][1] if row["cell"] is None)
             for row in loaded[run][1]:
                 if row["cell"] == key:
-                    file.write(json.dumps({**row, "memory_mib": row["memory_mib"] - own_start + start["memory_mib"]}) + "\n")
+                    file.write(json.dumps({**row, "memory_mib": row["memory_mib"] - own_start + start["memory_mib"],
+                                           "compute_apps": ["GPU, our server" for _ in row["compute_apps"]]}) + "\n")
     manifest = {"schema_version": 1, "status": "COMPLETE", "rule": "docs/evidence/cell_rule_amendment.md", "settings": base["settings"],
                 "started_at": base["started_at"], "kv_cache_tokens": base["kv_cache_tokens"], "cells": cells,
                 "commits": {run.name: loaded[run][0]["settings"]["commit"] for run in loaded},

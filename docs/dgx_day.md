@@ -8,6 +8,8 @@ What to run, in which order, and what to do if the GPU is taken. The DGX is reac
 
 **Changed again on 23 December, 15:07 IST:** J7 and J8 are judged cell by cell ([rule](evidence/cell_rule_amendment.md)). `scripts/fill_cells.sh` measures the disturbed cells again. Then build one folder per test and score that folder instead of the run, once: `python3 -m b200.clean_cells --out ~/sweeps/cells-j7 ~/sweeps/*j7-*` and the same with `j8`.
 
+**After J9:** `scripts/after_j9.sh` runs everything that is left, in this order: alignment, J6, J3, prefix sweep, fault scorecard, J4. It takes about 9 GPU hours, waits up to 5 days for quiet stretches, and repeats a disturbed test up to three times. It replaces `night.sh` below. J9 itself is scored on `~/sweeps/cells-j9`.
+
 **Until J7 starts, nothing that touches `b200`, `scripts`, `twin`, `twinloop`, `configs` or `docs/evidence` is merged:** its launcher would refuse.
 
 ## 1. Look first (5 min)
@@ -160,7 +162,7 @@ python3 -m forecast.j3 score $j3 --json-out ~/f4_j3_score.json
 
 ```bash
 grep -A1 '"architectures"' ~/hf/hub/models--*/snapshots/*/config.json
-cd ~/gpu-run && MODEL=org/name nohup setsid bash scripts/run_probe.sh model > ~/model_run.log 2>&1 < /dev/null &
+cd ~/gpu-run && MODEL=Qwen/Qwen3-30B-A3B-FP8 nohup setsid bash scripts/run_probe.sh model > ~/model_run.log 2>&1 < /dev/null &
 ```
 
 #### Where the launchers' rules collide

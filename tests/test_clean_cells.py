@@ -17,11 +17,14 @@ def make(root, name, started, start=15324, moved=(), status=None, looks=(), keys
     (run / "f1_grid_manifest.json").write_text(json.dumps({
         "status": "COMPLETE", "settings": settings, "started_at": started, "kv_cache_tokens": 443536, "cells": cells,
         **({"others_computed": [{"ts": "t", "cell": key, "util_pct": 60} for key in looks]} if looks else {})}))
+    server = 1000 + len(name)
+    (run / "server").mkdir()
+    (run / "server/vllm.log").write_text(f"(EngineCore_DP0 pid={server}) INFO ready\n")
     rows = [{"cell": None, "memory_mib": start, "compute_apps": []}]
     for key in keys:
         (run / "cells" / key).mkdir(parents=True)
         (run / "cells" / key / "point.csv").write_text(name)
-        rows += [{"cell": key, "memory_mib": start + cc.OWN_MIB + (800 if key in moved and n == 7 else 0), "compute_apps": []} for n in range(50)]
+        rows += [{"cell": key, "memory_mib": start + cc.OWN_MIB + (800 if key in moved and n == 7 else 0), "compute_apps": [f"GPU-x, {server}, 158000"]} for n in range(50)]
     (run / "gpu_samples.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
     return run
 
@@ -55,3 +58,17 @@ def test_an_undisturbed_failure_is_not_replaced(tmp_path):
     with pytest.raises(ValueError, match="undisturbed"):
         cc.choose([bad, make(tmp_path, "good", "2")])
     assert cc.choose([make(tmp_path, "stopped", "1", status={"c": "pending"})])[1] == ["c"]
+
+
+def test_a_process_that_is_not_our_server_voids_the_cell(tmp_path):
+    run = make(tmp_path, "run", "1")
+    path = run / "gpu_samples.jsonl"
+    lines = path.read_text().splitlines()
+    row = json.loads(lines[60])
+    assert row["cell"] == "b"
+    lines[60] = json.dumps({**row, "compute_apps": [*row["compute_apps"], "GPU-x, 77, 100"]})
+    path.write_text("\n".join(lines) + "\n")
+    chosen, missing, rejected = cc.choose([run])
+    assert missing == ["b"] and "77" in rejected[run, "b"]
+    (run / "server/vllm.log").write_text("no process here")
+    assert cc.choose([run])[1] == list(KEYS)
