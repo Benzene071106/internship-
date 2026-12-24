@@ -102,3 +102,12 @@ def test_an_incident_ends_when_it_is_resolved(tmp_path):
     (tmp_path / "n").write_text("\n".join((line("INCIDENT OPEN", 5), line("INCIDENT STILL OPEN", 50), line("RESOLVED", 90),
                                            line("INCIDENT OPEN", 7, "GatewayDown", number=2), line("INCIDENT OPEN", 8, "Disk", "ticket", 3))))
     assert worst.spans(tmp_path / "n") == [("VLLMStalled", 5, 90), ("GatewayDown", 7, float("inf"))]
+
+
+def test_f4_gets_its_events_under_its_own_names(night):
+    marks = night[0]["marks"]
+    events = worst.f4_events(marks, SUDDEN + 300, 1)
+    assert [event["kind"] for event in events] == ["calm", "slow rise", "stall", "calm", "flood", "calm"]
+    assert all(event["start"] < event["end"] for event in events)
+    assert all(before["end"] <= after["start"] for before, after in zip(events, events[1:]))
+    assert [event["end"] - event["start"] for event in events if event["kind"] == "calm"][-1] == 540

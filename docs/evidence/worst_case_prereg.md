@@ -8,7 +8,7 @@ Written on 24 December 2026, before the run. It runs once, in the night from Sun
 
 | # | Event | What happens | Lasts | Then |
 |---:|---|---|---|---|
-| 1 | `quiet` | nothing | 240 s | nothing |
+| 1 | `quiet` | nothing | 300 s | nothing |
 | 2 | `creeping-overload` | clients of team `research` (1024 in, 448 out) join one by one over 300 s, up to 1.25 times what fits in the KV cache | 480 s | they stay |
 | 3 | `hang-in-overload` | the vLLM engine is paused; its API server still answers | 180 s | 120 s |
 | 4 | `crash-in-overload` | vLLM is killed, 60 s later the Gateway too. 60 s later both start again, while every client keeps asking | until vLLM is back, and 120 s | the flood ends, 600 s |
@@ -18,7 +18,7 @@ With warm-up and two starts of vLLM it takes about 70 to 100 minutes. From event
 
 ## Pass marks
 
-Each part has its own verdict. The whole test passes only if every part does.
+Each part has its own verdict. The whole test passes only if every part does. F4 has more marks of its own for the same run ([plan](../f4_worst_case.md)): the Gateway writes down which requests it expects to be late, and `python -m forecast.worst_case` judges that and v3 separately, once.
 
 | Part | Passes if |
 |---|---|

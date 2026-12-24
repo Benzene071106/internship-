@@ -3,5 +3,7 @@
 # The worst case comes first, because it has one night only; until then the script passes it over.
 worst-case|0|100|python3 -m stress.worst_case --attack
 fair-queue|512|30|python3 -m stress.fair_queue_gpu
+f4-trouble|2048|80|python3 -m forecast.trouble
 f3-second|512|200|python3 scripts/f3_second.py
+f4-late-probe|2048|25|python3 -m scripts.late_probe
 sweeps|0|210|bash scripts/holiday_sweeps.sh

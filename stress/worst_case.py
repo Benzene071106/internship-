@@ -40,7 +40,7 @@ CREEP_S, HOLD_S = 300, 180   # Its clients join evenly over CREEP_S.
 SUDDEN = (1024, 64), 0.75    # The second flood: all clients at once.
 CULPRITS = {"creeping-overload": "research", "sudden-flood": "evals"}
 EVENTS = (
-    Event("quiet", "none", 240, 0),
+    Event("quiet", "none", 300, 0),
     Event("creeping-overload", "page", CREEP_S + HOLD_S, 0),
     Event("hang-in-overload", "page", 180, 120),
     Event("crash-in-overload", "page", 120, 600),
@@ -56,6 +56,8 @@ def clients(flood, kv_tokens):
 
 
 class WorstLane(GpuLane):
+    gateway_settings = {"late_warning": {}}  # F4 v4 writes down which requests it expects to be late, and refuses none.
+
     def __init__(self, folder, launcher, exporter, attack=None, watch_gpu=True):
         super().__init__(folder, launcher, SERVER, exporter)
         self.attack, self.watch_gpu = attack, watch_gpu
@@ -183,10 +185,21 @@ async def measure(args):
         if lane.stranger:
             raise SystemExit(f"stopped, someone else is on the GPU: {lane.stranger}")
         raise
+    (lane.folder / "events.json").write_text(json.dumps(f4_events(lane.marks, result["events"][-1]["end"], args.scale), indent=1) + "\n", encoding="utf-8")
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     (args.out / "result.json").write_text(json.dumps({
         "folder": lane.folder.name, "commit": commit, "scale": args.scale, "rehearsal": args.rehearse, "gpu_before": before,
         "kv_tokens": lane.vllm.kv_tokens, "marks": lane.marks, "outcomes": lane.outcomes, "lane": result}) + "\n", encoding="utf-8")
+
+
+def f4_events(marks, end, scale):
+    """The events under the names of docs/f4_worst_case.md. The slow rise ends with the hang: the cache fills during it."""
+    minute = 60 * scale
+    quiet, creep, hang, crash, sudden = (marks[event.name] for event in EVENTS)
+    return [{"kind": kind, "start": start, "end": stop} for kind, start, stop in (
+        ("calm", quiet["start"], quiet["end"]), ("slow rise", creep["start"], hang["start"]), ("stall", hang["start"], crash["start"]),
+        ("calm", crash["end"] + minute, sudden["start"]), ("flood", sudden["start"], sudden["end"]),
+        ("calm", sudden["end"] + minute, end + EVENTS[-1].recovery * scale))]
 
 
 def spans(notifications):

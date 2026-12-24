@@ -50,9 +50,19 @@ done
 if [[ -n $j3 ]]; then once ~/f4_j3_score.json python3 -m forecast.j3 score "$j3" --json-out ~/f4_j3_score.json
 else echo "j3: no valid run yet"; fi
 
-second=$sweeps/holiday-f3-second worst=$sweeps/holiday-worst-case
-if [[ -s $second/result.json ]]; then once "$second/verdict.json" python3 scripts/f3_second.py --score "$second"; else echo "f3-second: not run yet"; fi
-if [[ -s $worst/result.json ]]; then once "$worst/score.json" python3 -m stress.worst_case --score "$worst"; else echo "worst-case: not run yet"; fi
+measured() { [[ -s $sweeps/holiday-$1/result.json ]] || { echo "$1: not run yet"; return 1; }; }
+out=$sweeps/holiday-f3-second
+if measured f3-second; then once "$out/verdict.json" python3 scripts/f3_second.py --score "$out"; fi
+out=$sweeps/holiday-f4-trouble
+if measured f4-trouble; then once "$out/score.json" save "$out/score.json" python3 -m forecast.trouble --score "$out"; fi
+out=$sweeps/holiday-f4-late-probe
+if measured f4-late-probe; then once "$out/score.json" save "$out/score.json" python3 -m scripts.late_probe --score "$out"; fi
+out=$sweeps/holiday-worst-case
+if measured worst-case; then
+  once "$out/score.json" python3 -m stress.worst_case --score "$out"
+  run=$out/$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["folder"])' "$out/result.json")
+  once "$out/score_f4.json" save "$out/score_f4.json" python3 -m forecast.worst_case "$run"
+fi
 
 echo; echo "All verdicts, also of the tests that score themselves:"
 python3 -I - "$HOME" <<'PY'
