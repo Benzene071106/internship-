@@ -26,6 +26,7 @@ from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
 from .debug_log import DebugLog
 from .demand import MAX_COUNT, Usage, isolate, output_cap as cap_of, sequences
 from .fair_queue import Turnstile, parse_fair_queue, prompt_tokens
+from .late import LateWarning, Unread, parse_late_warning
 from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas, tokens as used_tokens
 from .rates import Rates, parse_limits, parse_rates
@@ -68,6 +69,7 @@ class Config:
     default_max_tokens: int | None = None  # For tenants with a token limit or a fair queue, when a request sets no cap itself.
     isolate_prefix_cache: bool = True  # With auth: required, one cache salt for each tenant.
     fair_queue: tuple | None = None  # (max_pending_tokens, weights)
+    late_warning: LateWarning | None = None
     debug_log: DebugLog | None = None  # The shape of some tenants' requests, for at most a day.
     request_fields: tuple = (frozenset(), None)  # (fields allowed beyond request_fields.FIELDS, vocabulary size)
 
@@ -176,6 +178,8 @@ def load_config(path):
     isolated = data.get("isolate_prefix_cache", True)
     if type(isolated) is not bool:
         raise ValueError("isolate_prefix_cache must be true or false")
+    if data.get("late_warning") is not None and data.get("fair_queue") is not None:
+        raise ValueError("late_warning assumes order of arrival, which fair_queue changes: use one of them")
     files = [path, slos, *([path.parent / data["policy_path"]] if data.get("policy_path") else [])]
     digest = sha256(b"\0".join(file.read_bytes() for file in files)).hexdigest()[:12]
     return Config(urls[0], int(data.get("port", 8001)),
@@ -183,6 +187,7 @@ def load_config(path):
                   auth, credentials, path, version, keys_path, keys_version,
                   Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), keep_days, digest,
                   parse_limits(policy, "max_output_tokens"), default_cap, isolated,
+                  late_warning=parse_late_warning(data.get("late_warning")),
                   fair_queue=parse_fair_queue(data.get("fair_queue")), request_fields=request_fields.parse_fields(data),
                   debug_log=DebugLog(data["debug_log"]) if data.get("debug_log") else None)
 
@@ -257,6 +262,11 @@ class Gateway:
             waiting = Gauge("gateway_fair_queue_waiting", "Requests held in the Gateway by fair queueing", ("group",),
                             registry=self.registry)
             self.turnstile = Turnstile(*config.fair_queue, lambda group: waiting.labels(self.metric_group(group)))
+        self.unread = None
+        if config.late_warning:
+            self.unread = Unread(config.late_warning.seconds_per_token)
+            self.expected_late = Counter("gateway_expected_late_total", "Requests expected on arrival to miss the first-token target",
+                                         ("group",), registry=self.registry)
 
     async def reload_tenants(self):
         path = self.config.source
@@ -553,6 +563,16 @@ class Gateway:
                     leave = await self.turnstile.enter(group, prompt, cap, self.config.timeout_s)
                 finally:
                     record["queued_s"] = perf_counter() - queued
+            if self.unread:
+                late = self.config.late_warning
+                expected = record["expected_wait_s"] = self.unread.expect(prompt, len(self.replicas.items))
+                if expected > late.target_s:
+                    self.expected_late.labels(self.metric_group(group)).inc()
+                    if late.refuse and self.unread.tokens:  # alone at the server: trying later would not help
+                        record["refused_late"] = True
+                        headers["Retry-After"] = str(math.ceil(expected - late.target_s))
+                        return error(503, "The server is too busy to answer in time")
+                leave = self.unread.enter(prompt)
             async with self.replicas.post(self.session, request.path, body, spans.start_upstream) as (replica, upstream):
                 if len(self.replicas.items) > 1:
                     record["replica"] = replica.name

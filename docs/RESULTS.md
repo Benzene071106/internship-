@@ -102,6 +102,7 @@ Everything here is **SIMULATED or scored on data that was seen while building**.
 | F3 v4 | Named the right team in [48](evidence/f3_v4_fairness_check.md) of [54](evidence/f3_v4_fairness_check.md) old B200 trials. Its constants came from the same logs. | [J6](evidence/f3_v4_prereg.md) |
 | F4 v3 | **FAIL in all three blind tests** on new simulated traffic. Do not page anyone with it. [Result](f4_v3.md) | [J3](f4_j3_plan.md) |
 | Fair queueing between teams | Off by default. Helps a quiet team in the simulation. [Limits](fair_queue.md) | Not planned yet |
+| F4 v4 | Flags on arrival a request that will be late, seconds ahead. The Gateway setting is off by default. [Rule](f4_v4.md), [setting](f4_after_the_gpu_tests.md) | [J6](f4_v4.md) |
 
 ## Limits
 
