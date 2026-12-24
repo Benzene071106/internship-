@@ -1,5 +1,5 @@
 server:
-  http_listen_port: 9080
+  disable: true  # No port: CVE-2026-37236 is in its HTTP server, and Promtail gets no fix.
 positions:
   filename: /var/lib/promtail/positions.yaml
 clients:

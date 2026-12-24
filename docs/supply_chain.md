@@ -10,7 +10,7 @@ What the build may pull in, and the checks that watch it. Three jobs in [`ci.yml
 | Container images | Digest | Compose files, `monitoring/demo/Dockerfile`, `security/scan_images.py` |
 | Python packages in the container | Version and SHA-256, including indirect ones; wheels only | [`requirements.txt`](../monitoring/demo/requirements.txt), written by [`security/lock.py`](../security/lock.py) |
 | Prometheus, Alertmanager, node_exporter | SHA-256 kept in this repository | [`install_prometheus.sh`](../monitoring/install_prometheus.sh) |
-| Python packages on the DGX | Version, direct ones only, no hashes | `requirements-ops.txt` |
+| Python packages on the DGX, without vLLM | Version and SHA-256, including indirect ones; wheels only. **The running environment was installed before this lock existed.** | [`requirements-ops.lock`](../requirements-ops.lock), also written by `security/lock.py`. The versions come from `requirements-ops.txt`. |
 
 [`tests/test_supply_chain.py`](../tests/test_supply_chain.py) fails if an unpinned one is added. Nothing updates the pins by itself.
 
@@ -24,6 +24,8 @@ What the build may pull in, and the checks that watch it. Three jobs in [`ci.yml
 
 `gitleaks` has a custom rule, `ops-bearer-key`, for a literal Gateway or Console key (`Bearer <43+ characters>` or `OPS_..._KEY=<43+ characters>`). Only SHA-256 digests of keys belong in configuration.
 
+**A check that never fails proves nothing.** So CI also runs [`security/drill.py`](../security/drill.py). It plants an old package, a package file with changed content, a key in a file, a key that a later commit removed, an image with a known critical vulnerability and a container that runs as root. Each must be caught. Nothing planted is installed or kept.
+
 ## Bill of materials (SBOM)
 
 [`security/sbom.cdx.json`](../security/sbom.cdx.json) lists every Debian and Python package in the image that runs the Gateway and the Console, in CycloneDX format with licences. CI scans the built image and fails when the two differ, so a new package shows up as a line in the pull request. Timestamps and random ids are left out to make that comparison possible.
@@ -35,12 +37,23 @@ It covers this one image, built for x86. It does not cover the third-party image
 The serving configuration names the model but no version of it, so a new download may bring different files. [`verify_model.py`](../security/verify_model.py) checks a downloaded copy. It only reads files, uses no GPU, and should take one to two minutes for a 32 GB model on a fast disk.
 
 ```bash
-model=$(ls -d ~/.cache/huggingface/hub/models--Qwen--Qwen3-32B-FP8/snapshots/*)
-python security/verify_model.py "$model" --record ~/qwen3-32b-fp8.json   # once
+model=$(ls -d ~/hf/hub/models--Qwen--Qwen3-32B-FP8/snapshots/*)
+python security/verify_model.py "$model" --hub --record ~/qwen3-32b-fp8.json   # once, needs network
 python security/verify_model.py "$model" --check ~/qwen3-32b-fp8.json    # before serving
 ```
 
-It fails on damaged, replaced, missing or added files, and on formats that can run code when loaded, such as pickle. Compare the recorded commit and hashes once with the model's page on Hugging Face: the first record trusts what is on the disk. It has been tested on small made-up files, not on the DGX. To pin the version, start vLLM with `--revision <commit>`.
+It fails on damaged, replaced, missing or added files, and on formats that can run code when loaded, such as pickle. `--hub` compares every file with the hashes that Hugging Face publishes for that commit, so the first record does not have to trust the disk. It has been tested on small made-up files, not yet on the DGX. To pin the version, start vLLM with `--revision <commit>`.
+
+## On the DGX
+
+[`security/dgx_check.sh`](../security/dgx_check.sh) answers what CI cannot: known vulnerabilities in the environment that really runs, vLLM included; whether the locked packages install there; and whether the model files are the published ones. It uses no GPU, waits until our queued GPU tests are done, and takes about 15 minutes.
+
+```bash
+source ~/venvs/ops/bin/activate
+nohup setsid bash security/dgx_check.sh ~/security-check > ~/security-check.log 2>&1 < /dev/null &
+```
+
+It prints one PASS or FAIL line for each check. Expect a FAIL for `installed-packages` the first time: nobody has scanned vLLM's packages before.
 
 ## Update something
 
@@ -64,10 +77,12 @@ bash monitoring/deploy/smoke.sh
 - `pip-audit` data carries no severity, so any known vulnerability fails. The image scan stops only on CRITICAL ones with a fix. HIGH ones are not shown: on 2026-12-22 the third-party images had between 5 and 98 each.
 - The scanner container gets the Docker socket, which gives it full control of the machine it runs on. It is pinned by digest.
 - Pins were taken from the registries on 2026-12-22 and trusted from then on. No publisher signature was checked.
-- The DGX vLLM environment is separate and not scanned.
+- vLLM and what it needs are not in the DGX lock, and have not been scanned until `dgx_check.sh` has run there.
 - Images are built where they are used and not published, so there is nothing to sign yet.
 
 ## Findings
+
+**2026-12-24.** Both accepted vulnerabilities were checked again. Neither product has a release with a fix: Pillow 13.0.0 and Promtail 3.6.11 are the newest. Promtail's HTTP server, where its flaw is, is now switched off, so nothing can reach it.
 
 **2026-12-22, second pass.** Until then only our own image was scanned.
 

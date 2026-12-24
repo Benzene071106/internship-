@@ -66,6 +66,29 @@ def test_the_image_installs_only_hash_locked_wheels():
         assert re.match(r"[\w.-]+==\S+ ", line) and "--hash=sha256:" in line, line
 
 
+def test_the_dgx_lock_has_every_ops_package_with_hashes():
+    def pins(path):
+        found = re.findall(r"^([\w.-]+)==([^\s;]+)", read(path), re.M)
+        return {name.lower().replace("_", "-"): version for name, version in found}
+    lock, ops = pins("requirements-ops.lock"), pins("requirements-ops.txt")
+    assert {name: lock.get(name) for name in ops} == ops and len(lock) > len(ops)
+    blocks = read("requirements-ops.lock").replace("\\\n", " ").splitlines()[1:]
+    assert len(blocks) == len(lock) and all("--hash=sha256:" in line for line in blocks)
+
+
+def test_promtail_opens_no_port():
+    # CVE-2026-37236 sits in its HTTP server. Promtail is end of life, so the server stays off.
+    assert yaml.safe_load(read("monitoring/demo/promtail-config.yml"))["server"] == {"disable": True}
+
+
+def test_nothing_here_opens_images_with_pillow():
+    # The reason why CVE-2026-137940 (a crash in ImageMath) is accepted.
+    for path in ROOT.rglob("*.py"):
+        if not {".git", "tests", "node_modules"} & set(path.relative_to(ROOT).parts):
+            text = path.read_text(encoding="utf-8")
+            assert not re.search(r"^\s*(from|import) PIL\b|ImageMath", text, re.M), path
+
+
 def test_the_image_runs_the_versions_the_dgx_runs():
     def pins(path):
         found = re.findall(r"^([\w.-]+)==([^\s;]+)", read(path), re.M)

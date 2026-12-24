@@ -79,7 +79,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install ops dependencies only (no test extras)
-        run: python -m pip install -c requirements-ops.txt -e ".[ops]"
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements-ops.lock
+          python -m pip install --no-deps -e .
       - name: Import every non-test module
         run: python scripts/check_imports.py
 
@@ -154,6 +156,8 @@ jobs:
         run: '"$RUNNER_TEMP/audit/bin/python" security/pip_audit_gate.py -r requirements-ops.txt --no-deps --disable-pip'
       - name: Audit the container image's locked versions
         run: '"$RUNNER_TEMP/audit/bin/python" security/pip_audit_gate.py -r monitoring/demo/requirements.txt --no-deps --disable-pip'
+      - name: Audit the DGX lock, and show that a planted bad package is caught
+        run: '"$RUNNER_TEMP/audit/bin/python" security/drill.py packages'
       - name: Audit the installed environment
         run: |
           site=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
@@ -177,6 +181,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/scan"
           "$RUNNER_TEMP/scan/bin/python" -m pip install -c requirements-ops.txt pyyaml
           "$RUNNER_TEMP/scan/bin/python" security/scan_images.py ops-preflight:scan
+      - name: Show that a planted bad image and a bad deployment file are caught
+        run: '"$RUNNER_TEMP/scan/bin/python" security/drill.py images'
 
   secret-scan:
     name: Secret scan (gitleaks)
@@ -197,3 +203,5 @@ jobs:
         run: ./gitleaks git --config security/gitleaks.toml --redact --no-banner .
       - name: Scan the working tree
         run: ./gitleaks dir --config security/gitleaks.toml --redact --no-banner .
+      - name: Show that a planted key is caught, also after a later commit removed it
+        run: python3 security/drill.py secrets ./gitleaks
