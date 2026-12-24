@@ -177,6 +177,7 @@ def options(description):
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--pid", type=int, help="process of that vLLM")
     parser.add_argument("--vllm-log", help="only noted in the result")
+    parser.add_argument("--resume", action="store_true", help="accepted for the queue runner; every attempt starts from the beginning")
     parser.add_argument("--rehearse", action="store_true", help="start a stand-in for vLLM; the result judges nothing")
     return parser
 
