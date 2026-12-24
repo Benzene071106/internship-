@@ -42,7 +42,7 @@ Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, P
 ## Most important gaps
 
 1. [Protect `main`](branch_protection.md) on GitHub. Every check in CI is advice until then.
-2. Upgrade [vLLM](vllm_vulnerabilities.md) when the GPU tests have ended.
+2. [Upgrade vLLM](vllm_upgrade.md) when the GPU tests have ended.
 3. Set [a vLLM API key](secrets.md#give-vllm-its-own-key), and notifier keys, wherever other people share the host.
 4. Give vLLM, Prometheus and Alertmanager a private network of their own outside Kubernetes too.
 5. Get a review from someone who did not write the code.

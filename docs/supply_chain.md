@@ -59,7 +59,7 @@ It prints one PASS or FAIL line for each check. Expect a FAIL for `installed-pac
 
 ```bash
 # A Python package: edit requirements-ops.txt or monitoring/demo/requirements.in, then
-python security/lock.py
+python3.12 security/lock.py
 
 # An image: change the tag and the digest. This prints the digest.
 docker buildx imagetools inspect <image>:<tag> --format '{{.Manifest.Digest}}'
@@ -77,7 +77,7 @@ bash monitoring/deploy/smoke.sh
 - `pip-audit` data carries no severity, so any known vulnerability fails. The image scan stops only on CRITICAL ones with a fix. HIGH ones are not shown: on 2026-12-22 the third-party images had between 5 and 98 each.
 - The scanner container gets the Docker socket, which gives it full control of the machine it runs on. It is pinned by digest.
 - Pins were taken from the registries on 2026-12-22 and trusted from then on. No publisher signature was checked.
-- vLLM and what it needs are not in the DGX lock. vLLM 0.11.1 itself has [65 known vulnerabilities](vllm_vulnerabilities.md). Its other packages have not been scanned until `dgx_check.sh` has run there.
+- vLLM 0.11.1 and what it needs are not in the DGX lock. The next version has a lock of its own, `requirements-vllm.lock` ([plan](vllm_upgrade.md)), which CI does not scan. vLLM 0.11.1 itself has [65 known vulnerabilities](vllm_vulnerabilities.md). Its other packages have not been scanned until `dgx_check.sh` has run there.
 - Images are built where they are used and not published, so there is nothing to sign yet.
 
 ## Findings
