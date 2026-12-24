@@ -46,6 +46,11 @@ G_SEED = 61
 F2_LOOP = {(704, 96): 14.62, (1088, 576): 4.65, (1920, 128): 5.29}  # highest simulated closed-loop requests per second
 F2_FRACTIONS = (0.3, 0.5, 0.7, 0.9)
 H_SEED = 67
+# Tier I (docs/evidence/f2_light_prereg.md): fixed clients at light load. Every shape runs twice, the second time with one more prompt token.
+PAIRS = {(704, 544): 26, (1088, 512): 18, (448, 96): 238, (704, 192): 166, (1216, 96): 84, (1280, 544): 76, (1600, 576): 82, (832, 544): 12}
+I_SEED = 71
+# Tier J (docs/evidence/j11_prereg.md): 18 new shapes, half of the cells with random arrivals. scripts/j11_draw.py drew the file.
+CELLS_J = ROOT / "configs/j11_cells.json"
 MIN_OPEN_LOOP_REQUESTS = 100  # The slowest tier G cell gets only 160 arrivals; a closed-loop cell needs 200.
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 SHARED_BAND_MIB = 400
@@ -79,8 +84,18 @@ class Cell:
 def schedule(tokens, tier):
     if type(tokens) is not int or tokens <= 0:
         raise ValueError("startup KV token count must be a positive integer")
-    if tier not in ("A", "B", "C", "D", "E", "F", "G", "H"):
+    if tier not in ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J"):
         raise ValueError("unknown tier")
+    if tier == "J":
+        drawn = json.loads(CELLS_J.read_text(encoding="utf-8"))
+        cells = [Cell(tuple(c["shape"]), drawn["seed"], c["ratio"], c["clients"] or 1, tokens / sum(c["shape"]), c["rate"]) for c in drawn["cells"]]
+        random.Random(drawn["seed"]).shuffle(cells)
+        return cells
+    if tier == "I":
+        cells = [Cell((prompt + extra, output), I_SEED, clients * (prompt + extra + output) / tokens, clients, tokens / (prompt + extra + output))
+                 for (prompt, output), clients in PAIRS.items() for extra in (0, 1)]
+        random.Random(I_SEED).shuffle(cells)
+        return cells
     if tier in ("G", "H"):
         most_per_shape, fractions, seed = (OPEN_LOOP, OPEN_FRACTIONS, G_SEED) if tier == "G" else (F2_LOOP, F2_FRACTIONS, H_SEED)
         # The number in flight follows from the arrivals, so `concurrency` is only a label here.
@@ -478,7 +493,7 @@ def collect(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F", "G", "H"), default="A")
+    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F", "G", "H", "I", "J"), default="A")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--kv-cache-tokens", type=int)
     parser.add_argument("--max-seqs", type=int)
