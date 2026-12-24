@@ -46,6 +46,8 @@ English text has about 4.6 characters per token, not 4 (measured on the texts of
 
 **The warning part is a coin flip.** Pooled, I expect 95.4% of the flags to be right, and the mark is 95%. With exact prompt sizes it would be 99%. On a simulated server 20% slower it is 99.8%, on one 15% faster 83%. So this can fail while J6 passes, and then the estimate of four characters per token is the first suspect.
 
+**The test tool was checked too** (24 December 2026, SIMULATED). All 30 trials ran live and in full size, through the real Gateways, against a server that takes the step times of the simulation. 94.9% of the flags were right: a FAIL, on a server that behaves as predicted. Refusing got 3,629 instead of 3,162 requests answered in time, 15% more: PASS.
+
 **Refusing I expect to pass, with little room.** The simulated gain is 15%, and between 10% and 20% on servers 15% faster to 20% slower. In "just too many" refusing does harm: almost everybody would have been in time.
 
 ## Run it

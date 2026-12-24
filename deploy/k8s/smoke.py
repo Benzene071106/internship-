@@ -140,9 +140,10 @@ def test(keys, forwards):
     kubectl("scale", "statefulset/vllm", "--replicas=1")
     kubectl("wait", "--for=delete", "pod/vllm-1", "--timeout=60s")
     check("20 requests return 200 after losing a replica", Counter(complete(key) for _ in range(20)) == {200: 20})
-    refused = replica_metric("gateway_replica_requests_total", outcome="refused")
-    print("refused per replica:", refused, flush=True)
-    check("the lost replica was tried and skipped", 1 <= refused["vllm-1"] < 20 and refused["vllm-0"] == 0)
+    refused, up = replica_metric("gateway_replica_requests_total", outcome="refused"), replica_metric("gateway_replica_up")
+    print("refused per replica:", refused, "up:", up, flush=True)
+    # A request or the readiness probe notices the loss first. If it is the probe, no request is refused.
+    check("the lost replica is skipped", up == {"vllm-0": 1, "vllm-1": 0} and refused["vllm-1"] < 20 and refused["vllm-0"] == 0)
     kubectl("scale", "statefulset/vllm", "--replicas=2")
     kubectl("rollout", "status", "statefulset/vllm", "--timeout=60s")
     before = replica_metric("gateway_replica_requests_total", outcome="accepted")["vllm-1"]
