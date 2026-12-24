@@ -6,6 +6,10 @@ Written on 24 December 2026, before [J6](f3_v4_prereg.md) and the second F3 test
 
 The TTFT p95 of every team in every mix, from the planned loads alone. A team that is left out has a limit of 0 in the policy. The predictions are frozen in [policy_mix_j6.json](policy_mix_j6.json) and [policy_mix_f3_second.json](policy_mix_f3_second.json), the second one from PR 212 at `07198cf`. Each is the median of 21 replays whose arrivals differ by up to 4 ms, because a few milliseconds decide which prompts share a step. Pause cases are left out: traffic cannot predict them.
 
+**Fixed size of the KV cache.** The predictions assume 477,504 tokens and 512 slots, as F3's plan does. The size in the run may differ, and nothing is recomputed: the frozen numbers are scored. It hardly matters. With 400,000 to 700,000 tokens no prediction changes by more than 5%; with 300,000 it is 2 of 192 (J6) and 3 of 420 (second test). Below 300,000 the size is named next to the verdict as a possible cause.
+
+**Times.** J6 has the times that the clients saw, for every team. The second test is scored on the Gateway's own log, also for AIML.
+
 ## Pass marks
 
 Each run is scored once and has its own verdicts. A measurement is the median of the three repeats.
