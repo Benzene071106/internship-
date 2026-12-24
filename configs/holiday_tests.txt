@@ -1,3 +1,5 @@
 # What scripts/holiday.sh runs, in this order. name|max_num_seqs, or 0 if the test starts vLLM itself|minutes|command
 # The worst case comes first, because it has one night only; until then the script passes it over.
-worst-case|0|100|python3 -m stress.worst_case
+worst-case|0|100|python3 -m stress.worst_case --attack
+fair-queue|512|30|python3 -m stress.fair_queue_gpu
+f3-second|512|200|python3 scripts/f3_second.py

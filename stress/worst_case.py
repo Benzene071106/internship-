@@ -12,6 +12,7 @@ import argparse
 import asyncio
 import json
 from math import isfinite
+import os
 from pathlib import Path
 import shutil
 import signal
@@ -22,6 +23,7 @@ from time import time
 import numpy as np
 
 from b200.loadtest import GAUGE, fetch_metrics, scalar
+from b200.night_queue import MODEL
 from enginesim import Engine, quantile
 from forecast.core import Watcher, breach
 from stress.scorecard import ROOT, TENANTS, WARM_UP_S, Event
@@ -44,6 +46,7 @@ EVENTS = (
     Event("crash-in-overload", "page", 120, 600),
     Event("sudden-flood", "page", 300, 600),
 )
+ATTACK_S = 1500              # Over well before the sudden flood.
 LIMIT_MIB, RETRY_S = 400, 1.0
 
 
@@ -153,10 +156,13 @@ class WorstLane(GpuLane):
             await self.attacker.wait()
 
     async def start_attack(self, scale):
+        env = dict(os.environ)
+        if (site := Path.home() / "sec2/site").is_dir():  # PyJWT on the DGX, for the attack only.
+            env["PYTHONPATH"] = str(site)
         with (self.folder / "attack.log").open("wb") as log:
             return await asyncio.create_subprocess_exec(
-                *self.attack, "--base", f"http://{self.vllm.address}", "--out", str(self.folder / "attack"),
-                "--seconds", str(round(1800 * scale)), cwd=ROOT, stdout=log, stderr=log)
+                sys.executable, "-m", "stress.gateway_worst", "--base", f"http://{self.vllm.address}", "--model", MODEL, "--out", str(self.folder / "attack"),
+                "--seconds", str(round(ATTACK_S * scale)), cwd=ROOT, stdout=log, stderr=log, env=env)
 
 
 async def measure(args):
@@ -294,7 +300,7 @@ def main(argv=None):
     parser.add_argument("--rehearse", action="store_true", help="use a stand-in for vLLM and the GPU")
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--resume", action="store_true", help="accepted from the runner; a stopped run starts from the beginning")
-    parser.add_argument("--attack", nargs="+", metavar="ARG", help="command of the Gateway attack to run at the same time")
+    parser.add_argument("--attack", action="store_true", help="run stress.gateway_worst against the same vLLM at the same time")
     for name in ("prometheus", "alertmanager"):
         parser.add_argument(f"--{name}", default=shutil.which(name) or shutil.which(name, path=str(Path.home() / "opt/bin")))
     args = parser.parse_args(argv)
