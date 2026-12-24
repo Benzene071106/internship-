@@ -30,7 +30,8 @@ from stress.scorecard import ROOT, TENANTS, WARM_UP_S, Event
 from stress.scorecard_gpu import GpuLane, gate
 from twin import f1_sim
 from twinloop import f2_v4
-from twinloop.f3_incident import explain, read_log
+from twinloop.f3_incident import explain
+from twinloop import f3_loop
 
 CHAT = (512, 128)            # Prompt and output of the two ordinary teams, one request per second each on average.
 TARGET_S = 3.0
@@ -222,7 +223,7 @@ def warnings(kv):
 
 
 def judge(result, rows, pages, kv, attack=None):
-    """rows: what the Gateway logged (twinloop.f3_incident.Logged). Every mark is in docs/evidence/worst_case_prereg.md."""
+    """rows: what the Gateway logged (twinloop.f3_loop.Timed). Every mark is in docs/evidence/worst_case_prereg.md."""
     marks, targets = result["marks"], dict.fromkeys((*TENANTS, *CULPRITS.values()), TARGET_S)
     first, end = result["lane"]["events"][0]["start"], result["lane"]["events"][-1]["end"] + EVENTS[-1].recovery * result["scale"]
     creep, hang, crash, sudden = (marks[e.name] for e in EVENTS[1:])
@@ -262,12 +263,12 @@ def judge(result, rows, pages, kv, attack=None):
             seen = p95(creep["start"] + CREEP_S * result["scale"], hang["start"], [CULPRITS["creeping-overload"]])
         f2[name] = {"said": said, "measured_p95_s": seen, "ok": said == ("PASS" if seen <= TARGET_S else "RISKY")}
 
-    f3 = {}
+    f3, f3_v5 = {}, {}
     for name, start, stop in (("creeping-overload", creep["start"], hang["start"]), ("sudden-flood", sudden["start"], sudden["end"])):
-        window = [r for r in rows if start <= r.arrival < stop]
-        victims = explain(window, targets, engine)["victims"]
-        f3[name] = {tenant: victims[tenant]["answer"] for tenant in TENANTS if tenant in victims}
-        f3[name]["ok"] = all(f3[name].get(tenant) == CULPRITS[name] for tenant in TENANTS)
+        for said, found in ((f3, explain([r for r in rows if start <= r.arrival < stop], targets, engine)),
+                            (f3_v5, f3_loop.explain([r for r in rows if r.arrival < stop], targets, engine, start))):
+            said[name] = {tenant: found["victims"][tenant]["answer"] for tenant in TENANTS if tenant in found["victims"]}
+            said[name]["ok"] = all(said[name].get(tenant) == CULPRITS[name] for tenant in TENANTS)
 
     warned = warnings(kv)
     ticks = np.arange(creep["start"], hang["start"], 5.0)
@@ -287,7 +288,7 @@ def judge(result, rows, pages, kv, attack=None):
     warm = result["lane"]["warm_up"]
     valid = result["scale"] == 1 and not result["rehearsal"] and warm["requests"] and warm["ok"] >= 0.99 * warm["requests"]
     return {"verdict": ("PASS" if all(parts.values()) else "FAIL") if valid else "NOT SCORED", "parts": parts, "service": service, "alerts": alerts,
-            "F1": f1, "F2": f2, "F3": f3, "F4": f4}
+            "F1": f1, "F2": f2, "F3": f3, "F3 v5": {"verdict": "PASS" if all(row["ok"] for row in f3_v5.values()) else "FAIL", **f3_v5}, "F4": f4}
 
 
 def finite(value):
@@ -302,7 +303,7 @@ def score(out):
     folder = out / result["folder"]
     kv = [(row["t"], row["kv"]) for row in map(json.loads, (folder / "kv.jsonl").read_text(encoding="utf-8").splitlines())]
     attack = folder / "attack" / "result.json"
-    return finite(judge(result, read_log(folder / "gateway.jsonl"), spans(folder / "notifications.jsonl"), kv,
+    return finite(judge(result, f3_loop.read_log(folder / "gateway.jsonl"), spans(folder / "notifications.jsonl"), kv,
                  json.loads(attack.read_text(encoding="utf-8")) if attack.is_file() else None))
 
 

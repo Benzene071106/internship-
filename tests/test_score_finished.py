@@ -9,17 +9,17 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="runs on the DGX")
 # Stands in for every scorer: notes the call, then writes where the real one does. A folder with "broken" in it is refused.
-STUB = """#!{python} -I
+STUB = """#!PYTHON -I
 import os, pathlib, sys
 args = sys.argv[1:]
 if "-I" in args:
-    os.execv("{python}", ["{python}", *args])
+    os.execv("PYTHON", ["PYTHON", *args])
 home = pathlib.Path(os.environ["HOME"])
 with (home / "calls").open("a") as file:
     print(*(a.replace(str(home) + "/", "") for a in args), file=file)
 if any("broken" in a for a in args):
     sys.exit("Traceback")
-text = '{{"verdict": "FAIL"}}'
+text = '{"verdict": "FAIL"}'
 if "--out" in args:
     pathlib.Path(args[args.index("--out") + 1]).mkdir()
     sys.exit(0)
@@ -40,7 +40,7 @@ sys.exit(1)
 @pytest.fixture
 def home(tmp_path):
     (tmp_path / "bin").mkdir()
-    (tmp_path / "bin/python3").write_text(STUB.format(python=sys.executable))
+    (tmp_path / "bin/python3").write_text(STUB.replace("PYTHON", sys.executable))
     (tmp_path / "bin/python3").chmod(0o755)
     (tmp_path / "sweeps").mkdir()
     return tmp_path

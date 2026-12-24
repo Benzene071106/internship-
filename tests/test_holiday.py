@@ -140,3 +140,17 @@ def test_a_test_that_only_asks_for_another_round_ends_some_time(dgx):
     (home / "clone/configs/holiday_tests.txt").write_text("two|0|10|bash job two\n")
     (home / "two").write_text("exit 3\n")
     assert len(run(seconds=12)[0]) == 20
+
+
+@pytest.mark.parametrize("line", [x for x in (ROOT / "configs/holiday_tests.txt").read_text().splitlines() if not x.startswith("#")])
+def test_every_listed_test_takes_the_arguments_of_the_runner(line):
+    """--resume comes only with the second start, so a test that does not know it would fail first on the DGX."""
+    name, slots, minutes, command = line.split("|")
+    assert int(minutes) > 0
+    words = command.split()
+    wanted = ["--out", "--resume", *(("--base", "--model", "--pid", "--vllm-log") if int(slots) else ())]
+    if words[0] == "bash":
+        text = (ROOT / words[1]).read_text()
+    else:
+        text = subprocess.run([sys.executable, *words[1:], "--help"], cwd=ROOT, capture_output=True, text=True, timeout=60).stdout
+    assert [option for option in wanted if option not in text] == []

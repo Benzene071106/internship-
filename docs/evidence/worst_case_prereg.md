@@ -34,7 +34,7 @@ The run is not scored if fewer than 99% of the requests succeed in the warm-up. 
 
 ## What I expect
 
-**F3 will fail event 2, so the whole test will probably FAIL.** On the simulator v4 answers UNSURE for both teams there. The log holds the arrivals that the full server let through. When the replay removes even a small team, that is enough to empty the queue, so an innocent team gets half of the blame. A better version may be added next to v4 before the run, with its own plan; the mark for v4 stays.
+**F3 will fail event 2, so the whole test will probably FAIL.** On the simulator v4 answers UNSURE for both teams there. The log holds the arrivals that the full server let through. When the replay removes even a small team, that is enough to empty the queue, so an innocent team gets half of the blame. [v5](f3_v5_prereg.md), written because of this finding, names the right team in both floods on the simulator. It is judged beside v4 by the same mark and has its own verdict, but the verdict of the whole test counts v4.
 
 The rest passes on the simulator: F4 warns 180 s after the flood begins, 75 s before the teams get slow. What could still go wrong:
 
