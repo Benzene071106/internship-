@@ -62,6 +62,8 @@ v3 cannot foresee a stall, and nothing here can. During the stall itself it says
 
 On simulated servers 20% slower, 15% faster and with 10% less cache, the slow-rise part passes too, with 5 or 6 of 6 warned in time.
 
+**The test tool was checked too** (24 December 2026, SIMULATED). The first rise, the second rise that ends and the first two stalls ran live and in full length against a server that takes the step times of the simulation. Every breach came where the table says, and every first warning at most 10 s from it. So the tool measures what it should. Whether vLLM behaves like the simulation is what the run will show.
+
 ## Run it
 
 ```bash
