@@ -255,6 +255,7 @@ class ConsoleAuth:
             await self.reject("missing")
         if key is None:
             await self.reject("invalid")
+        request["key"], request["session"], request["who"] = key, session, self.who(key, session)
 
         operator_write = key.role == "operator" and request.method == "POST" and route in OPERATOR_WRITES
         if key.role != "admin" and (request.method != "GET" and not operator_write
@@ -271,8 +272,7 @@ class ConsoleAuth:
             if len(csrf) != 1 or not csrf[0].isascii() or not compare_digest(csrf[0], session.csrf):
                 await self.reject("csrf", key)
 
-        request["tenant"], request["key"], request["session"] = key.tenant, key, session
-        request["who"] = self.who(key, session)
+        request["tenant"] = key.tenant
         response = await handler(request)
         response.headers["Cache-Control"] = "no-store"
         return response
