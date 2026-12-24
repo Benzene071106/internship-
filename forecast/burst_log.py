@@ -13,6 +13,15 @@ import numpy as np
 from forecast import burst
 
 
+def outcomes(rows, target: float):
+    """(arrival, TTFT, expected wait, number left out). A request that gave up before the target without a first token is
+    left out: it may or may not have been late."""
+    known = sorted((row for row in rows if row["ttft_s"] is not None or row["e2e_s"] > target), key=lambda row: row["ts_start"])
+    columns = (np.array([np.nan if row[key] is None else row[key] for row in known], float)
+               for key in ("ts_start", "ttft_s", "expected_wait_s"))
+    return *columns, len(rows) - len(known)
+
+
 def report(paths, target: float) -> dict:
     """One Gateway process at a time: each counts only its own requests."""
     rows = [json.loads(line) for path in paths for line in Path(path).read_text(encoding="utf-8").splitlines()]
@@ -21,12 +30,9 @@ def report(paths, target: float) -> dict:
         raise ValueError("no expected_wait_s in these logs: turn late_warning on in gateway.yaml first")
     if any(row.get("refused_late") for row in flagged):
         raise ValueError("requests were refused, so nobody knows if they would have been late: score a log with refuse: false")
-    # Gave up before the target and without a first token: it may or may not have been late.
-    known = sorted((row for row in flagged if row["ttft_s"] is not None or row["e2e_s"] > target), key=lambda row: row["ts_start"])
-    arrival, ttft, wait = (np.array([np.nan if row[key] is None else row[key] for row in known], float)
-                           for key in ("ts_start", "ttft_s", "expected_wait_s"))
+    arrival, ttft, wait, unknown = outcomes(flagged, target)
     result = burst.total([burst.score((arrival, ttft, None), wait > target, target)])
-    return {**result, "unknown": len(flagged) - len(known), "without_flag": len(rows) - len(flagged)}
+    return {**result, "unknown": unknown, "without_flag": len(rows) - len(flagged)}
 
 
 def main(argv=None):
