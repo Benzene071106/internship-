@@ -19,7 +19,7 @@ What the build may pull in, and the checks that watch it. Three jobs in [`ci.yml
 | Job | Tool | Fails when | Accepted risks |
 |---|---|---|---|
 | Dependency audit | `pip-audit` 2.10.1 | Any known vulnerability in the DGX versions, the container's locked packages, or the installed `ops`, `dev`, `online`, `stress` and `tracing` extras | [`pip_allow.yaml`](../security/pip_allow.yaml): id, reason and an expiry at most 90 days ahead ([`pip_audit_gate.py`](../security/pip_audit_gate.py)) |
-| Image scan | `trivy` 0.77.0, from its own image | A CRITICAL vulnerability with a fix in our image or in any third-party image of the Compose files; a HIGH or CRITICAL misconfiguration in the Dockerfiles and manifests; a package that is not in the bill of materials ([`scan_images.py`](../security/scan_images.py)) | [`trivyignore.yaml`](../security/trivyignore.yaml): one file in one image, with `expired_at` |
+| Image scan | `trivy` 0.77.0, from its own image | A CRITICAL vulnerability with a fix in our image or in any third-party image of the Compose files; a HIGH or CRITICAL misconfiguration in the Dockerfiles and manifests; a package that is not in the bill of materials ([`scan_images.py`](../security/scan_images.py)) | [`trivyignore.yaml`](../security/trivyignore.yaml): none at the moment. An entry needs a file, a reason and `expired_at` |
 | Secret scan | `gitleaks` 8.30.1 (binary, SHA-256 checked) | A secret anywhere in the full Git history or the working tree | [`gitleaks.toml`](../security/gitleaks.toml): reviewed false positives only |
 
 `gitleaks` has a custom rule, `ops-bearer-key`, for a literal Gateway or Console key (`Bearer <43+ characters>` or `OPS_..._KEY=<43+ characters>`). Only SHA-256 digests of keys belong in configuration.
@@ -82,11 +82,11 @@ bash monitoring/deploy/smoke.sh
 
 ## Findings
 
-**2026-12-24.** Both accepted vulnerabilities were checked again. Neither product has a release with a fix: Pillow 13.0.0 and Promtail 3.6.11 are the newest. Promtail's HTTP server, where its flaw is, is now switched off, so nothing can reach it.
+**2026-12-24.** Grafana Alloy 1.23.0 replaced Promtail, which is end of life. With it went the only accepted image vulnerability, CVE-2026-37236. Alloy has no critical finding and runs without root. Its web page has no login, so it listens only inside its own container. The accepted Pillow vulnerability still has no fixed release.
 
 **2026-12-22, second pass.** Until then only our own image was scanned.
 
-- The eight third-party images had 39 critical findings with a fix (11 in Grafana 12.2.0, 10 in Promtail 3.2.0). All were updated. One finding is left and accepted until 2027-03-15: CVE-2026-37236 in Promtail, which is end of life. Its successor is Grafana Alloy.
+- The eight third-party images had 39 critical findings with a fix (11 in Grafana 12.2.0, 10 in Promtail 3.2.0). All were updated. One finding was left, in Promtail.
 - Jaeger 1 has no newer release, so the demo moved to Jaeger 2.
 - The container had no PyJWT, so OIDC sign-in could not work there. It is installed now.
 - The checksums of the Prometheus binaries were downloaded next to the binaries, which protects against a broken download but not against a replaced one. They are kept here now.

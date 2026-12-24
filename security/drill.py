@@ -10,6 +10,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+# End of life since 2026, so it will never lose this finding. The demo used it until 2026-12-24.
+OLD_IMAGE = "grafana/promtail:3.6.11@sha256:a761cb834cfaeee29745440d4884d6748f0a08d8f68928db1d707018c1dcfbe9"
 OLD = "aiohttp==3.13.3"  # The demo image ran this version until 2026-12-22; pip-audit knows its advisories.
 
 
@@ -60,19 +62,15 @@ def secrets(folder, gitleaks):
 
 
 def images(folder):
-    import yaml
-    from scan_images import CACHE, TRIVY, third_party_images
-    entry = yaml.safe_load((ROOT / "security/trivyignore.yaml").read_text(encoding="utf-8"))["vulnerabilities"][0]
-    promtail = next(name for name in third_party_images() if "promtail" in name)
+    from scan_images import CACHE, TRIVY
     (folder / "Dockerfile").write_text("FROM scratch\nUSER root\nEXPOSE 22\n", encoding="utf-8")
     folder.chmod(0o755)
     trivy = ["docker", "run", "--rm", "-v", "/var/run/docker.sock:/var/run/docker.sock", "-v", f"{CACHE}:/root/.cache",
              "-v", f"{folder}:/planted:ro", TRIVY]
     return [
-        # Without its exception the image must fail. If this stops failing, delete the exception.
         expect("planted: an image with a known critical vulnerability", [
-            *trivy, "image", "--quiet", "--scanners", "vuln", "--severity", "CRITICAL", "--ignore-unfixed", "--exit-code", "1", promtail],
-            1, entry["id"]),
+            *trivy, "image", "--quiet", "--scanners", "vuln", "--severity", "CRITICAL", "--ignore-unfixed", "--exit-code", "1", OLD_IMAGE],
+            1, "CVE-2026-37236"),
         expect("planted: a container that runs as root", [
             *trivy, "config", "--quiet", "--severity", "HIGH,CRITICAL", "--exit-code", "1", "/planted"], 1, "root"),
     ]

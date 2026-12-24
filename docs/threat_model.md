@@ -35,7 +35,7 @@ Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, P
 | | Fill the disk with request logs | The Gateway serves on without its log and opens a ticket. `log_keep_days` deletes old files. Tested. | Lost rows are missing from usage and cost reports. |
 | | One vLLM replica dies | Requests move to another replica. Tested on kind. | Streams on the dead replica fail. The Gateway itself is a single point of failure. |
 | **E**levation of privilege | A viewer uses operator or admin routes | Role check on every route; CSRF token for browser changes. Tested. | |
-| | Break out of a container | Our containers: non-root, read-only root, no capabilities, no service-account token. Third-party ones in Compose: read-only root, no capabilities. Tested. | Promtail runs as root in its container. |
+| | Break out of a container | Our containers: non-root, read-only root, no capabilities, no service-account token. Third-party ones in Compose: read-only root, no capabilities. Tested. | |
 | | Skip the Gateway and call vLLM directly | On Kubernetes, all traffic is closed unless a policy opens it. Tested on kind. Elsewhere, [a key for vLLM](secrets.md#give-vllm-its-own-key). | **On a shared host any local user can reach vLLM's port** until that key is set. |
 
 ## Most important gaps

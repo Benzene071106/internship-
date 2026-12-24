@@ -47,7 +47,7 @@ The Gateway, the rules and the notifier never call the twin, and a test checks t
 | The disk of the request log fills | Nothing. Lost lines are missing from cost and usage. | `GatewayRequestLogFailing`, a ticket | Test |
 | Login service (OIDC) | Tokens work while their signing key is still known. API keys always work. | Nobody | Test |
 | Trace store (Jaeger) | Nothing. New traces are lost. | `ScrapeTargetDown` only if you scrape it | By hand: 300 of 300 requests served |
-| Log store (Loki, Promtail) | Nothing. The Gateway writes a file and does not know them. | As above | From the design |
+| Log store (Loki, Alloy) | Nothing. The Gateway writes a file and does not know them. | As above | From the design |
 | Prometheus | Nothing | **Nobody**, unless the outside [heartbeat](paging.md#3-an-alarm-for-when-the-monitoring-dies) is set up. It has not been proven yet. | From the design |
 | Alertmanager | Nothing | As for Prometheus | From the design |
 | Notifier | Nothing | Nobody while it is down. `ScrapeTargetDown` needs the notifier too. Alertmanager tries again, so the page comes late. | By hand: open 42 s after the notifier came back |

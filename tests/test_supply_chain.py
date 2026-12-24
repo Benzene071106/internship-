@@ -76,11 +76,6 @@ def test_the_dgx_lock_has_every_ops_package_with_hashes():
     assert len(blocks) == len(lock) and all("--hash=sha256:" in line for line in blocks)
 
 
-def test_promtail_opens_no_port():
-    # CVE-2026-37236 sits in its HTTP server. Promtail is end of life, so the server stays off.
-    assert yaml.safe_load(read("monitoring/demo/promtail-config.yml"))["server"] == {"disable": True}
-
-
 def test_nothing_here_opens_images_with_pillow():
     # The reason why CVE-2026-137940 (a crash in ImageMath) is accepted.
     for path in ROOT.rglob("*.py"):
@@ -141,6 +136,7 @@ def test_checked_in_bill_of_materials_matches_the_lock():
 
 def test_accepted_image_risks_expire_and_name_one_file():
     entries = yaml.safe_load(read("security/trivyignore.yaml"))["vulnerabilities"]
+    assert isinstance(entries, list)
     for entry in entries:
         assert entry["statement"] and entry["paths"] and entry["expired_at"] <= date.today() + timedelta(days=90)
 

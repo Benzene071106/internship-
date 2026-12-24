@@ -155,18 +155,19 @@ services:
     volumes:
       - ./loki-config.yml:/etc/loki/local-config.yaml:ro
       - loki-data:/loki
-  promtail:
+  alloy:
     <<: *vendor
-    image: grafana/promtail:3.6.11@sha256:a761cb834cfaeee29745440d4884d6748f0a08d8f68928db1d707018c1dcfbe9
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    user: "473:473"
     mem_limit: 256m
     cpus: 0.5
-    command: ["-config.file=/etc/promtail/config.yml"]
+    command: [run, /etc/alloy/config.alloy, --storage.path=/var/lib/alloy/data, --disable-reporting]
     volumes:
-      - ./promtail-config.yml:/etc/promtail/config.yml:ro
+      - ./config.alloy:/etc/alloy/config.alloy:ro
       - fleet-logs-gateway:/var/log/fleet/gateway:ro
       - fleet-logs-notifier:/var/log/fleet/notifier:ro
       - fleet-logs-mock-backend:/var/log/fleet/mock-backend:ro
-      - promtail-positions:/var/lib/promtail:rw
+      - alloy-data:/var/lib/alloy/data:rw
     depends_on: [loki]
   grafana:
     <<: *vendor
@@ -196,6 +197,6 @@ volumes:
   fleet-logs-gateway:
   fleet-logs-notifier:
   fleet-logs-mock-backend:
-  promtail-positions:
+  alloy-data:
   loki-data:
   grafana-data:
