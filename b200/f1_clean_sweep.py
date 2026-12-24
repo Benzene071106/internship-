@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 
+from b200.clean_cells import choose
 from b200.loadtest import parse_kv_cache_tokens, request_csv
 from b200.prefix_cache import PREFIX_CACHE_LIMIT_PCT, PREFIX_CACHE_REASON, has_prefix_reuse
 from b200.night_queue import (
@@ -447,6 +448,9 @@ def collect(args):
         if shared_baseline() and tokens != CLEAN_KV_TOKENS:
             raise ValueError(f"vLLM has {tokens} KV tokens, not the {CLEAN_KV_TOKENS} it has on a GPU of its own")
         cells = schedule(tokens, args.tier)
+        if args.fill:
+            missing = choose(args.fill)[1]
+            cells = [cell for cell in cells if cell.key in missing]
         manifest.plan(tokens, cells, args.max_seqs)
         for cell in cells:
             try:
@@ -483,6 +487,7 @@ def main(argv=None):
     parser.add_argument("--out", type=Path)
     parser.add_argument("--allocation", help="approved clean-slot evidence identifier")
     parser.add_argument("--tier-a-manifest", type=Path)
+    parser.add_argument("--fill", type=Path, nargs="+", help="measure only the cells that these runs of the same tier still miss")
     parser.add_argument("--mech", action="store_true", help="tier D: run the interference and stall helpers on the same server")
     parser.add_argument("--f3-floods", type=int, nargs="*", default=[], help="run F3 coalition trials on the same server")
     args = parser.parse_args(argv)

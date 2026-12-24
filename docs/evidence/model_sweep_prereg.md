@@ -6,7 +6,7 @@ Written and committed before the run. Predictions are MODELED, collected values 
 
 Everything we claim holds for one model, Qwen3-32B-FP8. Does the simulator work for a model with another architecture if we first spend about 10 minutes measuring how long its GPU steps take?
 
-**The model is not chosen yet.** It must have another architecture, for example a mixture of experts or another family, and its weights must already be on the DGX. The launcher refuses `Qwen3ForCausalLM` and never downloads. Write the chosen model into this file before the run.
+**The model is `Qwen/Qwen3-30B-A3B-FP8`**, a mixture of experts (`Qwen3MoeForCausalLM`), chosen by Tiwari on 23 December 2026, before the run. By its configuration a token needs 98,304 bytes of KV cache, so about 1.2 million tokens should fit. The rule for choosing it was: it must have another architecture, for example a mixture of experts or another family, and its weights must already be on the DGX. The launcher refuses `Qwen3ForCausalLM` and never downloads.
 
 ## The run
 
@@ -43,9 +43,9 @@ grep -A1 '"architectures"' ~/hf/hub/models--*/snapshots/*/config.json
 Then, with the name of the model:
 
 ```bash
-git clone -q -b claude/project-thread-ixukjo https://github.com/Benzene071106/internship- ~/model-run && cd ~/model-run
+git clone -q https://github.com/Benzene071106/internship- ~/model-run && cd ~/model-run
 source ~/venvs/ops/bin/activate
-MODEL=org/name nohup setsid bash scripts/run_probe.sh model > ~/model_run.log 2>&1 < /dev/null &
+MODEL=Qwen/Qwen3-30B-A3B-FP8 nohup setsid bash scripts/run_probe.sh model > ~/model_run.log 2>&1 < /dev/null &
 tail -f ~/model_run.log
 ```
 

@@ -31,6 +31,8 @@ cd ~/j9-run && python3 scripts/f2_rate_score.py "$(ls -d ~/sweeps/j9-*)" --json-
 
 The launcher waits for J8's data and an idle GPU. If other jobs must go first, set the tag only after they are done. The run is INVALID under the rules of tier G.
 
+**Changed on 23 December 2026 at 22:50 IST, before any tier H cell was run:** J9 is judged [cell by cell](cell_rule_amendment.md), like J7 and J8. `scripts/j9_after_fill.sh` starts it and then measures its disturbed cells again. Score the folder that `b200.clean_cells --out ~/sweeps/cells-j9 ~/sweeps/*j9-*` builds, once.
+
 ## Pass marks (all four)
 
 24 values, 48 judgements:
