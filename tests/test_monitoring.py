@@ -179,6 +179,16 @@ def test_burn_rules(compression, windows, warn, capsys):
             assert re.findall(r"\[(\d+)s\]", expr) == [str(long)] * 2 + [str(short)] * 2
 
 
+def test_error_budgets_cover_every_target_and_scale_with_the_replay():
+    for compression, week in ((1, 604800), (60, 10080)):
+        budgets = [rule for rule in render(SLOS, compression)["groups"][1]["rules"] if "record" in rule]
+        assert {rule["record"] for rule in budgets} == {"gateway:error_budget_left:ratio"}
+        assert [rule["labels"] for rule in budgets] == [
+            {"slo": "availability"}, *({"slo": "ttft", "group": group} for group in SLOS["targets"])]
+        assert {int(window) for rule in budgets for window in re.findall(r"\[(\d+)s\]", rule["expr"])} == {week}
+        assert all('probe="0"' in selector for rule in budgets for selector in re.findall(r"\{(.*?)\}\[", rule["expr"]))
+
+
 @pytest.mark.skipif(not shutil.which("promtool"), reason="promtool unavailable")
 def test_promtool(tmp_path):
     rules = tmp_path / "rules.yml"
@@ -195,7 +205,7 @@ def test_stack_script_can_append_the_watchdog_hook():
 
 def test_every_alert_has_a_runbook_and_is_in_the_catalogue():
     files = [yaml.safe_load((ROOT / "monitoring/rules" / name).read_text(encoding="utf-8")) for name in ("availability.yml", "predictive.yml")]
-    rules = [rule for file in [*files, render(SLOS, 1)] for group in file["groups"] for rule in group["rules"]]
+    rules = [rule for file in [*files, render(SLOS, 1)] for group in file["groups"] for rule in group["rules"] if "alert" in rule]
     listed = re.findall(r"^\| `(\w+)` \| ([a-z, ]+) \|", (ROOT / "docs/alerts.md").read_text(encoding="utf-8"), re.M)
     assert sorted(name for name, _ in listed) == sorted({rule["alert"] for rule in rules})
     for rule in rules:
@@ -207,7 +217,7 @@ def test_every_alert_has_a_runbook_and_is_in_the_catalogue():
 def test_every_runbook_is_about_the_alerts_that_link_to_it():
     from monitoring.dgx.cloud_rules import build
     files = [yaml.safe_load((ROOT / "monitoring/rules" / name).read_text(encoding="utf-8")) for name in ("availability.yml", "predictive.yml")]
-    rules = [rule for file in [*files, render(SLOS, 1)] for group in file["groups"] for rule in group["rules"]]
+    rules = [rule for file in [*files, render(SLOS, 1)] for group in file["groups"] for rule in group["rules"] if "alert" in rule]
     links = {(rule["alert"], rule["annotations"]["runbook_url"]) for rule in rules if rule["labels"].get("kind") != "change"}
     links |= {(rule["title"], rule["annotations"]["runbook_url"]) for rule in build("folder")}
     code = "".join(path.read_text(encoding="utf-8") for folder in ("gateway", "incidents", "exporter", "audit", "monitoring")
@@ -229,3 +239,24 @@ def test_runbooks_do_not_send_people_to_a_policy_the_gateway_ignores():
     for path in (ROOT / "docs/runbooks").glob("Gateway*.md"):
         assert "burst_cap" not in path.read_text(encoding="utf-8"), path.name
 
+
+
+def test_the_real_stack_reads_every_service_that_the_demo_reads():
+    """The demo's Prometheus read the notifier and the real one did not, so its two alerts could never fire."""
+    real, demo = ({job["job_name"] for job in yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))["scrape_configs"]}
+                  for path in ("monitoring/prometheus.yml", "monitoring/demo/prometheus.yml"))
+    assert demo <= real
+
+
+def test_nothing_that_serves_or_pages_imports_the_twin():
+    for folder in ("gateway", "incidents", "monitoring", "exporter", "audit"):
+        for path in (ROOT / folder).rglob("*.py"):
+            assert not re.search(r"^\s*(?:from|import) (?:twin|twinloop|twinpipe|forecast|enginesim)\b",
+                                 path.read_text(encoding="utf-8"), re.M), path
+
+
+def test_the_architecture_page_names_alerts_that_exist():
+    listed = set(re.findall(r"`(\w+)`", (ROOT / "docs/alerts.md").read_text(encoding="utf-8")))
+    failures = (ROOT / "docs/architecture.md").read_text(encoding="utf-8").split("## What happens when a part dies")[1]
+    named = set(re.findall(r"`([A-Z]\w+)`", failures))
+    assert named and named <= listed

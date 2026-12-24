@@ -18,7 +18,7 @@ flowchart LR
   M[Twin: F1 curves, F2 pre-flight, F3 blame] -.->|advice only| C
 ```
 
-Nothing on the request path or the paging path depends on the twin.
+Nothing on the request path or the paging path depends on the twin. [How it fits together, and what happens when a part dies](docs/architecture.md)
 
 ## Try it on a laptop
 

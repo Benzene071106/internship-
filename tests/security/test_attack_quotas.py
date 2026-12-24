@@ -16,7 +16,7 @@ def policy(tmp_path, text):
 
 @pytest.mark.parametrize("body", [
     {"prompt": ["x"] * 5}, {"prompt": [[1, 2]] * 5}, {"prompt": "x", "n": 5}, {"prompt": "x", "best_of": 5},
-    {"prompt": ["x"] * 3, "n": 2}, {"prompt_embeds": ["x"] * 5}])
+    {"prompt": ["x"] * 3, "n": 2}])
 def test_one_request_cannot_hold_more_sequences_than_the_limit(gateway, body):
     """Quota: packing many generations into one request, so that an in-flight limit of 4 counts it as one."""
     async def run():
@@ -183,7 +183,8 @@ def test_only_a_probe_key_may_mark_probes(gateway, vault):
 def test_a_prompt_cannot_hide_its_size(gateway, tmp_path, path, body):
     """Quota: moving a long prompt to a field, or a spelling, that vLLM reads and the Gateway does not count."""
     async def run():
-        async with gateway(**policy(tmp_path, "tokens_per_minute: {alpha: 500}")) as (client, url, keys, upstream, _):
+        async with gateway(**policy(tmp_path, "tokens_per_minute: {alpha: 500}"), extra_request_fields=["tools", "documents"]) as (
+                client, url, keys, upstream, _):
             upstream.gate = asyncio.Event()
             first = asyncio.create_task(post(client, url, bearer(keys["alpha"]), {"max_tokens": 1, **body}, path))
             await asyncio.wait_for(upstream.arrived.wait(), 5)

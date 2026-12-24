@@ -153,7 +153,7 @@
       }
     },
     {
-      "id": 34,
+      "id": 36,
       "title": "GPU telemetry",
       "type": "stat",
       "datasource": {

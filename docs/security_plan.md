@@ -13,7 +13,7 @@ Checked on 2026-12-24 against `main` and the open pull requests 203 and 210. The
 | 1.10 TLS | Built | [`smoke.sh`](../monitoring/deploy/smoke.sh) in CI, `deploy_login_check.py` | A certificate that browsers trust |
 | 1.11 Secrets from files | Built | [`test_secrets_files.py`](../tests/test_secrets_files.py), [secrets](secrets.md) | No secret manager is integrated. `GC_READ_TOKEN`, for one export script, comes only from the environment. |
 | 1.12 Audit log | Built | [`test_audit_log.py`](../tests/test_audit_log.py), [`test_audit_details.py`](../tests/test_audit_details.py) | A key in use is recorded once an hour, not at every request. Nothing copies the files off the host. |
-| 1.13 Containers without root | Built for our services | [`test_deploy_hardening.py`](../tests/test_deploy_hardening.py) | Promtail runs as root in its container |
+| 1.13 Containers without root | Built | [`test_deploy_hardening.py`](../tests/test_deploy_hardening.py) | |
 | 1.14 to 1.16 Scanners | Built | [Supply chain](supply_chain.md), CI | Accepted risks expire on 2027-03-15 |
 | 1.17, 1.18 Attack tests | Built | [Results](security_tests.md) | The report is there, not in `docs/evidence/security_phase1.md` |
 
@@ -27,7 +27,7 @@ Checked on 2026-12-24 against `main` and the open pull requests 203 and 210. The
 | Transport | Built | `test_data_protection.py`, `smoke.sh` | The proxy talks plain HTTP to the Gateway inside the Compose network. TLS to vLLM was tried on a mock. |
 | Audit of limits, silences, incidents | Built | `test_audit_details.py` | Git shows who changed a limit, and the audit log when it took effect. Alertmanager does not check who silences. Nothing here carries out remediations, so there is no approval to record. |
 | Supply chain | Built | [Supply chain](supply_chain.md) | The DGX check has not run |
-| Gateway hardening | Built | `tests/security`, [limits](tenant_quotas.md) | Checks are our own code, not pydantic. **vLLM 0.11.1 has known vulnerabilities**; the filter for request fields is in pull request 203. |
+| Gateway hardening | Built | `tests/security`, [limits](tenant_quotas.md) | Checks are our own code, not pydantic. **vLLM 0.11.1 has 65 known vulnerabilities.** The Gateway [refuses the fields](../tests/security/test_attack_vllm_flaws.py) that reach the ones we know of through text requests. Only an upgrade removes them, and whoever can reach vLLM's port skips the Gateway. |
 | Retention and deletion | Built | `test_data_protection.py`, [data](data.md) | Nobody has checked it against the DPDP Act |
 
 ## What code in this repository cannot close
