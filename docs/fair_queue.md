@@ -26,7 +26,7 @@ A quiet team sends 20 short chats per second for 2 s while another team bursts. 
 
 ## Limits
 
-- Not tested on a GPU. Measure it before turning it on.
+- Not tested on a GPU. Measure it before turning it on: [plan and pass marks](fair_queue_gpu.md).
 - Prompt size is estimated at four characters per token, so other scripts such as Hindi are undercounted. The simulation uses exact sizes.
 - A team is the authenticated tenant. With `auth: "off"`, anyone can invent team names and get more turns.
 - One queue per Gateway process, for all replicas together.

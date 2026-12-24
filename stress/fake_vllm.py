@@ -17,6 +17,7 @@ from urllib.request import urlopen
 from aiohttp import web
 
 SLOTS, TICK_S = 64, 0.02
+READ = int(os.environ.get("FAKE_READ_PER_TICK", 0))  # Prompt tokens read in one tick, one prompt after the other. 0: all at once.
 
 
 def engine(pipe):
@@ -37,7 +38,7 @@ def serve(port):
             async with tick:
                 tick.notify_all()
         asyncio.get_running_loop().add_reader(ours.fileno(), lambda: (ours.recv_bytes(), asyncio.ensure_future(notify())))
-        app["slots"] = asyncio.Semaphore(SLOTS)
+        app["slots"], app["reading"] = asyncio.Semaphore(SLOTS), asyncio.Lock()
         yield
 
     async def step(app):
@@ -53,8 +54,13 @@ def serve(port):
             state["waiting"] -= 1
         state["running"] += 1
         try:
-            for _ in range(5):
-                await step(request.app)
+            if READ:
+                async with request.app["reading"]:
+                    for _ in range(max(1, len(body.get("prompt") or "") // READ)):
+                        await step(request.app)
+            else:
+                for _ in range(5):
+                    await step(request.app)
             response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
             await response.prepare(request)
             prompt = body.get("prompt") or ""
