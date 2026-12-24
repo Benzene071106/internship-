@@ -30,6 +30,7 @@ gate() {  # Wait until main carries the approval, then run that version.
     exec bash scripts/holiday.sh
   fi
 }
+tries() { cat "$1" 2>/dev/null | grep -c "$(git rev-parse HEAD)"; }  # lines of this version, 0 without the file
 memory() { nvidia-smi -i 0 --query-gpu=memory.used --format=csv,noheader,nounits; }
 quiet() {  # Five minutes in a row, beside the known 15,324 MiB or on an empty GPU (docs/evidence/shared_gpu_amendment.md).
   local count=0 used busy
@@ -99,8 +100,8 @@ while IFS='|' read -r name seqs minutes command <&3; do
   out=$sweeps/holiday-$name
   now=$(date +%s) from=${night% *} until=${night#* }
   if [[ -s $out/result.json ]]; then continue; fi
-  if (( $(grep -c "$(git rev-parse HEAD)" "$out/failed" 2>/dev/null) >= 3 )); then continue; fi  # A repaired version may try again.
-  if (( $(grep -c "$(git rev-parse HEAD)" "$out/rounds" 2>/dev/null) >= 20 )); then continue; fi
+  if (( $(tries "$out/failed") >= 3 )); then continue; fi  # A repaired version may try again.
+  if (( $(tries "$out/rounds") >= 20 )); then continue; fi
   room=$minutes END_BY=@$end
   if (( now < from )); then END_BY=@$((from - 3600)); fi
   if [[ $name == sweeps ]]; then export END_BY; room=65; fi  # It measures only what fits before END_BY.

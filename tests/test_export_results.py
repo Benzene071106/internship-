@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tarfile
+import time
 
 import pytest
 
@@ -59,3 +60,23 @@ def test_a_run_that_still_changes_waits_for_the_next_export(home):
     assert not any(name.startswith("sweeps/") for name in names(home, "results"))
     export(home)
     assert "sweeps/j7-a/cells/p768_o256-c1/point.csv" in names(home, "results")
+
+
+def test_a_paused_test_is_packed_again_when_it_has_gone_on_and_scores_do_not_hold_it_back(home):
+    run = home / "sweeps/holiday-f3-second"
+    run.mkdir()
+    (run / "trials.jsonl").write_text("half")
+    export(home)
+    time.sleep(1.1)  # the archives carry the second in their name
+    assert "nothing new" in export(home).stdout
+    (run / "trials.jsonl").write_text("all of it")
+    old = time.time() - 3600
+    os.utime(run / "trials.jsonl", (old, old))
+    (run / "verdict.json").write_text("{}")
+    time.sleep(1.1)
+    export(home, FRESH_MIN="20")
+    newest = max((home / "export").glob("results-*.tar.gz"))
+    with tarfile.open(newest) as archive:
+        assert archive.extractfile("sweeps/holiday-f3-second/trials.jsonl").read() == b"all of it"
+        assert "sweeps/holiday-f3-second/verdict.json" in archive.getnames()
+        assert "sweeps/j7-a/cells/p768_o256-c1/point.csv" not in archive.getnames()

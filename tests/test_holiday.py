@@ -53,6 +53,7 @@ while :; do sleep 0.05; done
         result = subprocess.run(["bash", "scripts/holiday.sh"], cwd=clone, capture_output=True, text=True, timeout=60, env={
             **base, "HOME": str(tmp_path), "PATH": f"{tmp_path}/bin:/usr/bin:/bin", "SAMPLE_S": "0", "QUIET_SAMPLES": "2", "WATCH_S": "0.1",
             "POLL_S": "0.2", "IDLE_S": "0.2", "END": str(now + seconds), "NIGHT": f"{now + 90000} {now + 99999}", **env})
+        assert "syntax error" not in result.stderr, result.stderr
         ran = tmp_path / "ran"
         return ran.read_text().splitlines() if ran.exists() else [], result.stdout
     return tmp_path, run
