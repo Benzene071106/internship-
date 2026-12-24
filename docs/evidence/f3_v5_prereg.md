@@ -33,4 +33,17 @@ v5 gets the earlier log in the second row and v4 does not, because v4 cannot tel
 
 If one fails, v5 is dropped or gets a new plan and new seeds.
 
+### Result
+
+Run once, after the plan was committed (`21db0ed`). MODELED. 381 of the 480 incidents are used: 281 with a clear cause, 65 with several guilty teams, 35 calm. The script skips three of four calm incidents.
+
+| Incidents with one clear cause | v4 right | v5 right | v5 UNSURE | v5 NON_LOAD | v5 wrong name | v5 OK |
+|---|---:|---:|---:|---:|---:|---:|
+| Whole incident in the log: 132 | 116 | 124 (93.9%) | 6 | 2 | 0 | 0 |
+| Only the last 45 to 120 s judged: 149 | 4 | 128 (85.9%) | 18 | 0 | 1 | 2 |
+
+Calm incidents answered OK: 35 of 35.
+
+**PASS on all four marks, the first one narrowly:** 85.9% against 85%. That is below the 93% of the tuning run. v5 is not good enough for 95%. Most misses are UNSURE.
+
 **What this cannot show.** The incidents come from the simulator that v5 replays with, so v5 has not been tried on a real server. That is for the worst-case test on the DGX. Clients that read for seconds before they ask again are not recognised; they are replayed as in v4.
