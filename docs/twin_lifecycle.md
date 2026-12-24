@@ -70,7 +70,7 @@ The simulation picked the better policy for the AIML team in 9 of 9 comparisons.
 | every step made 0.6 times as long | DRIFT | 43.8% | 12.3% |
 | every step made 1.5 times as long | DRIFT | 62.2% | 10.6% |
 
-A [second reading of the F3 tests](evidence/policy_mix_prereg.md) will compare the simulation with fresh B200 measurements of several teams. Its predictions and pass marks were published before those tests ran.
+A [second reading of the F3 tests](evidence/policy_mix_prereg.md) will compare the simulation with fresh B200 measurements of several teams. Its predictions and pass marks were published before those tests ran. Shadow mode will be checked on the log of the [worst-case test](evidence/shadow_worst_case_prereg.md).
 
 ## Limits
 
@@ -79,5 +79,6 @@ A [second reading of the F3 tests](evidence/policy_mix_prereg.md) will compare t
 - Close to capacity the prediction is very sensitive: a server 2% slower than the model can change the p95 by a quarter or more.
 - Daily and per-minute token limits are not simulated. A fair queue under extreme overload gets `UNKNOWN`, because simulating it takes minutes.
 - On the command line `--by` is whatever the person types. In the Console it is the key or the signed-in person, but somebody with two keys can still approve an own proposal.
+- Shadow mode does not judge windows in which the server was more than 80% full. Clients that wait for an answer slow down with the server, and a replay of that is not reliable: a good model looked drifted. Drift that shows only under overload stays invisible.
 - Shadow mode reads one replica's log and needs moments without traffic to split it. It runs when somebody or a scheduler starts it.
 - On Kubernetes gateway.yaml is a ConfigMap, so `apply` does not work there: change the manifest instead.

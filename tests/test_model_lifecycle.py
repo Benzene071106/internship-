@@ -53,6 +53,24 @@ def test_segments_are_cut_only_where_the_server_was_idle():
         assert max(r.finish for r in before) < min(r.arrival for r in after)
 
 
+@pytest.mark.parametrize("real", (0.9, 1.1))
+def test_an_overloaded_server_is_not_judged(real):
+    """Clients that wait for their answer ask less often when the server is slow. Replaying those arrivals on a model that
+    is 10% slower or faster than the server builds or drains the queue at the wrong time, and a good model looks bad."""
+    clients = [Request(i * 0.2, 1024, 448, "A") for i in range(380)]
+    again = lambda r: replace(r.request, arrival=r.finish) if r.finish < 300 else None  # noqa: E731
+    rows = [Served(r.request.tenant, r.request.arrival, 1024, 448, r.ttft, r.finish)
+            for r in simulate(clients, faster_or_slower(Engine(), real), on_finish=again)]
+    full = [p for p in pairs(rows) if p["start"] >= 60]
+    assert sum(not p["inside"] for p in full) >= 4
+    assert all("nearly full" in p["outside"] for p in full)
+
+
+def test_a_model_that_is_far_too_slow_cannot_excuse_itself():
+    rows = traffic(Engine(), bursts=4)
+    assert all(p["outside"] is None for p in pairs(rows, faster_or_slower(Engine(), 5)))
+
+
 def test_traffic_outside_the_measured_region_is_marked_and_not_scored():
     found = pairs(traffic(Engine(), bursts=2, output=20))
     assert found and all(p["outside"] for p in found)
@@ -80,7 +98,7 @@ def test_a_log_from_several_replicas_is_refused(tmp_path):
 
 def pair(predicted=1.0, observed=1.0, **changes):
     return {"start": 0.0, "team": "A", "predicted": predicted, "lower": predicted * .76, "upper": predicted * 1.77,
-            "observed": observed, "inside": predicted * .76 <= observed <= predicted * 1.77, "knee": False, "outside": None, **changes}
+            "observed": observed, "inside": predicted * .76 <= observed <= predicted * 1.77, "outside": None, **changes}
 
 
 def test_a_good_model_has_not_drifted():
@@ -106,11 +124,6 @@ def test_drift_ends_only_after_as_many_good_windows():
 def test_too_few_measurements_give_no_verdict():
     assert assess([pair(observed=9.0)] * (CONFIG.min_pairs - 1), CONFIG)["state"] == "NOT_ENOUGH_DATA"
     assert assess([], CONFIG)["state"] == "NOT_ENOUGH_DATA"
-
-
-def test_the_knee_is_reported_on_its_own():
-    found = assess([pair()] * 20 + [pair(observed=1.25, knee=True)] * 5, CONFIG)
-    assert found["knee_median_ape"] == pytest.approx(0.2) and found["median_ape"] == 0
 
 
 def test_more_load_is_not_drift_but_a_slower_server_is():

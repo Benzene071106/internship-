@@ -26,12 +26,9 @@ def load_drift_config(path: Path = CONFIG) -> DriftConfig:
 
 
 def metrics(pairs: list[dict]) -> dict:
-    """Errors relative to what was observed. The knee, where a small change in load matters most, is also on its own."""
-    def errors(rows):
-        return sorted(abs(p["predicted"] / p["observed"] - 1) for p in rows)
-    ape, knee = errors(pairs), errors(p for p in pairs if p["knee"])
+    """Errors relative to what was observed."""
+    ape = sorted(abs(p["predicted"] / p["observed"] - 1) for p in pairs)
     return {"pairs": len(pairs), "median_ape": median(ape), "p90_ape": ape[int(0.9 * (len(ape) - 1))],
-            "knee_pairs": len(knee), "knee_median_ape": median(knee) if knee else None,
             "coverage": sum(p["inside"] for p in pairs) / len(pairs),
             "sharpness": median((p["upper"] - p["lower"]) / p["predicted"] for p in pairs)}
 

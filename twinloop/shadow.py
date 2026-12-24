@@ -16,7 +16,7 @@ from twinloop.policy_sim import Policy, dispatch
 
 MIN_REQUESTS = 100  # fewer have no stable p95
 WINDOW_S = 300.0
-KNEE = (0.8, 1.2)  # share of the KV cache that the requests in flight need when finished
+FULL = 0.8  # share of the KV cache that the requests in flight need when finished; above it nothing is judged
 MAX_OUTSIDE = 0.05  # a window with more requests outside the measured lengths is not scored
 
 
@@ -56,13 +56,17 @@ def segments(rows: Iterable[Served]) -> list[list[Served]]:
     return out
 
 
-def peak_loads(results, engine: Engine, window) -> dict[int, float]:
-    """Per window: the largest share of the KV cache that the simulated requests in flight would need."""
-    events = sorted([(r.admitted, 1, r) for r in results] + [(r.finish, 0, r) for r in results], key=lambda e: e[:2])
-    held, peaks = 0, {}
-    for now, starts, r in events:
-        held += (1 if starts else -1) * (r.request.prompt + r.request.output)
-        peaks[window(now)] = max(peaks.get(window(now), 0), held / engine.kv_tokens)
+def peak_loads(rows: Iterable[Served], kv_tokens: int, window) -> dict[int, float]:
+    """Per window: the largest share of the KV cache that the requests in flight would have needed. Read from the log, not
+    from the replay: a wrong model must not decide which windows it is judged on."""
+    events = sorted([(r.arrival, 1, r.prompt + r.output) for r in rows] + [(r.finish, 0, r.prompt + r.output) for r in rows])
+    held, peaks, last = 0, {}, None
+    for now, starts, tokens in events:
+        number = window(now)
+        for passed in range(number if last is None else last + 1, number + 1):
+            peaks[passed] = held / kv_tokens  # what was in flight when this window began
+        held, last = held + (tokens if starts else -tokens), number
+        peaks[number] = max(peaks[number], held / kv_tokens)
     return peaks
 
 
@@ -81,18 +85,20 @@ def shadow(rows: Iterable[Served], engine: Engine, margins: dict | None = None, 
     def window(at):
         return int((at - begin) // window_s)
 
-    windows, peaks = {}, {}
+    windows, peaks = {}, peak_loads([r for part in parts for r in part], engine.kv_tokens, window)
     for segment in parts:
         ordered = sorted(segment, key=lambda r: (r.arrival, r.prompt, r.output, r.team))
         done = [r for _, r in dispatch([(r.arrival, r.prompt, r.output, r.team) for r in ordered], queue_only, engine)]
-        for number, load in peak_loads(done, engine, window).items():
-            peaks[number] = max(peaks.get(number, 0.0), load)
         for real, model in zip(ordered, done):
             windows.setdefault(window(real.arrival), []).append((real, model))
     pairs = []
     for number, inside in sorted(windows.items()):
         strange = sum(not (PROMPT[0] <= r.prompt <= PROMPT[1] and OUTPUT[0] <= r.output <= OUTPUT[1]) for r, _ in inside)
-        load = peaks.get(number, 0.0)
+        load, reason = peaks[number], None
+        if strange > MAX_OUTSIDE * len(inside):
+            reason = f"{strange} of {len(inside)} requests have lengths that were never measured"
+        elif load > FULL:
+            reason = "the server was nearly full, where a model that is a few percent off can be wrong many times over"
         for team in sorted({r.team for r, _ in inside}):
             mine = [(r, m) for r, m in inside if r.team == team]
             if len(mine) < min_requests:
@@ -102,7 +108,5 @@ def shadow(rows: Iterable[Served], engine: Engine, margins: dict | None = None, 
             pairs.append({"start": begin + number * window_s, "team": team, "requests": len(mine), "predicted": predicted,
                           "lower": predicted * low, "upper": predicted * high, "observed": observed,
                           "inside": predicted * low <= observed <= predicted * high,
-                          "load": load, "knee": KNEE[0] <= load <= KNEE[1],
-                          "outside": f"{strange} of {len(inside)} requests have lengths that were never measured"
-                          if strange > MAX_OUTSIDE * len(inside) else None})
+                          "load": load, "outside": reason})
     return pairs

@@ -158,8 +158,7 @@ def refit(models: Models, rows: Iterable[Served], config: DriftConfig, by: str, 
     scale = fit_scale(half[0], current["engine"], margins=current["margins"], **options)
     engine = faster_or_slower(current["engine"], scale)
     old, new = (metrics(scored(half[1], e)) for e in (current["engine"], engine))
-    knee_worse = old["knee_median_ape"] is not None and new["knee_median_ape"] is not None and new["knee_median_ape"] > old["knee_median_ape"]
-    better = old["median_ape"] - new["median_ape"] >= config.min_gain and new["coverage"] >= old["coverage"] and not knee_worse
+    better = old["median_ape"] - new["median_ape"] >= config.min_gain and new["coverage"] >= old["coverage"]
     version = models.register(engine, by, margins=current["margins"])
     result = {"scale": scale, "better": better, "old": old, "new": new}
     models.shadowed(version, current["version"], result, by)
