@@ -8,6 +8,7 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 |---|---|---|---|
 | `GatewayDown` | page | The Gateway did not answer most scrapes of the last 2 minutes, or its target is gone | [Runbook](runbooks/GatewayDown.md) |
 | `GatewayServerErrors` | page | More than 5% of a tenant's requests fail with a 5xx | [Runbook](runbooks/GatewayServerErrors.md) |
+| `GatewayErrorsOverBudget` | ticket | A tenant's failures use up the 99.5% availability target too fast, over 6 hours or 3 days | [Runbook](runbooks/GatewayErrorsOverBudget.md) |
 | `GatewayStalled` | page | A tenant's requests are running and vLLM has sent nothing for 2 minutes | [Runbook](runbooks/GatewayStalled.md) |
 | `VLLMStalled` | page | One replica has requests running and has made no token for 2 minutes | [Runbook](runbooks/GatewayStalled.md) |
 | `SyntheticProbeFailing` | page | A one-token test request has failed for 3 minutes and nothing else explains it | [Runbook](runbooks/SyntheticProbeFailing.md) |

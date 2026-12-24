@@ -44,6 +44,8 @@ OPS_API_KEY_FILE=~/.ops-vllm-key python -m gateway --config ...
 - **Kubernetes.** Add the file to the Secret `gateway-keys` and set `OPS_API_KEY_FILE=/run/gateway-keys/vllm.key` on the Gateway in your overlay.
 - `/health` and `/metrics` of vLLM stay open. Prometheus needs no key, and the metrics still show traffic volumes.
 
+- **TLS to vLLM**, if it runs on another machine: start it with `--ssl-certfile` and `--ssl-keyfile`, and write its URL in the Gateway configuration with `https://`. The Gateway refuses a certificate that it does not trust. For a private CA, set `SSL_CERT_FILE` to a bundle with that CA. Prometheus then has to scrape vLLM over HTTPS as well.
+
 This has been tested with mocks, not with the B200 server.
 
 ## If a secret leaks

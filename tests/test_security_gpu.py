@@ -25,10 +25,12 @@ def test_it_never_takes_the_gpu_from_j7(monkeypatch, running, waiting, used, sta
 
 @pytest.mark.skipif(sys.platform != "linux", reason="uses process groups, as on the GPU host")
 @pytest.mark.parametrize("broken", [False, True])
-def test_rehearsal_passes_and_a_shared_cache_or_a_lost_count_fails(tmp_path, monkeypatch, broken):
+def test_rehearsal_passes_and_a_shared_cache_a_lost_count_or_a_misread_cap_fails(tmp_path, monkeypatch, broken):
     if broken:
         monkeypatch.setattr(gateway.app, "isolate", lambda body, tenant: None)
         monkeypatch.setattr(gateway.app.Usage, "total", lambda self, name: None)
+        monkeypatch.setattr(gateway.app, "cap_of", lambda body, chat: body.get("max_tokens"))
     code = asyncio.run(main(Namespace(out=tmp_path / "functional-security", rehearse=True)))
     checks = json.loads((tmp_path / "functional-security/security.json").read_text())["checks"]
-    assert code == broken and [row["passed"] for row in checks] == ([True, True, False, True, False, False, False] if broken else [True] * 7)
+    assert code == broken and len(checks) == 17
+    assert [index for index, row in enumerate(checks) if not row["passed"]] == ([2, 4, 5, 6, 12] if broken else [])

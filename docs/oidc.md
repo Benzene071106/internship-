@@ -67,7 +67,7 @@ On 2026-12-22 this block was tested with Grafana 12.2.0 and a local Keycloak 26.
 
 A token is accepted only if all of these hold, otherwise the request gets 401: the header algorithm is on the allow-list, `kid` names a key in the issuer's JWKS, the key's own `alg` (if it has one) matches, the signature verifies, and `exp`, `iss` and `aud` are present and correct. `nbf` is enforced when present. A valid token whose tenant claim is missing or not in `tenants` gets 403. The Console also returns 403 when none of the token's roles is mapped.
 
-The JWKS is cached. An unknown `kid` or an expired cache triggers a refetch, at most once per `jwks_min_refresh_s`, so random `kid` values cannot make the service hammer the issuer. The fetch refuses redirects, any status other than 200 and bodies over 1 MiB. If a refetch fails, the previous keys keep being used and `exp` is still enforced, so a signing key that the issuer has withdrawn stays trusted until a refetch succeeds.
+The JWKS is cached. An unknown `kid` or an expired cache triggers a refetch, at most once per `jwks_min_refresh_s`, so random `kid` values cannot make the service hammer the issuer. The fetch refuses redirects, any status other than 200 and bodies over 1 MiB. If a refetch fails, the previous keys keep being used and `exp` is still enforced, so a signing key that the issuer has withdrawn stays trusted until a refetch succeeds. Each failure is logged as `OIDC signing keys could not be loaded`. If that happens before the first success, every token gets 401.
 
 ## Behaviour
 
@@ -83,4 +83,5 @@ The JWKS is cached. An unknown `kid` or an expired cache triggers a refetch, at 
 - The OIDC configuration is read at start-up. Changing it needs a restart, unlike the tenant key file.
 - The Gateway grants the `infer` scope to every mapped tenant. Other scopes are not mapped from claims.
 - CI uses locally generated keys and a fake provider. On 2026-12-22 the checks also passed against a real **Keycloak 26.8.4** in development mode, over HTTP on localhost: 12 of 12, plus one sign-in with Chromium. Run them with [`tests/keycloak_check.py`](../tests/keycloak_check.py), which also shows the Keycloak claim mappers this configuration needs. No other provider has been tried.
+- On 2026-12-24 the same checks passed through [the TLS deployment](../monitoring/deploy/README.md) too: nginx, the Compose containers, and Keycloak over HTTPS with a private CA, 13 of 13, plus one sign-in with Chromium. Run them with [`tests/deploy_login_check.py`](../tests/deploy_login_check.py).
 - The `PyJWT` and `cryptography` pins in `requirements-ops.txt` were not read from the DGX venv.

@@ -18,7 +18,7 @@ flowchart LR
   M[Twin: F1 curves, F2 pre-flight, F3 blame] -.->|advice only| C
 ```
 
-Nothing on the request path or the paging path depends on the twin.
+Nothing on the request path or the paging path depends on the twin. [How it fits together, and what happens when a part dies](docs/architecture.md)
 
 ## Try it on a laptop
 
@@ -34,7 +34,7 @@ Open [Grafana](http://127.0.0.1:13000/). For two minutes in every ten, one tenan
 
 | Area | What works | Read more |
 |---|---|---|
-| **Access** | API keys and OIDC tokens for tenants. Keys and single sign-on for the Console. Audit log. | [Authentication](docs/authentication.md) · [OIDC](docs/oidc.md) · [Threat model](docs/threat_model.md) · [Secrets](docs/secrets.md) · [Supply chain](docs/supply_chain.md) · [Stored data](docs/data.md) |
+| **Access** | API keys and OIDC tokens for tenants. Keys and single sign-on for the Console. Audit log. | [Authentication](docs/authentication.md) · [OIDC](docs/oidc.md) · [Security plan](docs/security_plan.md) · [Threat model](docs/threat_model.md) · [Secrets](docs/secrets.md) · [Supply chain](docs/supply_chain.md) · [Stored data](docs/data.md) |
 | **Limits and cost** | Requests in flight, requests and tokens per minute, tokens per day. GPU cost by tenant. | [Tenant limits](docs/tenant_quotas.md) |
 | **Observability** | Metrics, traces and logs linked by one trace ID. GPU health with XID and memory errors. Dashboards as code. | [Tracing](docs/tracing.md) · [Dashboard guide](docs/dashboard_guide.md) · [Console](docs/console.md) |
 | **Alerts and incidents** | Every alert has a runbook. Incidents survive restarts, escalate, and list what changed just before. | [Alerts](docs/alerts.md) · [Incidents](docs/incident_lifecycle.md) · [On call](docs/on_call.md) |

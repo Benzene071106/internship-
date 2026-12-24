@@ -206,8 +206,9 @@ def test_rotation_failure_keeps_gateway_live_and_retries(tmp_path, monkeypatch, 
             assert (await post(client, url))[0] == 401
             assert (await post(client, url, keys["alpha"], headers={"X-Group": "other"}))[0] == 403
             assert (await post(client, url, keys["alpha"]))[0] == 200
-            assert await counter(client, url, "gateway_audit_dropped_total") == 2
-            assert await counter(client, url, "gateway_audit_rotation_failures_total") == 2
+            # The missing key, the wrong X-Group and the first use of a key.
+            assert await counter(client, url, "gateway_audit_dropped_total") == 3
+            assert await counter(client, url, "gateway_audit_rotation_failures_total") == 3
             assert caplog.text.count("Gateway audit rotation failed") == 1
             replacement = config.with_suffix(".new")
             replacement.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -215,7 +216,7 @@ def test_rotation_failure_keeps_gateway_live_and_retries(tmp_path, monkeypatch, 
             async with asyncio.timeout(4):
                 while b'"action":"key_reload"' not in path.read_bytes():
                     await asyncio.sleep(0.02)
-            assert await counter(client, url, "gateway_audit_dropped_total") == 2
+            assert await counter(client, url, "gateway_audit_dropped_total") == 3
             monkeypatch.setattr(log, "rotate", good_rotate)
             # The revoked/expired reasons are unnecessary here: a new actor creates an independent slot.
             assert (await post(client, url, keys["beta"], headers={"X-Group": "other"}))[0] == 403
@@ -318,8 +319,9 @@ def test_console_audit_events(tmp_path, monkeypatch):
                     headers["Cookie"] = f"{cookie_name}={cookie}"
                 async with client.request(method, url + route, headers=headers, **options) as reply:
                     return reply.status, reply.cookies
-            assert (await call("GET", "/", keys["viewer"]))[0] == 200
-            assert not path.exists()  # Successful reads are not audited.
+            for _ in range(3):
+                assert (await call("GET", "/", keys["viewer"]))[0] == 200
+            assert len(path.read_text(encoding="utf-8").splitlines()) == 1  # The first use, not every read.
             for _ in range(20):
                 assert (await call("GET", "/", wrong))[0] == 401
             assert (await call("GET", "/"))[0] == 401
@@ -348,11 +350,13 @@ def test_console_audit_events(tmp_path, monkeypatch):
         if key in contents or sha256(key.encode()).hexdigest() in contents:
             pytest.fail("Credential material leaked into the audit file", pytrace=False)
     events = [(row["actor"], row["action"], row["outcome"]) for row in map(json.loads, contents.splitlines())]
+    assert events.pop(0) == ("viewer", "key_used", "ok")
     assert events[:7] == [
         ("anonymous", "auth_rejected", "invalid"), ("anonymous", "auth_rejected", "missing"),
         ("viewer", "auth_rejected", "role"), ("operator:alpha", "auth_rejected", "tenant"),
         ("admin", "sign_in", "ok"), ("admin", "auth_rejected", "csrf"), ("admin", "sign_out", "ok")]
-    assert set(events[7:]) == {("service", "key_reload", "failed"), ("service", "key_reload", "ok")}
+    assert set(events[7:]) - {("service", "key_added", "ok"), ("service", "key_removed", "ok")} == {
+        ("service", "key_reload", "failed"), ("service", "key_reload", "ok")}
     assert all(json.loads(row)["target"] == "console" for row in contents.splitlines())
     assert command(path).returncode == 0
 
