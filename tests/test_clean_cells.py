@@ -117,3 +117,6 @@ def test_a_load_that_takes_the_server_down_is_a_miss_unless_a_visitor_was_there(
         rows[-1].update(memory_mib=15324, compute_apps=[])
         path.write_text("".join(json.dumps(row) + "\n" for row in rows))
         assert ("a" in cc.choose([run])[0]) == counts
+        rest = with_tier(make(tmp_path, f"{name}-rest", "2", status={"a": "pending"} if counts else None), "J")
+        cc.combine([run, rest], tmp_path / f"cells-{name}")
+        gpu_alone.require_alone(tmp_path / f"cells-{name}")  # The scorers accept the folder.

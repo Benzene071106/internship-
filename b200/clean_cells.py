@@ -46,14 +46,19 @@ def failed(manifest, key):
     return manifest["settings"]["tier"] == "J" and cell["status"] not in ("complete", "pending") and not cut_off(cell)
 
 
+def of_cell(manifest, samples, key):
+    """The GPU samples of a cell. In a failed cell, less memory than our server holds is our server going down, not a visitor."""
+    start = next(row["memory_mib"] for row in samples if row["cell"] is None)
+    return [row for row in samples if row["cell"] == key
+            and not (failed(manifest, key) and row["memory_mib"] < start + OWN_MIB - LIMIT_MIB)]
+
+
 def disturbed(manifest, samples, own):
     """Cell key -> why it does not count, for every cell that was started."""
     start = next(row["memory_mib"] for row in samples if row["cell"] is None)
     order, reasons = list(manifest["cells"]), {}
     for key in order:
-        rows = [row for row in samples if row["cell"] == key]
-        if failed(manifest, key):  # Less memory than our server holds is our server going down, not a visitor.
-            rows = [row for row in rows if row["memory_mib"] >= start + OWN_MIB - LIMIT_MIB]
+        rows = of_cell(manifest, samples, key)
         memory = [row["memory_mib"] for row in rows]
         strangers = {process(app) for row in rows for app in row["compute_apps"]} - own
         if memory and (max(memory) - min(memory) > LIMIT_MIB or any(abs(m - start - OWN_MIB) > LIMIT_MIB for m in memory)):
@@ -111,10 +116,9 @@ def combine(runs, out):
         file.write(json.dumps(start) + "\n")
         for key, run in chosen.items():
             own_start = next(row["memory_mib"] for row in loaded[run][1] if row["cell"] is None)
-            for row in loaded[run][1]:
-                if row["cell"] == key:
-                    file.write(json.dumps({**row, "memory_mib": row["memory_mib"] - own_start + start["memory_mib"],
-                                           "compute_apps": ["GPU, our server" for _ in row["compute_apps"]]}) + "\n")
+            for row in of_cell(*loaded[run], key):
+                file.write(json.dumps({**row, "memory_mib": row["memory_mib"] - own_start + start["memory_mib"],
+                                       "compute_apps": ["GPU, our server" for _ in row["compute_apps"]]}) + "\n")
     manifest = {"schema_version": 1, "status": "COMPLETE", "rule": "docs/evidence/cell_rule_amendment.md", "settings": base["settings"],
                 "started_at": base["started_at"], "kv_cache_tokens": base["kv_cache_tokens"], "cells": cells,
                 "commits": {run.name: loaded[run][0]["settings"]["commit"] for run in loaded},
