@@ -467,12 +467,15 @@ def collect(args):
             missing = choose(args.fill)[1]
             cells = [cell for cell in cells if cell.key in missing]
         manifest.plan(tokens, cells, args.max_seqs)
-        for cell in cells:
+        for number, cell in enumerate(cells):
+            if number == args.max_cells:
+                raise ValueError(f"stopped after {number} cells, as asked")
             try:
                 collect_cell(manifest, manager, server, cell)
             except ValueError:
                 # Tier D probes conditions outside the validated region: one invalid cell must not discard the rest.
-                if args.tier != "D":
+                # In tier J every scorer counts a failed cell as a miss (docs/evidence/j11_prereg.md).
+                if args.tier not in ("D", "J"):
                     raise
         if args.mech:
             mech_phases(manifest, manager, server)
@@ -503,6 +506,7 @@ def main(argv=None):
     parser.add_argument("--allocation", help="approved clean-slot evidence identifier")
     parser.add_argument("--tier-a-manifest", type=Path)
     parser.add_argument("--fill", type=Path, nargs="+", help="measure only the cells that these runs of the same tier still miss")
+    parser.add_argument("--max-cells", type=int, help="stop after this many cells; --fill goes on with the others")
     parser.add_argument("--mech", action="store_true", help="tier D: run the interference and stall helpers on the same server")
     parser.add_argument("--f3-floods", type=int, nargs="*", default=[], help="run F3 coalition trials on the same server")
     args = parser.parse_args(argv)
