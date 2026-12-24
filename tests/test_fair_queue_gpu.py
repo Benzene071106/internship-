@@ -37,6 +37,11 @@ def test_verdict(changes, verdict):
     assert judge(trials(**changes))["verdict"] == verdict
 
 
+def test_the_runner_can_repeat_it_with_resume():
+    args = ["--base", "http://127.0.0.1:1", "--model", "m", "--pid", "1", "--vllm-log", "log", "--out", "out"]
+    assert vars(fair_queue_gpu.options("").parse_args([*args, "--resume"])) == {**vars(fair_queue_gpu.options("").parse_args(args)), "resume": True}
+
+
 def test_plan_states_the_marks_and_the_bursts_that_are_used():
     for mark in (fair_queue_gpu.IDLE_COST_S, fair_queue_gpu.PROTECTED, fair_queue_gpu.PRICE):
         assert f"| {mark} |" in PLAN
