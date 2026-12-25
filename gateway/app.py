@@ -18,12 +18,15 @@ from prometheus_client.exposition import choose_encoder
 import yaml
 
 from audit.secrets import read_secret
-from audit.trail import AuditTrail
+from audit.trail import AuditTrail, where
 from b200.functional_mode import MARKERS
 
+from . import request_fields
 from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
+from .debug_log import DebugLog
 from .demand import MAX_COUNT, Usage, isolate, output_cap as cap_of, sequences
 from .fair_queue import Turnstile, parse_fair_queue, prompt_tokens
+from .late import LateWarning, Unread, parse_late_warning
 from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas, tokens as used_tokens
 from .rates import Rates, parse_limits, parse_rates
@@ -63,9 +66,12 @@ class Config:
     log_keep_days: int | None = None  # With a number: one file per UTC day, deleted after this many days.
     digest: str = "unknown"  # Of the configuration, SLO and policy files. Tenant keys are left out.
     max_output_tokens: dict[str, int] = field(default_factory=dict)  # Longest answer a tenant may ask for.
-    default_max_tokens: int | None = None  # For tenants with a token limit, when a request sets no cap itself.
+    default_max_tokens: int | None = None  # For tenants with a token limit or a fair queue, when a request sets no cap itself.
     isolate_prefix_cache: bool = True  # With auth: required, one cache salt for each tenant.
     fair_queue: tuple | None = None  # (max_pending_tokens, weights)
+    late_warning: LateWarning | None = None
+    debug_log: DebugLog | None = None  # The shape of some tenants' requests, for at most a day.
+    request_fields: tuple = (frozenset(), None)  # (fields allowed beyond request_fields.FIELDS, vocabulary size)
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -172,6 +178,8 @@ def load_config(path):
     isolated = data.get("isolate_prefix_cache", True)
     if type(isolated) is not bool:
         raise ValueError("isolate_prefix_cache must be true or false")
+    if data.get("late_warning") is not None and data.get("fair_queue") is not None:
+        raise ValueError("late_warning assumes order of arrival, which fair_queue changes: use one of them")
     files = [path, slos, *([path.parent / data["policy_path"]] if data.get("policy_path") else [])]
     digest = sha256(b"\0".join(file.read_bytes() for file in files)).hexdigest()[:12]
     return Config(urls[0], int(data.get("port", 8001)),
@@ -179,7 +187,9 @@ def load_config(path):
                   auth, credentials, path, version, keys_path, keys_version,
                   Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), keep_days, digest,
                   parse_limits(policy, "max_output_tokens"), default_cap, isolated,
-                  fair_queue=parse_fair_queue(data.get("fair_queue")))
+                  late_warning=parse_late_warning(data.get("late_warning")),
+                  fair_queue=parse_fair_queue(data.get("fair_queue")), request_fields=request_fields.parse_fields(data),
+                  debug_log=DebugLog(data["debug_log"]) if data.get("debug_log") else None)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
@@ -252,6 +262,11 @@ class Gateway:
             waiting = Gauge("gateway_fair_queue_waiting", "Requests held in the Gateway by fair queueing", ("group",),
                             registry=self.registry)
             self.turnstile = Turnstile(*config.fair_queue, lambda group: waiting.labels(self.metric_group(group)))
+        self.unread = None
+        if config.late_warning:
+            self.unread = Unread(config.late_warning.seconds_per_token)
+            self.expected_late = Counter("gateway_expected_late_total", "Requests expected on arrival to miss the first-token target",
+                                         ("group",), registry=self.registry)
 
     async def reload_tenants(self):
         path = self.config.source
@@ -271,7 +286,7 @@ class Gateway:
                     raise ValueError("Changing authentication mode requires a restart")
                 if tenant_file(path, data) != keys_path:
                     raise ValueError("Changing the tenant key file path requires a restart")
-                self.credentials = await to_thread(credentials_from, data, keys_path)
+                before, self.credentials = self.credentials, await to_thread(credentials_from, data, keys_path)
                 self.audit.keep_actors({"anonymous"} | {credential.tenant for credential in self.credentials}
                                        | set(self.config.oidc.tenants.values() if self.config.oidc else ()))
                 version = current
@@ -281,6 +296,7 @@ class Gateway:
                 await self.audit.record("service", "key_reload", "failed")
             else:
                 await self.audit.record("service", "key_reload", "ok")
+                await self.audit.key_changes(*({key.label: (key.label, key) for key in keys} for keys in (before, self.credentials)))
 
     async def resources(self, app):
         if self.config.auth == "off":
@@ -298,17 +314,25 @@ class Gateway:
             headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s, sock_connect=CONNECT_SECONDS),
             connector=aiohttp.TCPConnector(limit=0),
         ) as self.session:
-            task = None
+            tasks = []
             if self.config.auth == "required" and self.config.source is not None:
-                task = create_task(self.reload_tenants())
+                tasks.append(create_task(self.reload_tenants()))
+            if self.config.debug_log:
+                tasks.append(create_task(self.end_debug_log()))
             try:
                 yield
             finally:
-                if task is not None:
+                for task in tasks:
                     task.cancel()
                     with suppress(CancelledError):
                         await task
                 self.log.close()
+
+    async def end_debug_log(self):
+        try:
+            await sleep(max(0, self.config.debug_log.until - time()))
+        finally:  # Also when the Gateway stops, because nobody would delete the file later.
+            self.config.debug_log.delete()
 
     async def health(self, request):
         return web.Response(status=200 if await self.replicas.healthy(self.session) else 503)
@@ -392,17 +416,25 @@ class Gateway:
                 group, reason, digest, scopes = authenticate(
                     self.credentials, token, request_headers.getall("X-Group", []), time())
                 digest_hex = digest.hex()
+            # The digest already matched, so finding its key again says nothing to a client that guesses.
+            key_id = next((key.label for key in self.credentials if key.digest.hex() == digest_hex), None
+                          ) if self.audit.path and reason not in ("missing", "unknown") else None
+            if key_id and (token in key_id or digest_hex in key_id.lower()):
+                key_id = None
             if reason is not None:
+                request_id = str(uuid4())
                 self.auth_rejected.labels(reason).inc()
                 if self.audit.path:
                     actor = "anonymous"
                     if reason in {"scope", "group_mismatch"} and token not in group and digest_hex not in group.lower():
                         actor = group
-                    await self.audit.record(actor, "auth_rejected", reason)
+                    await self.audit.record(actor, "auth_rejected", reason, key_id=key_id, request_id=request_id, **where(request))
                 if reason in {"scope", "group_mismatch", "tenant"}:
-                    return web.json_response({"error": {"message": "Forbidden"}}, status=403)
+                    return web.json_response({"error": {"message": "Forbidden"}}, status=403, headers={TRACE_HEADER: request_id})
                 return web.json_response({"error": {"message": "Authentication required"}}, status=401,
-                                         headers={"WWW-Authenticate": "Bearer"})
+                                         headers={"WWW-Authenticate": "Bearer", TRACE_HEADER: request_id})
+            if token not in group and digest_hex not in group.lower():
+                await self.audit.used(group, key_id, request)
 
         def loggable(value):
             if isinstance(value, str) and (token is None or
@@ -470,13 +502,18 @@ class Gateway:
                 options = body.get("stream_options")
                 if options is not None and not isinstance(options, dict):
                     raise ValueError
+                if self.config.debug_log:
+                    self.config.debug_log.write(trace, group, body)
                 parallel, each = sequences(body)
                 most = cap_of(body, request.path.endswith("/chat/completions"))
                 if self.config.auth == "required":
                     if body.get("priority") not in (None, 0):
                         raise ValueError
+                    request_fields.check(body, *self.config.request_fields)
                     if self.config.isolate_prefix_cache:
                         isolate(body, group)
+            except request_fields.Refused as refused:
+                return error(400, str(refused))
             except (ValueError, LookupError, RecursionError, web.HTTPBadRequest):
                 return error(400, "Expected a JSON object with valid options")
             except web.HTTPRequestEntityTooLarge:
@@ -499,7 +536,7 @@ class Gateway:
             ceiling = self.config.max_output_tokens.get(group)
             if ceiling and most and most > ceiling:
                 return error(400, f"max_tokens may be at most {ceiling}")
-            if not most and (fallback := min(filter(None, (ceiling, metered and self.config.default_max_tokens)), default=None)):
+            if not most and (fallback := min(filter(None, (ceiling, (metered or self.turnstile) and self.config.default_max_tokens)), default=None)):
                 most = body["max_tokens"] = fallback
             requested_max = most if "max_tokens" in body or "max_completion_tokens" in body else None
             cap = parallel * (most if most and most > 0 else 1)
@@ -526,6 +563,16 @@ class Gateway:
                     leave = await self.turnstile.enter(group, prompt, cap, self.config.timeout_s)
                 finally:
                     record["queued_s"] = perf_counter() - queued
+            if self.unread:
+                late = self.config.late_warning
+                expected = record["expected_wait_s"] = self.unread.expect(prompt, len(self.replicas.items))
+                if expected > late.target_s:
+                    self.expected_late.labels(self.metric_group(group)).inc()
+                    if late.refuse and self.unread.tokens:  # alone at the server: trying later would not help
+                        record["refused_late"] = True
+                        headers["Retry-After"] = str(math.ceil(expected - late.target_s))
+                        return error(503, "The server is too busy to answer in time")
+                leave = self.unread.enter(prompt)
             async with self.replicas.post(self.session, request.path, body, spans.start_upstream) as (replica, upstream):
                 if len(self.replicas.items) > 1:
                     record["replica"] = replica.name

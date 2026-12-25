@@ -63,6 +63,7 @@ services:
   jaeger:
     <<: *vendor
     image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    user: "10001:10001"
     mem_limit: 512m
     cpus: 1
     ports:
@@ -96,11 +97,13 @@ services:
   node-exporter:
     <<: *vendor
     image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    user: "65534:65534"
     mem_limit: 128m
     cpus: 0.5
   alertmanager:
     <<: *vendor
     image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    user: "65534:65534"
     mem_limit: 128m
     cpus: 0.5
     command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
@@ -130,6 +133,7 @@ services:
   prometheus:
     <<: *vendor
     image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    user: "65534:65534"
     mem_limit: 1g
     cpus: 1
     command:
@@ -147,6 +151,7 @@ services:
   loki:
     <<: *vendor
     image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    user: "10001:10001"
     mem_limit: 512m
     cpus: 1
     ports:
@@ -155,22 +160,24 @@ services:
     volumes:
       - ./loki-config.yml:/etc/loki/local-config.yaml:ro
       - loki-data:/loki
-  promtail:
+  alloy:
     <<: *vendor
-    image: grafana/promtail:3.6.11@sha256:a761cb834cfaeee29745440d4884d6748f0a08d8f68928db1d707018c1dcfbe9
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    user: "473:473"
     mem_limit: 256m
     cpus: 0.5
-    command: ["-config.file=/etc/promtail/config.yml"]
+    command: [run, /etc/alloy/config.alloy, --storage.path=/var/lib/alloy/data, --disable-reporting]
     volumes:
-      - ./promtail-config.yml:/etc/promtail/config.yml:ro
+      - ./config.alloy:/etc/alloy/config.alloy:ro
       - fleet-logs-gateway:/var/log/fleet/gateway:ro
       - fleet-logs-notifier:/var/log/fleet/notifier:ro
       - fleet-logs-mock-backend:/var/log/fleet/mock-backend:ro
-      - promtail-positions:/var/lib/promtail:rw
+      - alloy-data:/var/lib/alloy/data:rw
     depends_on: [loki]
   grafana:
     <<: *vendor
     image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    user: "472:472"
     mem_limit: 768m
     cpus: 1
     ports:
@@ -196,6 +203,6 @@ volumes:
   fleet-logs-gateway:
   fleet-logs-notifier:
   fleet-logs-mock-backend:
-  promtail-positions:
+  alloy-data:
   loki-data:
   grafana-data:

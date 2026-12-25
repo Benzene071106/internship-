@@ -1,0 +1,18 @@
+# Tests over the holiday weekend, 25 to 28 December 2026
+
+`~/holiday_slot.sh` waits on the DGX behind all earlier jobs. It starts [`scripts/holiday.sh`](../scripts/holiday.sh) once the tag `holiday-approved` is on the newest commit of main. That script runs the tests of [`configs/holiday_tests.txt`](../configs/holiday_tests.txt) one after the other.
+
+- **Approval.** Before every start it checks that the tag is on the newest main, and it runs exactly that version. If main moves without the tag, it waits.
+- **Quiet GPU.** A test starts after 5 quiet minutes, on an empty GPU or beside the known 15,324 MiB of another tenant ([rule](evidence/shared_gpu_amendment.md)).
+- **Visitors go first.** If the memory moves by more than 400 MiB, the test stops within seconds, and our vLLM with it. It goes on in the next quiet window. A visitor costs no start.
+- **No choosing by result.** A test that was measured to the end has a `result.json` and is never run again. Nothing is scored here. A test that breaks by itself gets three starts per version.
+- **Rounds.** Exit code 3 means that one round is measured and the test wants to be called again, at most 20 times per version. The sweeps J9, J11 and J10 work like this. J9 is on the list in case its own queue did not measure it; if it did, nothing is measured again. `END_BY` tells them when to be finished: one hour before the worst case, or 29 December 14:00 after it.
+- **To stop everything:** `touch ~/holiday.stop`.
+
+**Repeats.** J6, alignment, the prefix sweep and J4 are on the list too, because the first three starts of 25 December failed for reasons of our own ([J6](evidence/f3_v4_prereg.md), [alignment](evidence/align_probe_prereg.md)). Tiwari agreed to that on 25 December. If one of them has a valid result by then, it is not measured again.
+
+Results are in `~/sweeps/holiday-<name>/`, those of J6 and the probes in their usual folders. A test gets `--out <folder>`, from its second start on also `--resume`, and `--base --model --pid --vllm-log` if the runner starts vLLM for it.
+
+## Scoring
+
+`bash scripts/score_finished.sh 2>&1 | tee -a ~/score_finished.log` scores J9, J10, J11, J6, J3, the second F3 test and the worst case, each as soon as it is finished and only once. It ends with a list of all verdicts. Then `bash scripts/export_results.sh` packs everything.

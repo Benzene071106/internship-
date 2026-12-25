@@ -114,6 +114,16 @@ def supported(prompt: int, output: int, level: float, engine: dict, random_arriv
     return None
 
 
+def not_gpu_tested(load: float, targets, random_arrivals: bool) -> str | None:
+    """Why no DGX test backs a PASS here, or None. J8 tested both targets with random arrivals. J7 tested fixed clients,
+    but only TTFT and only from half of the KV capacity up (docs/evidence/j7_j8_results.md)."""
+    if random_arrivals:
+        return None
+    if zone(load) == "light":
+        return "fixed clients below half of the KV capacity"
+    return "inter-token latency with fixed clients" if "itl" in targets else None
+
+
 def highest_safe(prompt: int, output: int, targets: dict[str, float], config: dict, below: float,
                  random_arrivals: bool = False) -> float:
     """Largest tested load under `below` with every tested lower load safe too. 0 if none is."""
@@ -163,8 +173,11 @@ def evaluate(change, *, mechanism, slo_path, gate_path, audit, config_path=CONFI
                 verdict = overall([c["verdict"] for c in checks.values()])
                 if verdict == "PASS":
                     reason = "the upper estimates meet every target"
+                    untested = not_gpu_tested(level * (prompt + output) / config["engine"]["kv_tokens"], targets, random_arrivals)
                     if status != "PASS":
                         verdict, reason = "UNKNOWN", "looks safe, but F2 v4 has not passed its GPU test yet"
+                    elif untested:
+                        verdict, reason = "UNKNOWN", f"looks safe, but no GPU test covers {untested}: give rate_per_s instead"
                 else:
                     failing = [m.upper() for m, c in checks.items() if c["verdict"] == verdict]
                     reason = (f"even the lower estimate of {' and '.join(failing)} misses the target" if verdict == "RISKY"

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 GENESIS = "0" * 64
 FIELDS = {"ts", "actor", "action", "target", "outcome", "prev_hash", "hash"}
+DETAILS = {"key_id", "source", "route", "request_id"}  # Optional. Records written before 2026-12-24 have none.
 
 
 class BrokenChain(ValueError):
@@ -33,7 +34,7 @@ def check_record(raw, line):
         raise BrokenChain(line, "truncated mid-record")
     try:
         record = json.loads(raw)
-        if (not isinstance(record, dict) or record.keys() != FIELDS
+        if (not isinstance(record, dict) or not FIELDS <= record.keys() <= FIELDS | DETAILS
                 or not all(isinstance(value, str) for value in record.values())
                 or canonical(record) + b"\n" != raw
                 or not re.fullmatch(r"[0-9a-f]{64}", record["prev_hash"])):
@@ -137,7 +138,8 @@ def rotate(path, raw, keep):
 
 
 def append(path, *, max_bytes=None, keep=5, on_rotation=None, **event):
-    if (event.keys() != {"actor", "action", "target", "outcome"}
+    needed = {"actor", "action", "target", "outcome"}
+    if (not needed <= event.keys() <= needed | DETAILS
             or not all(isinstance(value, str) for value in event.values()) or keep < 1):
         raise ValueError("Invalid audit fields or retention")
     path = Path(path)

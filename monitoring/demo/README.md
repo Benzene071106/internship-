@@ -66,7 +66,8 @@ curl -X POST http://127.0.0.1:18010/incidents/INCIDENT_ID/ack \
 The Fleet logs panel reads gateway request records, notifier notifications, and
 mock backend access logs from Loki. The processes also emit these logs to the
 container console. Gateway records retain `otel_trace_id` when tracing is active.
-Promtail stores its read offsets in the `promtail-positions` named volume.
+Grafana Alloy sends the files to Loki ([`config.alloy`](config.alloy)) and keeps its read
+offsets in the `alloy-data` named volume.
 
 The upstream dashboard is vendored byte-for-byte from
 [vLLM v0.11.1](https://github.com/vllm-project/vllm/blob/v0.11.1/examples/online_serving/prometheus_grafana/grafana.json)

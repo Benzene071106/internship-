@@ -4,7 +4,7 @@ The platform combines serving observability, proactive operations, incident mana
 
 ## Unified observability
 
-- The Fleet Grafana dashboard has [27 panels](../monitoring/demo/dashboards/fleet.json#panel-count) across [6 rows](../monitoring/demo/dashboards/fleet.json#row-count), with row entries counted separately, under a status strip that answers "is anything wrong right now?". It covers hosts, the GPU tier, serving SLOs, proactive alerts and incidents, tenant governance, and a Loki log view of the gateway, notifier and mock backend. Dashed projections reuse the predictive alerts' trend maths, SLO lines come from `configs/slos.yaml`, and missing exporters show as not connected rather than healthy.
+- The Fleet Grafana dashboard has [29 panels](../monitoring/demo/dashboards/fleet.json#panel-count) across [6 rows](../monitoring/demo/dashboards/fleet.json#row-count), with row entries counted separately, under a status strip that answers "is anything wrong right now?". It covers hosts, the GPU tier, serving SLOs, proactive alerts and incidents, tenant governance, and a Loki log view of the gateway, notifier and mock backend. Dashed projections reuse the predictive alerts' trend maths, SLO lines come from `configs/slos.yaml`, and missing exporters show as not connected rather than healthy.
 - **Real telemetry.** The DGX streams host metrics and read-only B200 NVML counters to Grafana Cloud with Prometheus remote_write, where the same dashboard reads them live: for example [474.926](evidence/real_telemetry.md) W, [43.0](evidence/real_telemetry.md) °C and [98.0](evidence/real_telemetry.md)% utilisation from another user's job on the shared card. After the write token was fixed, [35740](evidence/real_telemetry.md) samples were delivered in a minute with no new failures. [Real telemetry record](evidence/real_telemetry.md)
 - The **Ops Console** puts status, fleet and GPU telemetry, serving SLOs, the causal twin, alerts and tenants on one page, labelling every card live, model, synthetic or not connected. [Console](console.md)
 
@@ -102,6 +102,7 @@ Everything here is **SIMULATED or scored on data that was seen while building**.
 | F3 v4 | Named the right team in [48](evidence/f3_v4_fairness_check.md) of [54](evidence/f3_v4_fairness_check.md) old B200 trials. Its constants came from the same logs. | [J6](evidence/f3_v4_prereg.md) |
 | F4 v3 | **FAIL in all three blind tests** on new simulated traffic. Do not page anyone with it. [Result](f4_v3.md) | [J3](f4_j3_plan.md) |
 | Fair queueing between teams | Off by default. Helps a quiet team in the simulation. [Limits](fair_queue.md) | Not planned yet |
+| F4 v4 | Flags on arrival a request that will be late, seconds ahead. The Gateway setting is off by default. [Rule](f4_v4.md), [setting](f4_after_the_gpu_tests.md) | [J6](f4_v4.md) |
 
 ## Limits
 

@@ -22,3 +22,5 @@ It reads the gateway's request log and gives one answer per tenant: `OK`, `SELF`
 - The server model's constants are for Qwen3-32B-FP8 on one B200. Another model or GPU needs its own.
 - Status: not validated. The [54-trial check](evidence/f3_v4_fairness_check.md) is not independent, and the [preregistered test](evidence/f3_v4_prereg.md) has not run. Treat the answer as advice.
 - Candidate, not used by the product: when v4 says UNSURE because two teams are busy, [shared blame](evidence/f3_shared_prereg.md) names both.
+- **Long incidents:** v4 is made for bursts of seconds. If it sees only the last minutes of a long incident, it nearly always answers `NON_LOAD` (143 of 149 simulated incidents), because it does not know the queue from before. The live view works on such windows. A [candidate v5](evidence/f3_v5_prereg.md) fixes most of this in simulation. The product does not use it before a DGX test.
+- A [second DGX test](evidence/f3_second_prereg.md) with new cases is planned and has not run.

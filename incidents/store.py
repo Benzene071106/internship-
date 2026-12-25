@@ -45,6 +45,16 @@ class IncidentStore:
                 self.failed("move", problem)
             return []
 
+    def delete(self, before, keep):
+        """Delete incidents that were resolved before this time, except the IDs in keep."""
+        try:
+            with self.connect() as database:
+                old = [(key,) for key, data in database.execute("SELECT id, data FROM incidents WHERE status = 'resolved'")
+                       if key not in keep and (json.loads(data).get("resolved_at") or before) < before]
+                database.executemany("DELETE FROM incidents WHERE id = ?", old)
+        except (sqlite3.Error, ValueError, OSError) as error:
+            self.failed("delete", error)
+
     def save(self, rows):
         """Write rows in one transaction. Rows that could not be written are tried again with the next change."""
         self.unsaved.update((row["id"], row) for row in rows)

@@ -2,9 +2,12 @@
 from datetime import date, timedelta
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +20,11 @@ DIGEST = re.compile(r"^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$")
 
 def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
+
+
+def pins(path):
+    found = re.findall(r"^([\w.-]+)==([^\s;]+)", read(path), re.M)
+    return {name.lower().replace("_", "-"): version for name, version in found}
 
 
 def test_every_action_is_pinned_to_a_commit():
@@ -52,6 +60,7 @@ def test_every_compose_service_drops_capabilities_and_new_privileges():
             assert service.get("security_opt") == ["no-new-privileges:true"], name
             assert service.get("read_only") is True, name
             assert not service.get("cap_add") and not service.get("privileged"), name
+            assert re.fullmatch(r"[1-9]\d*:[1-9]\d*", service.get("user", "")), f"{name} could run as root"
 
 
 def test_the_image_installs_only_hash_locked_wheels():
@@ -66,10 +75,22 @@ def test_the_image_installs_only_hash_locked_wheels():
         assert re.match(r"[\w.-]+==\S+ ", line) and "--hash=sha256:" in line, line
 
 
+def test_the_dgx_lock_has_every_ops_package_with_hashes():
+    lock, ops = pins("requirements-ops.lock"), pins("requirements-ops.txt")
+    assert {name: lock.get(name) for name in ops} == ops and len(lock) > len(ops)
+    blocks = read("requirements-ops.lock").replace("\\\n", " ").splitlines()[1:]
+    assert len(blocks) == len(lock) and all("--hash=sha256:" in line for line in blocks)
+
+
+def test_nothing_here_opens_images_with_pillow():
+    # The reason why CVE-2026-137940 (a crash in ImageMath) is accepted.
+    for path in ROOT.rglob("*.py"):
+        if not {".git", "tests", "node_modules"} & set(path.relative_to(ROOT).parts):
+            text = path.read_text(encoding="utf-8")
+            assert not re.search(r"^\s*(from|import) PIL\b|ImageMath", text, re.M), path
+
+
 def test_the_image_runs_the_versions_the_dgx_runs():
-    def pins(path):
-        found = re.findall(r"^([\w.-]+)==([^\s;]+)", read(path), re.M)
-        return {name.lower().replace("_", "-"): version for name, version in found}
     image, ops = pins("monitoring/demo/requirements.txt"), pins("requirements-ops.txt")
     shared = image.keys() & ops.keys()
     assert {"aiohttp", "pyjwt", "cryptography", "numpy", "scipy", "pandas", "pydantic", "pyyaml"} <= shared
@@ -110,6 +131,29 @@ def test_bill_of_materials_is_stable_and_shows_changes():
     assert scan.changes(old, old) == [] and scan.changes(old, new) == ["- pkg:pypi/b@1", "+ pkg:pypi/b@2"]
 
 
+def test_the_vllm_lock_has_the_new_server_and_everything_our_jobs_import():
+    lock = pins("requirements-vllm.lock")
+    assert lock["vllm"] == "0.35.0" and {"torch", "transformers", "pip", "zstandard", *pins("requirements-ops.txt")} <= lock.keys()
+    blocks = read("requirements-vllm.lock").replace("\\\n", " ").splitlines()[1:]
+    assert len(blocks) == len(lock) and all("--hash=sha256:" in line for line in blocks)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs bash")
+@pytest.mark.parametrize("waiting, exists, reason", [(True, False, "running or waiting"), (False, True, "exists already")])
+def test_the_vllm_upgrade_refuses_to_disturb_what_is_there(tmp_path, waiting, exists, reason):
+    for name, code in (("pgrep", 0 if waiting else 1), ("nvidia-smi", 0), ("python3", 0)):
+        (tmp_path / name).write_text(f'#!/bin/sh\necho "{name}" >> "{tmp_path}/calls"\nexit {code}\n', encoding="utf-8")
+        (tmp_path / name).chmod(0o755)
+    new = tmp_path / "new"
+    if exists:
+        new.mkdir()
+    done = subprocess.run(["bash", str(ROOT / "security/vllm_upgrade.sh"), str(new)], capture_output=True, text=True, timeout=30,
+                          env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"})
+    calls = (tmp_path / "calls").read_text(encoding="utf-8") if (tmp_path / "calls").exists() else ""
+    assert done.returncode == 1 and reason in done.stderr and "python3" not in calls
+    assert new.exists() == exists
+
+
 def test_checked_in_bill_of_materials_matches_the_lock():
     listed = {item["purl"] for item in json.loads(read("security/sbom.cdx.json"))["components"] if item.get("purl", "").startswith("pkg:pypi/")}
     locked = {f"pkg:pypi/{name}@{version}" for name, version in re.findall(r"^([\w.-]+)==([^\s;]+)", read("monitoring/demo/requirements.txt"), re.M)}
@@ -118,6 +162,7 @@ def test_checked_in_bill_of_materials_matches_the_lock():
 
 def test_accepted_image_risks_expire_and_name_one_file():
     entries = yaml.safe_load(read("security/trivyignore.yaml"))["vulnerabilities"]
+    assert isinstance(entries, list)
     for entry in entries:
         assert entry["statement"] and entry["paths"] and entry["expired_at"] <= date.today() + timedelta(days=90)
 

@@ -54,6 +54,7 @@ class Keys:
     def __init__(self, path, registry):
         self.path = Path(path)
         self.version, self.keys = version(self.path), read_keys(self.path)
+        self.reloads = []  # Keys before and after each reload, or None if it failed, until the audit log has them.
         self.rejections = Counter("incident_api_rejections_total", "Rejected notifier API requests", ("reason",),
                                   registry=registry)
         for reason in ("missing", "unknown", "scope"):
@@ -65,8 +66,10 @@ class Keys:
             current = version(self.path)
             if current != self.version:
                 self.version = current
-                self.keys = read_keys(self.path)
+                before, self.keys = self.keys, read_keys(self.path)
+                self.reloads.append((before, self.keys))
         except (OSError, ValueError) as error:
+            self.reloads.append(None)
             print(f"notify: key file reload failed ({type(error).__name__}); keeping previous keys", file=sys.stderr, flush=True)
 
     def check(self, headers, scope):
