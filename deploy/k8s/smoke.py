@@ -286,7 +286,7 @@ def test_failed_update(keys):
                        capture_output=True, text=True).stdout
     before, clients = running(), load(keys["tenant"], 10, 75)
     with tempfile.TemporaryDirectory(dir=ROOT / "deploy/k8s") as folder:
-        broken = (ROOT / "deploy/k8s/kind/gateway.yaml").read_text(encoding="utf-8") + "no_such_setting: 1\n"
+        broken = (ROOT / "deploy/k8s/kind/gateway.yaml").read_text(encoding="utf-8").replace("timeout_s: 600", "timeout_s: soon")
         (Path(folder) / "gateway.yaml").write_text(broken, encoding="utf-8")
         (Path(folder) / "kustomization.yaml").write_text(json.dumps({
             "apiVersion": "kustomize.config.k8s.io/v1beta1", "kind": "Kustomization", "namespace": "ops-preflight", "resources": ["../kind"],
