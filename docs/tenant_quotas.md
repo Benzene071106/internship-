@@ -24,6 +24,8 @@ tokens_per_minute: {batch: 60000}
 requests_per_minute: {batch: 120}
 ```
 
+A name the Gateway does not know, in this file or in gateway.yaml, stops it from starting, with a hint at the right one. Otherwise `tokens_per_minutes` would mean no limit at all, and nothing would say so. The names of tenants are not checked: a limit for a tenant that does not exist limits nobody.
+
 Each limit is a bucket that holds one minute's allowance and refills steadily, so a tenant can use a minute's worth at once and then gets the average rate. At admission a request is charged its [whole possible output](#what-counts). When it ends, that is replaced by the prompt and output tokens it really used. A request that turns out larger than the allowance puts the tenant in debt, and its next requests get HTTP 429 with `Retry-After` until the debt has refilled.
 
 Limits:

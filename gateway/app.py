@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from asyncio import CancelledError, create_task, sleep, to_thread
 from contextlib import suppress
+from difflib import get_close_matches
 from hashlib import sha256
 import json
 import logging
@@ -29,7 +30,7 @@ from .fair_queue import Turnstile, parse_fair_queue, prompt_tokens
 from .late import LateWarning, Unread, parse_late_warning
 from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas, tokens as used_tokens
-from .rates import Rates, parse_limits, parse_rates
+from .rates import LIMITS, Rates, parse_limits, parse_rates
 from .replicas import CONNECT_SECONDS, Replicas, replica_urls
 from .request_log import RequestLog
 from .shared import Lease, SharedLimits, parse_shared, share
@@ -78,6 +79,12 @@ class Config:
     gateways: int | None = None  # How many Gateways count the limits together in PostgreSQL.
 
 
+SETTINGS = ("auth", "tenants", "tenants_file", "oidc", "upstream_url", "upstream_urls", "port", "timeout_s", "drain_s", "log_path",
+            "log_keep_days", "slos_path", "policy_path", "buckets", "group_limits", "default_max_tokens", "isolate_prefix_cache",
+            "fair_queue", "late_warning", "shared_limits", "debug_log", "extra_request_fields", "vocab_size")
+POLICY_SETTINGS = ("daily_token_budget", *LIMITS, "max_output_tokens")
+
+
 class GatewayConfigLoader(yaml.SafeLoader):
     def construct_mapping(self, node, deep=False):
         mapping = super().construct_mapping(node, deep=deep)
@@ -98,6 +105,14 @@ def config_data(path):
     if not isinstance(data, dict):
         raise ValueError("Gateway configuration must be a mapping")
     return data
+
+
+def refuse_unknown(data, known, where):
+    """A misspelt limit would otherwise be no limit at all, and nothing would say so."""
+    for name in data:
+        if name not in known:
+            close = get_close_matches(str(name), known, 1)
+            raise ValueError(f"Unknown setting {str(name)[:40]!r} in {where}" + (f": did you mean {close[0]!r}?" if close else ""))
 
 
 def config_version(path):
@@ -137,6 +152,7 @@ def load_config(path):
     path = Path(path).absolute()
     version = config_version(path)
     data = config_data(path)
+    refuse_unknown(data, SETTINGS, "the Gateway configuration")
     auth = data.get("auth", "required")
     if auth not in ("required", "off"):
         raise ValueError("auth must be required or off")
@@ -147,6 +163,7 @@ def load_config(path):
         raise ValueError("Gateway tenant key file must contain at least one key")
     slos = path.parent / data.get("slos_path", "slos.yaml")
     targets = yaml.safe_load(slos.read_text(encoding="utf-8"))["targets"]
+    refuse_unknown(data["buckets"], LATENCIES, "buckets")
     buckets = {}
     for metric in LATENCIES:
         edges = tuple(float(edge) for edge in data["buckets"][metric])
@@ -170,7 +187,8 @@ def load_config(path):
         raise ValueError("group_limits must map groups to non-negative request counts")
     policy = {}
     if data.get("policy_path"):
-        policy = yaml.safe_load((path.parent / data["policy_path"]).read_text(encoding="utf-8"))
+        policy = config_data(path.parent / data["policy_path"])
+        refuse_unknown(policy, POLICY_SETTINGS, "the policy file")
     budgets = policy.get("daily_token_budget", {})
     if not isinstance(budgets, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0
                                             for k, v in budgets.items()):
@@ -315,6 +333,7 @@ class Gateway:
                 if current == version:
                     continue
                 data = await to_thread(config_data, path)
+                refuse_unknown(data, SETTINGS, "the Gateway configuration")
                 if data.get("auth", "required") != "required":
                     raise ValueError("Changing authentication mode requires a restart")
                 if tenant_file(path, data) != keys_path:
