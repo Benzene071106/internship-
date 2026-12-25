@@ -207,10 +207,10 @@ def test_forged_replayed_and_borrowed_answers(setup, monkeypatch):
             stolen = swapped + dict(parse_qsl(urlsplit(other).query))["state"]
             assert await refused(stolen) == 1  # A stolen code fails at the provider: it belongs to another verifier.
 
-            clock = sso.monotonic
+            clock = sso.time
             late = await browser.to_callback()
             with monkeypatch.context() as patch:
-                patch.setattr(sso, "monotonic", lambda: clock() + sso.PENDING_SECONDS + 1)
+                patch.setattr(sso, "time", lambda: clock() + sso.PENDING_SECONDS + 1)
                 assert await refused(late) == 0
             provider.nonce = "someone-elses"
             assert await refused(await browser.to_callback()) == 1

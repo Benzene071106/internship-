@@ -3,7 +3,7 @@
     CONSOLE_GATEWAY_CONFIG   The Gateway's gateway.yaml, read only. Without it nothing can be proposed.
 
 The Console decides and records. It never writes the Gateway's file: `python -m twinloop change apply` does, on the
-Gateway's host, with the same history file (CONSOLE_AUDIT).
+Gateway's host, with the same history: the file CONSOLE_AUDIT, or with --database the database of several Consoles.
 """
 import asyncio
 import json
@@ -17,13 +17,12 @@ SHOWN = 20  # changes in the list
 
 
 def server_model():
-    from console.server import whatif_history
-    from twinloop.audit import SQLiteAuditStore
+    from console.server import history
     from twinloop.mechanism import Mechanism
     from twinloop.models import Models
 
     serving = json.loads((ROOT / "configs/serving_b200.json").read_text(encoding="utf-8"))
-    return Models(SQLiteAuditStore(whatif_history()), Mechanism.from_config(serving))
+    return Models(history(), Mechanism.from_config(serving))
 
 
 def changes(models):
@@ -138,7 +137,7 @@ async def decide(request):
     step = book.approve if data["approve"] else book.reject
     await asyncio.to_thread(step, data["change"], who, data.get("reason"))
     await request.app["auth"].audit.record(request["key"].actor, "policy_approved" if data["approve"] else "policy_rejected", "ok")
-    return {"change": data["change"], "state": book.get(data["change"])["state"]}
+    return {"change": data["change"], "state": (await asyncio.to_thread(book.get, data["change"]))["state"]}
 
 
 def add_routes(app, auth):

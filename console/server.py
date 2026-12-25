@@ -9,6 +9,7 @@ Environment:
     PROM_PASSWORD_FILE  File holding the read token, optional. Read server-side only;
                         the browser never sees it.
     CONSOLE_PORT        Port to listen on (default 13001).
+    OPS_DATABASE_URL    PostgreSQL for the sign-ins and the history of several Consoles, optional (or OPS_DATABASE_URL_FILE).
 
 Every value the page shows carries its source: "live" (from Prometheus), "model"
 (the locked F1 twin), or "synthetic" (demo fixtures). Nothing is filled in when a
@@ -36,7 +37,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from audit.database import DatabaseAway
 from console.auth import ConsoleAuth
+from console.shared import SharedSessions
 from console.sso import CALLBACK
 from console.studio import add_routes
 from gateway.oidc import from_file
@@ -179,14 +182,22 @@ def whatif_history():
     return Path(chosen) if chosen else Path(tempfile.mkdtemp(prefix="ops-console-")) / "audit.sqlite"
 
 
+def history():
+    """The history of verdicts and decisions: in the database that several Consoles share, or in a file."""
+    if url := read_secret("OPS_DATABASE_URL"):
+        from twinloop.postgres_audit import PostgresAuditStore
+        return PostgresAuditStore(url)
+    from twinloop.audit import SQLiteAuditStore
+    return SQLiteAuditStore(whatif_history())
+
+
 def whatif(prompt, output, concurrency, group):
     """F2 verdict for a proposed load, using the same evaluate() as the CI gate."""
-    from twinloop.audit import SQLiteAuditStore
     from twinloop.f2_preflight import evaluate
     from twinloop.mechanism import Mechanism
 
     serving = json.loads((ROOT / "configs/serving_b200.json").read_text(encoding="utf-8"))
-    audit = SQLiteAuditStore(whatif_history())
+    audit = history()
     change = {"shape": [prompt, output], "concurrency": concurrency, "group": group, "serving": serving}
     result = evaluate(change, mechanism=Mechanism.from_config(serving), slo_path=ROOT / "configs/slos.yaml",
                       gate_path=ROOT / "configs/f1_gate_state.json",
@@ -316,6 +327,15 @@ def add_headers(headers):
     return middleware
 
 
+@web.middleware
+async def without_database(request, handler):
+    try:
+        return await handler(request)
+    except DatabaseAway:
+        raise web.HTTPServiceUnavailable(text="The Console's database does not answer. API keys still work.",
+                                         headers={"Cache-Control": "no-store", "Retry-After": "5"}) from None
+
+
 async def sign_in(request):
     page = login_page()
     if request.app["sso"]:
@@ -331,8 +351,9 @@ async def lifecycle(app):
 
 def create_app(prom=None):
     oidc_file = os.environ.get("OPS_CONSOLE_OIDC_FILE")
-    auth = ConsoleAuth(os.environ.get("OPS_CONSOLE_KEYS_FILE"), from_file(oidc_file) if oidc_file else None)
-    app = web.Application(middlewares=[add_headers(security_headers()), auth.middleware])
+    auth = ConsoleAuth(os.environ.get("OPS_CONSOLE_KEYS_FILE"), from_file(oidc_file) if oidc_file else None,
+                       SharedSessions(url) if (url := read_secret("OPS_DATABASE_URL")) else None)
+    app = web.Application(middlewares=[add_headers(security_headers()), without_database, auth.middleware])
 
     async def reload_keys(app):
         task = asyncio.create_task(auth.reload(AUTH_RELOAD_SECONDS))
@@ -342,6 +363,12 @@ def create_app(prom=None):
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
+    async def close_sessions(app):
+        yield
+        await auth.shared.close()
+
+    if auth.shared:
+        app.cleanup_ctx.append(close_sessions)
     if auth.path:
         app.cleanup_ctx.append(reload_keys)
     app["prom"] = prom or Prometheus(os.environ.get("PROM_URL", "http://127.0.0.1:9090"),

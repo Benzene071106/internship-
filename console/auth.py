@@ -86,7 +86,8 @@ def version(path):
 
 
 class ConsoleAuth:
-    def __init__(self, filename, oidc=None):
+    def __init__(self, filename, oidc=None, shared=None):
+        self.shared = shared  # A SharedSessions, when several Consoles run. Then self.sessions stays empty.
         if oidc is not None and not oidc.roles:
             raise ValueError("Console OIDC needs roles_claim and roles")
         self.oidc = oidc
@@ -199,20 +200,56 @@ class ConsoleAuth:
 
     async def open_session(self, response, key, seconds, sso=False):
         """Add a session and its cookie to the response. Returns the CSRF token."""
+        sid, csrf = token_urlsafe(), token_urlsafe()
+        if self.shared:
+            await self.shared.add(sid, key.digest, seconds, {
+                "key": [key.role, key.tenant, key.digest.hex(), key.expires, key.name], "csrf": csrf, "sso": sso}, MAX_SESSIONS)
+        else:
+            self.keep(sid, Session(key, monotonic() + seconds, csrf, sso))
+        await self.audit.record(key.actor, "sign_in", "ok", key_id=key.name, **where(REQUEST.get()))
+        response.headers["Cache-Control"] = "no-store"
+        response.set_cookie(COOKIE, sid, max_age=int(seconds), path="/", secure=True, httponly=True, samesite="Strict")
+        return csrf
+
+    def keep(self, sid, session):
         now = monotonic()
         self.sessions = {sid: session for sid, session in self.sessions.items() if session.expires > now}
         if len(self.sessions) >= MAX_SESSIONS:
             # Drop the oldest session of whoever has the most, so that one key cannot sign the others out.
             owner = Tally(session.key.digest for session in self.sessions.values()).most_common(1)[0][0]
             del self.sessions[next(sid for sid, session in self.sessions.items() if session.key.digest == owner)]
-        sid, csrf = token_urlsafe(), token_urlsafe()
-        self.sessions[sid] = Session(key, now + seconds, csrf, sso)
-        await self.audit.record(key.actor, "sign_in", "ok", key_id=key.name, **where(REQUEST.get()))
-        response.headers["Cache-Control"] = "no-store"
-        response.set_cookie(COOKIE, sid, max_age=int(seconds), path="/", secure=True, httponly=True, samesite="Strict")
-        return csrf
+        self.sessions[sid] = session
+
+    async def session(self, sid):
+        """The session of a cookie, or None when it is unknown or over."""
+        if self.shared:
+            found = await self.shared.find(sid)
+            if found is None:
+                return None
+            (role, tenant, digest, expires, name), end = found[0]["key"], found[1]
+            session = Session(Key(role, tenant, bytes.fromhex(digest), expires, name), end, found[0]["csrf"], found[0]["sso"])
+            # reload() ends the sessions of a removed key only in its own process.
+            if not session.sso and self.keys.get(session.key.digest) != session.key:
+                return None
+        else:
+            session = self.sessions.get(sid)
+        if session and (session.expires <= monotonic() or (session.key.expires or time() + 1) <= time()):
+            await self.end(sid)
+            return None
+        return session
+
+    async def end(self, sid):
+        if self.shared:
+            await self.shared.remove(sid)
+        else:
+            self.sessions.pop(sid, None)
+
+    async def share_sso(self):
+        if self.shared and self.sso.used_elsewhere is None:
+            self.sso.key, self.sso.used_elsewhere = await self.shared.sso_key(), self.shared.use
 
     async def sso_start(self, request):
+        await self.share_sso()
         state, url = self.sso.start()
         response = web.HTTPFound(url, headers={"Cache-Control": "no-store"})
         # Lax, because the provider sends the browser back here from another site.
@@ -220,6 +257,7 @@ class ConsoleAuth:
         return response
 
     async def sso_callback(self, request):
+        await self.share_sso()
         try:
             try:
                 claims = await self.sso.finish(request.cookies.get(SSO_COOKIE), request.query.get("state"),
@@ -242,8 +280,10 @@ class ConsoleAuth:
 
     async def logout(self, request):
         """End the session on the server. SameSite=Strict keeps other sites from sending the cookie here."""
-        session = self.sessions.pop(request.cookies.get(COOKIE), None)
+        sid = request.cookies.get(COOKIE)
+        session = await self.session(sid) if sid else None
         if session:
+            await self.end(sid)
             await self.audit.record(session.key.actor, "sign_out", "ok", key_id=session.key.name, **where(request))
         response = web.Response(status=204, headers={"Cache-Control": "no-store"})
         response.del_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="Strict")
@@ -263,10 +303,7 @@ class ConsoleAuth:
         if headers:
             key = await self.authenticate(headers)
         elif sid:
-            session = self.sessions.get(sid)
-            if session and (session.expires <= monotonic() or (session.key.expires or time() + 1) <= time()):
-                self.sessions.pop(sid, None)
-                session = None
+            session = await self.session(sid)
             key = session.key if session else None
         else:
             await self.reject("missing")
