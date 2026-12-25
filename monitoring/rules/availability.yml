@@ -197,6 +197,25 @@ groups:
           summary: "The notifier cannot write incidents or postmortems to disk"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/IncidentStoreFailing.md
 
+      - alert: NotifierPageUndelivered
+        # The notifier tries again every minute. Its other channels still work, or Prometheus and Grafana show this.
+        expr: sum by (instance) (incident_messages_unsent{rings="yes"}) > 0
+        for: 3m
+        labels:
+          severity: page
+        annotations:
+          summary: "For 3 minutes a phone channel has not taken a message: somebody may not know about a page"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/NotifierUndelivered.md
+
+      - alert: NotifierMessageUndelivered
+        expr: sum by (instance) (incident_messages_unsent{rings="no"}) > 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "For 10 minutes chat, mail or Jira has not taken a message about an incident"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/NotifierUndelivered.md
+
   # Not problems. The notifier writes them into the timelines of incidents, and dashboards mark them.
   - name: changes
     rules:

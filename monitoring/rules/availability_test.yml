@@ -252,6 +252,32 @@ tests:
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/IncidentStoreFailing.md
       - {eval_time: 12m, alertname: NotifierRejectingAlerts, exp_alerts: []}
 
+  # A phone channel fails for 2 minutes, which is no news, and then for longer. Jira fails all the time.
+  - interval: 15s
+    input_series:
+      - series: 'incident_messages_unsent{instance="notifier",rings="yes"}'
+        values: '0x3 1x7 0x7 2x40'
+      - series: 'incident_messages_unsent{instance="notifier",rings="no"}'
+        values: '1x60'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: NotifierPageUndelivered, exp_alerts: []}
+      - {eval_time: 7m30s, alertname: NotifierPageUndelivered, exp_alerts: []}
+      - eval_time: 8m30s
+        alertname: NotifierPageUndelivered
+        exp_alerts:
+          - exp_labels: {instance: notifier, severity: page}
+            exp_annotations:
+              summary: "For 3 minutes a phone channel has not taken a message: somebody may not know about a page"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/NotifierUndelivered.md
+      - {eval_time: 9m, alertname: NotifierMessageUndelivered, exp_alerts: []}
+      - eval_time: 10m30s
+        alertname: NotifierMessageUndelivered
+        exp_alerts:
+          - exp_labels: {instance: notifier, severity: ticket}
+            exp_annotations:
+              summary: "For 10 minutes chat, mail or Jira has not taken a message about an incident"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/NotifierUndelivered.md
+
   # One four-minute generation: nothing completes, but output keeps arriving. Then the same request stops producing.
   - interval: 15s
     input_series:

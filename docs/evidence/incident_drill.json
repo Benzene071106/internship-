@@ -1,0 +1,99 @@
+{
+ "simulated": true,
+ "what": "Stand-ins for Slack, Jira and vLLM on one machine",
+ "date": "2026-12-25",
+ "drills": {
+  "storm-one": {
+   "alerts": 120,
+   "accepted_after_attempts": 174,
+   "trouble": [
+    {
+     "what": "notifier",
+     "until_somebody_accepts_alerts_s": 0.31
+    },
+    {
+     "what": "notifier",
+     "until_somebody_accepts_alerts_s": 0.42
+    },
+    {
+     "what": "notifier",
+     "until_somebody_accepts_alerts_s": 0.31
+    }
+   ],
+   "all_channels_settled_after_s": 11.3,
+   "pages": 60,
+   "pages_that_rang_twice": 0,
+   "pages_first_heard_when_over": 0,
+   "two_jira_issues": 0,
+   "problems": []
+  },
+  "storm-pair": {
+   "alerts": 120,
+   "accepted_after_attempts": 218,
+   "trouble": [
+    {
+     "what": "notifier",
+     "until_somebody_accepts_alerts_s": 0.31
+    },
+    {
+     "what": "notifier",
+     "until_somebody_accepts_alerts_s": 0.42
+    },
+    {
+     "what": "database",
+     "away_s": 4
+    }
+   ],
+   "all_channels_settled_after_s": 12.3,
+   "pages": 60,
+   "pages_that_rang_twice": 0,
+   "pages_first_heard_when_over": 0,
+   "two_jira_issues": 0,
+   "problems": []
+  },
+  "repair": {
+   "flood_without_limit": {
+    "batch": {
+     "answers": {
+      "200": 640
+     },
+     "first_token_p95_s": 11.02
+    },
+    "tutor": {
+     "answers": {
+      "200": 32
+     },
+     "first_token_p95_s": 10.83
+    }
+   },
+   "advice": "tutor waited 10.8 s (target 3 s). MODELED: with batch limited to 23 requests at a time (it had 389), the slowest 5% would wait tutor 0.5 to 1.8 s, and 8% of batch's requests would be served.",
+   "advice_took_s": 1.5,
+   "limit": {
+    "state": "DONE",
+    "settings": {
+     "batch": 23
+    }
+   },
+   "flood_with_limit": {
+    "batch": {
+     "answers": {
+      "200": 258,
+      "429": 382
+     },
+     "first_token_p95_s": 0.58
+    },
+    "tutor": {
+     "answers": {
+      "200": 32
+     },
+     "first_token_p95_s": 0.57
+    }
+   },
+   "bad_change": {
+    "state": "UNDONE"
+   },
+   "problems": []
+  }
+ },
+ "passed": true
+}

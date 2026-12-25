@@ -36,6 +36,7 @@ Clients are untrusted. The TLS proxy, Gateway and Console form the edge. vLLM, P
 | | Crash vLLM, or read or change another tenant's answer, with a request that uses one of its known flaws | The Gateway passes on only the fields that plain text needs. Tested on a mock. | **vLLM 0.11.1 has [65 known vulnerabilities](vllm_vulnerabilities.md)** until it is upgraded. |
 | | One vLLM replica dies | Requests move to another replica. Tested on kind. | Streams on the dead replica fail. The Gateway itself is a single point of failure. |
 | **E**levation of privilege | A viewer uses operator or admin routes | Role check on every route; CSRF token for browser changes. Tested. | |
+| | Run commands through the [repair runner](remediation.md) | No shell, commands only from the runner's own catalog, parameters checked against a pattern, approval by a second person, and the runner's key cannot approve. Tested. | Whoever takes over the notifier can start what the catalog has. The runner has the rights of its user, so give it few. |
 | | Break out of a container | Our containers: non-root, read-only root, no capabilities, no service-account token. Third-party ones in Compose: read-only root, no capabilities. Tested. | |
 | | Skip the Gateway and call vLLM directly | On Kubernetes, all traffic is closed unless a policy opens it. Tested on kind. Elsewhere, [a key for vLLM](secrets.md#give-vllm-its-own-key). | **On a shared host any local user can reach vLLM's port** until that key is set, and [CVE-2026-48746](vllm_vulnerabilities.md) gets around the key. |
 

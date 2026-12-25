@@ -29,6 +29,8 @@ python -m twinloop change apply 1 --gateway gateway.yaml --by ravi      # then r
 python -m twinloop change rollback 1 --gateway gateway.yaml --by ravi --reason "tutor got slower"
 ```
 
+During an incident, `python -m twinloop advise requests.jsonl --gateway gateway.yaml --by asha --incident <id> --key-file KEY` finds a limit by replaying the last minutes and [asks for the approval on the incident](remediation.md#ask-the-twin-first).
+
 - The proposer cannot approve. A verdict other than `PASS (provisional)` needs a written reason.
 - `apply` stops if the policy in gateway.yaml is no longer the one that was compared, or if the Gateway's own loader refuses the new file.
 - Only the two settings are rewritten. Rolling back therefore never brings back a key that was revoked meanwhile.

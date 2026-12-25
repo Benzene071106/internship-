@@ -41,6 +41,8 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 |---|---|---|---|
 | `Watchdog` | info | Always. An outside service raises the alarm when it stops. | [Runbook](runbooks/Watchdog.md) |
 | `NotifierRejectingAlerts` | page | The notifier refused a request, so an alert may have reached nobody | [Runbook](runbooks/NotifierRejectingAlerts.md) |
+| `NotifierPageUndelivered` | page | A phone channel has not taken a message for 3 minutes | [Runbook](runbooks/NotifierUndelivered.md) |
+| `NotifierMessageUndelivered` | ticket | Chat, mail or Jira has not taken a message for 10 minutes | [Runbook](runbooks/NotifierUndelivered.md) |
 | `IncidentStoreFailing` | ticket | The notifier cannot write incidents or postmortems to disk | [Runbook](runbooks/IncidentStoreFailing.md) |
 | `ScrapeTargetDown` | ticket | A source of metrics has been silent for 5 minutes | [Runbook](runbooks/ScrapeTargetDown.md) |
 | `GatewayRequestLogFailing` | ticket | The Gateway cannot write its request log; requests are still served | [Runbook](runbooks/GatewayRequestLogFailing.md) |
