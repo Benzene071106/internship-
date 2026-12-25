@@ -276,11 +276,11 @@ def test_kubernetes_manifests_match_the_code(tmp_path):
     config = yaml.safe_load((base / "gateway.config.yaml").read_text(encoding="utf-8"))
     demo = yaml.safe_load((ROOT / "configs/gateway.yaml").read_text(encoding="utf-8"))
     assert config["buckets"] == demo["buckets"] and config["port"] == demo["port"]
-    documents = [item for name in ("base/gateway", "base/console", "kind/mock-vllm")
+    documents = [item for name in ("base/gateway", "base/postgres", "base/console", "kind/mock-vllm")
                  for item in yaml.safe_load_all((ROOT / f"deploy/k8s/{name}.yaml").read_text(encoding="utf-8"))]
     workloads = {item["metadata"]["name"]: item["spec"] for item in documents if item["kind"] in {"Deployment", "StatefulSet"}}
-    assert set(workloads) == {"gateway", "console", "vllm"}
-    assert workloads["gateway"]["replicas"] == 1 and workloads["gateway"]["strategy"] == {"type": "Recreate"}
+    assert set(workloads) == {"gateway", "postgres", "backup", "console", "vllm"}
+    assert workloads["postgres"]["replicas"] == workloads["backup"]["replicas"] == 1
     assert len(config["upstream_urls"]) == workloads["vllm"]["replicas"]
     for spec in workloads.values():
         pod = spec["template"]["spec"]
@@ -311,7 +311,9 @@ def test_kubernetes_network_is_closed_unless_a_policy_opens_it():
     clients = {"namespaceSelector": {"matchLabels": {"ops-preflight/clients": "true"}}}
     assert peers("vllm", "ingress") == [(app("gateway"), [8000]), (app("prometheus"), [8000])]
     assert peers("gateway", "ingress") == [(clients, [8001]), (app("prometheus"), [8001])]
-    assert peers("gateway", "egress") == [(app("vllm"), [8000])]
+    assert peers("gateway", "egress") == [(app("vllm"), [8000]), (app("postgres"), [5432])]
+    assert peers("postgres", "ingress") == [(app("gateway"), [5432]), (app("backup"), [5432])]
+    assert peers("backup", "egress") == [(app("postgres"), [5432])] and peers("backup", "ingress") == []
     assert peers("console", "ingress") == [(clients, [13001])]
     assert peers("console", "egress") == [(app("prometheus"), [9090])]
     for spec in policies.values():

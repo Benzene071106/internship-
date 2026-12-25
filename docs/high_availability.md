@@ -1,0 +1,63 @@
+# When a server dies
+
+Two Gateways run side by side and count team limits together in PostgreSQL. Either may die. The database may die too.
+
+**Proof so far.** Real processes, a real database, real kills. The model server is a mock and everything ran on one machine, so this says nothing about GPUs, real vLLM or a real network. The Kubernetes version is tested in CI on a cluster of containers on one machine, not on separate servers.
+
+## What clients notice
+
+From one run of `python -m stress.ha_drill` ([numbers](evidence/ha_drill.json)): 20 steady clients, and 14 more that push one team against its limit of 8 requests at a time.
+
+| What happens | Clients notice | Measured |
+|---|---|---|
+| Both Gateways are updated, one after the other | Nothing | 392 of 392 admitted answers complete |
+| A Gateway is killed | Answers running there are cut off. New requests go to the other. | 14 cut off. Its places under the limit are free again after 14 s. |
+| One of two model servers stops | Answers running there may fail | None failed in this run |
+| The database is killed | Nothing | 115 of 115 admitted answers complete |
+| The database's disk is lost | Nothing | Rebuilt from the backup in 0.3 s (it is tiny), with all 12,181 counted tokens |
+
+"Clients" here means a client behind a load balancer that checks `/health` every second, and that tries again only when it got no connection.
+
+## How it works
+
+```yaml
+shared_limits: {gateways: 2}   # as many as really run
+drain_s: 620                   # longer than timeout_s
+```
+
+The address comes from `OPS_DATABASE_URL` or `OPS_DATABASE_URL_FILE`. Install the package with `pip install -e ".[ha]"`. Without `shared_limits` nothing changes: one Gateway, no database.
+
+- **Admission** is one database call per request ([shared.sql](../gateway/shared.sql)). It locks the team's row, so two Gateways cannot give away the same place. Teams without limits never touch the database.
+- **A dead Gateway** is forgotten after 15 seconds without a sign of life, and so are its running requests.
+- **Without the database** each Gateway enforces an equal share of every limit: the requests at a time, the per-minute allowance and what is left of today's tokens. A request waits at most half a second to find out, later ones not at all. What was used meanwhile is counted once the database is back.
+- **Stopping.** With `drain_s`, a Gateway that gets SIGTERM fails its health check, finishes what runs, and closes each connection after one more answer.
+
+## Where it is not exact
+
+- When the database is lost or comes back, a team can run more than its limit for as long as the answers that were already running last. With two Gateways the worst case is one and a half times the limit.
+- If only one Gateway loses the database, the other still grants the full limit. The worst case is the same.
+- A share is at least 1, so a limit of 1 becomes 2 while the database is away.
+- A database crash can lose the last second of counts. Waiting for the disk would slow every request.
+- The [fair queue](fair_queue.md) works per Gateway, each with its part of `max_pending_tokens`. `late_warning` cannot be combined with `shared_limits`.
+
+## Backup
+
+[`backup.sh`](../deploy/k8s/base/postgres/backup.sh) runs all the time, on another node than the database. It takes a full copy at the start, daily, and after every interruption, and streams each change as it happens. Copies stay for 7 days. In Kubernetes the pod is not ready while no complete copy exists or no change arrived for 5 minutes.
+
+Not covered: the loss of both nodes, and mistakes older than 7 days. Put the backup volume on storage outside the cluster for that.
+
+### Restore the database
+
+```bash
+deploy/k8s/restore.sh        # takes kubectl options, such as --context NAME
+```
+
+It stops the database, moves the old data aside on the same volume, rebuilds it from the newest copy and starts it. If the volume is gone, first run `kubectl -n ops-preflight delete pvc data-postgres-0`. The plan's targets are 15 minutes to recover and 5 minutes of lost data.
+
+## What still exists once
+
+| Part | If it dies |
+|---|---|
+| Console | You lose advice and one screen until Kubernetes starts it elsewhere. Its history is in files, so it cannot run twice yet. |
+| Notifier, Alertmanager, Prometheus | Alerts are late or lost. Not part of the Kubernetes files yet. |
+| PostgreSQL | See above. Nothing takes over by itself: its volume belongs to one node. |

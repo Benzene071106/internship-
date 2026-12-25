@@ -163,6 +163,21 @@ tests:
 
   - interval: 15s
     input_series:
+      - series: 'gateway_shared_limits_up{instance="lost"}'
+        values: '1x8 0x40'
+      - series: 'gateway_shared_limits_up{instance="blip"}'
+        values: '1x8 0x4 1x40'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: GatewayLimitsNotShared
+        exp_alerts:
+          - exp_labels: {instance: lost, severity: ticket}
+            exp_annotations:
+              summary: "Gateway lost cannot reach the shared database and enforces only its share of each limit"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayLimitsNotShared.md
+
+  - interval: 15s
+    input_series:
       - series: 'nvml_xid_errors_total{instance="xid",kind="critical"}'
         values: '0x20 1x60'
       - series: 'nvml_xid_errors_total{instance="cleanup",kind="informational"}'

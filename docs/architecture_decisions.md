@@ -18,7 +18,7 @@ Short records of choices that shape the system. Change one by adding a new entry
 
 **Decision.** In-flight caps and token budgets per tenant sit in the Gateway.
 **Why.** vLLM has no idea of tenants. Rejecting early is what protected the other tenants in the measured fairness runs.
-**Cost.** The state is in one process, so there is one Gateway. See [Kubernetes](kubernetes.md).
+**Cost.** The state was in one process, so there was one Gateway. Decision 8 changes that.
 
 ## 4. A request that may have reached vLLM is never repeated
 
@@ -43,3 +43,9 @@ Short records of choices that shape the system. Change one by adding a new entry
 **Decision.** Plain manifests with a small overlay.
 **Why.** There is one environment to describe, and plain YAML can be read and checked without rendering templates.
 **Cost.** Reconsider when other teams need to install this with their own settings.
+
+## 8. PostgreSQL for what several Gateways share
+
+**Decision.** With `shared_limits`, the Gateways count team limits together in PostgreSQL. It extends decision 6, which stands for everything on one host.
+**Why.** Two Gateways need one count. One durable store with backups is less to run than Redis for counts and a database for the rest. If it is away, each Gateway enforces its share, so it is never needed to answer a request. Tiwari approved PostgreSQL and `asyncpg` on 25 December 2026.
+**Cost.** A server and a backup to look after, and one database call for each request of a team with limits. See [When a server dies](high_availability.md).

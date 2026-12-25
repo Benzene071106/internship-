@@ -17,7 +17,7 @@ upstream_urls: ["http://vllm-0.vllm:8000", "http://vllm-1.vllm:8000"]
 
 ## Kubernetes
 
-`deploy/k8s/base` holds the Gateway, the Console and a network policy. `deploy/k8s/kind` adds two mock vLLM replicas for a laptop or CI. With Docker, kind and kubectl installed:
+`deploy/k8s/base` holds two Gateways on two nodes, [the database they share, and its backup](high_availability.md), the Console and a network policy. `deploy/k8s/kind` adds two mock vLLM replicas for a laptop or CI. With Docker, kind and kubectl installed:
 
 ```bash
 python deploy/k8s/smoke.py --keep    # creates the cluster, tests it and leaves it running
@@ -31,6 +31,8 @@ For a real cluster:
    ```bash
    kubectl -n ops-preflight create secret generic gateway-keys --from-file=tenants.yaml
    kubectl -n ops-preflight create secret generic console-keys --from-file=keys
+   # Three files with a password each, and the Gateway's address: postgresql://gateway:PASSWORD@postgres/gateway
+   kubectl -n ops-preflight create secret generic database --from-file=postgres --from-file=gateway --from-file=backup --from-file=gateway-url
    ```
 
 3. Run vLLM as a StatefulSet with a headless Service named `vllm` and the pod label `app: vllm`, or change `upstream_urls` and the network policy to match yours. This repository has no vLLM GPU manifest, because none has been tested.
@@ -41,14 +43,14 @@ The pods run as UID 10001 with read-only root filesystems, no capabilities and n
 
 ### What the CI test checks
 
-[`k8s.yml`](../.github/workflows/k8s.yml) runs `smoke.py` on a fresh kind cluster: authentication, an even split over two replicas, eight allowed or blocked network paths, read-only roots, no failed requests after a replica is removed, traffic returning when it comes back, and the request log surviving a Gateway pod replacement. The replicas are mocks, so it says nothing about GPU scheduling, real vLLM behaviour or performance.
+[`k8s.yml`](../.github/workflows/k8s.yml) runs `smoke.py` on a fresh kind cluster: authentication, an even split over two replicas, eight allowed or blocked network paths, read-only roots, no failed requests after a replica is removed, traffic returning when it comes back, and the request log surviving a Gateway pod replacement. Then, with clients sending all the time: one limit over two Gateways, an update of both, the loss of the database, a restore from the backup, and a node that is switched off. The replicas are mocks, so it says nothing about GPU scheduling, real vLLM behaviour or performance.
 
 ## What still assumes one
 
 | Part | Limit today | Needed to go further |
 |---|---|---|
-| Gateway | One process. Token budgets and in-flight caps are held in memory, so two Gateways would each allow the full budget. A restart drops running streams. | Shared quota state, such as Redis, then several Gateways |
-| Console | One process. Sessions are held in memory. | Shared sessions, or OIDC at the ingress |
+| Console | One process. Sessions are held in memory, and its history in files. | Sessions and history in PostgreSQL |
+| PostgreSQL | One copy on one node. While it is away, the Gateways [enforce shares](high_availability.md). | A standby copy that takes over by itself |
 | Routing | Counts requests, not tokens or KV-cache use | A load signal from vLLM's own metrics |
 | Models | One model per Gateway. Requests are not routed by `model`. | A replica set per model |
 | Twin (F1, F2) | Fitted on one model, one vLLM configuration and one B200. A second replica doubles nothing in its predictions. | A sweep per deployment, and predictions per replica |

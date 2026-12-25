@@ -1,0 +1,68 @@
+{
+  "passed": true,
+  "problems": [],
+  "drills": {
+    "nothing_fails": {
+      "clients": {
+        "capped_ok": 24,
+        "capped_refused_by_limit": 90,
+        "ok": 60
+      },
+      "most_capped_at_once": 8
+    },
+    "rolling_update": {
+      "exit_codes": [
+        0,
+        0
+      ],
+      "seconds_for_both": 14.1,
+      "clients": {
+        "capped_ok": 112,
+        "capped_refused_by_limit": 378,
+        "ok": 280
+      },
+      "most_capped_at_once": 8
+    },
+    "gateway_killed": {
+      "seconds_until_its_slots_are_free": 13.9,
+      "seconds_until_ready_again": 0.6,
+      "clients": {
+        "capped_cut_off": 4,
+        "capped_ok": 78,
+        "capped_refused_by_limit": 570,
+        "connection_refused_then_retried": 24,
+        "cut_off": 10,
+        "ok": 283
+      },
+      "most_capped_at_once": 8
+    },
+    "vllm_server_killed": {
+      "clients": {
+        "capped_ok": 30,
+        "capped_refused_by_limit": 99,
+        "ok": 74
+      },
+      "most_capped_at_once": 8
+    },
+    "database_killed": {
+      "clients": {
+        "capped_ok": 33,
+        "capped_refused_by_limit": 149,
+        "ok": 82
+      },
+      "most_capped_at_once": 9
+    },
+    "database_restored_from_backup": {
+      "seconds_until_the_database_answers": 0.3,
+      "tokens_counted_before": 12181,
+      "tokens_restored": 12181,
+      "seconds_until_limits_are_shared_again": 0.9,
+      "clients": {
+        "capped_ok": 35,
+        "capped_refused_by_limit": 125,
+        "ok": 82
+      },
+      "most_capped_at_once": 10
+    }
+  }
+}

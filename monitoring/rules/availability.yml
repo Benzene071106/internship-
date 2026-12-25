@@ -130,6 +130,16 @@ groups:
           summary: "vLLM replica {{ $labels.replica }} is refusing connections or failing its health check"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayReplicaDown.md
 
+      - alert: GatewayLimitsNotShared
+        # Only Gateways with shared_limits have this series. Requests are still served.
+        expr: gateway_shared_limits_up == 0
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Gateway {{ $labels.instance }} cannot reach the shared database and enforces only its share of each limit"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayLimitsNotShared.md
+
   - name: gpu-faults
     rules:
       - alert: GPUHardwareError

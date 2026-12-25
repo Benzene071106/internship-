@@ -25,6 +25,7 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 | `HostMemoryWillExhaustIn1h` | ticket | Under 20% free and on course for zero within an hour | [Runbook](runbooks/HostMemoryWillExhaustIn1h.md) |
 | `HostDiskWillFillIn4h` | ticket | Under 25% free and on course for full within 4 hours | [Runbook](runbooks/HostDiskWillFillIn4h.md) |
 | `GatewayReplicaDown` | ticket | One replica refuses connections; the Gateway routes around it | [Runbook](runbooks/GatewayReplicaDown.md) |
+| `GatewayLimitsNotShared` | ticket | A Gateway cannot reach the shared database; it enforces its share of each limit | [Runbook](runbooks/GatewayLimitsNotShared.md) |
 
 ## The GPU
 

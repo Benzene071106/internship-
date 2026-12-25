@@ -42,7 +42,7 @@ jobs:
           print('Byte-compiling', len(files) - 1, 'Python files');
           [py_compile.compile(os.fsdecode(path), doraise=True) for path in files if path]"
       - name: Install test dependencies
-        run: python -m pip install -e ".[dev,online,stress,tracing]" aiohttp prometheus_client
+        run: python -m pip install -e ".[dev,online,stress,tracing,ha]" aiohttp prometheus_client
       - name: Check results evidence
         run: python scripts/check_results_numbers.py
       - name: Run pytest
