@@ -47,3 +47,20 @@ def test_measures_a_server_with_and_without_the_effect(monkeypatch):
 def test_document_quotes_the_predictions(capsys):
     probe.main(["--plan"])
     assert capsys.readouterr().out in (ROOT / "docs/evidence/align_probe_prereg.md").read_text(encoding="utf-8")
+
+
+def answer(*events):
+    async def lines():
+        for event in (*events, "[DONE]"):
+            yield f"data: {event}\n".encode()
+            yield b"\n"
+    return asyncio.run(client.only_token(lines(), client.perf_counter()))
+
+
+def test_one_token_without_visible_text_counts():
+    """vLLM sends such a chunk for half a character. Three alignment runs on 25 December 2026 ended at one, as far as we can tell."""
+    assert 0 <= answer('{"choices": [{"text": ""}]}', '{"choices": [], "usage": {"completion_tokens": 1}}') < 1
+    with pytest.raises(RuntimeError, match="no token"):
+        answer('{"choices": [], "usage": {"completion_tokens": 1}}')
+    with pytest.raises(RuntimeError, match="broken"):
+        answer('{"error": "broken"}')

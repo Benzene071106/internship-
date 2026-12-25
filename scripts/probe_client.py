@@ -27,13 +27,35 @@ def session():
     return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600), connector=aiohttp.TCPConnector(limit=0))
 
 
+async def only_token(content, start):
+    """TTFT of an answer of one token. Its text may be empty: half a character, or a special token."""
+    first = None
+    async for line in content:
+        data = line.removeprefix(b"data:").strip()
+        if not line.startswith(b"data:"):
+            continue
+        if data == b"[DONE]":
+            break
+        event = json.loads(data)
+        if "error" in event:
+            raise RuntimeError(f"vLLM sent an error: {event['error']}")
+        if first is None and event.get("choices"):
+            first = perf_counter() - start
+    if first is None:
+        raise RuntimeError("the answer held no token")
+    return first
+
+
 async def ask(http, base, model, prompt, output, salt, start=None):
     """One request with exactly `output` tokens. Returns (TTFT, mean time between tokens or None) in seconds."""
     body = {"model": model, "prompt": prompt, "max_tokens": output, "min_tokens": output, "ignore_eos": True, "temperature": 0.0,
             "stream": True, "stream_options": {"include_usage": True}, "cache_salt": salt}
     async with http.post(base + "/v1/completions", json=body) as response:
         response.raise_for_status()
-        _, ttft, itl, _ = await read_completion_stream(response.content, perf_counter() if start is None else start)
+        start = perf_counter() if start is None else start
+        if output == 1:
+            return await only_token(response.content, start), None
+        _, ttft, itl, _ = await read_completion_stream(response.content, start)
     return ttft, itl
 
 

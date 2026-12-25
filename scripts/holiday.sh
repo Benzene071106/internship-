@@ -55,7 +55,7 @@ trap stop_all EXIT
 trap 'exit 143' TERM INT
 
 run() {  # name, max_num_seqs, minutes, command. Leaves result.json in the folder of the test if it was measured to the end.
-  local out=$sweeps/holiday-$1 seqs=$2 limit=$((SECONDS + 2 * 60 * $3 + 1500)) level= now server=() args command
+  local out=$sweeps/holiday-$1 seqs=$2 limit=$((SECONDS + 2 * 60 * $3 + 1500)) level= grown= now server=() args command
   read -ra command <<< "$4"
   mkdir -p "$out"
   args=(--out "$out")
@@ -79,6 +79,8 @@ run() {  # name, max_num_seqs, minutes, command. Leaves result.json in the folde
   while kill -0 "$child" 2>/dev/null; do
     if [[ -n $level ]]; then
       now=$(memory); echo "$(date +%s) $now" >> "$out/gpu-memory.txt"
+      # Our own vLLM takes 616 MiB more at its first load (scripts/gpu_alone.py). That may happen once.
+      if [[ -z $grown ]] && (( ${now:-0} > level + 400 && ${now:-0} <= level + 800 )); then grown=1 level=$now; fi
       if (( ${now:-0} < level - 400 || ${now:-0} > level + 400 )); then
         # What was measured in the last seconds before this time may be disturbed too.
         date +%s >> "$out/disturbed"; touch "$out/visitor"; rm -f "$out/result.json"; say "$1: someone else came (${now:-?} MiB, not $level), stopping"; break
@@ -104,7 +106,7 @@ while IFS='|' read -r name seqs minutes command <&3; do
   if (( $(tries "$out/rounds") >= 20 )); then continue; fi
   room=$minutes END_BY=@$end
   if (( now < from )); then END_BY=@$((from - 3600)); fi
-  if [[ $name == sweeps ]]; then export END_BY; room=65; fi  # It measures only what fits before END_BY.
+  if [[ $command == *holiday_sweeps* ]]; then export END_BY; room=65; fi  # It measures only what fits before END_BY.
   if [[ $name == worst* ]]; then (( now >= from && now < until )) || continue
   elif (( now < from && now + (room + 25) * 60 > from )); then continue; fi  # It would run into the worst case.
   say "$name: waiting for a quiet GPU"

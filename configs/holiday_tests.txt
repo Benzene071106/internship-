@@ -2,6 +2,7 @@
 # Exit code 3 means: one round is measured, call it again.
 # The worst case comes first, because it has one night only; until then the script passes it over.
 worst-case|0|100|python3 -m stress.worst_case --attack
+j9|0|95|bash scripts/holiday_sweeps.sh --j9
 fair-queue|512|30|python3 -m stress.fair_queue_gpu
 f4-trouble|2048|70|python3 -m forecast.trouble
 f3-second|512|200|python3 scripts/f3_second.py

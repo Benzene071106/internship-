@@ -13,7 +13,7 @@ from pathlib import Path
 import aiohttp
 import pytest
 
-from scripts.gpu_alone import look, require_alone
+from scripts.gpu_alone import look, memory_file_moved, require_alone
 from tests.test_night import night  # noqa: F401
 from tests.test_run_probe import dgx, run  # noqa: F401
 
@@ -247,7 +247,7 @@ def test_look_goes_on_after_a_sweep_with_a_cut_line(tmp_path, capsys):
         "j5-a: process IDs in 0 of 2 samples, memory 157000 to 157020 MiB"]
 
 
-@pytest.mark.parametrize(("during", "after", "status"), [(157_000, 0, "completed"), (157_600, 0, "failed"), (157_000, 600, "failed")])
+@pytest.mark.parametrize(("during", "after", "status"), [(157_000, 0, "completed"), (157_616, 0, "completed"), (158_000, 0, "failed"), (157_000, 600, "failed")])
 def test_j6_is_not_completed_if_someone_else_may_have_used_the_gpu(dgx, during, after, status):
     shutil.copy(ROOT / "scripts/dgx_f3_coalitions.sh", dgx / "clone/scripts")
     server = dgx / "clone/b200/full_sweep.sh"
@@ -262,3 +262,20 @@ def test_j6_is_not_completed_if_someone_else_may_have_used_the_gpu(dgx, during, 
     manifest, = (dgx / "sweeps").glob("dgx-f3-coalitions-*/manifest.json")
     assert json.loads(manifest.read_text())["status"] == status, result.stderr
     assert (result.returncode == 0) == (status == "completed") and ("INVALID" in result.stderr) == (status == "failed")
+
+
+@pytest.mark.parametrize(("readings", "moved"), [
+    ([172920] * 3 + [173536] * 9, False),            # J6 on 25 December 2026: our own server, once, at its first load
+    ([172920, 173300, 173536, 173536], False),       # a reading in the middle of that step
+    ([172920] * 5, False),
+    ([172920] * 3 + [173536] * 3 + [174152] * 3, True),  # a second step
+    ([172920] * 3 + [173536] * 3 + [172920] * 3, True),  # somebody came and left
+    ([173536] * 3 + [172920] * 3, True),             # somebody left
+    ([172920] * 3 + [174500] * 3, True),
+    ([], True),
+])
+def test_our_own_server_may_grow_once(tmp_path, readings, moved):
+    path = tmp_path / "gpu-memory.txt"
+    path.write_text("\n".join(map(str, readings)))
+    assert memory_file_moved(path, own_growth=True) == moved
+    assert memory_file_moved(path) == (len(set(readings)) != 1)

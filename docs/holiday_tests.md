@@ -6,7 +6,7 @@
 - **Quiet GPU.** A test starts after 5 quiet minutes, on an empty GPU or beside the known 15,324 MiB of another tenant ([rule](evidence/shared_gpu_amendment.md)).
 - **Visitors go first.** If the memory moves by more than 400 MiB, the test stops within seconds, and our vLLM with it. It goes on in the next quiet window. A visitor costs no start.
 - **No choosing by result.** A test that was measured to the end has a `result.json` and is never run again. Nothing is scored here. A test that breaks by itself gets three starts per version.
-- **Rounds.** Exit code 3 means that one round is measured and the test wants to be called again, at most 20 times per version. The sweeps J11 and J10 work like this. `END_BY` tells them when to be finished: one hour before the worst case, or 29 December 14:00 after it.
+- **Rounds.** Exit code 3 means that one round is measured and the test wants to be called again, at most 20 times per version. The sweeps J9, J11 and J10 work like this. J9 is on the list in case its own queue did not measure it; if it did, nothing is measured again. `END_BY` tells them when to be finished: one hour before the worst case, or 29 December 14:00 after it.
 - **To stop everything:** `touch ~/holiday.stop`.
 
 Results are in `~/sweeps/holiday-<name>/`. A test gets `--out <folder>`, from its second start on also `--resume`, and `--base --model --pid --vllm-log` if the runner starts vLLM for it.

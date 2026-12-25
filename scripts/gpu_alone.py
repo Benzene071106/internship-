@@ -8,7 +8,9 @@ unchanged process list proves nothing. The memory in use counts everybody's. vLL
 cell. So during a sweep the memory must stand still, and our server must hold what it held in another sweep: that also
 shows someone who came while the server was starting and stayed. What the GPU already held at the start is subtracted.
 
-The launchers of the probes and of J6 use --memory <file>: a list of MiB readings that must stand still.
+The launchers of the probes and of J6 use --memory <file>: a list of MiB readings that must stand still. With --server the
+readings begin when our own server is ready. Then they may step up once: with 512 slots vLLM takes 616 MiB more at its first
+load (seen in all three J6 runs of 25 December 2026). Afterwards they must stand still.
 """
 import json
 from pathlib import Path
@@ -16,6 +18,7 @@ from statistics import median
 import sys
 
 LIMIT_MIB = 400  # Clean sweeps did not move at all; one with a visitor moved by 18 GB (docs/evidence/shared_gpu_amendment.md).
+GROWTH_MIB = 800  # The one step that our own server may take.
 SERVER = ("model", "max_num_seqs", "batch_tokens")
 
 
@@ -76,13 +79,18 @@ def require_alone(sweep):
         raise ValueError(f"NOT CONFIRMED, our server seems to hold {level:.0f} MiB, and no other sweep of the same server held that ({same}): nothing is scored")
 
 
-def memory_file_moved(path):
-    """True if the readings moved or one is missing."""
+def still(memory):
+    return max(memory) - min(memory) <= LIMIT_MIB
+
+
+def memory_file_moved(path, own_growth=False):
+    """True if the readings moved or one is missing. With own_growth, one step up is ours."""
     readings = Path(path).read_text(encoding="utf-8").split()
     if not readings or not all(reading.isdecimal() for reading in readings):
         return True
     memory = [int(reading) for reading in readings]
-    return max(memory) - min(memory) > LIMIT_MIB
+    return not (still(memory) or own_growth and any(
+        still(memory[:i]) and still(memory[i:]) and 0 < median(memory[i:]) - median(memory[:i]) <= GROWTH_MIB for i in range(1, len(memory))))
 
 
 def look(folder):
@@ -101,8 +109,8 @@ def look(folder):
 if __name__ == "__main__":
     if sys.argv[1] == "--look":
         look(sys.argv[2])
-    elif sys.argv[1] == "--memory":
-        raise SystemExit(memory_file_moved(sys.argv[2]))
+    elif sys.argv[1] in ("--memory", "--server"):
+        raise SystemExit(memory_file_moved(sys.argv[2], sys.argv[1] == "--server"))
     else:
         try:
             require_alone(sys.argv[1])

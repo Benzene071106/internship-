@@ -128,7 +128,7 @@ def test_a_busy_gpu_is_not_touched_and_an_empty_one_uses_the_original_gate(dgx):
 
 def test_a_test_of_several_rounds_is_called_again_and_knows_when_the_worst_case_comes(dgx):
     home, run = dgx
-    (home / "clone/configs/holiday_tests.txt").write_text("sweeps|0|210|bash job rounds\n")
+    (home / "clone/configs/holiday_tests.txt").write_text("rounds|0|210|bash job rounds scripts/holiday_sweeps.sh\n")
     (home / "rounds").write_text('date -d "$END_BY" +%s >> "$HOME/end_by"; (( $(wc -l < "$HOME/end_by") >= 5 )) || exit 3; echo "{}" > "$out/result.json"\n')
     now = int(subprocess.check_output(["date", "+%s"], text=True))
     ran, out = run(NIGHT=f"{now + 6000} {now + 9000}")  # A whole round would run into the night, but it measures what fits.
@@ -155,3 +155,13 @@ def test_every_listed_test_takes_the_arguments_of_the_runner(line):
     else:
         text = subprocess.run([sys.executable, *words[1:], "--help"], cwd=ROOT, capture_output=True, text=True, timeout=60).stdout
     assert [option for option in wanted if option not in text] == []
+
+
+def test_our_own_server_may_take_a_little_more_memory_once(dgx):
+    home, run = dgx
+    (home / "one").write_text('echo 174146 > "$HOME/used"; sleep 1; echo "{}" > "$out/result.json"\n')  # 616 MiB more than when it was ready
+    ran, out = run()
+    assert ran.count("one http://127.0.0.1:8000 15324") == 1 and "someone else" not in out, out
+    (home / "sweeps/holiday-one/result.json").unlink()
+    (home / "one").write_text('echo 174146 > "$HOME/used"; sleep 1; echo 174762 > "$HOME/used"; sleep 1; echo "{}" > "$out/result.json"\n')
+    assert "someone else came" in run()[1]
