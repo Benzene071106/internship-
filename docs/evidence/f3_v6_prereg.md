@@ -57,4 +57,17 @@ Written after the result above and before the second run. v6 is unchanged. Two t
 
 This is a second attempt, and it must be reported as one, together with the first.
 
+### Result: PASS on all five marks
+
+Run once at commit `17c37ec`. MODELED.
+
+| | Cases | v5 right | v6 right |
+|---|---:|---:|---:|
+| Clear cause, whole incident in the log | 98 | 93 | 97 (99.0%) |
+| Clear cause, only the last 45 to 120 s judged | 218 | 193 | 214 (98.2%) |
+| Sick server | 15 | 15 | 15 |
+| Calm | 40 | 40 | 40 |
+
+v6 named no wrong team and answered UNSURE in 5 of 316. Over both judge runs it is right in 636 of 653 incidents with a clear cause (97.4%), v5 in 600 (91.9%). So v6 reaches the 95% goal, in simulation.
+
 **What this cannot show.** The incidents come from the simulator that v6 replays with, and they were made by the same rules as the tuning incidents. v6 has not been tried on a real server. Because v6 fits the speed to the log, a server that is up to 20% slower than normal is not reported as sick.
