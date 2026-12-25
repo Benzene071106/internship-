@@ -18,14 +18,18 @@ From one run of `python -m stress.ha_drill` ([numbers](evidence/ha_drill.json)):
 
 "Clients" here means a client behind a load balancer that checks `/health` every second, and that tries again only when it got no connection.
 
-The same on Kubernetes, in [GitHub's checks](https://github.com/Benzene071106/internship-/actions/runs/51783486369) on 25 December 2026. The four "nodes" are containers on one machine:
+The same on Kubernetes, in [GitHub's checks](https://github.com/Benzene071106/internship-/actions/runs/51793688893) on 25 December 2026. The four "nodes" are containers on one machine:
 
 | What happens | Clients got |
 |---|---|
-| An update of both Gateways | 26,948 of 26,948 answers |
+| An update of both Gateways | 27,369 of 27,369 answers |
+| An update that cannot start | 17,015 of 17,015 answers. It undid itself. |
 | The database pod is killed | No failure |
-| The database is restored from the backup | Back in 8 s, with everything written 3 s before |
-| A node with a Gateway is switched off | 40,348 answers, 20 cut off, none refused for good. The longest wait was 5 s. |
+| The database is restored from the backup | Back in 6 s, with everything written 3 s before |
+| A node with a Gateway is switched off | 40,528 answers, 22 cut off, none refused for good. The longest wait was 9 s. |
+| A Console is killed | The browser stays signed in on the other one |
+| The active notifier is killed | The other one took over in 2 s and knew the open incident |
+| One Prometheus and one Alertmanager are stopped | An alert still arrives. With both pairs complete, one message goes out, not four. |
 
 ## How it works
 
