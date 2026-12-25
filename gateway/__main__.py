@@ -1,10 +1,27 @@
 import argparse
+import asyncio
+import signal
 
 from aiohttp import web
 import yaml
 
-from .app import create_app, load_config
+from .app import GATEWAY, create_app, load_config
 from .tracing import setup_from_env
+
+
+async def drain_on_sigterm(app):
+    """Replaces the handler of web.run_app, which closes every connection at once."""
+    loop = asyncio.get_running_loop()
+    tasks = []
+
+    def leave():
+        raise web.GracefulExit
+
+    def stop():
+        if not tasks:
+            tasks.append(loop.create_task(app[GATEWAY].drain()))
+            tasks[0].add_done_callback(lambda _: loop.call_soon(leave))
+    loop.add_signal_handler(signal.SIGTERM, stop)
 
 
 def main():
@@ -23,7 +40,10 @@ def main():
         loop = None
     else:
         loop = uvloop.new_event_loop()
-    web.run_app(create_app(config), host=args.host, port=config.port, loop=loop,
+    app = create_app(config)
+    if config.drain_s:
+        app.on_startup.append(drain_on_sigterm)
+    web.run_app(app, host=args.host, port=config.port, loop=loop,
                 access_log=None, handler_cancellation=True)
 
 

@@ -32,6 +32,7 @@ from .quota import Quotas, tokens as used_tokens
 from .rates import Rates, parse_limits, parse_rates
 from .replicas import CONNECT_SECONDS, Replicas, replica_urls
 from .request_log import RequestLog
+from .shared import Lease, SharedLimits, parse_shared, share
 from .sse import Completion, Events, decode_event, has_text
 from .tracing import RequestTrace
 
@@ -42,6 +43,7 @@ TRACE_ID = re.compile(r"[A-Za-z0-9._:/-]{1,128}")
 MAX_NAME = 128  # Of an unauthenticated group.
 MAX_MODEL = 256
 AUTH_RELOAD_SECONDS = 5
+UNREADY_SECONDS = 5  # Time for load balancers to see the failing health check.
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,8 @@ class Config:
     late_warning: LateWarning | None = None
     debug_log: DebugLog | None = None  # The shape of some tenants' requests, for at most a day.
     request_fields: tuple = (frozenset(), None)  # (fields allowed beyond request_fields.FIELDS, vocabulary size)
+    drain_s: float | None = None  # How long a Gateway that is told to stop finishes answers. See Gateway.drain.
+    gateways: int | None = None  # How many Gateways count the limits together in PostgreSQL.
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -157,6 +161,9 @@ def load_config(path):
     timeout = float(data.get("timeout_s", 600))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout_s must be finite and positive")
+    drain = data.get("drain_s")
+    if drain is not None and (type(drain) not in (int, float) or not math.isfinite(drain) or drain <= 0):
+        raise ValueError("drain_s must be a positive number")
     group_limits = data.get("group_limits", {})
     if not isinstance(group_limits, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0
                                                 for k, v in group_limits.items()):
@@ -180,6 +187,9 @@ def load_config(path):
         raise ValueError("isolate_prefix_cache must be true or false")
     if data.get("late_warning") is not None and data.get("fair_queue") is not None:
         raise ValueError("late_warning assumes order of arrival, which fair_queue changes: use one of them")
+    gateways = parse_shared(data.get("shared_limits"))
+    if gateways and data.get("late_warning") is not None:
+        raise ValueError("late_warning counts one Gateway's requests: it cannot be used with shared_limits")
     files = [path, slos, *([path.parent / data["policy_path"]] if data.get("policy_path") else [])]
     digest = sha256(b"\0".join(file.read_bytes() for file in files)).hexdigest()[:12]
     return Config(urls[0], int(data.get("port", 8001)),
@@ -189,10 +199,12 @@ def load_config(path):
                   parse_limits(policy, "max_output_tokens"), default_cap, isolated,
                   late_warning=parse_late_warning(data.get("late_warning")),
                   fair_queue=parse_fair_queue(data.get("fair_queue")), request_fields=request_fields.parse_fields(data),
-                  debug_log=DebugLog(data["debug_log"]) if data.get("debug_log") else None)
+                  debug_log=DebugLog(data["debug_log"]) if data.get("debug_log") else None, drain_s=drain, gateways=gateways)
 
 
 TOKEN_BUCKETS = (8, 16, 32, 64, 96, 128, 192, 256, 384, 512, 896, 1024, 1536, 2048, 4096)
+REFUSALS = {"budget": "Daily token budget exhausted", "inflight": "Group in-flight limit reached",
+            "rate": "Per-minute limit reached"}
 SHAPE_SERIES_LIMIT = 64
 GROUP_SERIES_LIMIT = 64
 
@@ -201,9 +213,12 @@ class Gateway:
     def __init__(self, config, tracer_provider=None):
         self.config = config
         self.tracer_provider = tracer_provider
-        self.quotas = Quotas(config.daily_token_budget)
-        self.rates = Rates(config.tokens_per_minute, config.requests_per_minute, monotonic())
+        self.own_limits = {name: share(getattr(config, name), config.gateways or 1) for name in
+                           ("group_limits", "daily_token_budget", "tokens_per_minute", "requests_per_minute")}
+        self.quotas = Quotas(self.own_limits["daily_token_budget"])
+        self.new_rates()
         self.group_active = dict.fromkeys(config.group_limits, 0)
+        self.draining, self.serving = False, 0
         self.functional = os.environ.get("FUNCTIONAL") == "1"
         self.test_delay_s = float(os.environ.get("OPS_GATEWAY_TEST_DELAY_MS", "0")) / 1000
         if not math.isfinite(self.test_delay_s) or self.test_delay_s < 0:
@@ -261,12 +276,30 @@ class Gateway:
             self.known_groups |= set(config.fair_queue[1])
             waiting = Gauge("gateway_fair_queue_waiting", "Requests held in the Gateway by fair queueing", ("group",),
                             registry=self.registry)
-            self.turnstile = Turnstile(*config.fair_queue, lambda group: waiting.labels(self.metric_group(group)))
+            pending, weights = config.fair_queue
+            self.turnstile = Turnstile(max(1, pending // (config.gateways or 1)), weights, lambda group: waiting.labels(self.metric_group(group)))
         self.unread = None
         if config.late_warning:
             self.unread = Unread(config.late_warning.seconds_per_token)
             self.expected_late = Counter("gateway_expected_late_total", "Requests expected on arrival to miss the first-token target",
                                          ("group",), registry=self.registry)
+
+        self.shared = None
+        if config.gateways:
+            url = read_secret("OPS_DATABASE_URL")
+            if not url:
+                raise ValueError("shared_limits needs OPS_DATABASE_URL or OPS_DATABASE_URL_FILE")
+            self.shared = SharedLimits(url, config, self.go_alone, self.registry)
+
+    def new_rates(self):
+        self.rates = Rates(self.own_limits["tokens_per_minute"], self.own_limits["requests_per_minute"], monotonic())
+
+    def go_alone(self, used):
+        """The shared store is lost. Split what is left of today's budgets, and start each per-minute allowance afresh."""
+        self.quotas.budgets = share({tenant: max(0, budget - used.get(tenant, 0)) for tenant, budget in
+                                     self.config.daily_token_budget.items()}, self.config.gateways)
+        self.quotas.used.clear()
+        self.new_rates()
 
     async def reload_tenants(self):
         path = self.config.source
@@ -319,6 +352,8 @@ class Gateway:
                 tasks.append(create_task(self.reload_tenants()))
             if self.config.debug_log:
                 tasks.append(create_task(self.end_debug_log()))
+            if self.shared:
+                await self.shared.open()
             try:
                 yield
             finally:
@@ -326,6 +361,8 @@ class Gateway:
                     task.cancel()
                     with suppress(CancelledError):
                         await task
+                if self.shared:
+                    await self.shared.close()
                 self.log.close()
 
     async def end_debug_log(self):
@@ -334,7 +371,23 @@ class Gateway:
         finally:  # Also when the Gateway stops, because nobody would delete the file later.
             self.config.debug_log.delete()
 
+    async def drain(self):
+        """Let clients move to another Gateway before this one stops. It fails its health check and closes each connection
+        after one more answer, but refuses nothing: an open connection may already carry the client's next request."""
+        self.draining = True
+        end = monotonic() + self.config.drain_s
+        await sleep(min(UNREADY_SECONDS, self.config.drain_s))
+        while self.serving and monotonic() < end:
+            await sleep(0.1)
+
+    async def close_when_draining(self, request, response):
+        if self.draining:
+            response.force_close()
+            response.headers["Connection"] = "close"
+
     async def health(self, request):
+        if self.draining:
+            return web.Response(status=503)
         return web.Response(status=200 if await self.replicas.healthy(self.session) else 503)
 
     async def metrics(self, request):
@@ -384,6 +437,27 @@ class Gateway:
         if self.functional:
             record.update(MARKERS)
         self.log.write(record, time())
+
+    async def admit(self, group, parallel, charge, alone):
+        """Return (refusal or None, seconds to wait, lease in the shared store, this Gateway's rates if they were charged)."""
+        lease = Lease(uuid4(), group, parallel) if self.shared and self.shared.covers(group) else None
+        if not alone:
+            try:
+                refusal, wait = await self.shared.admit(lease, charge)
+                return refusal, wait, None if refusal else lease, None
+            except TimeoutError:  # The caller has already counted this request in group_active.
+                if self.group_active.get(group, 0) > self.own_limits["group_limits"].get(group, math.inf):
+                    return "inflight", None, None, None
+        wait = self.quotas.retry_after(group, time())
+        if wait is not None:
+            return "budget", wait, None, None
+        rates = self.rates
+        wait = rates.admit(group, charge, monotonic())
+        if wait:
+            return "rate", wait, None, None
+        if lease:
+            self.shared.alone(lease)
+        return None, None, lease, rates
 
     async def proxy(self, request):
         start = perf_counter()
@@ -460,6 +534,7 @@ class Gateway:
             record["otel_trace_id"] = spans.otel_trace_id
         inflight = self.inflight.labels(self.metric_group(group))
         inflight.inc()
+        self.serving += 1
         progress = self.progress.labels(self.metric_group(group))
         group_inflight = self.inflight_by_probe.labels(self.metric_group(group), probe)
         group_inflight.inc()
@@ -480,18 +555,20 @@ class Gateway:
             return web.json_response({"error": {"message": message}}, status=status, headers=headers)
 
         limit = self.config.group_limits.get(group)
+        own_limit = self.own_limits["group_limits"].get(group)
+        alone = not (self.shared and self.shared.up and self.shared.covers(group))
+        lease = rates = None
         admitted = 0
         held = 0
         usage_so_far = None
-        charged = None
         leave = None
         try:
-            retry = self.quotas.retry_after(group, time())
+            retry = self.quotas.retry_after(group, time()) if alone else None
             if retry is not None:
                 headers["Retry-After"] = str(retry)
                 return error(429, "Daily token budget exhausted")
             if limit is not None:
-                if self.group_active[group] >= limit:
+                if alone and self.group_active[group] >= own_limit:
                     return error(429, "Group in-flight limit reached")
                 self.group_active[group] += 1
                 admitted = 1
@@ -524,14 +601,10 @@ class Gateway:
             if limit is not None and parallel > 1:
                 if parallel > limit:
                     return error(400, f"This request runs {parallel} completions at once, but the group's limit is {limit}")
-                if self.group_active[group] + parallel - 1 > limit:
+                if alone and self.group_active[group] + parallel - 1 > own_limit:
                     return error(429, "Group in-flight limit reached")
                 self.group_active[group] += parallel - 1
                 admitted = parallel
-            retry = self.quotas.retry_after(group, time())
-            if retry is not None:
-                headers["Retry-After"] = str(retry)
-                return error(429, "Daily token budget exhausted")
             metered = self.quotas.limits(group) or self.rates.limits_tokens(group)
             ceiling = self.config.max_output_tokens.get(group)
             if ceiling and most and most > ceiling:
@@ -541,11 +614,12 @@ class Gateway:
             requested_max = most if "max_tokens" in body or "max_completion_tokens" in body else None
             cap = parallel * (most if most and most > 0 else 1)
             prompt = prompt_tokens(body, request.path.endswith("/chat/completions"))
-            wait = self.rates.admit(group, prompt + cap, monotonic())
-            if wait:
-                headers["Retry-After"] = str(wait)
-                return error(429, "Per-minute limit reached")
             charged = prompt + cap
+            refusal, wait, lease, rates = await self.admit(group, parallel, charged, alone)
+            if refusal:
+                if wait:
+                    headers["Retry-After"] = str(wait)
+                return error(429, REFUSALS[refusal])
             held = self.quotas.reserve(group, charged)
             streaming = body.get("stream", False)
             body.update(stream=True, stream_options=dict(options or {}, include_usage=True))
@@ -657,19 +731,27 @@ class Gateway:
             if record["ttft_s"] is not None and record["output_tokens"] is not None:
                 record["itl_mean_s"] = (record["e2e_s"] - record["ttft_s"]) / max(record["output_tokens"] - 1, 1)
             self.quotas.release(group, held)
-            if charged is not None:
-                self.rates.settle(group, charged, used_tokens(record))
+            if rates:
+                rates.settle(group, charged, used_tokens(record))
+            if lease:
+                self.shared.finish(lease, record["ts_start"], used_tokens(record))
             if admitted:
                 self.group_active[group] -= admitted
             inflight.dec()
+            self.serving -= 1
             group_inflight.dec()
             self.record(record, requested_max, server_error)
             spans.finish(record)
 
 
+GATEWAY = web.AppKey("gateway", Gateway)
+
+
 def create_app(config, tracer_provider=None):
     gateway = Gateway(config, tracer_provider)
     app = web.Application()
+    app[GATEWAY] = gateway
+    app.on_response_prepare.append(gateway.close_when_draining)
     app.cleanup_ctx.append(gateway.resources)
     app.router.add_post("/v1/completions", gateway.proxy)
     app.router.add_post("/v1/chat/completions", gateway.proxy)
