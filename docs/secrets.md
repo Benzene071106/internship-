@@ -21,7 +21,7 @@ These have to be readable in plain text, so guard the files.
 | Name | Read by | What a thief can do | Change it |
 |---|---|---|---|
 | `OPS_API_KEY` | Gateway, load tests, replay | Call vLLM directly, without quotas | Restart vLLM with the new `VLLM_API_KEY`, then the Gateway. Requests fail in between. |
-| `OPS_DATABASE_URL` | Gateways that share limits | Change the counts of every team, so lift or exhaust limits. No prompts and no keys are in that database. | Set a new password in PostgreSQL (`ALTER ROLE gateway PASSWORD ...`) and in the Secret `database`, then restart the Gateways one after the other. |
+| `OPS_DATABASE_URL` | Gateways that share limits, notifiers that share incidents | Change the counts of every team, so lift or exhaust limits. No prompts and no keys are in that database. | Set a new password in PostgreSQL (`ALTER ROLE gateway PASSWORD ...`) and in the Secret `database`, then restart the Gateways one after the other. |
 | `PROM_PASSWORD` | Console | Read metrics, including tenant names | Replace at the Prometheus side, then restart the Console |
 | `OPS_CONSOLE_OIDC_CLIENT_SECRET` | Console | Pose as the Console to the identity provider | Replace at the provider, then restart the Console. `OPS_CONSOLE_OIDC_FILE` itself holds no secret. |
 | `OPS_NOTIFY_WEBHOOK_URL`, `OPS_PHONE_URL`, `OPS_SMTP_USER`, `OPS_SMTP_PASSWORD` (names are set in the notifier YAML) | Notifier | Send false alerts, or read them on an ntfy topic | Replace at the provider, restart the notifier, send a test alert |

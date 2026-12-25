@@ -28,6 +28,7 @@ from audit.trail import AuditTrail, where
 from gateway.auth import bearer
 from gateway.oidc import Oidc, OidcError, looks_like_jwt, person
 from incidents.auth import Keys
+from incidents.shared import Replaced, SharedIncidentStore
 from incidents.store import IncidentStore
 import smtplib
 import sys
@@ -99,7 +100,7 @@ def _iso(ts):
 class IncidentBook:
     """Pure incident state machine; the clock is injectable for tests."""
 
-    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None, state=None, join_s=600, keep_days=None):
+    def __init__(self, reminder_s=3600.0, clock=time.time, *, escalate_after_s=300, postmortems=None, state=None, join_s=600, keep_days=None, database_url=None):
         self.reminder_s = reminder_s
         self.clock = clock
         self.incidents: dict[tuple, Incident] = {}
@@ -117,8 +118,17 @@ class IncidentBook:
                                            registry=self.registry)
         Gauge("incidents_open", "Number of open incidents", registry=self.registry).set_function(
             lambda: len(self.open_incidents()))
-        self.store = IncidentStore(state, self.registry) if state is not None else None
-        for row in self.store.load() if self.store else ():
+        self.store = None
+        if database_url:
+            self.store = SharedIncidentStore(database_url, self.registry)
+        elif state is not None:
+            self.store = IncidentStore(state, self.registry)
+        self.restore(self.store.load() if self.store else ())
+
+    def restore(self, rows):
+        """Add stored incidents. What is already in memory is newer."""
+        newer, self.incidents = self.incidents, {}
+        for row in rows:
             # Rows are oldest first, so the newest incident for each key wins. A resolved one is kept as well:
             # its alert may still be firing, and that must not open a second incident.
             try:
@@ -128,6 +138,7 @@ class IncidentBook:
                 continue
             for group in incident.groups:
                 self.incidents[incident.alertname, group] = incident
+        self.incidents.update(newer)
         self.by_id = {incident.id: incident for incident in self.incidents.values()}
 
     def save(self, *incidents):
@@ -497,6 +508,7 @@ def create_app(notifier, keys=None, oidc=None, alertmanager_url=None):
     from aiohttp import web
 
     tasks = set()
+    shared = notifier.book.store if isinstance(notifier.book.store, SharedIncidentStore) else None
     trail = AuditTrail("notifier", ("missing", "unknown", "scope"), notifier.book.registry)
     trail.configure()
 
@@ -505,6 +517,9 @@ def create_app(notifier, keys=None, oidc=None, alertmanager_url=None):
             known, down = {}, False
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as client:
                 while True:
+                    if shared and not shared.active:
+                        await asyncio.sleep(1)
+                        continue
                     try:
                         async with client.get(alertmanager_url.rstrip("/") + "/api/v2/silences") as reply:
                             reply.raise_for_status()
@@ -552,9 +567,27 @@ def create_app(notifier, keys=None, oidc=None, alertmanager_url=None):
         await asyncio.gather(task, return_exceptions=True)
         await asyncio.gather(*tasks, return_exceptions=True)
 
+    async def take_turns(_app):
+        async def turn():
+            try:
+                await shared.run(notifier.book.restore)
+            except Replaced:
+                print("notify: another notifier took over, starting again as the one that waits", file=sys.stderr, flush=True)
+                asyncio.get_running_loop().call_soon(leave)
+        task = asyncio.create_task(turn())
+        yield
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    def leave():
+        raise web.GracefulExit
+
     @web.middleware
     async def authenticate(request, handler):
         request["who"] = None
+        if shared and not shared.active and request.path not in {"/healthz", "/metrics"}:
+            # Alertmanager tries again after a 503. A new connection can reach the active notifier.
+            raise web.HTTPServiceUnavailable(headers={"Connection": "close"}, text="waiting to take over\n")
         if keys is not None and request.path not in {"/healthz", "/metrics"}:
             headers = request.headers.getall("Authorization", [])
             token = bearer(headers) if headers else None
@@ -630,6 +663,8 @@ def create_app(notifier, keys=None, oidc=None, alertmanager_url=None):
     app.router.add_get("/healthz", healthz)
     app.router.add_post("/incidents/{id}/{action:ack|assign|resolve}", action)
     app.router.add_get("/metrics", metrics)
+    if shared:
+        app.cleanup_ctx.append(take_turns)
     app.cleanup_ctx.append(deadlines)
     if alertmanager_url:
         app.cleanup_ctx.append(silences)
@@ -649,11 +684,16 @@ def make_notifier(config):
     keep_days = config.get("keep_days")
     if keep_days is not None and (type(keep_days) is not int or keep_days < 1):
         raise ValueError("keep_days must be a positive whole number")
+    url = None
+    if config.get("shared_state"):
+        url = read_secret("OPS_DATABASE_URL")
+        if not url:
+            raise ValueError("shared_state needs OPS_DATABASE_URL or OPS_DATABASE_URL_FILE")
     return Notifier(build_channels(config), IncidentBook(float(config.get("reminder_minutes", 60)) * 60,
                     escalate_after_s=float(config.get("escalate_after_s", 300)),
                     postmortems=config.get("postmortems", "out/postmortems"),
                     state=config.get("state", "out/incidents.sqlite"),
-                    keep_days=keep_days, join_s=float(config.get("join_minutes", 10)) * 60),
+                    database_url=url, keep_days=keep_days, join_s=float(config.get("join_minutes", 10)) * 60),
                     config.get("dashboard_url", ""), int(config.get("max_per_minute", 10)))
 
 
@@ -675,7 +715,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     config = load_config(args.config)
     if args.test:
-        config["state"] = None  # The test message must not become a stored open incident.
+        config["state"] = config["shared_state"] = None  # The test message must not become a stored open incident.
     notifier = make_notifier(config)
     if args.test:
         for channel in notifier.channels:

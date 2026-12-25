@@ -54,10 +54,16 @@ deploy/k8s/restore.sh        # takes kubectl options, such as --context NAME
 
 It stops the database, moves the old data aside on the same volume, rebuilds it from the newest copy and starts it. If the volume is gone, first run `kubectl -n ops-preflight delete pvc data-postgres-0`. The plan's targets are 15 minutes to recover and 5 minutes of lost data.
 
+## Two notifiers
+
+Set `shared_state: true` in the notifier's configuration and `OPS_DATABASE_URL` in its environment, then start two. One is active and sends messages. The other answers 503 and takes over, with every open incident, when the first one dies. Alertmanager repeats an alert that got a 503.
+
+[Tested](../tests/test_shared_incidents.py) with real processes: it took over within 10 seconds of a kill, paged nobody twice, and kept going from memory while the database was away. After a power cut it takes about 15 seconds longer to notice; that is not tested. If both lose the database for good, or a network fault separates them, two may send. A page sent twice is better than none.
+
 ## What still exists once
 
 | Part | If it dies |
 |---|---|
 | Console | You lose advice and one screen until Kubernetes starts it elsewhere. Its history is in files, so it cannot run twice yet. |
-| Notifier, Alertmanager, Prometheus | Alerts are late or lost. Not part of the Kubernetes files yet. |
+| Alertmanager, Prometheus | Alerts are late or lost. They and the notifier are not part of the Kubernetes files yet. |
 | PostgreSQL | See above. Nothing takes over by itself: its volume belongs to one node. |
