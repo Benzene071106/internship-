@@ -1,4 +1,4 @@
-"""Scan our image, every third-party image in the Compose files and the deployment files with trivy. Needs Docker.
+"""Scan our image, every third-party image in the Compose and Kubernetes files, and the deployment files with trivy. Needs Docker.
 
 Usage: python security/scan_images.py IMAGE [--write-sbom]
 IMAGE is a local build of deploy/k8s/Dockerfile. Fails on a CRITICAL vulnerability that has a fix, on a HIGH or CRITICAL
@@ -6,6 +6,7 @@ misconfiguration, and when the packages in IMAGE differ from security/sbom.cdx.j
 """
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -20,7 +21,10 @@ CACHE = "ops-trivy-cache"
 
 def third_party_images():
     services = [service for path in COMPOSE for service in yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))["services"].values()]
-    return sorted({service["image"] for service in services if "image" in service})
+    images = {service["image"] for service in services if "image" in service}
+    for path in (ROOT / "deploy/k8s").rglob("*.yaml"):
+        images |= set(re.findall(r"image: (\S+@sha256:\w+)", path.read_text(encoding="utf-8")))
+    return sorted(images)
 
 
 def trivy(*arguments, **options):
