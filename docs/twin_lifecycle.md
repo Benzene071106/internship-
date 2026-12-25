@@ -72,12 +72,15 @@ The simulation picked the better policy for the AIML team in 9 of 9 comparisons.
 
 A [second reading of the F3 tests](evidence/policy_mix_prereg.md) will compare the simulation with fresh B200 measurements of several teams. Its predictions and pass marks were published before those tests ran. Shadow mode will be checked on the log of the [worst-case test](evidence/shadow_worst_case_prereg.md).
 
+Limits between "shut out" and "no limit", and the fair queue, have [their own plan](evidence/policy_limits_prereg.md). Its rehearsal found that the fair queue alone may not protect a team when another one fills every slot of the server with long answers. A limit below the number of slots beside the queue closes that gap in the simulation.
+
 ## Limits
 
 - No mix of teams and no fair queue has been compared with a GPU in a test planned beforehand, so the best verdict is `PASS (provisional)`. The latency margins were calibrated on one team at a time.
-- Simulated teams send at random at a steady rate, with one prompt and answer length each, one completion per request, and do not retry after a 429.
+- Simulated teams send at random at a steady rate, with one prompt and answer length each, and one completion per request. A team tries again after a 429 only if the scenario gives it `retries` and `retry_s`; the wait then counts from the first try.
 - Close to capacity the prediction is very sensitive: a server 2% slower than the model can change the p95 by a quarter or more.
-- Daily and per-minute token limits are not simulated. A fair queue under extreme overload gets `UNKNOWN`, because simulating it takes minutes.
+- Per-minute limits are simulated with the Gateway's own code when the scenario gives a team `requests_per_minute` or `tokens_per_minute`, assuming that answers use their full token limit. A bucket holds a whole minute's allowance, so a burst passes at once: in one simulated flood of long answers a limit of 128 requests at a time kept the other team's p95 at 0.14 s, and 300 requests per minute left it at 32 s. Neither this nor retries has been compared with a GPU. Daily token budgets are not simulated.
+- A fair queue under extreme overload gets `UNKNOWN`, because simulating it takes minutes.
 - On the command line `--by` is whatever the person types. In the Console it is the key or the signed-in person, but somebody with two keys can still approve an own proposal.
 - Shadow mode does not judge windows in which the server was more than 80% full. Clients that wait for an answer slow down with the server, and a replay of that is not reliable: a good model looked drifted. Drift that shows only under overload stays invisible.
 - Shadow mode reads one replica's log and needs moments without traffic to split it. It runs when somebody or a scheduler starts it.

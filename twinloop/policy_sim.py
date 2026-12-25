@@ -5,13 +5,13 @@
 A policy is the two settings of gateway.yaml that decide who waits: `group_limits` (above the limit a request gets 429)
 and `fair_queue`. The queue is the Gateway's own class. Latency ranges are made as in F2 v4: nearby loads, four arrival
 sequences, and its widest margins. Those margins were calibrated on one team at a time, so a good answer here is only
-ever "PASS (provisional)". Rejected requests are not sent again.
+ever "PASS (provisional)". A team can try again after a 429 and can have the Gateway's per-minute limits. Those come from
+the Gateway's policy file, so they belong to the scenario and stay the same in every policy that is compared.
 """
 from __future__ import annotations
 
-from collections import deque
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import heapq
 from math import isnan
 from multiprocessing import get_context
@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from b200.loadtest import poisson_schedule
 from enginesim import Engine, Request, Result, quantile, simulate
 from gateway.fair_queue import FairQueue, parse_fair_queue
+from gateway.rates import Rates
 from twinloop.f2_v4 import DURATION, MAX_RATE, NEARBY, SEEDS, UPPER_Q, Range, judge, load_config, supported
 
 PASS = "PASS (provisional)"
@@ -44,7 +45,11 @@ class Team(BaseModel):
     rate_per_s: float = Field(ge=0.1)  # with fewer a run has too few requests for a p95
     ttft_p95_s: float | None = Field(None, gt=0)
     itl_p95_s: float | None = Field(None, gt=0)
-    min_served: float = Field(0.0, ge=0, le=1)  # share of its requests that must not be rejected
+    min_served: float = Field(0.0, ge=0, le=1)  # share of its requests that must get an answer in the end
+    retries: int = Field(0, ge=0, le=100)  # how often its clients ask again after a 429; the wait counts from the first try
+    retry_s: float = Field(1.0, ge=0.1, le=600)  # after how long, or as long as the Gateway's Retry-After says
+    requests_per_minute: int | None = Field(None, gt=0)
+    tokens_per_minute: int | None = Field(None, gt=0)
 
 
 @dataclass(frozen=True)
@@ -75,38 +80,55 @@ class Policy:
                 "fair_queue": None if queue is None else {"max_pending_tokens": queue[0], "weights": dict(queue[1])}}
 
 
-def limited(rows: list[Row], limits: dict[str, int], engine: Engine) -> list[tuple[Row, Result | None]]:
-    """Limits only, in one run. Each free slot of a team waits for its next request, so a finished request brings in the
-    team's first one that arrives after that; those passed over found every slot taken."""
-    requests = [Request(*row) for row in rows]
-    later = {team: deque(r for r in requests if r.tenant == team) for team in limits}
-    admitted = {id(later[team].popleft()) for team, limit in limits.items() for _ in range(min(limit, len(later[team])))}
-    first = [r for r in requests if r.tenant not in limits or id(r) in admitted]
+def meters(teams: dict[str, Team]) -> Rates:
+    """The Gateway's own per-minute buckets, full at the start."""
+    return Rates(*({name: limit for name, team in teams.items() if (limit := getattr(team, key))}
+                   for key in ("tokens_per_minute", "requests_per_minute")), 0.0)
 
-    def following(result: Result) -> Request | None:
-        line = later.get(result.request.tenant, ())
+
+def limited(rows: list[Row], limits: dict[str, int], engine: Engine, teams: dict[str, Team]) -> list[tuple[Row, Result | None]]:
+    """Limits only, in one run. Each free slot of a team takes the team's first attempt from then on that the meters let
+    pass; the attempts passed over found every slot taken."""
+    rates, lines, origin = meters(teams), {}, {}
+    for i, row in enumerate(rows):
+        lines.setdefault(row[3], []).append((row[0], i, 0))  # in order of time, so each one is a heap
+
+    def enter(name: str, free: float) -> Request | None:
+        line, team = lines[name], teams.get(name)
         while line:
-            if (request := line.popleft()).arrival >= result.finish:
+            now, i, tries = heapq.heappop(line)
+            _, prompt, output, _ = rows[i]
+            wait = rates.admit(name, prompt + output, now) if now >= free else 0
+            if now >= free and not wait:
+                request = Request(now, prompt, output, name)
+                origin[id(request)] = i, request  # kept, so that no other request gets the same id
                 return request
+            if team and tries < team.retries:
+                heapq.heappush(line, (now + max(team.retry_s, wait), i, tries + 1))
         return None
 
-    served = {id(r.request): r for r in simulate(first, engine, on_finish=following)}
-    return [(row, served.get(id(request))) for row, request in zip(rows, requests)]
+    first = [request for name, line in lines.items() for _ in range(min(limits.get(name, len(line)), len(line)))
+             if (request := enter(name, float("-inf")))]
+    first.sort(key=lambda request: (request.arrival, origin[id(request)][0]))
+    done = simulate(first, engine, on_finish=lambda r: enter(r.request.tenant, r.finish) if r.request.tenant in limits else None)
+    served = {origin[id(r.request)][0]: r for r in done}
+    return [(row, served.get(i)) for i, row in enumerate(rows)]
 
 
-def dispatch(rows: Iterable[Row], policy: Policy, engine: Engine) -> list[tuple[Row, Result | None]]:
-    """Every request with its result, or None if it was rejected.
+def dispatch(rows: Iterable[Row], policy: Policy, engine: Engine, teams: dict[str, Team] | None = None) -> list[tuple[Row, Result | None]]:
+    """Every request with its result, or None if it was rejected. `teams`: who tries again, and who has a per-minute limit.
 
     With a fair queue a request is sent at an earlier one's first token, so the server is replayed until nothing moves.
     Time runs forward only: each replay settles at least the next event."""
-    rows = sorted(rows)
+    rows, teams = sorted(rows), teams or {}
     if policy.fair_queue is None:
-        return limited(rows, policy.group_limits, engine)
+        return limited(rows, policy.group_limits, engine, teams)
     sent = {i: row[0] for i, row in enumerate(rows)}
     for _ in range(MAX_REPLAYS):
         order = sorted(sent, key=lambda i: (sent[i], i))
         results = dict(zip(order, simulate([Request(sent[i], *rows[i][1:]) for i in order], engine)))
         queue, new, running = FairQueue(*policy.fair_queue), {}, dict.fromkeys(policy.group_limits, 0)
+        rates, tries = meters(teams), dict.fromkeys(range(len(rows)), 0)
         events = [(row[0], 2, i) for i, row in enumerate(rows)]  # at one moment: 0 finished, 1 first token, 2 arrives
         heapq.heapify(events)
         while events:
@@ -118,9 +140,14 @@ def dispatch(rows: Iterable[Row], policy: Policy, engine: Engine) -> list[tuple[
             if kind == 1:
                 queue.done(prompt)
             else:
+                full = team in running and running[team] >= policy.group_limits[team]
+                wait = 0 if full else rates.admit(team, prompt + output, now)
+                if full or wait:
+                    if team in teams and tries[i] < teams[team].retries:
+                        tries[i] += 1
+                        heapq.heappush(events, (now + max(teams[team].retry_s, wait), 2, i))
+                    continue
                 if team in running:
-                    if running[team] >= policy.group_limits[team]:
-                        continue
                     running[team] += 1
                 queue.add(team, prompt, output, i)
             for j in queue.ready():
@@ -135,9 +162,9 @@ def dispatch(rows: Iterable[Row], policy: Policy, engine: Engine) -> list[tuple[
     raise Unsettled
 
 
-def replays(jobs: list[tuple[list[Row], Policy, Engine]]) -> list:
+def replays(jobs: list[tuple[list[Row], Policy, Engine, dict[str, Team]]]) -> list:
     """A fair queue takes seconds per replay, so it gets half of the processors. The rest is done here at once."""
-    if not any(policy.fair_queue for _, policy, _ in jobs):
+    if not any(policy.fair_queue for _, policy, *_ in jobs):
         return [dispatch(*job) for job in jobs]
     with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) // 2), mp_context=get_context("spawn")) as pool:
         return list(pool.map(dispatch, *zip(*jobs)))
@@ -175,7 +202,7 @@ def evaluate(teams: dict[str, Team], policy: Policy, engine: Engine | None = Non
     middle = {name: {"ttft": [], "itl": [], "served": []} for name in teams}
     runs = [(scale, seed) for scale in NEARBY for seed in SEEDS]
     try:
-        done = replays([(arrivals(teams, *run), policy, engine) for run in runs])
+        done = replays([(arrivals(teams, *run), policy, engine, teams) for run in runs])
     except Unsettled:
         return {**head, "verdict": "UNKNOWN", "reason": "the overload is too large to simulate a fair queue", "teams": {}}
     for (scale, _), rows in zip(runs, done):

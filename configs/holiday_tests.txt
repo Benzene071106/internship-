@@ -5,6 +5,7 @@ worst-case|0|100|python3 -m stress.worst_case --attack
 j9|0|95|bash scripts/holiday_sweeps.sh --j9
 j6-again|0|90|bash scripts/after_j9.sh j6
 fair-queue|512|30|python3 -m stress.fair_queue_gpu
+limits|512|30|python3 -m stress.limits_gpu
 f4-trouble|2048|70|python3 -m forecast.trouble
 f3-second|512|200|python3 scripts/f3_second.py
 prefix-again|0|80|bash scripts/after_j9.sh align prefix
