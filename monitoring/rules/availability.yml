@@ -7,8 +7,10 @@ groups:
       - alert: GatewayDown
         # The other gateway rules go silent when the gateway does, because their series disappear.
         # An average also catches a crash loop. A restart of about 45 s stays quiet. "absent" covers a deleted pod.
+        # One of several Gateways that is down is a ticket (ScrapeTargetDown), because the others serve its tenants.
         expr: >
-          (avg_over_time(up{job="gateway"}[2m]) < 0.6)
+          ((avg_over_time(up{job="gateway"}[2m]) < 0.6)
+            unless on (job) (avg_over_time(up{job="gateway"}[2m]) >= 0.6))
           or
           absent_over_time(up{job="gateway"}[2m])
         for: 30s
@@ -71,7 +73,11 @@ groups:
 
       - alert: ScrapeTargetDown
         # When a source of metrics dies, every alert built on it goes silent.
-        expr: up{job!="gateway"} == 0
+        # GatewayDown pages when no Gateway is left.
+        expr: >
+          (up{job!="gateway"} == 0)
+          or
+          ((up{job="gateway"} == 0) and on (job) (up{job="gateway"} == 1))
         for: 5m
         labels:
           severity: ticket

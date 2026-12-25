@@ -131,11 +131,12 @@ def deploy(keys):
     with tempfile.TemporaryDirectory() as folder:
         tenants, console, notifier = (Path(folder) / name for name in ("tenants.yaml", "keys", "notifier-keys"))
         tenants.write_text(json.dumps({"tenants": [{"name": "smoke", "keys": [{"id": "k", "sha256": digests["tenant"]}]},
-                                                   {"name": "capped", "keys": [{"id": "k", "sha256": digests["capped"]}]}]}))
+                                                   *({"name": name, "keys": [{"id": "k", "sha256": digests[name]}]}
+                                                     for name in ("capped", "alarm", "alarm-again"))]}))
         console.write_text(f"viewer - {digests['console']}\n")
         notifier.write_text(f"alertmanager alerts {digests['alerts']}\nsmoke operator {digests['operator']}\n")
-        passwords = {name: token_urlsafe(24) for name in ("postgres", "gateway", "notifier", "backup")}
-        for name in ("gateway", "notifier"):
+        passwords = {name: token_urlsafe(24) for name in ("postgres", "gateway", "notifier", "console", "backup")}
+        for name in ("gateway", "notifier", "console"):
             passwords[f"{name}-url"] = f"postgresql://{name}:{passwords[name]}@postgres/{name}"
         for name, value in passwords.items():
             (Path(folder) / name).write_text(value)
@@ -143,8 +144,10 @@ def deploy(keys):
         kubectl("create", "secret", "generic", "gateway-keys", f"--from-file={tenants}")
         kubectl("create", "secret", "generic", "console-keys", f"--from-file={console}")
         kubectl("create", "secret", "generic", "notifier-keys", f"--from-file=keys={notifier}")
+        kubectl("create", "secret", "generic", "alertmanager-key", f"--from-literal=alertmanager={keys['alerts']}")
     kubectl("apply", "-k", "deploy/k8s/kind")
-    for workload in ("statefulset/vllm", "statefulset/postgres", "statefulset/gateway", "statefulset/notifier", "deployment/console", "deployment/backup"):
+    for workload in ("statefulset/vllm", "statefulset/postgres", "statefulset/gateway", "statefulset/notifier", "statefulset/console",
+                     "statefulset/prometheus", "statefulset/alertmanager", "deployment/backup"):
         kubectl("rollout", "status", workload, "--timeout=180s")
 
 
@@ -159,9 +162,9 @@ def test(keys, forwards):
     check("both replicas served requests", served == {"vllm-0": 10, "vllm-1": 10})
 
     check("gateway pod can reach vLLM", connects("gateway-0", "vllm-0.vllm", 8000))
-    for workload, host, port in (("deployment/console", "vllm-0.vllm", 8000), ("deployment/console", "gateway", 8001),
+    for workload, host, port in (("console-0", "vllm-0.vllm", 8000), ("console-0", "gateway", 8001),
                                  ("gateway-0", "kubernetes.default", 443), ("statefulset/vllm", "gateway", 8001),
-                                 ("deployment/console", "postgres", 5432), ("deployment/console", "notifier", 8010),
+                                 ("console-0", "notifier", 8010), ("console-0", "alertmanager", 9093),
                                  ("gateway-0", "notifier", 8010), ("statefulset/vllm", "postgres", 5432)):
         check(f"network policy blocks {workload} from {host}:{port}", wait_for(lambda: not connects(workload, host, port), 30))
     outside = dict(namespace="default")
@@ -174,7 +177,7 @@ def test(keys, forwards):
     kubectl("label", "namespace", "default", "ops-preflight/clients=true")
     check("a pod in a labelled namespace reaches the gateway", wait_for(lambda: connects("outsider", gateway_name, 8001, **outside), 30))
     check("a pod in a labelled namespace cannot reach vLLM", not connects("outsider", vllm_name, 8000, **outside))
-    for name in ("gateway-0", "deployment/console", "notifier-0", "postgres-0", "deployment/backup"):
+    for name in ("gateway-0", "console-0", "notifier-0", "postgres-0", "deployment/backup"):
         failed = subprocess.run([*KUBECTL, "exec", name, "--", "touch", "/x"], capture_output=True, text=True)
         check(f"{name} root filesystem is read-only", "Read-only file system" in failed.stderr)
 
@@ -200,16 +203,97 @@ def test(keys, forwards):
     check("the request log survived the pod", log_rows()[:len(rows)] == rows and len(rows) >= 40)
 
 
+def from_pod(pod, url, method="GET", headers=None, body=None):
+    """Send a request from inside a pod. Return (status, headers, answer), with status 0 when there is none."""
+    code = ("import json, sys, urllib.request as u\nfrom urllib.error import HTTPError\nurl, method, headers, body = json.loads(sys.argv[1])\n"
+            "try: r = u.urlopen(u.Request(url, body and body.encode(), headers, method=method), timeout=10)\nexcept HTTPError as e: r = e\n"
+            "print(json.dumps([r.status, dict(r.headers), r.read().decode()]))")
+    reply = subprocess.run([*KUBECTL, "exec", pod, "--", "python", "-c", code, json.dumps([url, method, headers or {}, body])],
+                           capture_output=True, text=True)
+    return json.loads(reply.stdout) if reply.returncode == 0 else (0, {}, "")
+
+
 def notifier(number, key, path="/incidents", body=None):
-    """Ask one notifier from inside its pod. Return (status, answer), with status 0 when the pod or the answer is missing."""
-    code = ("import sys, urllib.request as u\nfrom urllib.error import HTTPError\n"
-            "try: r = u.urlopen(u.Request('http://127.0.0.1:8010' + sys.argv[1], sys.argv[3].encode() or None,"
-            " {'Authorization': 'Bearer ' + sys.argv[2]}), timeout=5)\nexcept HTTPError as e: r = e\n"
-            "print(r.status); print(r.read().decode())")
-    reply = subprocess.run([*KUBECTL, "exec", f"notifier-{number}", "--", "python", "-c", code, path, key,
-                            json.dumps(body) if body else ""], capture_output=True, text=True)
-    status, _, text = reply.stdout.partition("\n")
-    return int(status or 0), text
+    status, _, text = from_pod(f"notifier-{number}", "http://127.0.0.1:8010" + path, "POST" if body else "GET",
+                               {"Authorization": f"Bearer {key}"}, json.dumps(body) if body else None)
+    return status, text
+
+
+def test_consoles(keys):
+    check("the two Consoles run on two nodes", node_of("console-0") != node_of("console-1"))
+    page = "http://127.0.0.1:13001"
+    status, headers, _ = from_pod("console-0", page + "/login", "POST", {"Content-Type": "application/json"}, json.dumps({"key": keys["console"]}))
+    cookie = {"Cookie": headers.get("Set-Cookie", "").partition(";")[0]}
+    check("a browser signs in on one Console", status == 200)
+    check("the other Console knows it", from_pod("console-1", page + "/", headers=cookie)[0] == 200)
+    kubectl("delete", "pod", "console-0", "--grace-period=0", "--force")
+    check("it stays signed in when that Console dies", from_pod("console-1", page + "/", headers=cookie)[0] == 200)
+    check("the Console reads Prometheus", wait_for(lambda: json.loads(
+        from_pod("console-1", page + "/api/state", headers=cookie)[2])["reachable"], 60))
+    kubectl("rollout", "status", "statefulset/console", "--timeout=120s")
+    check("a sign-out counts on both", from_pod("console-0", page + "/logout", "POST", cookie)[0] == 204
+          and from_pod("console-1", page + "/", headers=cookie)[0] == 401)
+
+
+def smoke_alarm(keys):
+    """The open incident of the kind overlay's own alert, and how many messages were sent about it."""
+    opened = [incident for number in (0, 1) if (reply := notifier(number, keys["operator"]))[0] == 200
+              for incident in json.loads(reply[1])["open"] if incident["alertname"] == "SmokeAlarm"]
+    sent = sum(kubectl("exec", f"notifier-{number}", "--", "sh", "-c", "cat /var/lib/notifier/notifications.jsonl || true",
+                       capture_output=True, text=True).stdout.count("[INCIDENT OPEN] SmokeAlarm -") for number in (0, 1))
+    return opened, sent
+
+
+def test_monitoring(keys):
+    """From a request to a message, through both pairs and then through what is left of them."""
+    for name in ("prometheus", "alertmanager"):
+        check(f"the two {name} pods run on two nodes", node_of(f"{name}-0") != node_of(f"{name}-1"))
+    query = "http://prometheus:9090/api/v1/query?query=up"
+
+    def down():
+        rows = json.loads(from_pod("console-0", query)[2])["data"]["result"]
+        return sorted(row["metric"]["instance"] for row in rows if row["value"][1] != "1"), len(rows)
+    check("Prometheus reads all ten pods", wait_for(lambda: down() == ([], 10)))
+    ask = ("http://gateway.ops-preflight:8001/v1/completions", "POST")
+
+    def raise_alarm(name):
+        headers = {"Authorization": f"Bearer {keys[name]}", "Content-Type": "application/json"}
+        return subprocess.run(["kubectl", *CONTEXT, "--namespace", "default", "exec", "outsider", "--", "python", "-c",
+                               "import json, sys, urllib.request as u; a = json.loads(sys.argv[1]);"
+                               "u.urlopen(u.Request(a[0], a[3].encode(), a[2], method=a[1])).read()",
+                               json.dumps([*ask, headers, json.dumps({"prompt": "x", "max_tokens": 4})])]).returncode == 0
+    check("a request that raises an alarm is served", raise_alarm("alarm"))
+    began = time.monotonic()
+    check("the alert becomes an incident", wait_for(lambda: smoke_alarm(keys)[0]))
+    print(f"incident after {time.monotonic() - began:.0f} s", flush=True)
+    time.sleep(40)  # The second Alertmanager waits 15 s before it would send the same alert.
+    opened, sent = smoke_alarm(keys)
+    check("two of each send one message", len(opened) == 1 and sent == 1)
+
+    kubectl("scale", "statefulset/prometheus", "statefulset/alertmanager", "--replicas=1")
+    kubectl("wait", "--for=delete", "pod/prometheus-1", "pod/alertmanager-1", "--timeout=60s")
+    check("a second request that raises an alarm is served", raise_alarm("alarm-again"))
+    check("one of each still reports", wait_for(lambda: "alarm-again" in smoke_alarm(keys)[0][0]["groups"], 120))
+    check("Prometheus sees what is missing", down()[0] == ["alertmanager-1.alertmanager-pods:9093", "prometheus-1.prometheus-pods:9090"])
+    kubectl("scale", "statefulset/prometheus", "statefulset/alertmanager", "--replicas=2")
+    kubectl("rollout", "status", "statefulset/prometheus", "--timeout=120s")
+
+
+def test_failed_update(keys):
+    """A Gateway configuration that cannot start. The update must undo itself while clients go on."""
+    def running():
+        return kubectl("get", "statefulset", "gateway", "-o", "jsonpath={.spec.template.spec.volumes[0].configMap.name}",
+                       capture_output=True, text=True).stdout
+    before, clients = running(), load(keys["tenant"], 10, 75)
+    with tempfile.TemporaryDirectory(dir=ROOT / "deploy/k8s") as folder:
+        broken = (ROOT / "deploy/k8s/kind/gateway.yaml").read_text(encoding="utf-8") + "no_such_setting: 1\n"
+        (Path(folder) / "gateway.yaml").write_text(broken, encoding="utf-8")
+        (Path(folder) / "kustomization.yaml").write_text(json.dumps({
+            "apiVersion": "kustomize.config.k8s.io/v1beta1", "kind": "Kustomization", "namespace": "ops-preflight", "resources": ["../kind"],
+            "configMapGenerator": [{"name": "gateway-config", "behavior": "merge", "files": ["gateway.yaml"]}]}), encoding="utf-8")
+        done = subprocess.run([sys.executable, ROOT / "deploy/k8s/update.py", folder, "--timeout", "45", *CONTEXT], cwd=ROOT)
+    check("an update that cannot start is undone", done.returncode == 1 and running() == before)
+    check("a failed update loses no request", lossless(results(clients, "an update fails and is undone")))
 
 
 def test_notifiers(keys):
@@ -227,7 +311,7 @@ def test_notifiers(keys):
     check("the other notifier takes over", wait_for(lambda: active() == [1 - first], 60))
     print(f"took over in {time.monotonic() - began:.0f} s", flush=True)
     incidents = json.loads(notifier(1 - first, keys["operator"])[1])["open"]
-    check("it knows the open incident", [incident["alertname"] for incident in incidents] == ["Smoke"])
+    check("it knows the open incident", [incident["alertname"] for incident in incidents if incident["alertname"] == "Smoke"] == ["Smoke"])
     kubectl("rollout", "status", "statefulset/notifier", "--timeout=120s")
 
 
@@ -276,17 +360,21 @@ def test_failures(keys):
 
 
 def main():
-    keys = {name: token_urlsafe(32) for name in ("tenant", "capped", "console", "alerts", "operator")}
+    keys = {name: token_urlsafe(32) for name in ("tenant", "capped", "alarm", "alarm-again", "console", "alerts", "operator")}
     forwards = []
     try:
         deploy(keys)
         test(keys, forwards)
+        test_consoles(keys)
+        test_monitoring(keys)
         test_notifiers(keys)
+        test_failed_update(keys)
         test_failures(keys)
     except (subprocess.CalledProcessError, SystemExit):
         for command in (("get", "pods,events", "-o", "wide"), ("describe", "pods"), ("logs", "-l", "app=gateway", "--tail=50"),
                         ("logs", "postgres-0", "--tail=50"), ("logs", "deployment/backup", "--tail=50"), ("logs", "-l", "app=notifier", "--tail=50"),
-                        ("logs", "deployment/console", "--tail=50")):
+                        ("logs", "-l", "app=prometheus", "--tail=30"), ("logs", "-l", "app=alertmanager", "--tail=30"),
+                        ("logs", "console-0", "--tail=50")):
             subprocess.run([*KUBECTL, *command], check=False)
         raise
     finally:

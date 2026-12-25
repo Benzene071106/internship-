@@ -5,7 +5,7 @@ metadata:
   name: notifier
 spec:
   replicas: 2
-  serviceName: notifier
+  serviceName: notifier-pods
   podManagementPolicy: Parallel
   selector: {matchLabels: {app: notifier}}
   template:
@@ -71,3 +71,13 @@ metadata:
 spec:
   selector: {app: notifier}
   ports: [{name: http, port: 8010, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifier-pods  # Gives each pod a name of its own, also while it is not ready.
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: notifier}
+  ports: [{name: http, port: 8010}]

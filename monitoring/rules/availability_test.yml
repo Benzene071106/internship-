@@ -376,6 +376,32 @@ tests:
               summary: "Prometheus cannot read nvml on n: its alerts are blind"
               runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/ScrapeTargetDown.md
 
+  # One of two Gateways dies at 1m, the other at 10m.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="gateway",instance="a"}'
+        values: '1x4 0x80'
+      - series: 'up{job="gateway",instance="b"}'
+        values: '1x40 0x44'
+    alert_rule_test:
+      - {eval_time: 9m, alertname: GatewayDown, exp_alerts: []}
+      - eval_time: 9m
+        alertname: ScrapeTargetDown
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gateway, instance: a}
+            exp_annotations:
+              summary: "Prometheus cannot read gateway on a: its alerts are blind"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/ScrapeTargetDown.md
+      - eval_time: 14m
+        alertname: GatewayDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: gateway, instance: a}
+            exp_annotations: &down
+              summary: "The Gateway does not answer. No tenant can send requests."
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayDown.md
+          - exp_labels: {severity: page, job: gateway, instance: b}
+            exp_annotations: *down
+
   # The Gateway restarts with a new configuration at 5m.
   - interval: 15s
     input_series:

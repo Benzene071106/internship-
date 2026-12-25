@@ -1,4 +1,4 @@
-# The shared counts of the Gateways, and the incidents. One copy: when it is away, each Gateway enforces its share of the limits
+# The shared counts of the Gateways, the incidents, and the Consoles' sign-ins and history. One copy: when it is away, each Gateway enforces its share of the limits
 # and goes on, and the active notifier goes on from memory.
 apiVersion: apps/v1
 kind: StatefulSet
@@ -41,7 +41,7 @@ spec:
             - {name: run, mountPath: /tmp}
       volumes:
         - name: passwords
-          secret: {secretName: database, items: [{key: postgres, path: postgres}, {key: gateway, path: gateway}, {key: notifier, path: notifier}, {key: backup, path: backup}]}
+          secret: {secretName: database, items: [{key: postgres, path: postgres}, {key: gateway, path: gateway}, {key: notifier, path: notifier}, {key: console, path: console}, {key: backup, path: backup}]}
         - name: scripts
           configMap: {name: postgres-scripts, items: [{key: init.sh, path: init.sh}]}
         - name: run

@@ -6,7 +6,7 @@ metadata:
   name: gateway
 spec:
   replicas: 2
-  serviceName: gateway
+  serviceName: gateway-pods
   podManagementPolicy: Parallel
   selector: {matchLabels: {app: gateway}}
   template:
@@ -75,3 +75,13 @@ metadata:
 spec:
   selector: {app: gateway}
   ports: [{name: http, port: 8001, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-pods  # Gives each pod a name of its own, also while it is not ready.
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: gateway}
+  ports: [{name: http, port: 8001}]

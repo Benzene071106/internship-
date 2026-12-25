@@ -8,6 +8,9 @@ configMapGenerator:
   - name: gateway-config
     behavior: merge
     files: [gateway.yaml]
+  - name: prometheus-config
+    behavior: merge
+    files: [smoke.rules.yml]
 images:
   - {name: ops-preflight, newTag: dev}
   - {name: ops-postgres, newTag: dev}

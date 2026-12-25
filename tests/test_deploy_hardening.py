@@ -277,17 +277,17 @@ def test_kubernetes_manifests_match_the_code(tmp_path):
     config = yaml.safe_load((base / "gateway.config.yaml").read_text(encoding="utf-8"))
     demo = yaml.safe_load((ROOT / "configs/gateway.yaml").read_text(encoding="utf-8"))
     assert config["buckets"] == demo["buckets"] and config["port"] == demo["port"]
-    documents = [item for name in ("base/gateway", "base/postgres", "base/notifier", "base/console", "kind/mock-vllm")
+    documents = [item for name in ("base/gateway", "base/postgres", "base/notifier", "base/monitoring", "base/console", "kind/mock-vllm")
                  for item in yaml.safe_load_all((ROOT / f"deploy/k8s/{name}.yaml").read_text(encoding="utf-8"))]
     workloads = {item["metadata"]["name"]: item["spec"] for item in documents if item["kind"] in {"Deployment", "StatefulSet"}}
-    assert set(workloads) == {"gateway", "postgres", "backup", "notifier", "console", "vllm"}
+    assert set(workloads) == {"gateway", "postgres", "backup", "notifier", "prometheus", "alertmanager", "console", "vllm"}
     assert workloads["postgres"]["replicas"] == workloads["backup"]["replicas"] == 1
     assert len(config["upstream_urls"]) == workloads["vllm"]["replicas"]
     for spec in workloads.values():
         pod = spec["template"]["spec"]
         assert pod["securityContext"]["runAsNonRoot"] and pod["automountServiceAccountToken"] is False
         assert pod["enableServiceLinks"] is False
-        for container in pod["containers"]:
+        for container in pod["containers"] + pod.get("initContainers", []):
             context = container["securityContext"]
             assert context["readOnlyRootFilesystem"] and context["capabilities"] == {"drop": ["ALL"]}
             assert context["allowPrivilegeEscalation"] is False
@@ -327,12 +327,15 @@ def test_kubernetes_network_is_closed_unless_a_policy_opens_it():
     assert peers("vllm", "ingress") == [(app("gateway"), [8000]), (app("prometheus"), [8000])]
     assert peers("gateway", "ingress") == [(clients, [8001]), (app("prometheus"), [8001])]
     assert peers("gateway", "egress") == [(app("vllm"), [8000]), (app("postgres"), [5432])]
-    assert peers("postgres", "ingress") == [(app("gateway"), [5432]), (app("notifier"), [5432]), (app("backup"), [5432])]
+    assert peers("postgres", "ingress") == [(app("gateway"), [5432]), (app("notifier"), [5432]), (app("console"), [5432]),
+                                            (app("backup"), [5432])]
     assert peers("notifier", "ingress") == [(app("alertmanager"), [8010]), (app("prometheus"), [8010])]
     assert peers("notifier", "egress") == [(app("postgres"), [5432])]
     assert peers("backup", "egress") == [(app("postgres"), [5432])] and peers("backup", "ingress") == []
     assert peers("console", "ingress") == [(clients, [13001])]
-    assert peers("console", "egress") == [(app("prometheus"), [9090])]
+    assert peers("console", "egress") == [(app("prometheus"), [9090]), (app("postgres"), [5432])]
+    assert peers("prometheus", "ingress") == [(app("console"), [9090]), (app("prometheus"), [9090])]
+    assert peers("alertmanager", "ingress") == [(app("prometheus"), [9093]), (app("alertmanager"), [9094, 9094])]
     for spec in policies.values():
         for rule in spec.get("ingress", []) + spec.get("egress", []):
             assert rule["ports"] and (rule.get("from") or rule.get("to")), "an empty rule opens everything"
@@ -343,8 +346,26 @@ def test_kubernetes_console_keeps_its_audit_log():
     pod = console_yaml[0]["spec"]["template"]["spec"]
     env = {item["name"]: item["value"] for item in pod["containers"][0]["env"]}
     mounts = {mount["name"]: mount["mountPath"] for mount in pod["containers"][0]["volumeMounts"]}
-    claims = {volume["name"]: volume["persistentVolumeClaim"]["claimName"] for volume in pod["volumes"] if "persistentVolumeClaim" in volume}
-    assert claims == {"state": "console-state"} and console_yaml[0]["spec"]["strategy"] == {"type": "Recreate"}
-    for name in ("OPS_AUDIT_LOG", "CONSOLE_AUDIT"):
-        assert env[name].startswith(mounts["state"] + "/")
-    assert any(item["kind"] == "PersistentVolumeClaim" and item["metadata"]["name"] == "console-state" for item in console_yaml)
+    assert [claim["metadata"]["name"] for claim in console_yaml[0]["spec"]["volumeClaimTemplates"]] == ["state"]
+    assert env["OPS_AUDIT_LOG"].startswith(mounts["state"] + "/")
+    assert console_yaml[0]["spec"]["replicas"] == 2 and env["OPS_DATABASE_URL_FILE"].startswith(mounts["database"] + "/")
+
+
+def test_kubernetes_monitoring_asks_every_pod_and_uses_the_reviewed_routes():
+    base = ROOT / "deploy/k8s/base"
+    def read(path):
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    ours, reviewed = read(base / "alertmanager.config.yaml"), read(ROOT / "monitoring/alertmanager.yml")
+    assert (ours["route"], ours["inhibit_rules"]) == (reviewed["route"], reviewed["inhibit_rules"])
+    assert [receiver["name"] for receiver in ours["receivers"]] == [receiver["name"] for receiver in reviewed["receivers"]]
+    documents = [item for path in base.glob("*.yaml") for item in yaml.safe_load_all(path.read_text(encoding="utf-8"))]
+    headless = {item["metadata"]["name"] for item in documents if item.get("kind") == "Service" and item["spec"].get("clusterIP") == "None"}
+    sets = {item["metadata"]["name"]: item["spec"] for item in documents if item.get("kind") == "StatefulSet"}
+    config = read(base / "prometheus.config.yaml")
+    jobs = {job["job_name"]: job["static_configs"][0]["targets"] for job in config["scrape_configs"]}
+    jobs["alerts go to"] = config["alerting"]["alertmanagers"][0]["static_configs"][0]["targets"]
+    assert jobs["alerts go to"] == jobs["alertmanager"]
+    for name in ("gateway", "notifier", "prometheus", "alertmanager"):
+        service = sets[name]["serviceName"]
+        assert service in headless
+        assert [target.partition(":")[0] for target in jobs[name]] == [f"{name}-{n}.{service}" for n in range(sets[name]["replicas"])]

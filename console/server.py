@@ -58,7 +58,7 @@ INSTANT = {
     "hosts_up": 'sum(up{job="node"})',
     "hosts_total": 'count(up{job="node"})',
     "paging": 'count(ALERTS{alertstate="firing",severity="page"})',
-    "incidents_open": "incidents_open",
+    "incidents_open": "max(incidents_open)",
     "requests": 'sum(rate(gateway_requests_total{probe="0"}[5m]))',
     "server_errors": 'sum(rate(gateway_server_errors_total{probe="0"}[5m]))',
     "not_ok": 'sum(rate(gateway_requests_total{probe="0",status!="ok"}[5m]))',

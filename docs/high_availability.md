@@ -69,10 +69,31 @@ Set `shared_state: true` in the notifier's configuration and `OPS_DATABASE_URL` 
 
 [Tested](../tests/test_shared_incidents.py) with real processes: it took over within 10 seconds of a kill, paged nobody twice, and kept going from memory while the database was away. After a power cut it takes about 15 seconds longer to notice; that is not tested. Each notifier writes the postmortems of its own turns to its own disk. If both lose the database for good, or a network fault separates them, two may send. A page sent twice is better than none.
 
+## Two Consoles
+
+Give each Console `OPS_DATABASE_URL`. Sign-ins, single sign-on and the history of verdicts and approvals are then in PostgreSQL, so a browser stays signed in when one Console dies, and a sign-out counts on both. Without the database nobody is signed in, because an ended session must not go on working: the pages answer 503, and **API keys still work**. The database holds only a hash of each session cookie.
+
+On the command line, `python -m twinloop --database ...` uses the same history.
+
+## Two Prometheus servers and two Alertmanagers
+
+Both Prometheus servers read every pod and send every alert to both Alertmanagers. Those tell each other what they have sent, so one message goes out. Each Prometheus also watches the other three. After an outage a Prometheus has a gap in its own data; the other one does not.
+
+One Gateway of two that is down is a ticket (`ScrapeTargetDown`). `GatewayDown` pages when none is left.
+
+If the whole cluster dies, nothing in it can tell you. Point the `heartbeat` receiver in [`alertmanager.config.yaml`](../deploy/k8s/base/alertmanager.config.yaml) at a service outside, and open the network to it. [How](paging.md#3-an-alarm-for-when-the-monitoring-dies).
+
+## Updates that undo themselves
+
+```bash
+python deploy/k8s/update.py YOUR_OVERLAY     # --timeout SECONDS, --context NAME
+```
+
+It applies the overlay and waits. If a program does not become ready, it puts back the image, command and configuration of every program, and exits with 1. Services, network policies, secrets and data are not put back. It only notices what the readiness checks notice: an update that starts and then gives wrong answers stays.
+
 ## What still exists once
 
 | Part | If it dies |
 |---|---|
-| Console | You lose advice and one screen until Kubernetes starts it elsewhere. Its history is in files, so it cannot run twice yet. |
-| Alertmanager, Prometheus | Alerts are late or lost. They are not part of the Kubernetes files. |
-| PostgreSQL | See above. Nothing takes over by itself: its volume belongs to one node. |
+| PostgreSQL | Requests and pages go on. Browser sign-ins to the Console stop until somebody runs `restore.sh`. A copy that takes over by itself needs another tool, such as CloudNativePG; we chose the script. |
+| The cluster itself | Everything stops. Several clusters are not built. |
