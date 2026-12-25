@@ -76,9 +76,9 @@ def order() -> list[int]:
     return numbers
 
 
-def warning_starts(readings) -> list[float]:
+def warning_starts(readings, rule=core.Watcher) -> list[float]:
     """When the live rule would have started to warn, from (time, share of the cache or None)."""
-    watcher, before, starts = core.Watcher(), False, []
+    watcher, before, starts = rule(), False, []
     for t, kv in readings:
         seen = watcher.observe(t, kv)
         now = bool(seen and seen["warning"])
@@ -88,11 +88,11 @@ def warning_starts(readings) -> list[float]:
     return starts
 
 
-def judge(kind: str, world: simulated.World) -> dict:
+def judge(kind: str, world: simulated.World, rule=core.Watcher) -> dict:
     """A warning is right if a breach starts, or the cache is full, within two minutes."""
     t, kv = world.series.t, world.series.kv
     breaches = t[core.onsets(world.breach(TARGET_S))]
-    starts, first = warning_starts(zip(t.tolist(), kv.tolist())), float(breaches[0]) if len(breaches) else None
+    starts, first = warning_starts(zip(t.tolist(), kv.tolist()), rule), float(breaches[0]) if len(breaches) else None
     trouble = np.r_[breaches, t[kv >= 0.95]]
     early = [first - start for start in starts if 0 < first - start <= SOON_S] if first is not None else []
     arrival, ttft, prompt = ordered(world.arrival, world.ttft, world.prompt)
@@ -132,24 +132,28 @@ class World(simulated.World):
         object.__setattr__(self, "prompt", prompt)
 
 
-def predict(number: int, engine=None) -> World:
-    """The simulated server. A stall stops its clock: what arrives meanwhile is seen when it goes on."""
-    rows, stall = requests(number), EPISODES[number][0] == "stall"
+def with_stall(rows: list[tuple[float, int, int]], stall: tuple[float, float] | None, seconds: float, engine=None) -> World:
+    """The simulated server. A stall (start, length) stops its clock: what arrives meanwhile is seen when it goes on."""
+    begin, length = stall or (math.inf, 0.0)
 
     def server_time(at):
-        return at if not stall or at <= STALL_AT else max(STALL_AT, at - STALL_S)
+        return at if at <= begin else max(begin, at - length)
 
     def wall(at):
-        return np.where(stall & (at > STALL_AT), at + STALL_S, at)
+        return np.where(at > begin, at + length, at)
     world = simulated.run([(server_time(at), prompt, output, "") for at, prompt, output in rows], engine)
     arrival = np.array([row[0] for row in rows])
     ttft = wall(world.arrival + world.ttft) - arrival
-    t = np.arange(1, int(SECONDS / core.TICK_S) + 1) * core.TICK_S
+    t = np.arange(1, int(seconds / core.TICK_S) + 1) * core.TICK_S
     # The scrape a stalled server answers is the last one before the stall.
     seen = np.searchsorted(world.series.t, [server_time(at) for at in t], "right") - 1
     kv = np.where(seen >= 0, world.series.kv[seen], 0.0)
     nothing = np.full(len(t), np.nan)
     return World(core.Series(t, kv, nothing, nothing, nothing, nothing), arrival, ttft, np.array([row[1] for row in rows], float))
+
+
+def predict(number: int, engine=None) -> World:
+    return with_stall(requests(number), (STALL_AT, STALL_S) if EPISODES[number][0] == "stall" else None, SECONDS, engine)
 
 
 @contextmanager
@@ -280,7 +284,7 @@ def load(out: Path) -> dict[int, World]:
     return worlds
 
 
-def score_folder(out: Path) -> dict:
+def score_folder(out: Path, rule=core.Watcher) -> dict:
     if not (out / "result.json").is_file():
         raise ValueError("the measurement is not complete: nothing is scored")
     if json.loads((out / "result.json").read_text(encoding="utf-8"))["source"] != "vLLM":
@@ -288,7 +292,7 @@ def score_folder(out: Path) -> dict:
     worlds = load(out)
     if sorted(worlds) != list(range(len(EPISODES))):
         raise ValueError("episodes are missing: nothing is scored")
-    return score([judge(EPISODES[number][0], worlds[number]) for number in sorted(worlds)])
+    return score([judge(EPISODES[number][0], worlds[number], rule) for number in sorted(worlds)])
 
 
 async def interruptible(work) -> None:

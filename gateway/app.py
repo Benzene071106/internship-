@@ -26,7 +26,7 @@ from .auth import REASONS, Credential, authenticate, bearer, parse_tenants
 from .debug_log import DebugLog
 from .demand import MAX_COUNT, Usage, isolate, output_cap as cap_of, sequences
 from .fair_queue import Turnstile, parse_fair_queue, prompt_tokens
-from .late import LateWarning, Unread, parse_late_warning
+from .late import LateWarning, PromptSize, Unread, parse_late_warning
 from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas, tokens as used_tokens
 from .rates import Rates, parse_limits, parse_rates
@@ -265,6 +265,7 @@ class Gateway:
         self.unread = None
         if config.late_warning:
             self.unread = Unread(config.late_warning.seconds_per_token)
+            self.learned_size = PromptSize() if config.late_warning.learn_tokens else None
             self.expected_late = Counter("gateway_expected_late_total", "Requests expected on arrival to miss the first-token target",
                                          ("group",), registry=self.registry)
 
@@ -485,6 +486,7 @@ class Gateway:
         usage_so_far = None
         charged = None
         leave = None
+        estimate = None
         try:
             retry = self.quotas.retry_after(group, time())
             if retry is not None:
@@ -565,6 +567,9 @@ class Gateway:
                     record["queued_s"] = perf_counter() - queued
             if self.unread:
                 late = self.config.late_warning
+                if self.learned_size:
+                    estimate = prompt
+                    prompt = self.learned_size.correct(self.metric_group(group), estimate)
                 expected = record["expected_wait_s"] = self.unread.expect(prompt, len(self.replicas.items))
                 if expected > late.target_s:
                     self.expected_late.labels(self.metric_group(group)).inc()
@@ -654,6 +659,8 @@ class Gateway:
                 for field, key in (("prompt_tokens", "prompt_tokens"), ("completion_tokens", "output_tokens")):
                     if record[key] is None:
                         record[key] = usage_so_far.total(field)
+            if estimate and record["prompt_tokens"]:
+                self.learned_size.learn(self.metric_group(group), estimate, record["prompt_tokens"])
             if record["ttft_s"] is not None and record["output_tokens"] is not None:
                 record["itl_mean_s"] = (record["e2e_s"] - record["ttft_s"]) / max(record["output_tokens"] - 1, 1)
             self.quotas.release(group, held)
