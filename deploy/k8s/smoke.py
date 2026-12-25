@@ -123,8 +123,9 @@ def log_rows():
 def deploy(keys):
     run("docker", "build", "-q", "-t", "ops-base", "monitoring/demo")
     run("docker", "build", "-q", "-t", "ops-preflight:dev", "-f", "deploy/k8s/Dockerfile", ".")
+    run("docker", "build", "-q", "-t", "ops-postgres:dev", "-f", "deploy/k8s/Dockerfile.postgres", "deploy/k8s/base")
     run("kind", "create", "cluster", "--name", CLUSTER, "--config", "deploy/k8s/kind/cluster.yaml", "--wait", "120s")
-    run("kind", "load", "docker-image", "ops-preflight:dev", "--name", CLUSTER)
+    run("kind", "load", "docker-image", "ops-preflight:dev", "ops-postgres:dev", "--name", CLUSTER)
     run("kubectl", "--context", f"kind-{CLUSTER}", "apply", "-f", "deploy/k8s/base/namespace.yaml")
     digests = {name: sha256(key.encode()).hexdigest() for name, key in keys.items()}
     with tempfile.TemporaryDirectory() as folder:

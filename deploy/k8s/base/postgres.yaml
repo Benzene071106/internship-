@@ -16,7 +16,7 @@ spec:
       securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: postgres
-          image: postgres:17.12-trixie@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+          image: ops-postgres
           args: [-c, wal_keep_size=256MB]  # Lets the backup catch up after a short break.
           env:
             - {name: POSTGRES_USER, value: postgres}
@@ -82,7 +82,7 @@ spec:
               podAffinityTerm: {topologyKey: kubernetes.io/hostname, labelSelector: {matchLabels: {app: postgres}}}
       containers:
         - name: backup
-          image: postgres:17.12-trixie@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+          image: ops-postgres
           command: [/scripts/backup.sh]
           env:
             - {name: PGHOST, value: postgres}

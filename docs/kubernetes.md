@@ -25,7 +25,7 @@ python deploy/k8s/smoke.py --keep    # creates the cluster, tests it and leaves 
 
 For a real cluster:
 
-1. Build the two images named in [`deploy/k8s/Dockerfile`](../deploy/k8s/Dockerfile), push the second to your registry, and set `images:` in your own overlay.
+1. Build the two images named in [`deploy/k8s/Dockerfile`](../deploy/k8s/Dockerfile) and the one in [`Dockerfile.postgres`](../deploy/k8s/Dockerfile.postgres), push the last two to your registry, and set `images:` in your own overlay.
 2. Create the secrets. The base fails to start without them:
 
    ```bash

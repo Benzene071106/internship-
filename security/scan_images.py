@@ -1,12 +1,11 @@
-"""Scan our image, every third-party image in the Compose and Kubernetes files, and the deployment files with trivy. Needs Docker.
+"""Scan our images, every third-party image in the Compose files and the deployment files with trivy. Needs Docker.
 
-Usage: python security/scan_images.py IMAGE [--write-sbom]
-IMAGE is a local build of deploy/k8s/Dockerfile. Fails on a CRITICAL vulnerability that has a fix, on a HIGH or CRITICAL
+Usage: python security/scan_images.py IMAGE [MORE_IMAGES ...] [--write-sbom]
+IMAGE is a local build of deploy/k8s/Dockerfile. MORE_IMAGES are other local builds. Fails on a CRITICAL vulnerability that has a fix, on a HIGH or CRITICAL
 misconfiguration, and when the packages in IMAGE differ from security/sbom.cdx.json. --write-sbom updates that file.
 """
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 
@@ -21,10 +20,7 @@ CACHE = "ops-trivy-cache"
 
 def third_party_images():
     services = [service for path in COMPOSE for service in yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))["services"].values()]
-    images = {service["image"] for service in services if "image" in service}
-    for path in (ROOT / "deploy/k8s").rglob("*.yaml"):
-        images |= set(re.findall(r"image: (\S+@sha256:\w+)", path.read_text(encoding="utf-8")))
-    return sorted(images)
+    return sorted({service["image"] for service in services if "image" in service})
 
 
 def trivy(*arguments, **options):
@@ -45,11 +41,11 @@ def changes(old, new):
     return [f"- {name}" for name in sorted(before - after)] + [f"+ {name}" for name in sorted(after - before)]
 
 
-def main(image, write=False):
+def main(image, *more, write=False):
     failed = []
-    for name in [image, *third_party_images()]:
+    for name in [image, *more, *third_party_images()]:
         print(f"== {name}", flush=True)
-        if name != image:
+        if name not in (image, *more):
             subprocess.run(["docker", "pull", "--quiet", name], check=True)
         if trivy("image", "--scanners", "vuln", "--severity", "CRITICAL", "--ignore-unfixed", "--exit-code", "1",
                  "--ignorefile", "security/trivyignore.yaml", name).returncode:
@@ -70,6 +66,6 @@ def main(image, write=False):
 
 if __name__ == "__main__":
     names = [argument for argument in sys.argv[1:] if argument != "--write-sbom"]
-    if len(names) != 1:
+    if not names:
         sys.exit(__doc__)
-    sys.exit(main(names[0], "--write-sbom" in sys.argv[1:]))
+    sys.exit(main(*names, write="--write-sbom" in sys.argv[1:]))

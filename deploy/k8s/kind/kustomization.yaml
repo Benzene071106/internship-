@@ -10,3 +10,4 @@ configMapGenerator:
     files: [gateway.yaml]
 images:
   - {name: ops-preflight, newTag: dev}
+  - {name: ops-postgres, newTag: dev}

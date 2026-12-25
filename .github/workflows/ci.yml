@@ -176,11 +176,12 @@ jobs:
         run: |
           docker build -t ops-base monitoring/demo
           docker build -t ops-preflight:scan -f deploy/k8s/Dockerfile .
+          docker build -t ops-postgres:scan -f deploy/k8s/Dockerfile.postgres deploy/k8s/base
       - name: Scan all images and deployment files, and compare the packages with security/sbom.cdx.json
         run: |
           python3 -m venv "$RUNNER_TEMP/scan"
           "$RUNNER_TEMP/scan/bin/python" -m pip install -c requirements-ops.txt pyyaml
-          "$RUNNER_TEMP/scan/bin/python" security/scan_images.py ops-preflight:scan
+          "$RUNNER_TEMP/scan/bin/python" security/scan_images.py ops-preflight:scan ops-postgres:scan
       - name: Show that a planted bad image and a bad deployment file are caught
         run: '"$RUNNER_TEMP/scan/bin/python" security/drill.py images'
 
