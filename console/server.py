@@ -38,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from console.auth import ConsoleAuth
 from console.sso import CALLBACK
+from console.studio import add_routes
 from gateway.oidc import from_file
 
 AUTH_RELOAD_SECONDS = 5
@@ -352,6 +353,7 @@ def create_app(prom=None):
     app.router.add_get("/api/twin/curves", twin_curves, name="curves")
     app.router.add_get("/api/twin/whatif", twin_whatif, name="whatif")
     app.router.add_get("/api/twin/blame", twin_blame, name="blame")
+    add_routes(app, auth)
     app.router.add_static("/static", STATIC, name="static")
     app.router.add_get("/healthz", auth.health, name="healthz", allow_head=False)
     app.router.add_get("/login", sign_in, name="sign_in", allow_head=False)

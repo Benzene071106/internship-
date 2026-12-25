@@ -29,7 +29,8 @@ SSO_COOKIE = "__Host-console_sso"
 SESSION_SECONDS = 3600
 MAX_SESSIONS = 1024
 READ_METHODS = {"GET", "HEAD"}
-OPERATOR_ROUTES = {"whatif", "blame"}
+OPERATOR_ROUTES = {"whatif", "blame", "studio", "studio_compare", "studio_propose"}
+OPERATOR_WRITES = {"studio_propose"}  # Everything else that changes something needs an admin.
 TENANT_ROUTES = {"index", "static", "state", "curves", "whatif"}
 SSO_DONE = '<!doctype html><meta http-equiv="refresh" content="0;url=/"><title>Signed in</title><a href="/">Continue</a>'
 SSO_FAILED = {status: f'<!doctype html><title>Sign-in failed</title><p>{why}</p><a href="/login">Back to sign-in</a>' for status, why in
@@ -167,6 +168,12 @@ class ConsoleAuth:
             await self.reject("role")
         return Key(role, None if tenant == "-" else tenant, sha256(owner.encode()).digest(), name=person(claims))
 
+    def who(self, key, session):
+        """A name for the history of decisions: the person if known, else the key. None for a token that will never come back."""
+        if name := getattr(key, "name", None):
+            return name
+        return f"{key.actor} {key.digest.hex()[:8]}" if session or key.digest in self.keys else None
+
     async def health(self, request):
         return web.Response(body=b"console_up 1\n" + generate_latest(self.registry),
                             headers={"Content-Type": CONTENT_TYPE_LATEST, "Cache-Control": "no-store"})
@@ -265,8 +272,10 @@ class ConsoleAuth:
             await self.reject("missing")
         if key is None:
             await self.reject("invalid")
+        request["key"], request["session"], request["who"] = key, session, self.who(key, session)
 
-        if key.role != "admin" and (request.method != "GET"
+        operator_write = key.role == "operator" and request.method == "POST" and route in OPERATOR_WRITES
+        if key.role != "admin" and (request.method != "GET" and not operator_write
                                     or (key.role == "viewer" and route in OPERATOR_ROUTES)):
             await self.reject("role", key)
         if key.tenant is not None and route not in TENANT_ROUTES:

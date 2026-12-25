@@ -108,7 +108,7 @@ def test_cluster_image_takes_only_named_source_folders():
     # Everything else, such as an untracked key file in the checkout, stays out of the image.
     assert rules[0] == "*" and rules[-1] == "**/__pycache__"
     named = {rule[1:] for rule in rules[1:-1]}
-    assert named == {"audit", "b200", "configs", "console", "gateway", "scripts", "stress", "twin", "twinloop", "twinpipe"}
+    assert named == {"audit", "b200", "configs", "console", "enginesim", "gateway", "scripts", "stress", "twin", "twinloop", "twinpipe"}
     assert all((ROOT / name).is_dir() for name in named)
 
 

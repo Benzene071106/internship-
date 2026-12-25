@@ -1,16 +1,17 @@
 """CLI entry point for the advisory twin."""
-from argparse import ArgumentParser
 from sys import argv
 
 
-def main():
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("preflight",))
-    parser.parse_args(argv[1:2])
-    from twinloop.f2_preflight import main as preflight
+def main(args=None):
+    args = argv[1:] if args is None else args
+    if args[:1] == ["preflight"]:
+        from twinloop.f2_preflight import main as preflight
 
-    preflight(argv[2:])
+        return preflight(args[1:])
+    from twinloop.commands import main as commands
+
+    return commands(args)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

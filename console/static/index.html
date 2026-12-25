@@ -29,7 +29,7 @@ nav a.active{box-shadow:inset 2px 0 0 var(--violet)}
 .eyebrow{font:500 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--violet)}
 .eyebrow.muted{color:var(--muted)}
 .legend div{display:flex;align-items:center;gap:8px;font-size:12px;color:#b8b8c4;margin-top:6px}
-main{padding:22px 34px 80px;max-width:1280px}
+main{padding:22px 34px 80px;max-width:1280px;min-width:0}
 .strip{display:grid;grid-template-columns:repeat(7,1fr);border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
 .strip>div{padding:10px 14px;border-right:1px solid var(--line);min-width:0}
 .strip>div:last-child{border-right:0}
@@ -82,6 +82,9 @@ select{background:var(--panel2);color:var(--fg);border:1px solid var(--line2);bo
 .seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
 .seg button{background:transparent;color:#c9c9d4;border:0;padding:6px 11px;font:12px var(--mono);cursor:pointer}
 .seg button.on{background:var(--violet-soft);color:#fff}
+.btn{background:var(--panel2);color:var(--fg);border:1px solid var(--line2);border-radius:8px;padding:6px 12px;font:13px var(--sans);cursor:pointer}
+.btn.main{background:var(--violet-soft);border-color:rgba(139,124,246,.45)} .btn:disabled{opacity:.45;cursor:default}
+.in{background:var(--panel2);color:var(--fg);border:1px solid var(--line2);border-radius:8px;padding:5px 8px;font:12.5px var(--mono);width:100%;min-width:70px}
 .verdict{font:700 22px var(--mono);letter-spacing:.02em}
 .v-PASS{color:var(--green)} .v-RISKY{color:var(--red)} .v-BLOCK{color:var(--red)} .v-UNKNOWN{color:var(--amber)}
 .note{font-size:12.5px;color:var(--muted);margin-top:8px}
@@ -103,8 +106,9 @@ footer{color:var(--dim);font-size:12px;margin-top:50px}
     <a href="#fleet"><span>02</span>Fleet &amp; GPU</a>
     <a href="#serving"><span>03</span>Serving SLOs</a>
     <a href="#twin"><span>04</span>Causal twin</a>
-    <a href="#incidents"><span>05</span>Alerts &amp; incidents</a>
-    <a href="#tenants"><span>06</span>Tenants</a>
+    <a href="#studio"><span>05</span>Twin Studio</a>
+    <a href="#incidents"><span>06</span>Alerts &amp; incidents</a>
+    <a href="#tenants"><span>07</span>Tenants</a>
   </nav>
   <div class="box">
     <div class="eyebrow">— Data source</div>
@@ -192,8 +196,27 @@ footer{color:var(--dim);font-size:12px;margin-top:50px}
     </div>
   </section>
 
+  <section id="studio" hidden>
+    <div class="sh"><span class="num">05</span><h2>Digital Twin Studio</h2></div>
+    <p class="sub">What would another Gateway policy do to every team? Compare it with today's, propose it, and let someone else approve it. Simulated, not measured. Nothing here changes the Gateway.</p>
+    <div class="card"><div class="ch"><h3>Teams and policy</h3><span id="smodel"></span></div>
+      <div style="overflow-x:auto"><table id="steams"><thead><tr><th>Team</th><th>Prompt tokens</th><th>Answer tokens</th><th>Requests/s</th><th>First token target, s</th><th>Must be served, %</th><th>Limit today</th><th>Limit to try</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="controls" style="margin:12px 0 0">
+        <button class="btn" id="sadd">Add team</button>
+        <label class="note" style="margin:0">Fair queue, pending tokens <input class="in" id="squeue" type="number" min="1" placeholder="off" style="width:96px"></label>
+        <label class="note" style="margin:0">Name <input class="in" id="sname" maxlength="60" value="new policy" style="width:150px"></label>
+        <button class="btn main" id="scompare">Compare</button>
+        <button class="btn" id="spropose" disabled>Propose this change</button>
+      </div>
+      <div class="note" id="sstatus" role="status"></div></div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><div class="ch"><h3>Comparison</h3><span class="badge model"><span class="dot model"></span>simulated</span></div><div id="sresult" class="empty">Press Compare.</div></div>
+      <div class="card"><div class="ch"><h3>Changes</h3></div><div id="schanges" class="empty">No change has been proposed.</div></div>
+    </div>
+  </section>
+
   <section id="incidents">
-    <div class="sh"><span class="num">05</span><h2>Alerts &amp; incidents</h2></div>
+    <div class="sh"><span class="num">06</span><h2>Alerts &amp; incidents</h2></div>
     <p class="sub">Firing page/ticket alerts, predictive trend alerts, and the incident book.</p>
     <div class="grid g3">
       <div class="card"><div class="ch"><h3>Firing alerts</h3><span id="alertsbadge"></span></div><div class="list" id="alerts"></div></div>
@@ -203,7 +226,7 @@ footer{color:var(--dim);font-size:12px;margin-top:50px}
   </section>
 
   <section id="tenants">
-    <div class="sh"><span class="num">06</span><h2>Tenants</h2></div>
+    <div class="sh"><span class="num">07</span><h2>Tenants</h2></div>
     <p class="sub">Usage and policy rejections per tenant group (429 = cap or quota working, not an outage).</p>
     <div class="card"><div class="ch"><h3>Last hour</h3><span id="tenantbadge"></span></div><div id="tenanttable"></div></div>
   </section>
@@ -435,13 +458,128 @@ async function tick() {
   }
 }
 
+/* ---------------- studio ---------------- */
+const VERDICT = {"PASS (provisional)":"PASS", RISKY:"RISKY", BORDERLINE:"UNKNOWN", UNKNOWN:"UNKNOWN"};
+const COLUMNS = [["prompt","number",512],["output","number",128],["rate_per_s","number",2],["ttft_p95_s","number",3],["min_served","number",100]];
+let STUDIO = null, SHOWN_SCENARIO = null;
+
+function studioRow(name="", values={}) {
+  const row = document.createElement("tr");
+  row.innerHTML = `<td><input class="in" data-k="name" aria-label="Team" maxlength="60" value="${esc(name)}" style="min-width:150px"></td>`
+    + COLUMNS.map(([k,type,std]) => `<td><input class="in" data-k="${k}" aria-label="${k}" type="${type}" step="any" min="0" value="${esc(values[k] ?? std)}"></td>`).join("")
+    + `<td class="m" data-k="today"></td><td><input class="in" data-k="limit" aria-label="Limit to try" type="number" min="0" placeholder="none" value="${esc(values.limit ?? "")}"></td>
+      <td><button class="btn" aria-label="Remove team">✕</button></td>`;
+  row.querySelector("button").addEventListener("click", () => { row.remove(); studioEdited(); });
+  row.addEventListener("input", studioEdited);
+  $("steams").tBodies[0].append(row);
+  studioToday();
+}
+const cell = (row, key) => row.querySelector(`[data-k="${key}"]`);
+function studioToday() {
+  for (const row of $("steams").tBodies[0].rows) {
+    const limit = STUDIO?.today?.group_limits?.[cell(row, "name").value];
+    cell(row, "today").textContent = !STUDIO?.today ? "not connected" : limit ?? "none";
+  }
+}
+function studioEdited() { studioToday(); SHOWN_SCENARIO = null; $("spropose").disabled = true; }
+
+function studioScenario() {
+  const teams = {}, limits = {};
+  for (const row of $("steams").tBodies[0].rows) {
+    const name = cell(row, "name").value.trim(), number = k => cell(row, k).value === "" ? null : Number(cell(row, k).value);
+    if (!name || Object.hasOwn(teams, name)) throw new Error("Every team needs its own name");
+    teams[name] = {prompt: number("prompt"), output: number("output"), rate_per_s: number("rate_per_s"), ttft_p95_s: number("ttft_p95_s"), min_served: (number("min_served") ?? 0) / 100};
+    if (number("limit") != null) limits[name] = number("limit");
+  }
+  const queue = $("squeue").value, weights = STUDIO?.today?.fair_queue?.weights || {};
+  const others = Object.fromEntries(Object.entries(STUDIO?.today?.group_limits || {}).filter(([team]) => !Object.hasOwn(teams, team)));
+  return {teams, policies: {[$("sname").value.trim() || "new policy"]: {group_limits: {...others, ...limits},
+    fair_queue: queue === "" ? null : {max_pending_tokens: Number(queue), weights}}}};
+}
+
+function studioResult(found) {
+  const seconds = c => c.point == null ? "nothing served" : `${c.point.toFixed(2)} s <span style="color:var(--muted)">(${c.lower.toFixed(2)} to ${c.upper.toFixed(2)})</span>`;
+  $("sresult").className = "";
+  $("sresult").innerHTML = found.policies.map(r => `<div style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(r.policy.name)}</b><span class="v-${VERDICT[r.verdict]}" style="font:600 13px var(--mono)">${esc(r.verdict)}</span></div>
+    <div class="note" style="margin-top:2px">${esc(r.reason)}</div>
+    ${Object.keys(r.teams).length ? `<table><tr><th>Team</th><th>First token p95</th><th>Served</th></tr>${Object.entries(r.teams).map(([team,c]) => `<tr><td>${esc(team)}</td><td class="m">${seconds(c.ttft)}</td><td class="m">${Math.round(c.served.point*100)}%</td></tr>`).join("")}</table>` : ""}</div>`).join("");
+}
+
+function studioModel(m) {
+  const say = {OK:["ok",`model agrees with the server in ${Math.round((m.coverage||0)*100)}% of ${m.pairs} windows`], DRIFT:["bad","model has drifted: no answers"], NOT_ENOUGH_DATA:["off","confidence unknown: not compared with this server yet"]}[m.state];
+  $("smodel").innerHTML = `<span class="badge"><span class="dot ${say[0]}"></span>${esc(say[1])}</span>`;
+}
+
+function studioChanges(changes) {
+  if (!changes.length) return;
+  $("schanges").className = "";
+  $("schanges").replaceChildren(...changes.map(change => {
+    const box = document.createElement("div");
+    box.style.cssText = "border-bottom:1px solid var(--line);padding:10px 0";
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><b>${change.id}. ${esc(change.policy)}</b><span class="badge">${esc(change.state.replace("_"," "))}</span></div>
+      <div class="note" style="margin-top:2px">${esc(change.report.verdict)}: ${esc(change.report.reason)}</div>
+      ${change.steps.map(s => `<div class="note" style="margin-top:2px">${esc(s.action.replace("_"," ").toLowerCase())} by ${esc(s.by)}, ${esc(new Date(s.time*1000).toLocaleString())}${s.reason ? `: ${esc(s.reason)}` : ""}</div>`).join("")}`;
+    if (change.state === "PROPOSED") {
+      const row = document.createElement("div");
+      row.className = "controls"; row.style.margin = "8px 0 0";
+      row.innerHTML = `<input class="in" aria-label="Reason" placeholder="reason${change.report.verdict.startsWith("PASS") ? " (optional)" : " (needed to approve)"}" maxlength="1000" style="width:230px"><button class="btn main">Approve</button><button class="btn">Reject</button>`;
+      const [yes, no] = row.querySelectorAll("button");
+      for (const [button, approve] of [[yes, true], [no, false]]) button.addEventListener("click", () => studioSend("decide", {change: change.id, approve, reason: row.querySelector("input").value}));
+      box.append(row);
+    }
+    return box;
+  }));
+}
+
+async function studioSend(what, body) {
+  const response = await consoleRequest(`/api/studio/${what}`, {method: "POST", body: JSON.stringify(body)});
+  if (!response) return;
+  $("sstatus").textContent = response.ok ? (what === "propose" ? "Proposed. Someone else has to approve it." : "Recorded. An approved change is applied on the Gateway's host.")
+    : response.status === 403 ? "Only an admin may decide." : await response.text();
+  if (response.ok) { $("spropose").disabled = true; await loadStudio(); }
+}
+
+async function loadStudio() {
+  const response = await consoleRequest("/api/studio");
+  if (!response?.ok) return;
+  const first = !STUDIO;
+  STUDIO = await response.json();
+  if (STUDIO.csrf) csrfToken = STUDIO.csrf;
+  $("studio").hidden = false;
+  studioModel(STUDIO.model);
+  studioChanges(STUDIO.changes);
+  if (first) {
+    Object.entries(window.__slos || {}).slice(0, 2).forEach(([name, slo], i) => studioRow(name, {ttft_p95_s: slo, rate_per_s: i ? 12 : 2, prompt: i ? 1024 : 512, output: i ? 256 : 128, min_served: i ? 0 : 100, limit: i ? 40 : ""}));
+    $("squeue").value = STUDIO.today?.fair_queue?.max_pending_tokens ?? "";
+  }
+  studioToday();
+}
+
+$("sadd").addEventListener("click", () => { if ($("steams").tBodies[0].rows.length < 5) studioRow("", {}); studioEdited(); });
+for (const id of ["squeue", "sname"]) $(id).addEventListener("input", studioEdited);
+$("scompare").addEventListener("click", async () => {
+  $("scompare").disabled = true;
+  $("sstatus").textContent = "Simulating…";
+  try {
+    const scenario = studioScenario(), response = await consoleRequest("/api/studio/compare?" + new URLSearchParams({scenario: JSON.stringify(scenario)}));
+    if (!response) return;
+    if (!response.ok) { $("sstatus").textContent = await response.text(); return; }
+    studioResult(await response.json());
+    $("sstatus").textContent = STUDIO.can_propose ? "" : "Nothing can be proposed: the Console is not connected to the Gateway's settings.";
+    SHOWN_SCENARIO = scenario;
+    $("spropose").disabled = !STUDIO.can_propose;
+  } catch (error) { $("sstatus").textContent = error.message; }
+  finally { $("scompare").disabled = false; }
+});
+$("spropose").addEventListener("click", () => { if (SHOWN_SCENARIO) studioSend("propose", {...SHOWN_SCENARIO, policy: Object.keys(SHOWN_SCENARIO.policies)[0]}); });
+
 /* nav highlight */
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) document.querySelectorAll("nav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + e.target.id)); }), {rootMargin: "-40% 0px -55% 0px"});
 document.querySelectorAll("section").forEach(s => io.observe(s));
 $("wc").addEventListener("input", whatif);
 $("wgroup").addEventListener("change", whatif);
 tick().then(ready => {
-  if (ready) return initTwin();
+  if (ready) return Promise.all([initTwin(), loadStudio()]);
 }).catch(() => { $("console-auth-status").textContent = "Twin data unavailable"; });
 setInterval(tick, 15000);
 window.addEventListener("resize", () => { if (CURVES) drawCurve(); if (window.__live) render(window.__live); });
