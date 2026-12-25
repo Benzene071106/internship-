@@ -165,3 +165,12 @@ def test_our_own_server_may_take_a_little_more_memory_once(dgx):
     (home / "sweeps/holiday-one/result.json").unlink()
     (home / "one").write_text('echo 174146 > "$HOME/used"; sleep 1; echo 174762 > "$HOME/used"; sleep 1; echo "{}" > "$out/result.json"\n')
     assert "someone else came" in run()[1]
+
+
+def test_one_empty_answer_of_nvidia_smi_is_not_a_visitor(dgx):
+    home, run = dgx
+    smi = home / "bin/nvidia-smi"
+    smi.write_text(smi.read_text().replace("else cat", 'elif [[ -e $HOME/blink ]]; then rm "$HOME/blink"; else cat'))
+    (home / "one").write_text('touch "$HOME/blink"; sleep 1; echo "{}" > "$out/result.json"\n')
+    ran, out = run()
+    assert "someone else" not in out and "one: measured" in out and not (home / "blink").exists(), out

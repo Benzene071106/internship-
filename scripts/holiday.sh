@@ -31,7 +31,15 @@ gate() {  # Wait until main carries the approval, then run that version.
   fi
 }
 tries() { cat "$1" 2>/dev/null | grep -c "$(git rev-parse HEAD)"; }  # lines of this version, 0 without the file
-memory() { nvidia-smi -i 0 --query-gpu=memory.used --format=csv,noheader,nounits; }
+memory() {  # One empty answer of nvidia-smi is not a visitor, two in a row stop the test.
+  local used try
+  for try in 1 2; do
+    used=$(nvidia-smi -i 0 --query-gpu=memory.used --format=csv,noheader,nounits)
+    [[ -z $used ]] || break
+    sleep 0.5
+  done
+  echo "$used"
+}
 quiet() {  # Five minutes in a row, beside the known 15,324 MiB or on an empty GPU (docs/evidence/shared_gpu_amendment.md).
   local count=0 used busy
   while (( count < need )); do
