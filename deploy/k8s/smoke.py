@@ -276,7 +276,8 @@ def test_monitoring(keys):
     check("one of each still reports", wait_for(lambda: "alarm-again" in smoke_alarm(keys)[0][0]["groups"], 120))
     check("Prometheus sees what is missing", down()[0] == ["alertmanager-1.alertmanager-pods:9093", "prometheus-1.prometheus-pods:9090"])
     kubectl("scale", "statefulset/prometheus", "statefulset/alertmanager", "--replicas=2")
-    kubectl("rollout", "status", "statefulset/prometheus", "--timeout=120s")
+    for name in ("prometheus", "alertmanager"):
+        kubectl("rollout", "status", f"statefulset/{name}", "--timeout=120s")
 
 
 def test_failed_update(keys):
