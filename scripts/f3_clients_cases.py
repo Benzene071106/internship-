@@ -22,7 +22,7 @@ from twinloop import f3_clients, f3_incident, f3_loop  # noqa: E402
 from twinloop.f3_blame import interference  # noqa: E402
 from twinloop.f3_shared import named, shares  # noqa: E402
 
-TUNE, JUDGE = range(50_000, 50_300), range(60_000, 60_600)
+TUNE, JUDGE = range(50_000, 50_300), range(70_000, 70_600)  # 60000 to 60599 are used up: commit b16a782
 REPEATS = 3
 SICK = 4.0  # every tenth server takes this many times as long for each step, under a light load: nobody is to blame
 
@@ -84,10 +84,13 @@ def one(seed):
     def ttft(present, slower=1.0):
         return median(quantile([x.ttft for x in play(seed, sorted(present), repeat, slower)
                                 if x.request.tenant == VICTIM and x.request.arrival >= start] or [0.0], 0.95) for repeat in range(REPEATS))
-    healthy = ttft(TEAMS)
-    everyone, parts = healthy if sick == 1 else ttft(TEAMS, sick), None
+    seen = play(seed, TEAMS, slower=sick)  # the run whose log F3 reads. It says whether the incident was slow
+    victim = [x.ttft for x in seen if x.request.tenant == VICTIM and x.request.arrival >= start]
+    if not victim:
+        return None
+    everyone, parts = quantile(victim, 0.95), None
     if sick > 1:
-        if healthy > 1 or everyone <= TARGET_S:  # only incidents where the load alone would have been harmless
+        if ttft(TEAMS) > 1 or everyone <= TARGET_S:  # only incidents where the load alone would have been harmless
             return None
         truth = "NON_LOAD"
     elif everyone <= TARGET_S:
@@ -98,10 +101,7 @@ def one(seed):
         rises = interference(TEAMS, lambda s: {t: ttft(s) if t == VICTIM and VICTIM in s else 0.0 for t in s}, dict.fromkeys(TEAMS, TARGET_S))
         parts = {VICTIM: ttft({VICTIM}), **rises["rise_s"][VICTIM]}
         truth = f3_incident.decide(parts, VICTIM)
-    rows = [f3_loop.Timed(x.request.tenant, x.request.arrival, x.request.prompt, x.request.output, x.ttft, x.finish)
-            for x in play(seed, TEAMS, slower=sick)]
-    if not any(r.tenant == VICTIM and r.arrival >= start for r in rows):
-        return None
+    rows = [f3_loop.Timed(x.request.tenant, x.request.arrival, x.request.prompt, x.request.output, x.ttft, x.finish) for x in seen]
     known, targets = Engine(max_num_seqs=engine.max_num_seqs), dict.fromkeys(TEAMS, TARGET_S)  # F3 does not know the exact speed
     out = {"seed": seed, "window": start > 0, "truth": truth, "p95": round(everyone, 1), "kinds": [teams[t]["kind"] for t in TEAMS],
            "shares": {t: round(s, 2) for t, s in shares(parts).items()} if parts else {}}

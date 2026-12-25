@@ -33,4 +33,28 @@ Written on 25 December 2026, before the judge run. v6 (`twinloop/f3_clients.py`)
 
 Whether it also reaches the project's goal of 95% is reported separately. If a mark fails, v6 is dropped or gets a new plan and new seeds.
 
+### Result: FAIL on mark 5
+
+Run once at commit `b16a782`. MODELED.
+
+| | Cases | v5 right | v6 right |
+|---|---:|---:|---:|
+| Clear cause, whole incident in the log | 111 | 106 | 108 (97.3%) |
+| Clear cause, only the last 45 to 120 s judged | 226 | 208 | 217 (96.0%) |
+| Sick server | 20 | 19 | 19 (95.0%) |
+| Calm | 31 | 29 | 29 (93.5%, mark 95%) |
+
+v6 named a wrong team in 1 of 337 and answered UNSURE in 9. Marks 1 to 4 hold, mark 5 does not, so **the run counts as failed**.
+
+Both calm misses (seeds 60021 and 60397) have the same cause, in my test and not in v6. I called an incident calm if the median of three repetitions was under 3 s. F3 read the log of the first repetition, and in that one the victim really was over 3 s. No method that reads the log could answer OK.
+
+## Second judge run
+
+Written after the result above and before the second run. v6 is unchanged. Two things are new:
+
+- Whether an incident was slow is taken from the run whose log F3 reads. The cause still comes from three repetitions.
+- 600 new incidents, seeds 70000 to 70599, run once, with the same five marks.
+
+This is a second attempt, and it must be reported as one, together with the first.
+
 **What this cannot show.** The incidents come from the simulator that v6 replays with, and they were made by the same rules as the tuning incidents. v6 has not been tried on a real server. Because v6 fits the speed to the log, a server that is up to 20% slower than normal is not reported as sick.
