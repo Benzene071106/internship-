@@ -103,7 +103,7 @@ Everything here is **SIMULATED or scored on data that was seen while building**.
 | F4 v3 | **FAIL in all three blind tests** on new simulated traffic. Do not page anyone with it. [Result](f4_v3.md) | [J3](f4_j3_plan.md) |
 | Fair queueing between teams | Off by default. Helps a quiet team in the simulation. [Limits](fair_queue.md) | Not planned yet |
 | F4 v4 | Flags on arrival a request that will be late, seconds ahead. The Gateway setting is off by default. [Rule](f4_v4.md), [setting](f4_after_the_gpu_tests.md) | [J6](f4_v4.md) |
-| F4 v5 | v3 without the false alarm after a stall: 3 instead of 18 false warnings in 147 SIMULATED stalls, no earlier warnings. The late warning can learn real token counts, off by default. [Rule](f4_v5.md) | the runs of v3 and v4, [pass marks](f4_v5.md#pass-marks) |
+| F4 v5 | v3 without the false alarm after a stall, no earlier warnings. SIMULATED only. The late warning can learn real token counts, off by default. [Rule](f4_v5.md) | the runs of v3 and v4, [pass marks](f4_v5.md#pass-marks) |
 
 ## Limits
 
