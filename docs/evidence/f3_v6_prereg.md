@@ -70,4 +70,15 @@ Run once at commit `17c37ec`. MODELED.
 
 v6 named no wrong team and answered UNSURE in 5 of 316. Over both judge runs it is right in 636 of 653 incidents with a clear cause (97.4%), v5 in 600 (91.9%). So v6 reaches the 95% goal, in simulation.
 
+## On the DGX
+
+Written on 25 December 2026, before the second F3 test and the worst case ran. v6 needs no GPU time of its own: `scripts/f3_clients_dgx.py` reads the logs of both tests, once each, after their own scores are written. v6 stays as it is at commit `b16a782`. Nothing here changes the verdict of either test.
+
+| Log | v6 passes if | On the simulator |
+|---|---|---|
+| [Second F3 test](f3_second_prereg.md) | it is right in at least 95% of the cases with a clear cause, the mark of v4. Fewer than 20 clear cases: INCONCLUSIVE | right in all 23 or 24, on 5 invented servers up to 15% off |
+| [Worst case](worst_case_prereg.md) | it names `research` in event 2 and `evals` in event 5, for both ordinary teams, the mark of v4 and v5 | right in both |
+
+v5 does as well as v6 on both. No team in these tests has clients that pause, so a pass shows only that v6 does no harm there. The part that is new in v6 has no DGX test yet.
+
 **What this cannot show.** The incidents come from the simulator that v6 replays with, and they were made by the same rules as the tuning incidents. v6 has not been tried on a real server. Because v6 fits the speed to the log, a server that is up to 20% slower than normal is not reported as sick.
