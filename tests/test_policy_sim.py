@@ -1,8 +1,10 @@
+import heapq
 import math
 
 import pytest
 
 from enginesim import Engine, Request, simulate
+from gateway.rates import Rates
 from scripts.fair_queue_sim import dispatch as reference
 from twinloop.policy_sim import Policy, Team, compare, dispatch, evaluate
 
@@ -119,3 +121,56 @@ def test_a_wrong_scenario_is_refused(bad):
 def test_a_wrong_policy_is_refused(limits, queue):
     with pytest.raises(ValueError):
         Policy("bad", limits, queue)
+
+
+# --- clients that try again, and per-minute limits
+
+def client(**changes):
+    return Team(prompt=286, output=128, rate_per_s=1.0, **changes)
+
+
+def by_hand(rows, limit, teams, engine=SERVER):
+    """The rules of the Gateway one attempt after the other, on a server that is always free: service takes the same time."""
+    alone = simulate([Request(0.0, 286, 128)], engine)[0].finish
+    rates = Rates({n: t.tokens_per_minute for n, t in teams.items() if t.tokens_per_minute},
+                  {n: t.requests_per_minute for n, t in teams.items() if t.requests_per_minute}, 0.0)
+    attempts, busy, served = [(at, i, 0) for i, (at, *_) in enumerate(rows)], [], {}
+    while attempts:
+        now, i, tries = heapq.heappop(attempts)
+        busy = [end for end in busy if end > now]
+        wait = None if len(busy) >= limit else rates.admit("burst", 414, now)
+        if wait == 0:
+            busy.append(now + alone)
+            served[i] = now
+        elif tries < teams["burst"].retries:
+            heapq.heappush(attempts, (now + max(teams["burst"].retry_s, wait or 0), i, tries + 1))
+    return served
+
+
+@pytest.mark.parametrize("queue", [None, (10 ** 9, {})])
+@pytest.mark.parametrize("limit, changes", [
+    (1, {"retries": 3, "retry_s": 0.7}), (2, {"retries": 50, "retry_s": 1.3}), (100, {"requests_per_minute": 6}),
+    (100, {"tokens_per_minute": 2000, "retries": 5, "retry_s": 2.0}), (1, {"requests_per_minute": 8, "retries": 9, "retry_s": 0.9})])
+def test_who_gets_in_is_what_the_gateways_rules_say(limit, changes, queue):
+    """Few requests, so that the server is never the bottleneck and the expectation can be worked out one by one."""
+    rows = [(i * 1.7, 286, 128, "burst") for i in range(25)]
+    teams = {"burst": client(**changes)}
+    done = dispatch(rows, Policy("x", {"burst": limit}, queue), SERVER, teams)
+    expected = by_hand(rows, limit, teams)
+    assert {i for i, (_, r) in enumerate(done) if r} == set(expected)
+    assert all(r.first_token > expected[i] for i, (_, r) in enumerate(done) if r)
+    assert 0 < len(expected)
+
+
+def test_trying_again_gets_more_through_but_the_wait_counts_from_the_first_try():
+    policy, once, often = Policy(group_limits={"burst": 16}), {"burst": client()}, {"burst": client(retries=100, retry_s=1.0)}
+    first, again = (dispatch(QUIET + BURST, policy, SERVER, teams) for teams in (once, often))
+    share = lambda done: sum(1 for row, r in done if row[3] == "burst" and r)  # noqa: E731
+    wait = lambda done: max(r.first_token - row[0] for row, r in done if row[3] == "burst" and r)  # noqa: E731
+    assert share(again) > 2 * share(first) and wait(again) > 5 * wait(first)
+
+
+def test_the_studio_reads_retries_and_per_minute_limits():
+    teams = {"A": Team(prompt=512, output=128, rate_per_s=4.0, ttft_p95_s=5.0, requests_per_minute=60)}
+    found = evaluate(teams, Policy())["teams"]["A"]["served"]
+    assert found["point"] == pytest.approx(1.25 * 60 / 240, abs=0.03)  # a full minute at the start, then one per second
