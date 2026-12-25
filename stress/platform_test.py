@@ -210,7 +210,8 @@ async def load(_args):
 async def clients(_args):
     report, problems = {"crowds": []}, []
     async with platform() as (fleet, session):
-        await asyncio.sleep(2)
+        await crowds(fleet.ports, rate=0, seconds=0, count=100, answer_s=1)  # Opens the connections to the database.
+        await asyncio.sleep(20)
         base = [resources(process.pid) for process in fleet.processes]
         for count in CROWDS:
             await fleet.most(session)
@@ -224,8 +225,11 @@ async def clients(_args):
             print(json.dumps(step), flush=True)
             if step["failed"] or step["at_once"] < count or step["idle_after_s"] is None:
                 problems.append(f"{count} clients: {step['outcomes']}, {step['at_once']} at once, idle after {step['idle_after_s']} s")
+        await asyncio.sleep(20)  # Idle connections to vLLM are kept for 15 s.
         after = [resources(process.pid) for process in fleet.processes]
         report["open_files"] = {"before": [b["fds"] for b in base], "after": [a["fds"] for a in after]}
+        if any(a["fds"] > b["fds"] + 20 for a, b in zip(after, base)):
+            problems.append(f"files stay open: {report['open_files']}")
     return report, problems
 
 

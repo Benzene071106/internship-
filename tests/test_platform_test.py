@@ -1,7 +1,11 @@
 """The soak is only worth something if it notices books that are wrong."""
 import json
+import subprocess
+import sys
 
-from stress.platform_test import TENANT, TOKENS, Books
+import pytest
+
+from stress.platform_test import ROOT, TENANT, TOKENS, Books
 
 
 def row(trace, **changes):
@@ -31,3 +35,12 @@ def test_a_row_that_is_faster_than_its_client_is_no_error(tmp_path):
     books.saw("fast", 1, 50.0, "ok")
     books.compare(final=True)
     assert not books.wrong and not books.lost
+
+
+def test_the_gateway_raises_the_limit_of_open_files():
+    resource = pytest.importorskip("resource")
+    code = ("import resource; from gateway.__main__ import allow_many_files; "
+            "resource.setrlimit(resource.RLIMIT_NOFILE, (256, resource.getrlimit(resource.RLIMIT_NOFILE)[1])); "
+            "allow_many_files(); print(*resource.getrlimit(resource.RLIMIT_NOFILE))")
+    soft, hard = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    assert soft == hard == str(resource.getrlimit(resource.RLIMIT_NOFILE)[1])
