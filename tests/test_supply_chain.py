@@ -113,8 +113,13 @@ def test_cluster_image_takes_only_named_source_folders():
 
 
 def test_every_third_party_image_is_scanned():
-    assert scan.third_party_images() == sorted({service["image"] for path in COMPOSE for service in yaml.safe_load(
-        path.read_text(encoding="utf-8"))["services"].values() if "image" in service})
+    images = {service["image"] for path in COMPOSE for service in yaml.safe_load(
+        path.read_text(encoding="utf-8"))["services"].values() if "image" in service}
+    for path in (ROOT / "deploy/k8s/base").glob("*.yaml"):
+        for item in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+            pod = item.get("spec", {}).get("template", {}).get("spec", {})
+            images |= {container["image"] for container in pod.get("containers", []) if container["image"] != "ops-preflight"}
+    assert scan.third_party_images() == sorted(images) and any(image.startswith("postgres:") for image in images)
     assert DIGEST.match(scan.TRIVY)
 
 
