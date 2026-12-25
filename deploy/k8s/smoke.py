@@ -129,7 +129,7 @@ def deploy(keys):
     run("kubectl", "--context", f"kind-{CLUSTER}", "apply", "-f", "deploy/k8s/base/namespace.yaml")
     digests = {name: sha256(key.encode()).hexdigest() for name, key in keys.items()}
     with tempfile.TemporaryDirectory() as folder:
-        tenants, console, notifier = (Path(folder) / name for name in ("tenants.yaml", "keys", "notifier"))
+        tenants, console, notifier = (Path(folder) / name for name in ("tenants.yaml", "keys", "notifier-keys"))
         tenants.write_text(json.dumps({"tenants": [{"name": "smoke", "keys": [{"id": "k", "sha256": digests["tenant"]}]},
                                                    {"name": "capped", "keys": [{"id": "k", "sha256": digests["capped"]}]}]}))
         console.write_text(f"viewer - {digests['console']}\n")
