@@ -452,3 +452,147 @@ tests:
             exp_annotations: {summary: "The Gateway runs with a different configuration, SLO or policy file", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/incident_lifecycle.md}
       - {eval_time: 20m, alertname: ServingProcessRestarted, exp_alerts: []}
       - {eval_time: 20m, alertname: GatewayConfigurationChanged, exp_alerts: []}
+
+  # An upgrade renames a metric on one server. Two engines on the other are no problem, and a source that is down is ScrapeTargetDown's.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="vllm",instance="old"}'
+        values: '1x60'
+      - series: 'up{job="vllm",instance="new"}'
+        values: '1x60'
+      - series: 'vllm:num_requests_running{job="vllm",instance="old"}'
+        values: '1+1x60'
+      - series: 'vllm:num_requests_waiting{job="vllm",instance="old"}'
+        values: '1+1x60'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="old"}'
+        values: '1+1x60'
+      - series: 'vllm:num_requests_running{job="vllm",instance="new"}'
+        values: '1+1x60'
+      - series: 'vllm:num_requests_waiting{job="vllm",instance="new"}'
+        values: '1+1x60'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="new"}'
+        values: '1+1x60'
+      - series: 'vllm:kv_cache_usage_perc{job="vllm",instance="old",engine="0"}'
+        values: '0.1x60'
+      - series: 'vllm:kv_cache_usage_perc{job="vllm",instance="old",engine="1"}'
+        values: '0.1x60'
+      - series: 'vllm:cache_usage{job="vllm",instance="new"}'
+        values: '0.1x60'
+      - series: 'up{job="nvml",instance="n"}'
+        values: '0x60'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: TelemetrySignalMissing, exp_alerts: []}
+      - eval_time: 8m
+        alertname: TelemetrySignalMissing
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: vllm, instance: new}
+            exp_annotations: {summary: "vllm on new answers without a metric that alerts need: they cannot fire", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md}
+
+  # The GPU driver hangs at 5m. The host's exporter is fine, and so is its clock.
+  - interval: 15s
+    input_series:
+      - series: 'nvml_last_read_timestamp_seconds{job="nvml",instance="n"}'
+        values: '0+15x20 300x60'
+      - series: 'node_time_seconds{job="node",instance="h"}'
+        values: '0+15x80'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: TelemetryFrozen, exp_alerts: []}
+      - {eval_time: 7m, alertname: TelemetryFrozen, exp_alerts: []}
+      - eval_time: 9m
+        alertname: TelemetryFrozen
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: nvml, instance: n}
+            exp_annotations: {summary: "nvml on n answers with old numbers", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md}
+      - {eval_time: 9m, alertname: ClockWrong, exp_alerts: []}
+
+  # The Gateway moves to another vLLM at 5m, and Prometheus still reads the old ones.
+  - interval: 15s
+    input_series:
+      - series: 'gateway_upstream_chunks_total{job="gateway",group="A"}'
+        values: '0+30x80'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="a"}'
+        values: '0+30x20 600x60'
+      - series: 'vllm:generation_tokens_total{job="vllm",instance="b"}'
+        values: '5x80'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: TelemetryContradicts, exp_alerts: []}
+      - eval_time: 17m
+        alertname: TelemetryContradicts
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations: {summary: "The Gateway receives answers, but every vLLM that Prometheus reads says that it makes none", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md}
+
+  # A full cache is 1. After a change of unit it says 47.
+  - interval: 15s
+    input_series:
+      - series: 'vllm:kv_cache_usage_perc{job="vllm",instance="v"}'
+        values: '1x20 47x60'
+      - series: 'nvml_memory_used_bytes{job="nvml",instance="n"}'
+        values: '100x80'
+      - series: 'nvml_memory_total_bytes{job="nvml",instance="n"}'
+        values: '100x80'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: TelemetryImpossible, exp_alerts: []}
+      - eval_time: 9m
+        alertname: TelemetryImpossible
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: vllm, instance: v}
+            exp_annotations: {summary: "vllm on v reports a value that cannot be: 47", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md}
+
+  # Not a number.
+  - interval: 15s
+    input_series:
+      - series: 'vllm:kv_cache_usage_perc{job="vllm",instance="v"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: TelemetryImpossible
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: vllm, instance: v}
+            exp_annotations: {summary: "vllm on v reports a value that cannot be: NaN", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md}
+
+  # Three outages of 45 s. ScrapeTargetDown sees none of them. One long outage is not a gap.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="vllm",instance="v"}'
+        values: '1x8 0x2 1x8 0x2 1x8 0x2 1x60'
+      - series: 'up{job="node",instance="h"}'
+        values: '1x8 0x20 1x60'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: TelemetryGaps, exp_alerts: []}
+      - eval_time: 9m
+        alertname: TelemetryGaps
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: vllm, instance: v}
+            exp_annotations: {summary: "vllm on v keeps dropping out", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md}
+      - {eval_time: 9m, alertname: ScrapeTargetDown, exp_alerts: []}
+      - {eval_time: 30m, alertname: TelemetryGaps, exp_alerts: []}
+
+  # The clock jumps ahead at about 5m.
+  - interval: 15s
+    input_series:
+      - series: 'node_time_seconds{job="node",instance="h"}'
+        values: '0+15x20 420+15x60'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: ClockWrong, exp_alerts: []}
+      - eval_time: 12m
+        alertname: ClockWrong
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: node, instance: h}
+            exp_annotations: {summary: "The clock of h is 1m 45s away from the clock of Prometheus", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md}
+      - {eval_time: 12m, alertname: TelemetryFrozen, exp_alerts: []}
+
+  # A rule starts to fail at 5m.
+  - interval: 15s
+    input_series:
+      - series: 'prometheus_rule_evaluation_failures_total{job="prometheus",instance="p",rule_group="r"}'
+        values: '0x20 0+1x60'
+      - series: 'prometheus_notifications_dropped_total{job="prometheus",instance="p"}'
+        values: '0x80'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: MonitoringFailing, exp_alerts: []}
+      - eval_time: 12m
+        alertname: MonitoringFailing
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: prometheus, instance: p, rule_group: r}
+            exp_annotations: {summary: "prometheus on p fails at evaluating rules or passing on alerts", runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md}

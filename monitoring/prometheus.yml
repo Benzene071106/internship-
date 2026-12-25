@@ -16,6 +16,10 @@ scrape_configs:
     static_configs: [{targets: ['127.0.0.1:9410']}]
   - job_name: notifier  # python -m incidents.notify
     static_configs: [{targets: ['127.0.0.1:8010']}]
+  - job_name: prometheus  # Itself: MonitoringFailing needs it.
+    static_configs: [{targets: ['127.0.0.1:9090']}]
+  - job_name: alertmanager
+    static_configs: [{targets: ['127.0.0.1:9093']}]
   - job_name: nvml
     static_configs: [{targets: ['127.0.0.1:9400']}]
   - job_name: node

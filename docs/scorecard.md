@@ -48,6 +48,17 @@ I expect it to **fail**, from reading the rules:
 - The 4-minute generation will page falsely. `GatewayStalled` treats any request running for over 2 minutes with nothing else finishing as a hang.
 - Pages per fault will be too high, because each tenant opens its own incident for the same fault.
 
+## Wrong data: plan, written before its run
+
+Added on 25 December 2026 with the telemetry alerts. `--plan telemetry` runs two more stacks in which the monitoring data is wrong. The seven alerts were written by the same person at the same time, so this shows that they work in a real Prometheus and not that they find faults nobody thought of.
+
+| Stack | 1 | 2 | 3 |
+|---|---|---|---|
+| 1 | vLLM renames its cache metric (8 min) | the GPU exporter answers with old numbers | **vLLM hangs, and the metric that `VLLMStalled` needs is gone** (8 min) |
+| 2 | Prometheus reads a vLLM that does not serve (13 min) | the cache is reported in percent | the GPU exporter drops out for 45 s again and again (8 min) |
+
+The bold fault must page. The other five must open a ticket and page nobody. The server is fine in all five, so a page there is a false alarm. I expect all six to come out right. The original and the new events run again beside them, because the alerts are new there too: none of them may page.
+
 ## Run 1: result
 
 **FAIL.** 22 December 2026, commit `deabf56` with only the workflow file added, on a GitHub runner ([log](https://github.com/Benzene071106/internship-/actions/runs/51114966602), [data](scorecard_data/run1.json)). All 2,384 warm-up requests succeeded, so the run is valid. A first attempt had been cut off after 40 minutes when its machine restarted. It has no score, and nobody looked at the messages it had sent.

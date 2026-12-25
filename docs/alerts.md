@@ -45,6 +45,13 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 | `NotifierMessageUndelivered` | ticket | Chat, mail or Jira has not taken a message for 10 minutes | [Runbook](runbooks/NotifierUndelivered.md) |
 | `IncidentStoreFailing` | ticket | The notifier cannot write incidents or postmortems to disk | [Runbook](runbooks/IncidentStoreFailing.md) |
 | `ScrapeTargetDown` | ticket | A source of metrics has been silent for 5 minutes | [Runbook](runbooks/ScrapeTargetDown.md) |
+| `TelemetrySignalMissing` | ticket | A source answers, but a metric that alerts need is gone, for example after an upgrade | [Runbook](runbooks/TelemetryWrong.md) |
+| `TelemetryFrozen` | ticket | A source answers with old numbers | [Runbook](runbooks/TelemetryWrong.md) |
+| `TelemetryContradicts` | ticket | The Gateway receives answers that no vLLM claims to make | [Runbook](runbooks/TelemetryWrong.md) |
+| `TelemetryImpossible` | ticket | A value that cannot be, such as a cache that is 4700% full | [Runbook](runbooks/TelemetryWrong.md) |
+| `TelemetryGaps` | ticket | A source dropped out three times in 15 minutes | [Runbook](runbooks/TelemetryWrong.md) |
+| `ClockWrong` | ticket | A host's clock is more than 5 s away from the clock of Prometheus | [Runbook](runbooks/TelemetryWrong.md) |
+| `MonitoringFailing` | ticket | Prometheus or Alertmanager fails at a rule or at passing on an alert | [Runbook](runbooks/TelemetryWrong.md) |
 | `GatewayRequestLogFailing` | ticket | The Gateway cannot write its request log; requests are still served | [Runbook](runbooks/GatewayRequestLogFailing.md) |
 | `GatewayAuditDropping` | ticket | Audit records were lost | [Runbook](runbooks/GatewayAuditDropping.md) |
 | `GatewayAuditRotating` | ticket | The audit log rotated more than three times in a day | [Runbook](runbooks/GatewayAuditRotating.md) |

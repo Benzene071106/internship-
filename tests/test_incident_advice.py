@@ -1,5 +1,6 @@
 """What limit the twin proposes during an overload, on the measured B200 floods of 18 December 2026."""
 import json
+from time import time
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -78,8 +79,12 @@ def test_the_command_proposes_a_change_that_another_person_must_approve(tmp_path
     monkeypatch.setattr(commands, "ask", lambda args, body: asked.append((args.incident, body)))
     (tmp_path / "key").write_text("k", encoding="utf-8")
     history = ["--audit", str(tmp_path / "audit.sqlite")]
-    assert commands.main([*history, "advise", str(tmp_path / "log.jsonl"), "--gateway", str(gateway), "--slos", str(tmp_path / "slos.yaml"),
-                          "--by", "asha", "--incident", "abc", "--key-file", str(tmp_path / "key")]) == 0
+    command = [*history, "advise", str(tmp_path / "log.jsonl"), "--gateway", str(gateway), "--slos", str(tmp_path / "slos.yaml"),
+               "--by", "asha", "--incident", "abc", "--key-file", str(tmp_path / "key")]
+    assert commands.main(command) == 1 and not asked and "newest row is" in capsys.readouterr().err  # An old log is no basis.
+    late = time() - max(row["ts_start"] + (row["e2e_s"] or 0) for row in flood())
+    (tmp_path / "log.jsonl").write_text("\n".join(json.dumps({**row, "ts_start": row["ts_start"] + late}) for row in flood()), encoding="utf-8")
+    assert commands.main(command) == 0
     (incident, body), = asked
     assert incident == "abc" and body["name"] == "limit-tenant" and body["params"] == {"change": "1"} and "MODELED" in body["note"]
     book = Changes(SQLiteAuditStore(tmp_path / "audit.sqlite"), Mechanism.from_config(SERVING).mechanism_id, gateway)

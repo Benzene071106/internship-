@@ -216,6 +216,104 @@ groups:
           summary: "For 10 minutes chat, mail or Jira has not taken a message about an incident"
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/NotifierUndelivered.md
 
+  # Is the data itself right? A rule whose input is missing, frozen or nonsense stays silent, or fires for nothing.
+  - name: telemetry
+    rules:
+      - alert: TelemetrySignalMissing
+        # The source answers, but has lost a metric that alerts are built on. That happens when an upgrade renames one.
+        # A metric that a rule starts to use must be added here; a test compares the two.
+        expr: >
+          ((up{job="vllm"} == 1) unless on (job, instance) (count by (job, instance) (count by (job, instance, __name__) (
+            {job="vllm", __name__=~"vllm:kv_cache_usage_perc|vllm:num_requests_running|vllm:num_requests_waiting|vllm:generation_tokens_total"})) == 4))
+          or
+          ((up{job="node"} == 1) unless on (job, instance) (count by (job, instance) (count by (job, instance, __name__) (
+            {job="node", __name__=~"node_filesystem_avail_bytes|node_filesystem_size_bytes|node_memory_MemAvailable_bytes|node_memory_MemTotal_bytes|node_time_seconds"})) == 5))
+          or
+          ((up{job="nvml"} == 1) unless on (job, instance) nvml_gpu_readable)
+          or
+          ((up{job="gateway"} == 1) unless on (job, instance) gateway_config_info)
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} answers without a metric that alerts need: they cannot fire"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md
+
+      - alert: TelemetryFrozen
+        # The page still loads and its numbers no longer move. The NVML exporter answers from memory, so a hung driver looks like this.
+        expr: >
+          (time() - nvml_last_read_timestamp_seconds > 60)
+          or
+          (changes(node_time_seconds[5m]) == 0)
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} answers with old numbers"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md
+
+      - alert: TelemetryContradicts
+        # Two sources that must agree. Usually Prometheus reads another vLLM than the one that serves.
+        expr: >
+          (sum(rate(gateway_upstream_chunks_total[5m])) > 0)
+          and on ()
+          (sum(rate(vllm:generation_tokens_total[5m])) == 0)
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The Gateway receives answers, but every vLLM that Prometheus reads says that it makes none"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md
+
+      - alert: TelemetryImpossible
+        # x != x finds "not a number", which no other comparison does.
+        expr: >
+          (vllm:kv_cache_usage_perc > 1.001) or (vllm:kv_cache_usage_perc < 0) or (vllm:kv_cache_usage_perc != vllm:kv_cache_usage_perc)
+          or
+          (nvml_memory_used_bytes > on (job, instance) nvml_memory_total_bytes) or (nvml_gpu_utilization_percent > 100)
+          or
+          (node_memory_MemAvailable_bytes > on (job, instance) node_memory_MemTotal_bytes)
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} reports a value that cannot be: {{ $value }}"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md
+
+      - alert: TelemetryGaps
+        # Three outages in 15 minutes, each too short for ScrapeTargetDown. Rates and forecasts over a gap are wrong.
+        expr: changes(up[15m]) >= 6
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} keeps dropping out"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md
+
+      - alert: ClockWrong
+        # Logs and traces of this host cannot be put in order with the others, and the twin replays them by time.
+        expr: abs(node_time_seconds - timestamp(node_time_seconds)) > 5
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The clock of {{ $labels.instance }} is {{ $value | humanizeDuration }} away from the clock of Prometheus"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md
+
+      - alert: MonitoringFailing
+        # Prometheus cannot evaluate a rule or hand over an alert, or Alertmanager cannot deliver one.
+        expr: >
+          (increase(prometheus_rule_evaluation_failures_total[10m]) > 0)
+          or
+          (increase(prometheus_notifications_dropped_total[10m]) > 0)
+          or
+          (sum by (job, instance, integration) (increase(alertmanager_notifications_failed_total[10m])) > 0)
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.instance }} fails at evaluating rules or passing on alerts"
+          runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/TelemetryWrong.md
+
   # Not problems. The notifier writes them into the timelines of incidents, and dashboards mark them.
   - name: changes
     rules:

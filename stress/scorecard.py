@@ -61,7 +61,13 @@ NEW_LANES = (
     (Event("one-minute-burst", "none"), Event("hang-without-traffic", "page"), Event("one-replica-restarts-for-90-s", "none"),
      Event("uncorrectable-memory-error", "page")),
 )
-PLANS = {"original": LANES, "new": NEW_LANES}
+# The data is wrong and the server is fine, or both are wrong. See "Wrong data" in docs/scorecard.md.
+TELEMETRY_LANES = (
+    (Event("a-metric-is-renamed", "ticket", 480), Event("gpu-exporter-freezes", "ticket"),
+     Event("hang-while-a-metric-is-gone", "page", 480)),
+    (Event("another-vllm-is-read", "ticket", 780), Event("cache-in-percent", "ticket"), Event("source-drops-out-again-and-again", "ticket", 480)),
+)
+PLANS = {"original": LANES, "new": NEW_LANES, "telemetry": TELEMETRY_LANES}
 
 
 class Server:
@@ -90,6 +96,7 @@ class Replica:
         self.random = random.Random(seed)
         self.mode, self.kv, self.running, self.tokens = "ok", 0.3, 0, 0
         self.only = None  # The one tenant that the mode applies to.
+        self.report = lambda values: values  # What /metrics makes of the truth.
 
     def app(self):
         async def complete(request):
@@ -120,8 +127,9 @@ class Replica:
             return web.Response(text="ok")
 
         async def metrics(_):
-            return web.Response(text=f"vllm:num_requests_running {self.running}\nvllm:num_requests_waiting 0\n"
-                                     f"vllm:kv_cache_usage_perc {self.kv}\nvllm:generation_tokens_total {self.tokens}\n")
+            values = {"num_requests_running": self.running, "num_requests_waiting": 0, "kv_cache_usage_perc": self.kv,
+                      "generation_tokens_total": self.tokens}
+            return web.Response(text="".join(f"vllm:{name} {value}\n" for name, value in self.report(values).items()))
         app = web.Application()
         app.router.add_post("/v1/completions", complete)
         app.router.add_get("/health", health)
@@ -141,6 +149,8 @@ class Gpu:
         for kind in ("corrected", "uncorrected"):
             self.ecc.labels(kind)
         Gauge("nvml_gpu_readable", "x", registry=self.registry).set(1)
+        self.last_read = None  # None: now
+        Gauge("nvml_last_read_timestamp_seconds", "x", registry=self.registry).set_function(lambda: self.last_read or time())
 
     def app(self):
         async def metrics(_):
@@ -206,7 +216,9 @@ class Lane:
             "rule_files": [str((rules / "*.yml").resolve())],
             "alerting": {"alertmanagers": [{"static_configs": [{"targets": [f"127.0.0.1:{am}"]}]}]},
             "scrape_configs": [{"job_name": job, "static_configs": [{"targets": [server.address for server in servers]}]}
-                               for job, servers in jobs.items()]}), encoding="utf-8")
+                               for job, servers in jobs.items()]
+            + [{"job_name": "prometheus", "static_configs": [{"targets": [f"127.0.0.1:{prom_port}"]}]},
+               {"job_name": "alertmanager", "static_configs": [{"targets": [f"127.0.0.1:{am}"]}]}]}), encoding="utf-8")
         await process(stack, self.folder / "alertmanager.log", alertmanager, "--cluster.listen-address=",
                       f"--web.listen-address=127.0.0.1:{am}", f"--config.file={self.folder / 'alertmanager.yml'}",
                       f"--storage.path={self.folder / 'alertmanager'}")
@@ -327,11 +339,28 @@ class Lane:
             await self.exporter.stop()
         elif name == "tokens-come-slowly":
             modes("trickle")
+        elif name in ("a-metric-is-renamed", "hang-while-a-metric-is-gone"):
+            gone = "kv_cache_usage_perc" if name == "a-metric-is-renamed" else "num_requests_running"
+            for replica in self.replicas:
+                replica.report = lambda values: {("renamed" if key == gone else key): value for key, value in values.items()}
+            if name == "hang-while-a-metric-is-gone":
+                modes("hang")
+        elif name == "gpu-exporter-freezes":
+            self.gpu.last_read = time()
+        elif name == "another-vllm-is-read":
+            for replica in self.replicas:
+                replica.report = lambda values, tokens=replica.tokens: {**values, "num_requests_running": 0, "generation_tokens_total": tokens}
+        elif name == "cache-in-percent":
+            for replica in self.replicas:
+                replica.report = lambda values: {**values, "kv_cache_usage_perc": 100 * values["kv_cache_usage_perc"]}
+        elif name == "source-drops-out-again-and-again":
+            await flap([self.exporter], up=60, down=45)
         await asyncio.sleep(remaining())
         modes("ok")
         self.rate, self.patience = 1.0, 1.0
         for replica in self.replicas:
-            replica.kv = 0.3
+            replica.kv, replica.report = 0.3, lambda values: values
+        self.gpu.last_read = None
         for server in (self.gateway, self.exporter, *self.backends):
             if server.runner is None:
                 await server.start()

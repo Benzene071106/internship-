@@ -7,6 +7,7 @@ import getpass
 import json
 from pathlib import Path
 import sys
+from time import time
 import urllib.error
 import urllib.request
 
@@ -21,8 +22,9 @@ from twinloop.mechanism import Mechanism
 from twinloop.models import Models, refit
 from twinloop.policy_changes import Changes, read_settings
 from twinloop.policy_sim import Policy
-from twinloop.shadow import MIN_REQUESTS, WINDOW_S, read_served
+from twinloop.shadow import MIN_REQUESTS, WINDOW_S, answered
 from twinloop.studio import compare_policies, load_scenario, watch
+from twinloop.telemetry import doubts, read_log
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEWED = ROOT / "configs/serving_b200.json"
@@ -91,12 +93,13 @@ def do_change(args, store, models):
 
 def do_advise(args, store, models):
     """Propose a limit for the team that overloads the server and, with --incident, ask the notifier for an approval."""
-    from gateway.quota import load_rows
-
     changes = Changes(store, models.mechanism.mechanism_id, args.gateway)
     targets = {name: float(target["ttft_p95_s"]) for name, target in
                yaml.safe_load(args.slos.read_text(encoding="utf-8"))["targets"].items() if "ttft_p95_s" in target}
-    found = advise(models, args.live, load_rows(args.log)[0], changes.current(), targets, args.window)
+    rows, holes = read_log([args.log])
+    if doubt := doubts(rows, holes, args.window, time() if args.incident else None):
+        raise ValueError(f"no advice from this log: {doubt}")
+    found = advise(models, args.live, rows, changes.current(), targets, args.window)
     text, chosen = explain(found), found["chosen"]
     print(text)
     if not chosen:
@@ -122,8 +125,12 @@ def ask(args, body):
 
 
 def do_shadow(args, store, models):
-    status = watch(models, read_served(args.logs), args.by, args.out, live_config=args.live, window_s=args.window,
-                   min_requests=args.min_requests, policy=queue_of(args))
+    rows, holes = read_log(args.logs)
+    if holes:
+        print(f"the log is not complete in {len(holes)} places, the first at {holes[0].start:.0f} ({holes[0].why}). "
+              "The windows there are not judged.", file=sys.stderr)
+    status = watch(models, answered(rows), args.by, args.out, live_config=args.live, window_s=args.window,
+                   min_requests=args.min_requests, policy=queue_of(args), holes=holes)
     print(json.dumps(status, indent=2))
     return DRIFTED if status["state"] == "DRIFT" else 0
 
@@ -146,8 +153,9 @@ def do_model(args, store, models):
     elif args.action == "rollback":
         print(f"{models.roll_back(args.by, args.reason)} is in use again.")
     else:
-        found = refit(models, read_served(args.logs), load_drift_config(), args.by, window_s=args.window,
-                      min_requests=args.min_requests, policy=queue_of(args))
+        rows, holes = read_log(args.logs)
+        found = refit(models, answered(rows), load_drift_config(), args.by, window_s=args.window,
+                      min_requests=args.min_requests, policy=queue_of(args), holes=holes)
         print(f"Registered version {found['version']} : steps take {found['scale']:.2f} times as long. Median error on later traffic "
               f"{found['old']['median_ape']:.1%} before, {found['new']['median_ape']:.1%} after. "
               + ("It may be activated." if found["better"] else "Not better: it cannot be activated."))
