@@ -30,4 +30,4 @@ Set `vocab_size` from the model's `config.json`. Without it, large token ids are
 
 ## The real fix
 
-Upgrade vLLM once the GPU tests have ended. Then run the F1 calibration and the F2 check again, because speed and defaults change between versions.
+[Upgrade to vLLM 0.35.0](vllm_upgrade.md) once the GPU tests have ended. Then run the F1 calibration and the F2 check again, because speed and defaults change between versions.

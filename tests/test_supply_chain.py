@@ -2,9 +2,12 @@
 from datetime import date, timedelta
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +20,11 @@ DIGEST = re.compile(r"^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$")
 
 def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
+
+
+def pins(path):
+    found = re.findall(r"^([\w.-]+)==([^\s;]+)", read(path), re.M)
+    return {name.lower().replace("_", "-"): version for name, version in found}
 
 
 def test_every_action_is_pinned_to_a_commit():
@@ -68,9 +76,6 @@ def test_the_image_installs_only_hash_locked_wheels():
 
 
 def test_the_dgx_lock_has_every_ops_package_with_hashes():
-    def pins(path):
-        found = re.findall(r"^([\w.-]+)==([^\s;]+)", read(path), re.M)
-        return {name.lower().replace("_", "-"): version for name, version in found}
     lock, ops = pins("requirements-ops.lock"), pins("requirements-ops.txt")
     assert {name: lock.get(name) for name in ops} == ops and len(lock) > len(ops)
     blocks = read("requirements-ops.lock").replace("\\\n", " ").splitlines()[1:]
@@ -86,9 +91,6 @@ def test_nothing_here_opens_images_with_pillow():
 
 
 def test_the_image_runs_the_versions_the_dgx_runs():
-    def pins(path):
-        found = re.findall(r"^([\w.-]+)==([^\s;]+)", read(path), re.M)
-        return {name.lower().replace("_", "-"): version for name, version in found}
     image, ops = pins("monitoring/demo/requirements.txt"), pins("requirements-ops.txt")
     shared = image.keys() & ops.keys()
     assert {"aiohttp", "pyjwt", "cryptography", "numpy", "scipy", "pandas", "pydantic", "pyyaml"} <= shared
@@ -127,6 +129,29 @@ def test_bill_of_materials_is_stable_and_shows_changes():
     assert [item["name"] for item in old["components"]] == ["a", "b"] and old["components"][0]["licenses"]
     new = scan.bill_of_materials(report("2", "x"))
     assert scan.changes(old, old) == [] and scan.changes(old, new) == ["- pkg:pypi/b@1", "+ pkg:pypi/b@2"]
+
+
+def test_the_vllm_lock_has_the_new_server_and_everything_our_jobs_import():
+    lock = pins("requirements-vllm.lock")
+    assert lock["vllm"] == "0.35.0" and {"torch", "transformers", "pip", "zstandard", *pins("requirements-ops.txt")} <= lock.keys()
+    blocks = read("requirements-vllm.lock").replace("\\\n", " ").splitlines()[1:]
+    assert len(blocks) == len(lock) and all("--hash=sha256:" in line for line in blocks)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs bash")
+@pytest.mark.parametrize("waiting, exists, reason", [(True, False, "running or waiting"), (False, True, "exists already")])
+def test_the_vllm_upgrade_refuses_to_disturb_what_is_there(tmp_path, waiting, exists, reason):
+    for name, code in (("pgrep", 0 if waiting else 1), ("nvidia-smi", 0), ("python3", 0)):
+        (tmp_path / name).write_text(f'#!/bin/sh\necho "{name}" >> "{tmp_path}/calls"\nexit {code}\n', encoding="utf-8")
+        (tmp_path / name).chmod(0o755)
+    new = tmp_path / "new"
+    if exists:
+        new.mkdir()
+    done = subprocess.run(["bash", str(ROOT / "security/vllm_upgrade.sh"), str(new)], capture_output=True, text=True, timeout=30,
+                          env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"})
+    calls = (tmp_path / "calls").read_text(encoding="utf-8") if (tmp_path / "calls").exists() else ""
+    assert done.returncode == 1 and reason in done.stderr and "python3" not in calls
+    assert new.exists() == exists
 
 
 def test_checked_in_bill_of_materials_matches_the_lock():

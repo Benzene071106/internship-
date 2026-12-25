@@ -4,6 +4,7 @@
 #   source ~/venvs/ops/bin/activate
 #   nohup setsid bash security/dgx_check.sh ~/security-check > ~/security-check.log 2>&1 < /dev/null &
 set -uo pipefail
+export PIP_USER=0  # The DGX shell sets it to yes, and pip then refuses to install into a new environment.
 out=${1:?usage: dgx_check.sh OUTPUT_FOLDER}
 cd "$(dirname "$0")/.." || exit 1
 mkdir "$out" && out=$(cd "$out" && pwd) || exit 1
