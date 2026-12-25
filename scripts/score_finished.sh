@@ -57,6 +57,10 @@ out=$sweeps/holiday-f4-trouble
 if measured f4-trouble; then once "$out/score.json" save "$out/score.json" python3 -m forecast.trouble --score "$out"; fi
 out=$sweeps/holiday-f4-late-probe
 if measured f4-late-probe; then once "$out/score.json" save "$out/score.json" python3 -m scripts.late_probe --score "$out"; fi
+for name in fair-queue limits; do
+  out=$sweeps/holiday-$name
+  if measured "$name"; then once "$out/policy_check.json" python3 scripts/policy_limits_check.py score "$name" "$out"; fi
+done
 out=$sweeps/holiday-worst-case
 if measured worst-case; then
   once "$out/score.json" python3 -m stress.worst_case --score "$out"

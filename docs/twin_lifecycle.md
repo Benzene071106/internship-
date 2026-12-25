@@ -72,6 +72,8 @@ The simulation picked the better policy for the AIML team in 9 of 9 comparisons.
 
 A [second reading of the F3 tests](evidence/policy_mix_prereg.md) will compare the simulation with fresh B200 measurements of several teams. Its predictions and pass marks were published before those tests ran. Shadow mode will be checked on the log of the [worst-case test](evidence/shadow_worst_case_prereg.md).
 
+Limits between "shut out" and "no limit", and the fair queue, have [their own plan](evidence/policy_limits_prereg.md). Its rehearsal found that the fair queue alone may not protect a team when another one fills every slot of the server with long answers. A limit below the number of slots beside the queue closes that gap in the simulation.
+
 ## Limits
 
 - No mix of teams and no fair queue has been compared with a GPU in a test planned beforehand, so the best verdict is `PASS (provisional)`. The latency margins were calibrated on one team at a time.

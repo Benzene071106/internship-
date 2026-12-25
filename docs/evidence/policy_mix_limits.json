@@ -1,0 +1,17 @@
+{"kind": "MODELED", "run": "limits", "cells": [
+{"burst": "many chats", "setting": "none", "quiet_ttft_p95_s": 43.4673, "burst_ttft_p95_s": 43.6191, "served": 1.0, "all_done_s": 75.299},
+{"burst": "many chats", "setting": "16", "quiet_ttft_p95_s": 0.5709, "burst_ttft_p95_s": 0.7326, "served": 0.056, "all_done_s": 21.5711},
+{"burst": "many chats", "setting": "64", "quiet_ttft_p95_s": 2.1605, "burst_ttft_p95_s": 2.2697, "served": 0.128, "all_done_s": 23.2183},
+{"burst": "many chats", "setting": "128", "quiet_ttft_p95_s": 1.5428, "burst_ttft_p95_s": 1.9302, "served": 0.192, "all_done_s": 22.4881},
+{"burst": "many chats", "setting": "64 and queue", "quiet_ttft_p95_s": 2.1607, "burst_ttft_p95_s": 2.2693, "served": 0.128, "all_done_s": 22.9997},
+{"burst": "long prompts", "setting": "none", "quiet_ttft_p95_s": 27.2686, "burst_ttft_p95_s": 27.7688, "served": 1.0, "all_done_s": 53.2243},
+{"burst": "long prompts", "setting": "16", "quiet_ttft_p95_s": 2.0177, "burst_ttft_p95_s": 1.8581, "served": 0.32, "all_done_s": 22.3112},
+{"burst": "long prompts", "setting": "64", "quiet_ttft_p95_s": 5.036, "burst_ttft_p95_s": 5.2555, "served": 0.36, "all_done_s": 23.5101},
+{"burst": "long prompts", "setting": "128", "quiet_ttft_p95_s": 13.3865, "burst_ttft_p95_s": 13.2251, "served": 0.64, "all_done_s": 31.1607},
+{"burst": "long prompts", "setting": "64 and queue", "quiet_ttft_p95_s": 3.1042, "burst_ttft_p95_s": 18.433, "served": 0.32, "all_done_s": 28.206},
+{"burst": "long answers", "setting": "none", "quiet_ttft_p95_s": 61.7704, "burst_ttft_p95_s": 61.9933, "served": 1.0, "all_done_s": 103.9168},
+{"burst": "long answers", "setting": "16", "quiet_ttft_p95_s": 0.0557, "burst_ttft_p95_s": 0.059, "served": 0.04, "all_done_s": 21.5605},
+{"burst": "long answers", "setting": "64", "quiet_ttft_p95_s": 0.0852, "burst_ttft_p95_s": 0.1023, "served": 0.16, "all_done_s": 27.889},
+{"burst": "long answers", "setting": "128", "quiet_ttft_p95_s": 0.1148, "burst_ttft_p95_s": 0.1387, "served": 0.1688, "all_done_s": 28.614},
+{"burst": "long answers", "setting": "64 and queue", "quiet_ttft_p95_s": 0.0854, "burst_ttft_p95_s": 0.1008, "served": 0.16, "all_done_s": 27.8784}
+]}
