@@ -2,8 +2,8 @@
 
     python scripts/recheck_j6.py ~/sweeps/dgx-f3-coalitions-<the first run of 25 December>
 
-Rule, written on 25 December 2026 before anyone read a result: docs/evidence/f3_v4_prereg.md. Only the first of the three
-runs may count, whatever the others say. Prints no result of F3. The old manifest stays as manifest-rejected.json.
+Rule, written on 25 December 2026 before anyone read a result: docs/evidence/f3_v4_prereg.md. J6 is measured again, and that
+run counts. Only if it is not complete by 30 December, the first of the three rejected runs counts instead. Prints no result of F3. The old manifest stays as manifest-rejected.json.
 """
 import json
 from pathlib import Path
@@ -26,6 +26,9 @@ def recheck(folder):
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     if manifest["status"] != "failed":
         raise ValueError(f"the manifest says {manifest['status']}, not failed")
+    if any('"status": "completed"' in path.read_text(encoding="utf-8") for path in folder.parent.glob("dgx-f3-coalitions-*/manifest.json")
+           if (path.parent / "coalitions/f3_cases.jsonl").is_file()):
+        raise ValueError("another run of J6 is complete, and that one counts")
     if not first_run(folder):
         raise ValueError("this is not the first run of 25 December, and only that one may count")
     if memory_file_moved(folder / "gpu-memory.txt", own_growth=True) or memory_file_moved(folder / "gpu-memory-idle.txt"):

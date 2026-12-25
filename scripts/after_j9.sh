@@ -4,11 +4,26 @@
 # Run it from a clean clone of its own, with the ops venv active. It waits for our own jobs and for a quiet GPU, stops
 # nothing and scores nothing. A test that stopped or was disturbed is repeated, at most three starts in all; a test with a
 # valid result never is. To stop it: kill -TERM -- -PID, with the PID from the first line. That also stops our vLLM.
+#
+#   bash scripts/after_j9.sh [--out DIR] [--resume] j6 ...
+# From scripts/holiday.sh: only these tests, one start each, on the version that is checked out. A test that has a valid
+# result is not repeated. DIR/result.json says that all of them have one.
 set -uo pipefail
 
 {
+out= tests=() tries=(1 2 3)
+while (( $# )); do
+  case $1 in
+    --out) out=$(realpath -m "${2:?--out needs a folder}"); shift 2 ;;
+    --resume) shift ;;
+    *) tests+=("$1"); shift ;;
+  esac
+done
 cd "$(dirname "$0")/.."
 sweeps=$HOME/sweeps j4=${MODEL:-Qwen/Qwen3-30B-A3B-FP8} need=${QUIET_SAMPLES:-30} deadline=$((SECONDS + ${WAIT_HOURS:-120} * 3600))
+if (( ${#tests[@]} )); then
+  tries=(1) deadline=$((SECONDS + 900))  # holiday.sh has waited already, and it plans for one start.
+else tests=(align j6 j3 prefix scorecard-gpu model); fi
 unset MODEL FORCE DRY_RUN FUNCTIONAL
 say() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 quiet() {  # Five minutes in a row, beside the known 15,324 MiB or on an empty GPU (docs/evidence/shared_gpu_amendment.md).
@@ -54,25 +69,26 @@ start() {
 say "PID $$"
 command -v vllm >/dev/null || { say "STOP: vllm is not on PATH; run: source ~/venvs/ops/bin/activate"; exit 1; }
 ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)"
-summary=()
-for test in align j6 j3 prefix scorecard-gpu model; do
+summary=() missing=0
+for test in "${tests[@]}"; do
   if [[ $test == model ]] && ! compgen -G "${HF_HOME:-$HOME/hf}/hub/models--${j4/\//--}/snapshots/*/config.json" >/dev/null; then
-    summary+=("model: skipped, the weights of $j4 are not here"); continue
+    summary+=("model: skipped, the weights of $j4 are not here") missing=1; continue
   fi
-  for try in 1 2 3; do
+  for try in "${tries[@]}"; do
     if valid "$test"; then break; fi
     say "$test: waiting for a quiet GPU"
     quiet || { say "$test: gave up waiting"; break; }
     for folder in "$sweeps/$test"-*/; do  # Left from a start without a valid result. The new one needs the name.
       if [[ -d $folder ]]; then mv "$folder" "$sweeps/stopped-$(date +%m%d-%H%M%S)-$try-$(basename "$folder")"; fi
     done
-    git pull -q --ff-only || say "git pull failed, going on with $(git rev-parse --short=7 HEAD)"
+    (( ${#tries[@]} == 1 )) || git pull -q --ff-only || say "git pull failed, going on with $(git rev-parse --short=7 HEAD)"
     say "$test: start $try"
     start "$test" || say "$test: ended with exit code $?"
   done
-  if valid "$test"; then summary+=("$test: has a result"); else summary+=("$test: NO valid result"); fi
+  if valid "$test"; then summary+=("$test: has a result"); else summary+=("$test: NO valid result") missing=1; fi
 done
 say "done; nothing was scored"
 printf '  %s\n' "${summary[@]}"
-exit
+if [[ -n $out ]]; then (( ! missing )) && echo '{"scored": false}' > "$out/result.json"; exit; fi
+exit 0
 }

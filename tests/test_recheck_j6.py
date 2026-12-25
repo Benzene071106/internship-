@@ -28,6 +28,12 @@ def test_the_first_run_is_accepted_once_and_keeps_its_old_manifest(runs):
         recheck_j6.recheck(runs[0])
 
 
+def test_a_complete_repeat_goes_first(runs):
+    (runs[1] / "manifest.json").write_text('{"status": "completed"}')
+    with pytest.raises(ValueError, match="that one counts"):
+        recheck_j6.recheck(runs[0])
+
+
 @pytest.mark.parametrize(("which", "file", "text", "why"), [
     (1, "coalitions.log", "fine", "not the first run"),
     (0, "gpu-memory.txt", "172920\n180000\n", "someone else"),
