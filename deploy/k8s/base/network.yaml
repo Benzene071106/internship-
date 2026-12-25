@@ -1,6 +1,7 @@
 # Closed by default. Each policy below opens one path. They need a network plugin that enforces NetworkPolicy.
 # Label the namespace of your HTTPS ingress:  kubectl label namespace <name> ops-preflight/clients=true
-# Not opened, because the base does not use them: an identity provider (OIDC), a trace collector and model downloads.
+# Not opened, because the base does not use them: an identity provider (OIDC), a trace collector, model downloads and
+# the services that the notifier sends messages to.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -56,7 +57,7 @@ spec:
   podSelector: {matchLabels: {app: postgres}}
   policyTypes: [Ingress]
   ingress:
-    - from: [{podSelector: {matchLabels: {app: gateway}}}, {podSelector: {matchLabels: {app: backup}}}]
+    - from: [{podSelector: {matchLabels: {app: gateway}}}, {podSelector: {matchLabels: {app: notifier}}}, {podSelector: {matchLabels: {app: backup}}}]
       ports: [{port: 5432}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -66,6 +67,20 @@ metadata:
 spec:
   podSelector: {matchLabels: {app: backup}}
   policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: postgres}}}]
+      ports: [{port: 5432}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: notifier
+spec:
+  podSelector: {matchLabels: {app: notifier}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: alertmanager}}}, {podSelector: {matchLabels: {app: prometheus}}}]
+      ports: [{port: 8010}]
   egress:
     - to: [{podSelector: {matchLabels: {app: postgres}}}]
       ports: [{port: 5432}]

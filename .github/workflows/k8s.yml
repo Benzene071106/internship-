@@ -2,7 +2,7 @@ name: Kubernetes smoke test
 
 on:
   pull_request:
-    paths: ['deploy/k8s/**', 'gateway/**', 'console/**', 'audit/**', 'monitoring/demo/Dockerfile', '.github/workflows/k8s.yml']
+    paths: ['deploy/k8s/**', 'gateway/**', 'console/**', 'audit/**', 'incidents/**', 'monitoring/demo/Dockerfile', '.github/workflows/k8s.yml']
   workflow_dispatch:
 
 permissions:

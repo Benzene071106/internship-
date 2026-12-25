@@ -1,0 +1,73 @@
+# Two notifiers, on two nodes if there are two. One sends messages. The other answers 503 and waits to take over.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: notifier
+spec:
+  replicas: 2
+  serviceName: notifier
+  podManagementPolicy: Parallel
+  selector: {matchLabels: {app: notifier}}
+  template:
+    metadata:
+      labels: {app: notifier}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {app: notifier}}}
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: notifier
+          image: ops-preflight
+          command: [python, -u, -m, incidents.notify, --config, /etc/notifier/notifier.yaml, --host, 0.0.0.0]
+          env:
+            - {name: OPS_AUDIT_LOG, value: /var/lib/notifier/audit.jsonl}
+            - {name: OPS_DATABASE_URL_FILE, value: /run/database/notifier-url}
+          ports: [{name: http, containerPort: 8010}]
+          # The one that waits is ready too, or an update would never end. Alertmanager repeats what it answers with 503.
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: config, mountPath: /etc/notifier, readOnly: true}
+            - {name: keys, mountPath: /run/notifier-keys, readOnly: true}
+            - {name: database, mountPath: /run/database, readOnly: true}
+            - {name: state, mountPath: /var/lib/notifier}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: notifier-config}
+        - name: keys
+          secret: {secretName: notifier-keys}
+        - name: database
+          secret: {secretName: database, items: [{key: notifier-url, path: notifier-url}]}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+  volumeClaimTemplates:
+    - metadata: {name: state}  # The postmortems and messages of each notifier's own turns. Incidents are in PostgreSQL.
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: notifier
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app: notifier}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifier
+spec:
+  selector: {app: notifier}
+  ports: [{name: http, port: 8010, targetPort: http}]

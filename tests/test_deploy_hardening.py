@@ -17,6 +17,7 @@ import yaml
 
 import console.server
 from gateway.app import create_app, load_config
+from incidents.notify import load_config as load_notifier_config, make_notifier
 from test_gateway import mock_app, serve
 from test_gateway_auth import entry, post
 
@@ -276,10 +277,10 @@ def test_kubernetes_manifests_match_the_code(tmp_path):
     config = yaml.safe_load((base / "gateway.config.yaml").read_text(encoding="utf-8"))
     demo = yaml.safe_load((ROOT / "configs/gateway.yaml").read_text(encoding="utf-8"))
     assert config["buckets"] == demo["buckets"] and config["port"] == demo["port"]
-    documents = [item for name in ("base/gateway", "base/postgres", "base/console", "kind/mock-vllm")
+    documents = [item for name in ("base/gateway", "base/postgres", "base/notifier", "base/console", "kind/mock-vllm")
                  for item in yaml.safe_load_all((ROOT / f"deploy/k8s/{name}.yaml").read_text(encoding="utf-8"))]
     workloads = {item["metadata"]["name"]: item["spec"] for item in documents if item["kind"] in {"Deployment", "StatefulSet"}}
-    assert set(workloads) == {"gateway", "postgres", "backup", "console", "vllm"}
+    assert set(workloads) == {"gateway", "postgres", "backup", "notifier", "console", "vllm"}
     assert workloads["postgres"]["replicas"] == workloads["backup"]["replicas"] == 1
     assert len(config["upstream_urls"]) == workloads["vllm"]["replicas"]
     for spec in workloads.values():
@@ -299,6 +300,20 @@ def test_kubernetes_manifests_match_the_code(tmp_path):
     assert gateway.app.load_config(tmp_path / "gateway.yaml").upstream_urls == tuple(config["upstream_urls"])
 
 
+def test_kubernetes_notifier_configuration_matches_its_pod(tmp_path, monkeypatch):
+    pytest.importorskip("asyncpg")
+    base = ROOT / "deploy/k8s/base"
+    spec = next(yaml.safe_load_all((base / "notifier.yaml").read_text(encoding="utf-8")))["spec"]
+    mounts = {mount["name"]: mount["mountPath"] for mount in spec["template"]["spec"]["containers"][0]["volumeMounts"]}
+    config = load_notifier_config(base / "notifier.config.yaml")
+    assert spec["replicas"] == 2 and config["shared_state"] is True
+    assert config["keys_file"].startswith(mounts["keys"] + "/")
+    for path in (config["postmortems"], config["channels"][0]["path"]):
+        assert path.startswith(mounts["state"] + "/")
+    monkeypatch.setenv("OPS_DATABASE_URL", "postgresql://notifier@postgres/notifier")
+    make_notifier(config)
+
+
 def test_kubernetes_network_is_closed_unless_a_policy_opens_it():
     policies = {item["metadata"]["name"]: item["spec"] for item in
                 yaml.safe_load_all((ROOT / "deploy/k8s/base/network.yaml").read_text(encoding="utf-8"))}
@@ -312,7 +327,9 @@ def test_kubernetes_network_is_closed_unless_a_policy_opens_it():
     assert peers("vllm", "ingress") == [(app("gateway"), [8000]), (app("prometheus"), [8000])]
     assert peers("gateway", "ingress") == [(clients, [8001]), (app("prometheus"), [8001])]
     assert peers("gateway", "egress") == [(app("vllm"), [8000]), (app("postgres"), [5432])]
-    assert peers("postgres", "ingress") == [(app("gateway"), [5432]), (app("backup"), [5432])]
+    assert peers("postgres", "ingress") == [(app("gateway"), [5432]), (app("notifier"), [5432]), (app("backup"), [5432])]
+    assert peers("notifier", "ingress") == [(app("alertmanager"), [8010]), (app("prometheus"), [8010])]
+    assert peers("notifier", "egress") == [(app("postgres"), [5432])]
     assert peers("backup", "egress") == [(app("postgres"), [5432])] and peers("backup", "ingress") == []
     assert peers("console", "ingress") == [(clients, [13001])]
     assert peers("console", "egress") == [(app("prometheus"), [9090])]
