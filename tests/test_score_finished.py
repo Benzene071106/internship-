@@ -25,6 +25,10 @@ if "--out" in args:
     sys.exit(0)
 elif "--json-out" in args:
     pathlib.Path(args[args.index("--json-out") + 1]).write_text(text)
+elif "policy_limits_check" in args[0]:
+    (pathlib.Path(args[-1]) / "policy_check.json").write_text(text)
+elif "shadow_worst_case" in args[0]:
+    (pathlib.Path(args[-1]) / "shadow.json").write_text(text)
 elif "gpu_alone" in args[0]:
     sys.exit(0)
 elif "--score" in args and not {"forecast.trouble", "scripts.late_probe"} & set(args):
@@ -80,18 +84,21 @@ def test_every_finished_test_is_scored_once_and_a_fail_stands(home):
     put(home, "holiday-f4-late-probe/result.json", {"complete": True})
     put(home, "holiday-worst-case/result.json", {"folder": "run-1"})
     put(home, "holiday-fair-queue/result.json", {"verdict": "PASS"})
+    put(home, "holiday-limits/result.json", {"verdict": "MEASURED"})
     text, calls = score(home)
     order = [next(i for i, call in enumerate(calls) if part in call) for part in
              ("clean_cells --out sweeps/cells-j9 sweeps/j9-a sweeps/fill-j9-b", "f2_rate_score.py sweeps/cells-j9", "f1_new_shapes_score.py sweeps/cells-j9",
               "clean_cells --out sweeps/cells-j11 sweeps/j11-a", "j11_f2_score.py sweeps/cells-j11", "f1_new_shapes_score.py sweeps/cells-j11",
-              "f3_cases.py score", "f3_shared_cases.py score", "forecast.burst j6", "gpu_alone.py", "forecast.j3 score",
-              "f3_second.py --score", "forecast.trouble --score", "scripts.late_probe --score",
-              "stress.worst_case --score", "forecast.worst_case sweeps/holiday-worst-case/run-1")]
-    assert order == list(range(16))
+              "f3_cases.py score", "f3_shared_cases.py score", "forecast.burst j6", "policy_mix_check.py score j6", "gpu_alone.py", "forecast.j3 score",
+              "f3_second.py --score", "policy_mix_check.py score f3-second", "forecast.trouble --score", "scripts.late_probe --score",
+              "policy_limits_check.py score fair-queue sweeps/holiday-fair-queue", "policy_limits_check.py score limits sweeps/holiday-limits",
+              "stress.worst_case --score", "forecast.worst_case sweeps/holiday-worst-case/run-1",
+              "shadow_worst_case.py --score sweeps/holiday-worst-case")]
+    assert order == list(range(21))
     assert "f3_v4_verdict.json: verdict FAIL" in text and "holiday-fair-queue/result.json: verdict PASS" in text
     text, calls = score(home)
     assert [call for call in calls if "gpu_alone" not in call] == []
-    assert text.count("scored before") == 13
+    assert text.count("scored before") == 18
 
 
 def test_a_scorer_that_refuses_leaves_its_test_open(home):
@@ -100,5 +107,5 @@ def test_a_scorer_that_refuses_leaves_its_test_open(home):
     put(home, "j9-broken/f1_grid_manifest.json", {"kv_cache_tokens": 1})
     for _ in range(2):
         text, calls = score(home)
-        assert len(calls) == 4 and text.count("NOT SCORED") == 3 and "j9: not complete yet" in text
+        assert len(calls) == 5 and text.count("NOT SCORED") == 4 and "j9: not complete yet" in text
     assert not list(home.glob("f*_*.json"))

@@ -41,6 +41,7 @@ if [[ -n $j6 ]]; then  # F3 first: the plan for several teams at once is scored 
   once ~/f3_v4_verdict.json python3 scripts/f3_cases.py score "$j6" --json-out ~/f3_v4_verdict.json
   once ~/f3_shared_j6.json save ~/f3_shared_j6.json python3 scripts/f3_shared_cases.py score "$j6"
   once ~/f4_v4_j6.json save ~/f4_v4_j6.json python3 -m forecast.burst j6 "$j6"
+  once ~/policy_mix_j6.json python3 scripts/policy_mix_check.py score j6 "$j6" --f3-verdict ~/f3_v4_verdict.json --json-out ~/policy_mix_j6.json
 else echo "j6: no completed run yet"; fi
 
 j3=
@@ -52,16 +53,24 @@ else echo "j3: no valid run yet"; fi
 
 measured() { [[ -s $sweeps/holiday-$1/result.json ]] || { echo "$1: not run yet"; return 1; }; }
 out=$sweeps/holiday-f3-second
-if measured f3-second; then once "$out/verdict.json" python3 scripts/f3_second.py --score "$out"; fi
+if measured f3-second; then
+  once "$out/verdict.json" python3 scripts/f3_second.py --score "$out"
+  once "$out/policy_mix.json" python3 scripts/policy_mix_check.py score f3-second "$out/trials.jsonl" --f3-verdict "$out/verdict.json" --json-out "$out/policy_mix.json"
+fi
 out=$sweeps/holiday-f4-trouble
 if measured f4-trouble; then once "$out/score.json" save "$out/score.json" python3 -m forecast.trouble --score "$out"; fi
 out=$sweeps/holiday-f4-late-probe
 if measured f4-late-probe; then once "$out/score.json" save "$out/score.json" python3 -m scripts.late_probe --score "$out"; fi
+for name in fair-queue limits; do
+  out=$sweeps/holiday-$name
+  if measured "$name"; then once "$out/policy_check.json" python3 scripts/policy_limits_check.py score "$name" "$out"; fi
+done
 out=$sweeps/holiday-worst-case
 if measured worst-case; then
   once "$out/score.json" python3 -m stress.worst_case --score "$out"
   run=$out/$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["folder"])' "$out/result.json")
   once "$out/score_f4.json" save "$out/score_f4.json" python3 -m forecast.worst_case "$run"
+  once "$out/shadow.json" python3 scripts/shadow_worst_case.py --score "$out"
 fi
 
 echo; echo "All verdicts, also of the tests that score themselves:"
@@ -71,7 +80,7 @@ from pathlib import Path
 import sys
 
 home = Path(sys.argv[1])
-files = [f for p in ("f[1-4]_*.json", "j11_*.json", "sweeps/align-*/align_probe.json", "sweeps/prefix-*/result.json", "sweeps/model-*/result.json",
+files = [f for p in ("f[1-4]_*.json", "policy_mix_j6.json", "j11_*.json", "sweeps/align-*/align_probe.json", "sweeps/prefix-*/result.json", "sweeps/model-*/result.json",
                      "sweeps/scorecard-gpu-*/gpu.json", "sweeps/holiday-*/*.json", "sweeps/holiday-worst-case/run-*/attack/result.json")
          for f in sorted(home.glob(p))]
 for file in files:
