@@ -22,7 +22,40 @@ A step of `load` counts as carried if under 1% of the requests fail and the firs
 
 ## Results
 
-The runs are going on. The marks were written after a 90-second trial of the soak, which passed.
+25 December 2026, a cloud container with 4 CPUs. The marks were written after a 90-second trial of the soak, which passed.
+
+### Load: PASS
+
+First token at p95. No request failed at any step. Data: [`platform_load.json`](evidence/platform_load.json).
+
+| Requests per second | Straight to the mock | One Gateway | Two Gateways |
+|---:|---:|---:|---:|
+| 100 | 1 ms | 5 ms | 5 ms |
+| 200 | 1 ms | 9 ms | 5 ms |
+| 400 | 1 ms | 30 ms | 10 ms |
+| 600 | 1 ms | 574 ms | 26 ms |
+| 800 | 1 ms | 1051 ms | 132 ms |
+
+- **One Gateway carries 600 requests per second here, but 400 with ease.** At 600 the first token already takes 0.6 s, and at 800 it misses the mark of 1 s.
+- **Two carry at least 800**, the highest step. At 600 they are 22 times faster than one.
+- Clients, mock servers and database use the same 4 CPUs, so a Gateway with a machine of its own can do more. For comparison: the largest [flood measured on the B200](evidence/dgx_fairness_distinct.md) offered 360 requests per second.
+
+### Clients: PASS, after a repair
+
+Data: [`platform_clients.json`](evidence/platform_clients.json).
+
+| Clients at once | Whole answers | First token, p95 | Memory per client, both Gateways |
+|---:|---:|---:|---:|
+| 500 | 500 | 5 ms | 27 KiB |
+| 1,000 | 1,000 | 15 ms | 30 KiB |
+| 2,000 | 2,000 | 237 ms | 32 KiB |
+| 4,000 | 4,000 | 544 ms | 33 KiB |
+
+**What it found.** Every request holds two sockets in the Gateway, and many Linux shells allow a process 1,024 open files. With that limit 516 of 1,500 clients got a 502. The Gateway now raises its own limit when it starts, and all 1,500 got their answer. The number of open files returns to 45 for each Gateway after 1,500 and after 4,000 clients, so none are left behind.
+
+### Soak
+
+The first run of 50 minutes **failed**: 7 of 80,511 requests had no matching row. The fault was in the test, which read a row before its client had noted the answer. Comparing 20 times a second made it worse (5 of 1,758 in one minute), and with the repair the same setting gave none of 1,771. A second run of 50 minutes is going on.
 
 ## Not covered
 

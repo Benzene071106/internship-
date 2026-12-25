@@ -7,8 +7,11 @@
 | 2, new events | the same | 7 of 7 | 1 | 1.29 | **PASS** |
 | 3, original events | changed after run 2 | 7 of 7 | 0 | 1.00 | **PASS** |
 | 3, new events | the same | 7 of 7 | 0 | 1.00 | **PASS** |
+| 4, original events | with the telemetry alerts | 7 of 7 | 0 | 1.00 | **PASS** |
+| 4, new events | the same | 7 of 7 | 0 | 1.00 | **PASS** |
+| 4, [wrong data](#wrong-data-plan-written-before-its-run) | the same | 1 of 1, and 5 of 5 tickets | 0 | 1.00 | **PASS** |
 
-Run 3 repeats events that the rules had already seen, so its pass is a regression check.
+Runs 3 and 4 repeat events that the rules had already seen, so their pass is a regression check.
 
 Do the production alerts page for real faults, and stay quiet otherwise? The [drills](evidence/drills.md) load one rule for each fault, so they cannot show a false alarm. This run loads all of them.
 
@@ -58,6 +61,23 @@ Added on 25 December 2026 with the telemetry alerts. `--plan telemetry` runs two
 | 2 | Prometheus reads a vLLM that does not serve (13 min) | the cache is reported in percent | the GPU exporter drops out for 45 s again and again (8 min) |
 
 The bold fault must page. The other five must open a ticket and page nobody. The server is fine in all five, so a page there is a false alarm. I expect all six to come out right. The original and the new events run again beside them, because the alerts are new there too: none of them may page.
+
+### Result, run 4
+
+**All 38 events came out as planned: 15 of 15 faults paged, no false page, 1.00 pages per fault.** 25 December 2026, commit `2e42456`, in the cloud container of the author's session and not on a GitHub runner. Data: [original](scorecard_data/run4_original.json), [new](scorecard_data/run4_new.json), [wrong data](scorecard_data/run4_telemetry.json). A soak of the platform ran on the same machine at the same time, at low load.
+
+| Lane | Event | Must | Result | Notified after | Pages | Tickets | What opened |
+|---:|---|---|---|---:|---:|---:|---|
+| 9 | a-metric-is-renamed | ticket, no page | detected | 320 s | 0 | 1 | TelemetrySignalMissing (-) |
+| 9 | gpu-exporter-freezes | ticket, no page | detected | 200 s | 0 | 1 | TelemetryFrozen (-) |
+| 9 | hang-while-a-metric-is-gone | page | detected | 179 s | 1 | 1 | GatewayStalled (ChatGPT-API log), TelemetrySignalMissing (-) |
+| 10 | another-vllm-is-read | ticket, no page | detected | 612 s | 0 | 1 | TelemetryContradicts (-) |
+| 10 | cache-in-percent | ticket, no page | detected | 132 s | 0 | 1 | TelemetryImpossible (-) |
+| 10 | source-drops-out-again-and-again | ticket, no page | detected | 267 s | 0 | 1 | TelemetryGaps (-) |
+
+- A hang still pages when the metric of `VLLMStalled` is gone, because `GatewayStalled` sees it from the Gateway.
+- Reading the wrong vLLM takes 10 minutes to notice: the rate has to fall to zero over 5 minutes and stay there for 5 more.
+- During the crash loops, `TelemetryGaps` opened a ticket beside the page. That is true, and adds nothing.
 
 ## Run 1: result
 
