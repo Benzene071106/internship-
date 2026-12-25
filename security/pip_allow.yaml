@@ -6,5 +6,5 @@ allow:
     reason: >-
       pillow 13.0.0 (GHSA-rr9w-vmjp-9cg9): ImageMath integer divide on a crafted TIFF can crash the process.
       No fixed release exists (13.0.0 is the newest). Only matplotlib pulls pillow in; no code here calls
-      ImageMath or opens untrusted images. Accepted on 2026-12-22. Re-check for a fix before it expires.
+      ImageMath or opens images (tests/test_supply_chain.py). Accepted on 2026-12-22, no fix on 2026-12-24. Re-check before it expires.
     expires: 2027-03-15

@@ -24,7 +24,7 @@ B200 sweep, not measurements.
 
 The response-curve estimate is trusted only where concurrency is at or below the KV capacity of the shape. Above it, the pre-flight returns RISKY and does not use the point estimate (`twinloop/f2_preflight.py`: `c_over_kv > 1` gives "proposed concurrency exceeds the KV capacity"). The reason is measured: on the KV-capped T4 sweep the leave-one-shape-out median TTFT p95 error was 97.85% (FAIL), against 7.60% on the unsaturated T4 sweep. At the 3 s SLO the RISKY rule still caught 11 of 11 breaches on that sweep, with 3 false alarms and 2 correct clears. [KV-capped evidence](evidence/t4_kvpressure/README.md) · [T4 breach backtest](evidence/t4_backtest.md) · [Roadmap for hardware coverage](roadmap_hardening.md)
 
-## F2 v4: judged with the engine simulator (candidate)
+## F2 v4: judged with the engine simulator
 
 ```bash
 python scripts/f2_gate.py --rule v4 changes/my-change.json
@@ -32,4 +32,14 @@ python scripts/f2_gate.py --rule v4 changes/my-change.json
 
 The rule above knows four shapes and answers UNKNOWN for the rest. v4 simulates the server for any prompt of 256 to 2048 tokens and output of 64 to 640, up to about twice the KV capacity, and checks both targets in `configs/slos.yaml`, TTFT and inter-token latency. It adds one answer: **BORDERLINE**, too close to call, measure first. Give the load as `concurrency` or, for real users who arrive at random, as `rate_per_s` ([plan for its test](evidence/f2_rate_prereg.md)). BORDERLINE fails the gate. RISKY and BORDERLINE come with the highest load it found safe.
 
-v4 is off by default and has not been tested on the GPU. Until `status` in `configs/f2_v4.json` is PASS, a change that looks safe gets UNKNOWN. If the simulator's constants change, v4 refuses to answer until it is calibrated again. At light load, where the 3 s and 5 s targets are decided, its margins are still so wide that most answers are BORDERLINE. Give a rate instead where you can. [Plan, old-data results and limits](evidence/f2_v4_prereg.md)
+v4 passed both GPU tests its plan asked for on 24 December 2026 ([J7 and J8](evidence/j7_j8_results.md), beside another tenant and judged cell by cell), so it may answer PASS. It does so only where a test backs it:
+
+| Load given as | PASS possible? | Tested by |
+|---|---|---|
+| `rate_per_s` | yes | J8, four shapes. [J9](evidence/f2_new_shapes_prereg.md) tests new shapes and has not run |
+| `concurrency`, from half of the KV capacity up | only for a group without an inter-token target | J7, TTFT only |
+| `concurrency`, below half | no, a safe-looking change gets UNKNOWN | nothing |
+
+Every group in `configs/slos.yaml` has an inter-token target, so today a PASS needs `rate_per_s`. RISKY and BORDERLINE are answered everywhere.
+
+v4 is off by default. If J9 fails, it must not be used for shapes the simulator was not fitted on. If the simulator's constants change, it refuses to answer until it is calibrated again. [Plan, old-data results and limits](evidence/f2_v4_prereg.md)

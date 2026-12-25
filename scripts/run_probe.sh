@@ -21,7 +21,10 @@ esac
 complete j7
 if [[ $probe != align ]]; then
   complete j8
-  compgen -G "$HOME/sweeps/align-*/align_probe.json" >/dev/null || fail "the alignment probe goes first"
+  if ! compgen -G "$HOME/sweeps/align-*/align_probe.json" >/dev/null; then
+    echo "the alignment probe goes first"
+    env -u MODEL bash scripts/run_probe.sh align || echo "it has no result; going on without it"  # No later scorer reads it.
+  fi
 fi
 if [[ $probe == model ]]; then
   [[ $model =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || fail "set MODEL to a Hugging Face name such as org/model"
@@ -75,7 +78,7 @@ kill "$watcher"; watcher=
 stop_server
 alone() {  # The same processes, memory that stood still, and an empty GPU once our server is gone.
   cmp -s <(cut -d, -f1 "$out/gpu-apps-before.csv") <(cut -d, -f1 "$out/gpu-apps-after.csv") || return 1
-  python3 scripts/gpu_alone.py --memory "$out/gpu-memory.txt" || return 1
+  python3 scripts/gpu_alone.py --server "$out/gpu-memory.txt" || return 1
   local try
   for try in 1 2 3 4; do if idle; then return 0; fi; sleep "${SAMPLE_S:-5}"; done
   return 1

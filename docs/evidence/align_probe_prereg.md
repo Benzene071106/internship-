@@ -14,6 +14,8 @@ In the logs of 18 December, GPU steps whose token count was not a multiple of 4 
 - The server settings are those of the 18 December runs: Qwen3-32B-FP8, vLLM 0.11.1, one B200.
 - `bash scripts/align_probe.sh`, about 5 minutes, mostly the start of vLLM. It refuses to start before J7 is COMPLETE, while another job of ours waits or runs, or while anyone uses the GPU.
 
+*(25 December 2026: three starts ended without a result. The likely reason: a request asks for one token, and if that token has no visible text, our reader took it for an error. The time now counts from the arrival of the token, with or without text. Nobody has seen a measured value. Prompts, order and pass rule are unchanged. The prefix sweep and J4 read their single tokens in the same way. They start the alignment probe first if it has no result, and go on without it if it fails again.)*
+
 ## Commands for the DGX
 
 Run it after J7 is COMPLETE and **before J8 is queued**, because the launcher refuses while J8 waits. *(Changed on 23 December, before either run: J8 goes first and the probe follows it. The two do not use each other's data.)*

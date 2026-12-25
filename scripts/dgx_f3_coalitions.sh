@@ -89,10 +89,8 @@ stop_server
 sample_gpu > "$out/gpu-after.csv"
 if [[ ${CASES:-0} == 1 ]]; then
   cat "$out/gpu-before.csv" "$out/gpu-after.csv" | cut -d, -f1 > "$out/gpu-memory-idle.txt"
-  for file in gpu-memory.txt gpu-memory-idle.txt; do
-    python3 scripts/gpu_alone.py --memory "$out/$file" ||
-      { echo "INVALID: someone else may have used the GPU, see $out/$file" >&2; status=1; }
-  done
+  python3 scripts/gpu_alone.py --server "$out/gpu-memory.txt" && python3 scripts/gpu_alone.py --memory "$out/gpu-memory-idle.txt" ||
+    { echo "INVALID: someone else may have used the GPU, see $out/gpu-memory*.txt" >&2; status=1; }
 fi
 python3 - "$out" "$model" "$status" "$floods" <<'PY'
 import json

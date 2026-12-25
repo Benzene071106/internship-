@@ -6,8 +6,8 @@ the reviewed serving configuration with the locked F1 model and records the
 verdict in the audit store.
 
 Exit status: 1 when any change is RISKY or BLOCK, or a file cannot be read.
-UNKNOWN passes with a warning, because F1 has no clean approval yet; pass
---strict to fail on UNKNOWN as well.
+UNKNOWN passes with a warning: F1 has no clean approval yet, and --rule v4 says it
+where no GPU test covers the change. Pass --strict to fail on UNKNOWN as well.
 """
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def summary(rows, failed, strict, rule="f1"):
     if not rows:
         lines.append("| (no change files) | - | - | - |")
     lines += ["", "Result: **" + ("FAILED" if failed else "passed") + "**"
-              + (" (strict: UNKNOWN fails)" if strict else " (UNKNOWN is advisory while F1 is CANDIDATE)"),
+              + (" (strict: UNKNOWN fails)" if strict else " (UNKNOWN is advisory)" if rule == "v4" else " (UNKNOWN is advisory while F1 is CANDIDATE)"),
               "", f"Predictions come from {SOURCE[rule]}; "
               "they are model estimates, not measurements."]
     return "\n".join(lines) + "\n"

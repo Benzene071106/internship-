@@ -4,6 +4,7 @@ auth: required
 tenants_file: /run/gateway-keys/tenants.yaml
 port: 8001
 timeout_s: 600
+vocab_size: 151936  # Of the served model, from its config.json (Qwen3 here). Larger token ids crash vLLM.
 default_max_tokens: 2048  # For tenants with a token limit, when a chat sets no cap itself.
 log_path: /var/lib/gateway/requests.jsonl
 log_keep_days: 30  # One file per UTC day.

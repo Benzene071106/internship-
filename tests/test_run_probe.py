@@ -77,6 +77,17 @@ def test_the_alignment_probe_keeps_its_own_command(dgx):
     assert (dgx / "sweeps/align-abc1234/align_probe.json").exists()
 
 
+@pytest.mark.parametrize("broken", [False, True])
+def test_a_missing_alignment_result_is_measured_first_but_does_not_block_the_others(dgx, broken):
+    shutil.rmtree(dgx / "sweeps/align-abc")
+    if broken:
+        (dgx / "clone/scripts/align_probe.py").write_text("raise SystemExit(1)")
+    result = run(dgx, "run_probe.sh", "prefix")
+    assert result.returncode == 0, result.stderr
+    assert (dgx / "sweeps/align-abc1234/align_probe.json").exists() != broken
+    assert (dgx / "sweeps/prefix-abc1234/result.json").exists()
+
+
 def remove(name):
     return lambda home: shutil.rmtree(home / name)
 
@@ -92,7 +103,6 @@ CONFIG = "hf/hub/models--org--other-model/snapshots/1/config.json"
     ("align", remove("sweeps/j7-abc"), "J7 is not COMPLETE"),
     ("align", write("sweeps/j7-abc/f1_grid_manifest.json", '{"status": "INCOMPLETE"}'), "J7 is not COMPLETE"),
     ("prefix", remove("sweeps/j8-abc"), "J8 is not COMPLETE"),
-    ("prefix", remove("sweeps/align-abc"), "the alignment probe goes first"),
     ("prefix", write("gpu", "16000, 0\n"), "the GPU is in use"),
     ("prefix", write("gpu", "0, 40\n"), "the GPU is in use"),
     ("prefix", write("jobs", "7 bash scripts/queue_open_loop.sh\n"), "is waiting for the GPU"),

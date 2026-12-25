@@ -16,7 +16,7 @@ from test_gateway import serve
 from test_oidc import AUD, ISS, identity_provider, jwk, settings
 
 PROTECTED = ("/", "/api/state", "/api/twin/curves", "/api/twin/whatif?prompt=1&output=2&concurrency=3", "/api/twin/blame",
-             "/static/index.html")
+             "/api/studio", "/api/studio/compare", "/static/index.html")
 COOKIE = "__Host-console_session"
 
 
@@ -104,7 +104,7 @@ def test_roles_cannot_be_raised_by_the_client(ops_console):
             hints = {"X-Role": "admin", "X-Forwarded-User": "admin", "X-Forwarded-Groups": "admin", "Cookie": "role=admin"}
             viewer = {**bearer(keys["viewer"]), **hints}
             for path in PROTECTED:
-                expected = 403 if path.startswith(("/api/twin/whatif", "/api/twin/blame")) else 200
+                expected = 403 if path.startswith(("/api/twin/whatif", "/api/twin/blame", "/api/studio")) else 200
                 assert (await get(client, url + path, viewer))[0] == expected
                 assert (await get(client, f"{url}{path}{'&' if '?' in path else '?'}role=admin", viewer))[0] == expected
                 for name in ("viewer", "operator"):
@@ -179,6 +179,7 @@ def test_tenant_key_sees_only_its_own_data(ops_console):
             state = json.loads((await get(client, url + "/api/state", headers))[1])
             assert set(state["groups"]) == {"alpha"} and state["slos"] == {"alpha": 4}
             status, text = await get(client, url + "/healthz")
+            text = "\n".join(line for line in text.splitlines() if "_created" not in line)  # A time can hold any digits.
             assert status == 200 and not any(value in text for value in (*secrets_of_others, "alpha"))
     asyncio.run(run())
 

@@ -23,6 +23,8 @@ git clone -q https://github.com/Benzene071106/internship- ~/j9-run && cd ~/j9-ru
 JOB=j9 TIER=H nohup setsid bash scripts/queue_open_loop.sh "$(ls -d ~/sweeps/j8-*)" > ~/j9_queue.log 2>&1 < /dev/null &
 ```
 
+*(Changed on 25 December 2026, before any tier H cell was run: if this queue has not started J9 when main moves on, it refuses to start, and `scripts/holiday_sweeps.sh --j9` measures the same 12 cells later, approved by the tag `holiday-approved`. They are judged [cell by cell](cell_rule_amendment.md). Cells, predictions and pass marks are the same.)*
+
 When its manifest is COMPLETE, once:
 
 ```bash

@@ -37,10 +37,10 @@ esac"""
         (tmp_path / "bin" / name).chmod(0o755)
     (tmp_path / "gpu").write_text("15324, 0\n")
 
-    def run(fail="", **env):
+    def run(*args, fail="", **env):
         (tmp_path / "fail").write_text(fail + "\n")
         base = {k: v for k, v in os.environ.items() if k not in ("HF_HOME", "MODEL", "SHARED_BASELINE_MIB")}
-        result = subprocess.run(["bash", scripts / "after_j9.sh"], capture_output=True, text=True, timeout=60, env={
+        result = subprocess.run(["bash", scripts / "after_j9.sh", *args], capture_output=True, text=True, timeout=60, env={
             **base, "HOME": str(tmp_path), "PATH": f"{tmp_path}/bin:/usr/bin:/bin", "SAMPLE_S": "0", "QUIET_SAMPLES": "2", **env})
         ran = tmp_path / "ran"
         return ran.read_text().splitlines() if ran.exists() else [], result.stdout
@@ -68,3 +68,12 @@ def test_an_empty_gpu_uses_the_original_gate_and_a_busy_one_is_not_touched(queue
     assert queue(WAIT_HOURS="0")[0] == []
     (tmp_path / "gpu").write_text("936, 0\n")
     assert queue()[0][0] == "align none"
+
+
+def test_the_holiday_runner_repeats_only_what_has_no_result_with_one_start_each(queue, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    assert queue("align", "prefix", "--out", str(out), fail="prefix")[0] == ["align 15324", "prefix 15324"]
+    assert not (out / "result.json").exists()
+    assert queue("align", "prefix", "--out", str(out), "--resume")[0] == ["align 15324", "prefix 15324", "prefix 15324"]
+    assert (out / "result.json").exists()

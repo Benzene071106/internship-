@@ -141,6 +141,8 @@ class Vllm:
 
 
 class GpuLane(Lane):
+    gateway_settings = {}  # what a test wants on top of configs/gateway.yaml
+
     def __init__(self, folder, launcher, env, exporter):
         super().__init__(folder, seed=1)
         self.launcher, self.env, self.exporter_command = launcher, env, exporter
@@ -161,7 +163,8 @@ class GpuLane(Lane):
         self.gateway = Program("gateway", self.folder, lambda _: (
             sys.executable, "-m", "gateway", "--config", self.folder / "gateway.yaml"), {})
         settings.update(auth="off", upstream_url=f"http://{self.vllm.address}", port=self.gateway.port, group_limits={"batch": 2},
-                        log_path=str(self.folder / "gateway.jsonl"), slos_path=str(ROOT / "configs/slos.yaml"))
+                        log_path=str(self.folder / "gateway.jsonl"), slos_path=str(ROOT / "configs/slos.yaml"),
+                        **self.gateway_settings)
         (self.folder / "gateway.yaml").write_text(json.dumps(settings), encoding="utf-8")
         self.exporter = Program("exporter", self.folder, self.exporter_command, {})
         self.exporter.env = {"NVML_EXPORTER_PORT": str(self.exporter.port)}
