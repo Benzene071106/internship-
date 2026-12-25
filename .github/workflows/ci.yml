@@ -182,6 +182,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/scan"
           "$RUNNER_TEMP/scan/bin/python" -m pip install -c requirements-ops.txt pyyaml
           "$RUNNER_TEMP/scan/bin/python" security/scan_images.py ops-preflight:scan ops-postgres:scan
+      - name: Show what --write-sbom would change
+        if: failure()
+        run: |
+          "$RUNNER_TEMP/scan/bin/python" security/scan_images.py ops-preflight:scan ops-postgres:scan --write-sbom > /dev/null || true
+          git diff -- security/sbom.cdx.json
       - name: Show that a planted bad image and a bad deployment file are caught
         run: '"$RUNNER_TEMP/scan/bin/python" security/drill.py images'
 
