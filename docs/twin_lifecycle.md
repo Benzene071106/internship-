@@ -47,7 +47,7 @@ python -m twinloop model activate <new version> --by ravi
 python -m twinloop model rollback --by ravi --reason "..."
 ```
 
-Shadow mode replays the real arrivals and lengths of the Gateway's log on the simulated server and compares the first-token p95. A busier day is therefore not drift; a slower server is. The thresholds are in [`configs/twin_lifecycle.yaml`](../configs/twin_lifecycle.yaml) and are placeholders. On drift the Studio stops giving numbers and a proposal for a new sweep is written. **Nothing starts GPU work:** every line of the proposal is a comment, for a person to act on.
+Shadow mode replays the real arrivals and lengths of the Gateway's log on the simulated server and compares the first-token p95. A busier day is therefore not drift; a slower server is. The thresholds are in [`configs/twin_lifecycle.yaml`](../configs/twin_lifecycle.yaml) and are placeholders. Lost log rows are not drift either: a window for which the log has a hole is not judged, and the command says so on the error stream. In a simulation with a server that is exactly like the model and a disk that loses 50% or 80% of the rows, shadow mode reported drift in 8 of 8 cases before this, and in none now ([test](../tests/test_telemetry.py)). Logs from before `seq` was added can show unreadable lines, but not lost rows. On drift the Studio stops giving numbers and a proposal for a new sweep is written. **Nothing starts GPU work:** every line of the proposal is a comment, for a person to act on.
 
 A refit finds one number, how much faster or slower every step is. It can be activated only if it beat the version in use on later traffic.
 

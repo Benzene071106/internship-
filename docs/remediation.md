@@ -51,6 +51,8 @@ python -m twinloop advise /var/log/ops/requests.jsonl --gateway /etc/ops/gateway
 
 It replays the last 5 minutes of the request log on the simulated server, as they were and with a few limits on the heaviest team. If a limit brings the other teams under their targets, also when it is 10% higher or lower, the twin proposes it with its reasons. Someone other than `asha` then approves it on the incident, and `limit-tenant` applies it through the [approved change](twin_lifecycle.md#change-a-policy).
 
+It gives no advice if the log's newest row is over a minute old or rows are missing from the last minutes.
+
 Its verdicts are `REPLAY HELPS`, `REPLAY UNSURE` and `REPLAY DOES NOT HELP`. None of them is the `PASS` of the [checked region](twin_lifecycle.md): a flood is far beyond the loads for which the twin was measured.
 
 **How good is it?** On the logs of 27 real floods on the B200 (18 December) it proposed a limit in 22 and said in 5 that no limit surely helps. In the 27 runs where the team was already limited it proposed nothing. It named the right team in all 54. The simulator's constants came from these same logs, and nobody has applied such a number on a real GPU. So this shows that the advice is sensible, not that it is right.

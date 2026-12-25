@@ -57,6 +57,20 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 | `GatewayAuditRotating` | ticket | The audit log rotated more than three times in a day | [Runbook](runbooks/GatewayAuditRotating.md) |
 | `GatewayAuthReloadFailed` | ticket | A changed key file could not be loaded; the old keys still apply | [Runbook](runbooks/GatewayAuthReloadFailed.md) |
 
+### Wrong data or a wrong server?
+
+A metric that is gone, frozen or impossible makes a rule silent, or makes it fire for nothing. The `Telemetry` alerts look at the data itself. They open tickets, because the server may be fine. A test compares them with the other rules: a rule that starts to use another vLLM or host metric fails CI until that metric is watched too.
+
+The twin reads the Gateway's request log. Each row has a number, `seq`, that also counts the rows that could not be written. So a full disk is told apart from a quiet or a slow server ([shadow mode](twin_lifecycle.md#watch-the-model)).
+
+What does the Gateway use that nobody watches? This draws every part that Prometheus sees and what depends on it, and lists the gaps:
+
+```bash
+python -m monitoring.service_map --url http://127.0.0.1:9090 > map.md
+```
+
+Metrics are kept for 7 days. `OPS_METRICS_KEEP=30d bash monitoring/stack.sh start` changes that.
+
 ## Grafana Cloud, for the DGX
 
 Thirteen rules in [`cloud_rules.py`](../monitoring/dgx/cloud_rules.py) watch the DGX from outside. Most are the rules above under the same or a similar name, and each links to a runbook. These exist only there:
