@@ -53,9 +53,18 @@ Data: [`platform_clients.json`](evidence/platform_clients.json).
 
 **What it found.** Every request holds two sockets in the Gateway, and many Linux shells allow a process 1,024 open files. With that limit 516 of 1,500 clients got a 502. The Gateway now raises its own limit when it starts, and all 1,500 got their answer. The number of open files returns to 45 for each Gateway after 1,500 and after 4,000 clients, so none are left behind.
 
-### Soak
+### Soak: PASS on the second run
 
-The first run of 50 minutes **failed**: 7 of 80,511 requests had no matching row. The fault was in the test, which read a row before its client had noted the answer. Comparing 20 times a second made it worse (5 of 1,758 in one minute), and with the repair the same setting gave none of 1,771. A second run of 50 minutes is going on.
+50 minutes, 80,517 requests, 38 outages: a Gateway killed 10 times, a vLLM server stopped 10 times, the database stopped 9 times and frozen 9 times. Data: [`platform_soak.json`](evidence/platform_soak.json).
+
+| Question | Answer |
+|---|---|
+| Does every request have exactly one log row, with the same outcome and tokens? | Yes, except the 97 that ran in a Gateway when it was killed. The twin sees a hole at each of the 10 kills. |
+| Do the logs and the database agree on the tokens? | Yes: 351,780 in both |
+| How long until all was healthy again? | At most 1.3 s after the part was started again |
+| Did memory grow in the Gateway that is never stopped? | From 59 to 63 MiB, within the mark of 32. **Open:** 4 MiB in 40 minutes could still be a slow leak. 67,000 ordinary requests in a separate check moved it by 1 MiB, so ordinary traffic does not cause it. Only a day can tell. |
+
+**The first run failed:** 7 of 80,511 requests had no matching row. The fault was in the test, which read a row before its client had noted the answer. Comparing 20 times a second made it worse (5 of 1,758 in one minute), and after the repair the same setting gave none of 1,771.
 
 ## Not covered
 
