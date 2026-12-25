@@ -46,4 +46,5 @@ async def main(url, key, workers, seconds, tokens):
     print(json.dumps({**RESULTS, "longest_s": round(longest, 1)}))
 
 
-asyncio.run(main(sys.argv[1], sys.argv[2], *map(int, sys.argv[3:])))
+if __name__ == "__main__":
+    asyncio.run(main(sys.argv[1], sys.argv[2], *map(int, sys.argv[3:])))
