@@ -2,7 +2,7 @@
 
 Two Gateways run side by side and count team limits together in PostgreSQL. Either may die. The database may die too.
 
-**Proof so far.** Real processes, a real database, real kills. The model server is a mock and everything ran on one machine, so this says nothing about GPUs, real vLLM or a real network. The Kubernetes version is tested in CI on a cluster of containers on one machine, not on separate servers.
+**Proof so far.** Real processes, a real database, real kills. The model server is a mock and everything ran on one machine, so this says nothing about GPUs, real vLLM or a real network. That holds for the Kubernetes test too: no separate servers.
 
 ## What clients notice
 
@@ -17,6 +17,15 @@ From one run of `python -m stress.ha_drill` ([numbers](evidence/ha_drill.json)):
 | The database's disk is lost | Nothing | Rebuilt from the backup in 0.3 s (it is tiny), with all 12,181 counted tokens |
 
 "Clients" here means a client behind a load balancer that checks `/health` every second, and that tries again only when it got no connection.
+
+The same on Kubernetes, in [GitHub's checks](https://github.com/Benzene071106/internship-/actions/runs/51783486369) on 25 December 2026. The four "nodes" are containers on one machine:
+
+| What happens | Clients got |
+|---|---|
+| An update of both Gateways | 26,948 of 26,948 answers |
+| The database pod is killed | No failure |
+| The database is restored from the backup | Back in 8 s, with everything written 3 s before |
+| A node with a Gateway is switched off | 40,348 answers, 20 cut off, none refused for good. The longest wait was 5 s. |
 
 ## How it works
 
