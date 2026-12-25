@@ -20,3 +20,14 @@ def test_the_books_of_the_soak_notice_every_kind_of_error(tmp_path):
     books.compare(final=True)
     assert books.wrong == {"row_twice_or_unknown": 1, "row_differs": 2, "no_row": 1} and books.lost == 1
     assert sum(books.tokens.values()) == 4 * (TOKENS + 1) + 4
+
+
+def test_a_row_that_is_faster_than_its_client_is_no_error(tmp_path):
+    logs = [tmp_path / "0", tmp_path / "1"]
+    logs[0].write_text(row("fast") + "\n", encoding="utf-8")
+    logs[1].write_text("", encoding="utf-8")
+    books = Books(logs)
+    books.compare()
+    books.saw("fast", 1, 50.0, "ok")
+    books.compare(final=True)
+    assert not books.wrong and not books.lost

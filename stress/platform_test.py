@@ -234,6 +234,7 @@ class Books:
 
     def __init__(self, logs):
         self.logs, self.read = logs, [0, 0]
+        self.early = []  # Rows whose client has not said yet what it saw. The Gateway is often a moment faster.
         self.open, self.results, self.wrong, self.kills, self.lost = {}, Counter(), Counter(), [], 0
         self.tokens = Counter()  # by UTC day, from the rows of the tenant with a budget
 
@@ -242,7 +243,15 @@ class Books:
         if outcome not in ("not_connected",):  # Never reached a Gateway.
             self.open[trace] = (port, began, time(), outcome)
 
+    def match(self, row):
+        """Compare a row with what its client saw. False if no client has said anything about it yet."""
+        seen = self.open.pop(row["trace_id"], None)
+        if seen is not None and (seen[3] == "ok") != (row["status"] == "ok" and row["output_tokens"] == TOKENS) and seen[3] != "hung_up":
+            self.wrong["row_differs"] += 1
+        return seen is not None
+
     def compare(self, final=False):
+        self.early = [row for row in self.early if not self.match(row)]
         for number, path in enumerate(self.logs):
             with path.open("rb") as stream:
                 stream.seek(self.read[number])
@@ -258,13 +267,8 @@ class Books:
                 if row["group"] == TENANT:
                     day = datetime.fromtimestamp(row["ts_start"], timezone.utc).date()
                     self.tokens[day] += (row["prompt_tokens"] or 0) + (row["output_tokens"] or 0)
-                seen = self.open.pop(row["trace_id"], None)
-                if seen is None:
-                    self.wrong["row_twice_or_unknown"] += 1
-                elif seen[3] == "ok" and (row["status"], row["output_tokens"]) != ("ok", TOKENS):
-                    self.wrong["row_differs"] += 1
-                elif seen[3] != "ok" and row["status"] == "ok" and seen[3] != "hung_up":
-                    self.wrong["row_differs"] += 1
+                if not self.match(row):
+                    self.early.append(row)
         for trace, (port, began, ended, _) in list(self.open.items()):
             if final or time() - ended > 30:
                 del self.open[trace]
@@ -273,6 +277,8 @@ class Books:
                     self.lost += 1
                 else:
                     self.wrong["no_row"] += 1
+        if final and self.early:
+            self.wrong["row_twice_or_unknown"] += len(self.early)
 
 
 async def soak(args):
@@ -286,7 +292,6 @@ async def soak(args):
                 ready = [port for port, up in zip(fleet.ports, fleet.ready) if up] or fleet.ports
                 port, at = random.choice(ready), time()
                 outcome, _, trace = await ask(session, port, tenant, hang_up=random.random() < hang_ups)
-                # A client that got a row before it is noted here would look unknown, so rows are read later than this.
                 books.saw(trace, port, at, outcome)
                 await asyncio.sleep(0.3 if outcome not in ("ok", "hung_up") else random.uniform(0, 0.2))
 
