@@ -1,0 +1,18 @@
+# One URL per vLLM pod, so that the Gateway sees each replica and can route by load.
+upstream_urls: ["http://vllm-0.vllm:8000", "http://vllm-1.vllm:8000"]
+auth: required
+tenants_file: /run/gateway-keys/tenants.yaml
+port: 8001
+timeout_s: 600
+drain_s: 620  # A Gateway that is told to stop first finishes its answers.
+group_limits: {capped: 4}
+shared_limits: {gateways: 2}  # As many as the replicas in gateway.yaml.
+vocab_size: 151936  # Of the served model, from its config.json (Qwen3 here). Larger token ids crash vLLM.
+default_max_tokens: 2048  # For tenants with a token limit, when a chat sets no cap itself.
+log_path: /var/lib/gateway/requests.jsonl
+log_keep_days: 30  # One file per UTC day.
+slos_path: /repo/configs/slos.yaml
+buckets:
+  ttft: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 30.0]
+  itl: [0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0]
+  e2e: [0.05, 0.1, 0.25, 0.5, 1.0, 1.5, 3.0, 5.0, 10.0, 30.0, 60.0, 120.0]

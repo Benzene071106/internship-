@@ -183,7 +183,7 @@ async def drill(folder):
                       PATH=f"{Path(database.program('postgres')).parent}:{os.environ['PATH']}")
     database.create()
     database.start()
-    copier = subprocess.Popen([ROOT / "deploy/postgres/backup.sh"], user=database.user, cwd=database.folder)
+    copier = subprocess.Popen([ROOT / "deploy/k8s/base/postgres/backup.sh"], user=database.user, cwd=database.folder)
 
     async def copied():
         return any(backup.glob("run-*Z/complete"))
@@ -255,7 +255,7 @@ async def drill(folder):
             await asyncio.to_thread(database.kill)
             began = monotonic()
             database.data.rename(folder / "postgres" / "lost")
-            await asyncio.to_thread(database.command, str(ROOT / "deploy/postgres/restore.sh"), str(database.data))
+            await asyncio.to_thread(database.command, str(ROOT / "deploy/k8s/base/postgres/restore.sh"), str(database.data))
             await asyncio.to_thread(database.start)
             restored = await used()
             back = round(monotonic() - began, 1)

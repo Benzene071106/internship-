@@ -17,7 +17,9 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 CLUSTER = "ops-smoke"
-KUBECTL = ["kubectl", "--context", f"kind-{CLUSTER}", "--namespace", "ops-preflight"]
+CONTEXT = ["--context", f"kind-{CLUSTER}"]
+KUBECTL = ["kubectl", *CONTEXT, "--namespace", "ops-preflight"]
+INSIDE = "http://gateway.ops-preflight:8001"  # The Service, which spreads connections over the ready Gateways.
 GATEWAY, CONSOLE = "http://127.0.0.1:28001", "http://127.0.0.1:23001"
 CONNECT = "import socket,sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 4).close()"
 
@@ -74,9 +76,38 @@ def wait_for(condition, seconds=90):
     return False
 
 
+def load(key, workers, seconds, tokens=4):
+    """Start clients inside the cluster. Read their report with results()."""
+    process = subprocess.Popen(["kubectl", *CONTEXT, "--namespace", "default", "exec", "-i", "outsider", "--", "python", "-", INSIDE, key,
+                                str(workers), str(seconds), str(tokens)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    process.stdin.write((ROOT / "deploy/k8s/load.py").read_text(encoding="utf-8"))
+    process.stdin.close()
+    return process
+
+
+def results(process, label):
+    found = json.loads(process.stdout.read())
+    process.wait()
+    print(f"clients while {label}:", json.dumps(found), flush=True)
+    return found
+
+
+def lossless(found):
+    return found["ok"] > 100 and set(found) <= {"ok", "longest_s", "no_connection_then_retried"}
+
+
+def node_of(pod):
+    return kubectl("get", "pod", pod, "-o", "jsonpath={.spec.nodeName}", capture_output=True, text=True).stdout
+
+
+def count(sql):
+    return int(kubectl("exec", "postgres-0", "--", "psql", "-U", "postgres", "-d", "gateway", "-XAtc", sql,
+                       capture_output=True, text=True).stdout)
+
+
 def forward(service, ports):
     # A forward dies with its pod, so callers start a new one after replacing the pod.
-    return subprocess.Popen([*KUBECTL, "port-forward", f"service/{service}", ports], stdout=subprocess.DEVNULL)
+    return subprocess.Popen([*KUBECTL, "port-forward", service, ports], stdout=subprocess.DEVNULL)
 
 
 def connects(workload, host, port, namespace="ops-preflight"):
@@ -85,31 +116,37 @@ def connects(workload, host, port, namespace="ops-preflight"):
 
 
 def log_rows():
-    out = kubectl("exec", "deployment/gateway", "--", "cat", "/var/lib/gateway/requests.jsonl", capture_output=True, text=True)
+    out = kubectl("exec", "gateway-0", "--", "cat", "/var/lib/gateway/requests.jsonl", capture_output=True, text=True)
     return [json.loads(line) for line in out.stdout.splitlines()]
 
 
 def deploy(keys):
     run("docker", "build", "-q", "-t", "ops-base", "monitoring/demo")
     run("docker", "build", "-q", "-t", "ops-preflight:dev", "-f", "deploy/k8s/Dockerfile", ".")
-    run("kind", "create", "cluster", "--name", CLUSTER, "--wait", "120s")
+    run("kind", "create", "cluster", "--name", CLUSTER, "--config", "deploy/k8s/kind/cluster.yaml", "--wait", "120s")
     run("kind", "load", "docker-image", "ops-preflight:dev", "--name", CLUSTER)
     run("kubectl", "--context", f"kind-{CLUSTER}", "apply", "-f", "deploy/k8s/base/namespace.yaml")
     digests = {name: sha256(key.encode()).hexdigest() for name, key in keys.items()}
     with tempfile.TemporaryDirectory() as folder:
         tenants, console = Path(folder) / "tenants.yaml", Path(folder) / "keys"
-        tenants.write_text(json.dumps({"tenants": [{"name": "smoke", "keys": [{"id": "k", "sha256": digests["tenant"]}]}]}))
+        tenants.write_text(json.dumps({"tenants": [{"name": "smoke", "keys": [{"id": "k", "sha256": digests["tenant"]}]},
+                                                   {"name": "capped", "keys": [{"id": "k", "sha256": digests["capped"]}]}]}))
         console.write_text(f"viewer - {digests['console']}\n")
+        passwords = {name: token_urlsafe(24) for name in ("postgres", "gateway", "backup")}
+        passwords["gateway-url"] = f"postgresql://gateway:{passwords['gateway']}@postgres/gateway"
+        for name, value in passwords.items():
+            (Path(folder) / name).write_text(value)
+        kubectl("create", "secret", "generic", "database", *(f"--from-file={Path(folder) / name}" for name in passwords))
         kubectl("create", "secret", "generic", "gateway-keys", f"--from-file={tenants}")
         kubectl("create", "secret", "generic", "console-keys", f"--from-file={console}")
     kubectl("apply", "-k", "deploy/k8s/kind")
-    for workload in ("statefulset/vllm", "deployment/gateway", "deployment/console"):
+    for workload in ("statefulset/vllm", "statefulset/postgres", "statefulset/gateway", "deployment/console", "deployment/backup"):
         kubectl("rollout", "status", workload, "--timeout=180s")
 
 
 def test(keys, forwards):
     key = keys["tenant"]
-    forwards += [forward("gateway", "28001:8001"), forward("console", "23001:13001")]
+    forwards += [forward("pod/gateway-0", "28001:8001"), forward("service/console", "23001:13001")]
     check("gateway is ready", wait_for(lambda: call(GATEWAY + "/health")[0] == 200))
     check("request without a key returns 401", complete() == 401)
     check("20 requests with a key return 200", Counter(complete(key) for _ in range(20)) == {200: 20})
@@ -117,21 +154,23 @@ def test(keys, forwards):
     print("accepted per replica:", served, flush=True)
     check("both replicas served requests", served == {"vllm-0": 10, "vllm-1": 10})
 
-    check("gateway pod can reach vLLM", connects("deployment/gateway", "vllm-0.vllm", 8000))
+    check("gateway pod can reach vLLM", connects("gateway-0", "vllm-0.vllm", 8000))
     for workload, host, port in (("deployment/console", "vllm-0.vllm", 8000), ("deployment/console", "gateway", 8001),
-                                 ("deployment/gateway", "kubernetes.default", 443), ("statefulset/vllm", "gateway", 8001)):
+                                 ("gateway-0", "kubernetes.default", 443), ("statefulset/vllm", "gateway", 8001),
+                                 ("deployment/console", "postgres", 5432), ("statefulset/vllm", "postgres", 5432)):
         check(f"network policy blocks {workload} from {host}:{port}", wait_for(lambda: not connects(workload, host, port), 30))
     outside = dict(namespace="default")
     gateway_name, vllm_name = "gateway.ops-preflight", "vllm-0.vllm.ops-preflight"
-    kubectl("--namespace", "default", "run", "outsider", "--image=ops-preflight:dev", "--command", "--", "sleep", "3600")
+    kubectl("--namespace", "default", "run", "outsider", "--image=ops-preflight:dev",
+            "--overrides", json.dumps({"spec": {"nodeName": node_of("gateway-0")}}), "--command", "--", "sleep", "3600")
     kubectl("--namespace", "default", "wait", "--for=condition=Ready", "pod/outsider", "--timeout=60s")
     check("a pod in an unlabelled namespace cannot reach the gateway",
           wait_for(lambda: not connects("outsider", gateway_name, 8001, **outside), 30))
     kubectl("label", "namespace", "default", "ops-preflight/clients=true")
     check("a pod in a labelled namespace reaches the gateway", wait_for(lambda: connects("outsider", gateway_name, 8001, **outside), 30))
     check("a pod in a labelled namespace cannot reach vLLM", not connects("outsider", vllm_name, 8000, **outside))
-    for name in ("gateway", "console"):
-        failed = subprocess.run([*KUBECTL, "exec", f"deployment/{name}", "--", "touch", "/x"], capture_output=True, text=True)
+    for name in ("gateway-0", "deployment/console", "postgres-0", "deployment/backup"):
+        failed = subprocess.run([*KUBECTL, "exec", name, "--", "touch", "/x"], capture_output=True, text=True)
         check(f"{name} root filesystem is read-only", "Read-only file system" in failed.stderr)
 
     check("console without a key returns 401", wait_for(lambda: call(CONSOLE + "/")[0] == 401))
@@ -151,21 +190,65 @@ def test(keys, forwards):
         lambda: complete(key) == 200 and replica_metric("gateway_replica_requests_total", outcome="accepted")["vllm-1"] > before))
 
     rows = log_rows()
-    kubectl("delete", "pod", "-l", "app=gateway")
-    kubectl("rollout", "status", "deployment/gateway", "--timeout=120s")
-    forwards.append(forward("gateway", "28001:8001"))
-    check("gateway serves requests after its pod is replaced", wait_for(lambda: complete(key) == 200))
+    kubectl("delete", "pod", "gateway-0")
+    kubectl("rollout", "status", "statefulset/gateway", "--timeout=120s")
     check("the request log survived the pod", log_rows()[:len(rows)] == rows and len(rows) >= 40)
 
 
+def test_failures(keys):
+    """What clients inside the cluster notice while parts of it are replaced or die."""
+    nodes = [node_of("gateway-0"), node_of("gateway-1")]
+    print("gateways:", nodes, "database:", node_of("postgres-0"), flush=True)
+    check("the two Gateways run on two nodes", len(set(nodes)) == 2)
+    found = results(load(keys["capped"], 12, 0, 300), "12 requests come at once for a limit of 4")
+    check("two Gateways admit one limit together", found.get("ok") == 4 and found.get("429") == 8)
+
+    clients = load(keys["tenant"], 20, 60)
+    kubectl("rollout", "restart", "statefulset/gateway")
+    kubectl("rollout", "status", "statefulset/gateway", "--timeout=120s")
+    check("an update of both Gateways loses no request", lossless(results(clients, "both Gateways are replaced")))
+
+    clients = load(keys["capped"], 4, 40, 50)
+    kubectl("delete", "pod", "postgres-0", "--grace-period=0", "--force")
+    found = results(clients, "the database is replaced")
+    check("the loss of the database fails no request", set(found) <= {"ok", "429", "longest_s"} and found["ok"] > 50)
+    kubectl("rollout", "status", "statefulset/postgres", "--timeout=120s")
+
+    kubectl("wait", "--for=condition=Ready", "pod", "-l", "app=backup", "--timeout=120s")
+    time.sleep(10)  # The backup starts again after the loss of the database.
+    kubectl("exec", "postgres-0", "--", "psql", "-U", "postgres", "-d", "gateway", "-c",
+            "CREATE TABLE proof AS SELECT generate_series(1, 1000) AS n", stdout=subprocess.DEVNULL)
+    time.sleep(3)
+    began = time.monotonic()
+    run("deploy/k8s/restore.sh", *CONTEXT)
+    print(f"restored in {time.monotonic() - began:.0f} s", flush=True)
+    check("the restored database has the last changes", count("SELECT count(*) FROM proof") == 1000)
+    metrics = "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8001/metrics').read().decode())"
+    check("both Gateways share limits again", wait_for(lambda: all("gateway_shared_limits_up 1.0" in kubectl(
+        "exec", pod, "--", "python", "-c", metrics, capture_output=True, text=True).stdout for pod in ("gateway-0", "gateway-1"))))
+
+    dead = node_of("gateway-1")
+    clients = load(keys["tenant"], 20, 90)
+    time.sleep(5)
+    run("docker", "stop", "--time", "0", dead, stdout=subprocess.DEVNULL)
+    found = results(clients, f"{dead} is switched off")
+    # Only what ran on that node, or was sent to it before Kubernetes noticed, may fail.
+    broken = found.get("cut_off", 0) + found.get("502", 0)
+    check("clients are served while a node is dead", found["ok"] > 1000 and broken <= 60
+          and set(found) <= {"ok", "cut_off", "502", "longest_s", "no_connection_then_retried"})
+    check("nothing fails once Kubernetes knows", lossless(results(load(keys["tenant"], 10, 10), "the node stays off")))
+
+
 def main():
-    keys = {"tenant": token_urlsafe(32), "console": token_urlsafe(32)}
+    keys = {"tenant": token_urlsafe(32), "capped": token_urlsafe(32), "console": token_urlsafe(32)}
     forwards = []
     try:
         deploy(keys)
         test(keys, forwards)
+        test_failures(keys)
     except (subprocess.CalledProcessError, SystemExit):
-        for command in (("get", "pods,events", "-o", "wide"), ("describe", "pods"), ("logs", "deployment/gateway", "--tail=50"),
+        for command in (("get", "pods,events", "-o", "wide"), ("describe", "pods"), ("logs", "-l", "app=gateway", "--tail=50"),
+                        ("logs", "postgres-0", "--tail=50"), ("logs", "deployment/backup", "--tail=50"),
                         ("logs", "deployment/console", "--tail=50")):
             subprocess.run([*KUBECTL, *command], check=False)
         raise

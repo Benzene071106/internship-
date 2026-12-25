@@ -1,0 +1,118 @@
+# The shared counts of the Gateways. One copy: when it is away, each Gateway enforces its share of the limits and goes on.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  serviceName: postgres
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata:
+      labels: {app: postgres}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: postgres
+          image: postgres:17.12-trixie@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+          args: [-c, wal_keep_size=256MB]  # Lets the backup catch up after a short break.
+          env:
+            - {name: POSTGRES_USER, value: postgres}
+            - {name: POSTGRES_PASSWORD_FILE, value: /run/database/postgres}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports: [{name: postgres, containerPort: 5432}]
+          readinessProbe:
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, postgres]}
+          livenessProbe:
+            tcpSocket: {port: postgres}
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: passwords, mountPath: /run/database, readOnly: true}
+            - {name: scripts, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+            - {name: run, mountPath: /var/run/postgresql}
+            - {name: run, mountPath: /tmp}
+      volumes:
+        - name: passwords
+          secret: {secretName: database, items: [{key: postgres, path: postgres}, {key: gateway, path: gateway}, {key: backup, path: backup}]}
+        - name: scripts
+          configMap: {name: postgres-scripts, items: [{key: init.sh, path: init.sh}]}
+        - name: run
+          emptyDir: {sizeLimit: 64Mi}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: {app: postgres}
+  ports: [{name: postgres, port: 5432, targetPort: postgres}]
+---
+# Copies the database all the time to its own volume, on another node if there is one. Restore with deploy/k8s/restore.sh.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backup
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: backup}}
+  template:
+    metadata:
+      labels: {app: backup}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm: {topologyKey: kubernetes.io/hostname, labelSelector: {matchLabels: {app: postgres}}}
+      containers:
+        - name: backup
+          image: postgres:17.12-trixie@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+          command: [/scripts/backup.sh]
+          env:
+            - {name: PGHOST, value: postgres}
+            - {name: PGUSER, value: backup}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: database, key: backup}}
+          # Ready means that there is a complete copy, and that changes arrived in the last five minutes.
+          readinessProbe:
+            exec: {command: [sh, -c, 'ls /backup/run-*Z/complete && [ -n "$(find /backup -name "*.partial" -mmin -5)" ]']}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: backup, mountPath: /backup}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: backup
+          persistentVolumeClaim: {claimName: backup}
+        - name: scripts
+          configMap: {name: postgres-scripts, defaultMode: 0555}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backup
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 10Gi}}
