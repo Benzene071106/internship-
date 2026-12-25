@@ -13,7 +13,7 @@ STATIC = Path(__file__).resolve().parents[1] / "console" / "static"
 def test_console_calls_use_one_session_helper():
     dashboard = (STATIC / "index.html").read_text(encoding="utf-8")
     assert not re.search(r"\bfetch\s*\(", dashboard)
-    for path in ("state", "twin/curves", "twin/whatif", "twin/blame"):
+    for path in ("state", "twin/curves", "twin/whatif", "twin/blame", "studio", "studio/compare"):
         assert f'consoleRequest("/api/{path}' in dashboard
     signin = (STATIC / "login.html").read_text(encoding="utf-8")
     helper = (STATIC / "session.js").read_text(encoding="utf-8")

@@ -26,6 +26,8 @@ ROUTES = {
     ("GET", "/static"): "/static/index.html",
 }
 ROUTES.update({("HEAD", path): url for (_, path), url in list(ROUTES.items())})
+ROUTES.update({(method, f"/api/studio{path}"): f"/api/studio{path}" for method, path in
+               (("GET", ""), ("GET", "/compare"), ("POST", "/propose"), ("POST", "/decide"))})
 ROUTES.update({("GET", "/healthz"): "/healthz", ("GET", "/login"): "/login", ("POST", "/login"): "/login",
                ("POST", "/logout"): "/logout"})
 
@@ -277,7 +279,8 @@ def test_prometheus_credential_stays_server_side(config, tmp_path, monkeypatch):
                         target += "?prompt=1&output=2&concurrency=3"
                     kwargs = {"json": {"key": keys["admin"]}} if verb == "POST" and path == "/login" else {}
                     async with client.request(verb, url + target, headers=headers, **kwargs) as reply:
-                        assert reply.status == (204 if path == "/logout" else 200)
+                        # Without a body or a scenario the Studio answers 400, and that is after the credential check too.
+                        assert reply.status == (204 if path == "/logout" else 400 if path.startswith("/api/studio/") else 200)
                         output = str(reply.headers) + await reply.text()
                         assert all(value not in output for value in (user, secret, encoded))
                 assert seen and set(seen) == {f"Basic {encoded}"}
