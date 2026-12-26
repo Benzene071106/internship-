@@ -66,6 +66,12 @@ Data: [`platform_clients.json`](evidence/platform_clients.json).
 
 **The first run failed:** 7 of 80,511 requests had no matching row. The fault was in the test, which read a row before its client had noted the answer. Comparing 20 times a second made it worse (5 of 1,758 in one minute), and after the repair the same setting gave none of 1,771.
 
+### Ten hours on real vLLM: planned
+
+`stress/long_soak.py` is to answer the open question about memory on the DGX. [Plan and pass marks](evidence/long_soak_prereg.md).
+
+**Found while preparing it, and fixed:** vLLM's web server closes a connection after 5 s without a request, and the Gateway kept such connections for 15 s. A request that was sent at the moment of closing got a 502. In a test aimed at that moment, against the same web server (uvicorn), 97 of 2,000 requests failed. The Gateway now drops idle connections after 3 s, and none of 2,000 failed. The mock servers of the other tests never close a connection, so no earlier test could show it.
+
 ## Not covered
 
 - **24 to 72 hours, and seven days.** The command can do it; nobody has let it run that long. A slow leak needs that.

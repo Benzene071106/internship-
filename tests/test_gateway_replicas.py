@@ -11,6 +11,7 @@ from prometheus_client.parser import text_string_to_metric_families
 import pytest
 import yaml
 
+import gateway.app
 import gateway.replicas
 from gateway.app import create_app, load_config
 from gateway.replicas import replica_urls
@@ -22,11 +23,13 @@ class Replica:
     def __init__(self):
         self.count, self.active, self.peak = 0, 0, 0
         self.gate, self.mode, self.health = None, "ok", 200
+        self.connections = set()
 
     def app(self):
         async def complete(request):
             await request.read()
             self.count += 1
+            self.connections.add(request.transport.get_extra_info("peername"))
             self.active += 1
             self.peak = max(self.peak, self.active)
             try:
@@ -154,6 +157,19 @@ def test_a_request_that_reached_a_replica_is_never_repeated(tmp_path, mode, stat
             assert (first.count, second.count) == (1, 0)
             outcome = "failed" if mode == "drop" else "http_error"
             assert (await metrics())["gateway_replica_requests_total", *sorted((outcome, name))] == 1
+    asyncio.run(run())
+
+
+def test_an_idle_connection_is_dropped_before_vllm_closes_it(tmp_path, monkeypatch):
+    # vLLM's web server closes a connection after 5 s without a request. One that is reused at that moment gives a 502.
+    assert gateway.replicas.KEEPALIVE_SECONDS <= 4
+    monkeypatch.setattr(gateway.app, "KEEPALIVE_SECONDS", 0.2)
+
+    async def run():
+        async with running(tmp_path, 1) as (post, _, (replica,), *_):
+            assert [await post(), await post()] == [200, 200] and len(replica.connections) == 1
+            await asyncio.sleep(0.5)
+            assert await post() == 200 and len(replica.connections) == 2
     asyncio.run(run())
 
 

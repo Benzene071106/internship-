@@ -225,7 +225,7 @@ async def clients(_args):
             print(json.dumps(step), flush=True)
             if step["failed"] or step["at_once"] < count or step["idle_after_s"] is None:
                 problems.append(f"{count} clients: {step['outcomes']}, {step['at_once']} at once, idle after {step['idle_after_s']} s")
-        await asyncio.sleep(20)  # Idle connections to vLLM are kept for 15 s.
+        await asyncio.sleep(20)  # Long enough for idle connections to close.
         after = [resources(process.pid) for process in fleet.processes]
         report["open_files"] = {"before": [b["fds"] for b in base], "after": [a["fds"] for a in after]}
         if any(a["fds"] > b["fds"] + 20 for a, b in zip(after, base)):
