@@ -113,7 +113,7 @@ def test_a_change_from_the_command_line(folder, capsys):
     assert run(capsys, "change", "approve", "1", "--by", "asha")[0] == 1
     assert run(capsys, "change", "approve", "1", "--by", "ravi")[0] == 0
     code, out = run(capsys, "change", "apply", "1", "--gateway", "gateway.yaml", "--by", "ravi")
-    assert code == 0 and "restart" in out.lower()
+    assert code == 0 and "restart" not in out.lower() and "digest" in out
     assert "CSE: 40" in (folder / "gateway.yaml").read_text(encoding="utf-8")
     assert run(capsys, "change", "rollback", "1", "--gateway", "gateway.yaml", "--by", "ravi", "--reason", "slower")[0] == 0
     assert "CSE: 64" in (folder / "gateway.yaml").read_text(encoding="utf-8")
@@ -121,6 +121,14 @@ def test_a_change_from_the_command_line(folder, capsys):
     assert "ROLLED_BACK" in out
     code, out = run(capsys, "history")
     assert [json.loads(line)["payload"]["action"] for line in out.splitlines()] == ["PROPOSED", "APPROVED", "APPLIED", "ROLLED_BACK"]
+
+
+def test_a_fair_queue_still_needs_a_restart(folder, capsys):
+    (folder / "scenario.yaml").write_text(SCENARIO + "  queue: {fair_queue: {max_pending_tokens: 50000}}\n", encoding="utf-8")
+    assert run(capsys, "change", "propose", "scenario.yaml", "queue", "--gateway", "gateway.yaml", "--by", "asha")[0] == 0
+    assert run(capsys, "change", "approve", "1", "--by", "ravi", "--reason", "trial")[0] == 0
+    code, out = run(capsys, "change", "apply", "1", "--gateway", "gateway.yaml", "--by", "ravi")
+    assert code == 0 and "Restart the Gateway" in out
 
 
 def test_models_from_the_command_line(folder, capsys):

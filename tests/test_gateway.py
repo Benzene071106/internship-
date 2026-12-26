@@ -366,7 +366,7 @@ def test_gateway_test_delay(monkeypatch, caplog, tmp_path, delay):
 
     async def run():
         async with serve(mock_app(delay=False)) as upstream:
-            config = replace(load_config(CONFIG), upstream_url=upstream, log_path=tmp_path / "requests")
+            config = replace(load_config(CONFIG), source=None, upstream_url=upstream, log_path=tmp_path / "requests")
             async with serve(create_app(config)) as url, aiohttp.ClientSession() as client:
                 for path in ("/v1/chat/completions", "/v1/completions"):
                     async with client.post(url + path, json={"model": "test"}) as response:

@@ -79,8 +79,11 @@ def do_change(args, store, models):
         number = args.number
         {"approve": changes.approve, "reject": changes.reject, "apply": changes.apply, "rollback": changes.roll_back}[args.action](
             number, args.by, args.reason)
-        print(f"Change {number} is now {changes.get(number)['state']}."
-              + (" Restart the Gateway to use the new settings." if args.action in ("apply", "rollback") else ""))
+        change = changes.get(number)
+        note = ("" if args.action not in ("apply", "rollback") else
+                " Restart the Gateway to use the new settings." if change["before"].get("fair_queue") != change["after"].get("fair_queue") else
+                " A running Gateway follows it within a few seconds: gateway_config_info shows a new digest.")
+        print(f"Change {number} is now {change['state']}.{note}")
 
 
 def do_shadow(args, store, models):

@@ -5,7 +5,7 @@
 
 The steps are events in the append-only audit store. Only `group_limits` and `fair_queue` in gateway.yaml are rewritten,
 so a change cannot carry anything else along, and rolling back cannot bring back a key that was revoked meanwhile.
-The Gateway reads both settings when it starts: restart it after `apply` and `rollback`.
+A running Gateway follows `group_limits` within a few seconds. A change of `fair_queue` needs a restart.
 """
 from __future__ import annotations
 

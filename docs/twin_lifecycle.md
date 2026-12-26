@@ -25,12 +25,13 @@ A policy is `group_limits` and `fair_queue` in gateway.yaml. Describe the teams 
 python -m twinloop compare scenario.yaml --gateway gateway.yaml
 python -m twinloop change propose scenario.yaml "cap 40" --gateway gateway.yaml --by asha
 python -m twinloop change approve 1 --by ravi
-python -m twinloop change apply 1 --gateway gateway.yaml --by ravi      # then restart the Gateway
+python -m twinloop change apply 1 --gateway gateway.yaml --by ravi      # the running Gateway follows
 python -m twinloop change rollback 1 --gateway gateway.yaml --by ravi --reason "tutor got slower"
 ```
 
 - The proposer cannot approve. A verdict other than `PASS (provisional)` needs a written reason.
 - `apply` stops if the policy in gateway.yaml is no longer the one that was compared, or if the Gateway's own loader refuses the new file.
+- A running Gateway follows `group_limits` within about five seconds, without a restart. It refuses the newest waiting requests of a team that is over its new limit, with a 429, and never cuts an answer that has begun. `gateway_config_info` then shows a new digest. A change of `fair_queue` still needs a restart, and restarting a flooded Gateway can take two minutes.
 - Only the two settings are rewritten. Rolling back therefore never brings back a key that was revoked meanwhile.
 - The same steps up to approval are in the Console under Twin Studio. An operator may propose, only an admin may approve. The Console never writes gateway.yaml. Set `CONSOLE_GATEWAY_CONFIG` to the file so that it knows today's policy, and give the command line the same history file with `--audit` (`CONSOLE_AUDIT` in the Console).
 

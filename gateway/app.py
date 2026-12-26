@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
-from asyncio import CancelledError, create_task, sleep, to_thread
+from asyncio import CancelledError, create_task, current_task, sleep, to_thread
+from collections import Counter as Count
 from contextlib import suppress
 from hashlib import sha256
 import json
@@ -72,6 +73,7 @@ class Config:
     late_warning: LateWarning | None = None
     debug_log: DebugLog | None = None  # The shape of some tenants' requests, for at most a day.
     request_fields: tuple = (frozenset(), None)  # (fields allowed beyond request_fields.FIELDS, vocabulary size)
+    fixed: dict = field(default_factory=dict, repr=False)  # The file's settings that only a restart changes.
 
 
 class GatewayConfigLoader(yaml.SafeLoader):
@@ -129,6 +131,23 @@ def credentials_from(data, path):
         raise ValueError("Gateway tenant key file is unreadable or invalid") from None
 
 
+def limits_from(data):
+    limits = data.get("group_limits", {})
+    if not isinstance(limits, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0 for k, v in limits.items()):
+        raise ValueError("group_limits must map groups to non-negative request counts")
+    return limits
+
+
+def digest_of(path, data):
+    files = [path, path.parent / data.get("slos_path", "slos.yaml"), *([path.parent / data["policy_path"]] if data.get("policy_path") else [])]
+    return sha256(b"\0".join(file.read_bytes() for file in files)).hexdigest()[:12]
+
+
+def fixed_settings(data):
+    """What only a restart changes."""
+    return {key: value for key, value in data.items() if key not in ("tenants", "group_limits")}
+
+
 def load_config(path):
     path = Path(path).absolute()
     version = config_version(path)
@@ -157,10 +176,7 @@ def load_config(path):
     timeout = float(data.get("timeout_s", 600))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout_s must be finite and positive")
-    group_limits = data.get("group_limits", {})
-    if not isinstance(group_limits, dict) or any(not isinstance(k, str) or type(v) is not int or v < 0
-                                                for k, v in group_limits.items()):
-        raise ValueError("group_limits must map groups to non-negative request counts")
+    group_limits = limits_from(data)
     policy = {}
     if data.get("policy_path"):
         policy = yaml.safe_load((path.parent / data["policy_path"]).read_text(encoding="utf-8"))
@@ -180,15 +196,13 @@ def load_config(path):
         raise ValueError("isolate_prefix_cache must be true or false")
     if data.get("late_warning") is not None and data.get("fair_queue") is not None:
         raise ValueError("late_warning assumes order of arrival, which fair_queue changes: use one of them")
-    files = [path, slos, *([path.parent / data["policy_path"]] if data.get("policy_path") else [])]
-    digest = sha256(b"\0".join(file.read_bytes() for file in files)).hexdigest()[:12]
     return Config(urls[0], int(data.get("port", 8001)),
                   timeout, Path(data["log_path"]), buckets, group_limits, budgets,
                   auth, credentials, path, version, keys_path, keys_version,
-                  Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), keep_days, digest,
+                  Oidc(data["oidc"]) if "oidc" in data else None, *parse_rates(policy), urls if len(urls) > 1 else (), keep_days, digest_of(path, data),
                   parse_limits(policy, "max_output_tokens"), default_cap, isolated,
                   late_warning=parse_late_warning(data.get("late_warning")),
-                  fair_queue=parse_fair_queue(data.get("fair_queue")), request_fields=request_fields.parse_fields(data),
+                  fair_queue=parse_fair_queue(data.get("fair_queue")), request_fields=request_fields.parse_fields(data), fixed=fixed_settings(data),
                   debug_log=DebugLog(data["debug_log"]) if data.get("debug_log") else None)
 
 
@@ -203,15 +217,19 @@ class Gateway:
         self.tracer_provider = tracer_provider
         self.quotas = Quotas(config.daily_token_budget)
         self.rates = Rates(config.tokens_per_minute, config.requests_per_minute, monotonic())
-        self.group_active = dict.fromkeys(config.group_limits, 0)
+        self.limits = config.group_limits
+        self.group_active = Count()  # Completions in flight, for every group: a limit may come later.
+        self.waiting = {}  # {group: {task: completions}} of requests without a first piece yet, oldest first.
+        self.refused = set()  # Tasks that a new limit stopped.
         self.functional = os.environ.get("FUNCTIONAL") == "1"
         self.test_delay_s = float(os.environ.get("OPS_GATEWAY_TEST_DELAY_MS", "0")) / 1000
         if not math.isfinite(self.test_delay_s) or self.test_delay_s < 0:
             raise ValueError("OPS_GATEWAY_TEST_DELAY_MS must be finite and nonnegative")
         self.registry = CollectorRegistry()
         ProcessCollector(registry=self.registry)  # Its start time shows restarts.
-        Gauge("gateway_config_info", "Always 1. The digest changes with the configuration, SLO or policy file.",
-              ("digest",), registry=self.registry).labels(config.digest).set(1)
+        self.config_info = Gauge("gateway_config_info", "Always 1. The digest changes with the configuration, SLO or policy file.",
+                                 ("digest",), registry=self.registry)
+        self.config_info.labels(config.digest).set(1)
         self.credentials = config.credentials
         self.auth_rejected = Counter("gateway_auth_rejected_total", "Rejected gateway authentication",
                                      ("reason",), registry=self.registry)
@@ -268,7 +286,23 @@ class Gateway:
             self.expected_late = Counter("gateway_expected_late_total", "Requests expected on arrival to miss the first-token target",
                                          ("group",), registry=self.registry)
 
-    async def reload_tenants(self):
+    def set_limits(self, limits):
+        """Use other limits from now on. A flood that already waits at vLLM would hold everybody up long after its team got a limit,
+        so its newest waiting requests are refused like new ones. An answer that has begun is never cut."""
+        self.limits = limits
+        self.known_groups |= set(limits)
+        for group, limit in limits.items():
+            excess = self.group_active[group] - limit
+            for task, count in reversed(list(self.waiting.get(group, {}).items())):
+                if excess <= 0:
+                    break
+                excess -= count
+                del self.waiting[group][task]
+                self.refused.add(task)
+                task.cancel()
+
+    async def reload(self):
+        """Follow the tenant keys and group_limits in the files."""
         path = self.config.source
         keys_path = self.config.tenants_file
         version = self.config.source_version, self.config.tenants_version
@@ -282,19 +316,32 @@ class Gateway:
                 if current == version:
                     continue
                 data = await to_thread(config_data, path)
-                if data.get("auth", "required") != "required":
+                if data.get("auth", "required") != self.config.auth:
                     raise ValueError("Changing authentication mode requires a restart")
                 if tenant_file(path, data) != keys_path:
                     raise ValueError("Changing the tenant key file path requires a restart")
-                before, self.credentials = self.credentials, await to_thread(credentials_from, data, keys_path)
+                limits = limits_from(data)
+                credentials = await to_thread(credentials_from, data, keys_path)
+                digest = await to_thread(digest_of, path, data)
+                before, self.credentials = self.credentials, credentials
                 self.audit.keep_actors({"anonymous"} | {credential.tenant for credential in self.credentials}
                                        | set(self.config.oidc.tenants.values() if self.config.oidc else ()))
                 version = current
+                if fixed_settings(data) != self.config.fixed:
+                    logger.warning("Gateway settings other than keys and group_limits changed: they need a restart")
+                elif limits != self.limits:
+                    self.config_info.clear()
+                    self.config_info.labels(digest).set(1)
+                    await self.audit.record("service", "config_loaded", digest)
+                if limits != self.limits:
+                    self.set_limits(limits)
             except (OSError, ValueError):
                 self.auth_reload_failures.inc()
                 logger.error("Gateway tenant reload failed; keeping previous configuration")
                 await self.audit.record("service", "key_reload", "failed")
             else:
+                if self.config.auth == "off":
+                    continue
                 await self.audit.record("service", "key_reload", "ok")
                 await self.audit.key_changes(*({key.label: (key.label, key) for key in keys} for keys in (before, self.credentials)))
 
@@ -315,8 +362,8 @@ class Gateway:
             connector=aiohttp.TCPConnector(limit=0),
         ) as self.session:
             tasks = []
-            if self.config.auth == "required" and self.config.source is not None:
-                tasks.append(create_task(self.reload_tenants()))
+            if self.config.source is not None:
+                tasks.append(create_task(self.reload()))
             if self.config.debug_log:
                 tasks.append(create_task(self.end_debug_log()))
             try:
@@ -479,7 +526,9 @@ class Gateway:
             record["http_code"] = status
             return web.json_response({"error": {"message": message}}, status=status, headers=headers)
 
-        limit = self.config.group_limits.get(group)
+        limit = self.limits.get(group)
+        waiting = self.waiting.setdefault(group, {})
+        task = current_task()
         admitted = 0
         held = 0
         usage_so_far = None
@@ -490,11 +539,10 @@ class Gateway:
             if retry is not None:
                 headers["Retry-After"] = str(retry)
                 return error(429, "Daily token budget exhausted")
-            if limit is not None:
-                if self.group_active[group] >= limit:
-                    return error(429, "Group in-flight limit reached")
-                self.group_active[group] += 1
-                admitted = 1
+            if limit is not None and self.group_active[group] >= limit:
+                return error(429, "Group in-flight limit reached")
+            self.group_active[group] += 1
+            admitted = waiting[task] = 1
             try:
                 body = await request.json()
                 if not isinstance(body, dict) or not isinstance(body.get("stream", False), bool):
@@ -521,13 +569,13 @@ class Gateway:
 
             model = loggable(body.get("model"))
             record["model"] = model if model is None or len(model) <= MAX_MODEL else None
-            if limit is not None and parallel > 1:
-                if parallel > limit:
+            if parallel > 1:
+                if limit is not None and parallel > limit:
                     return error(400, f"This request runs {parallel} completions at once, but the group's limit is {limit}")
-                if self.group_active[group] + parallel - 1 > limit:
+                if limit is not None and self.group_active[group] + parallel - 1 > limit:
                     return error(429, "Group in-flight limit reached")
                 self.group_active[group] += parallel - 1
-                admitted = parallel
+                admitted = waiting[task] = parallel
             retry = self.quotas.retry_after(group, time())
             if retry is not None:
                 headers["Retry-After"] = str(retry)
@@ -588,6 +636,7 @@ class Gateway:
                 async for chunk in upstream.content.iter_any():
                     progress.inc()
                     received = perf_counter()
+                    waiting.pop(task, None)  # The answer has begun: a new limit no longer stops it.
                     if streaming:
                         if downstream is None:
                             response = web.StreamResponse(status=upstream.status, headers={
@@ -641,6 +690,10 @@ class Gateway:
                     await response.write_eof()
                 record["status"] = "ok"
                 return response
+        except CancelledError:
+            if task not in self.refused or task.uncancel():
+                raise
+            return error(429, "Group in-flight limit reached")
         except TimeoutError:
             return error(504, "Upstream request timed out")
         except (aiohttp.ClientError, ConnectionError, ValueError, TypeError, AttributeError, KeyError, RecursionError):
@@ -659,8 +712,13 @@ class Gateway:
             self.quotas.release(group, held)
             if charged is not None:
                 self.rates.settle(group, charged, used_tokens(record))
-            if admitted:
-                self.group_active[group] -= admitted
+            self.refused.discard(task)
+            waiting.pop(task, None)
+            if not waiting and self.waiting.get(group) is waiting:
+                del self.waiting[group]
+            self.group_active[group] -= admitted
+            if not self.group_active[group]:
+                del self.group_active[group]
             inflight.dec()
             group_inflight.dec()
             self.record(record, requested_max, server_error)

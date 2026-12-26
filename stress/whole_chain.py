@@ -33,6 +33,7 @@ import yaml
 from b200.loadtest import GAUGE, fetch_metrics, parse_kv_cache_tokens, poisson_schedule, scalar
 from b200.night_queue import MODEL
 from enginesim import quantile
+from gateway.app import load_config
 from scripts.drills import until
 from scripts.f3_second import gpu
 from stress.fair_queue_gpu import alive, gateway, raise_file_limit, ready
@@ -239,9 +240,12 @@ class Episode:
         if code:
             raise RuntimeError(text[-300:])
         down = time()
-        await self.gateway.stop()  # As systemd or Docker would: it finishes what it can, for up to two minutes.
-        await self.gateway.start()
-        await ready(self.client, self.gateway)
+        if self.args.live:  # The running Gateway follows group_limits by itself.
+            await until(self.in_use)
+        else:
+            await self.gateway.stop()  # As systemd or Docker would: it finishes what it can, for up to two minutes.
+            await self.gateway.start()
+            await ready(self.client, self.gateway)
         self.note(action, down_s=round(time() - down, 1), settings=yaml.safe_load(self.yaml.read_text(encoding="utf-8")).get("group_limits"))
 
     async def run(self):
@@ -277,6 +281,10 @@ class Episode:
         for step in self.out["history"]:
             step.pop("report", None)
         return {**self.out, "requests": self.rows}
+
+    async def in_use(self):
+        async with self.client.get(f"http://{self.gateway.address}/metrics") as reply:
+            return f'gateway_config_info{{digest="{load_config(self.yaml).digest}"}} 1.0' in await reply.text()
 
     async def console_answers(self):
         try:
@@ -464,6 +472,7 @@ def main(argv=None):
     parser.add_argument("--pid", type=int, help="process of that vLLM; one episode pauses it for 40 seconds")
     parser.add_argument("--vllm-log", type=Path)
     parser.add_argument("--rehearse", action="store_true", help="start a stand-in for vLLM; judges nothing")
+    parser.add_argument("--live", action="store_true", help="do not restart the Gateway for a new limit")
     parser.add_argument("--only", type=int, nargs="+", help="with --rehearse: these episodes")
     parser.add_argument("--score", type=Path, metavar="DIR")
     args = parser.parse_args(argv)
