@@ -13,6 +13,8 @@
 
 On 25 December the college had no internet from 19:52 to 13:38 IST. The fault scorecard, the security check and the package check ended without a result, because they asked for something online. They are on the list again (`scripts/after_outage.sh`). vLLM no longer asks Hugging Face for anything, and an approved version goes on when GitHub does not answer.
 
+**Second round.** Tests of repaired versions run from a fixed commit of their own branch (`scripts/at_commit.sh`), so nothing that a waiting test uses changes on main. The first is F4's (`f4-round2`), with 39 new episodes. Its plan, `docs/evidence/f4_round2_prereg.md`, is on that commit, pushed before the run. First-round verdicts stay.
+
 Results are in `~/sweeps/holiday-<name>/`, those of J6 and the probes in their usual folders. A test gets `--out <folder>`, from its second start on also `--resume`, and `--base --model --pid --vllm-log` if the runner starts vLLM for it.
 
 ## Scoring
