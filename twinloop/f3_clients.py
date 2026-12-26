@@ -137,7 +137,19 @@ class Replay:
         return {t: quantile(times[t], 0.95) if times[t] else 0.0 for t in subset}
 
 
-def explain(rows: Iterable[Timed], targets: dict[str, float], engine: Engine = Engine(), start: float = -inf, draws: int = DRAWS) -> dict:
+def recognise(by_tenant: dict[str, list[Timed]]) -> dict[str, Clients | None]:
+    """The teams that are a number of clients. None: they ask again at once."""
+    teams = {}
+    for tenant, own in by_tenant.items():
+        if waits_for_answers(own):
+            teams[tenant] = None
+        elif clients := find_clients(own):
+            teams[tenant] = clients
+    return teams
+
+
+def explain(rows: Iterable[Timed], targets: dict[str, float], engine: Engine = Engine(), start: float = -inf, draws: int = DRAWS,
+            recognise=recognise) -> dict:
     """One answer per team about the requests from `start` on, as in v4. Earlier rows say what the server was doing by then."""
     rows = sorted((r for r in rows if r.arrival >= start - LEAD_S), key=lambda r: r.arrival)
     judged, by_tenant = [r for r in rows if r.arrival >= start], defaultdict(list)
@@ -147,12 +159,7 @@ def explain(rows: Iterable[Timed], targets: dict[str, float], engine: Engine = E
         raise ValueError(f"F3 needs requests from 1 to {MAX_TENANTS} tenants")
     if any(not 0 < targets.get(t, 0.0) < inf for t in by_tenant):
         raise ValueError("Every tenant needs a positive TTFT target")
-    teams = {}
-    for tenant, own in by_tenant.items():
-        if waits_for_answers(own):
-            teams[tenant] = None
-        elif clients := find_clients(own):
-            teams[tenant] = clients
+    teams = recognise(by_tenant)
     observed = {t: quantile(seen, 0.95) for t in by_tenant if (seen := [r.ttft for r in judged if r.tenant == t and r.ttft is not None])}
 
     def server(factor):

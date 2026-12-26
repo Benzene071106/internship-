@@ -1,10 +1,12 @@
 """F3 v6 against v5 on harder long incidents (docs/evidence/f3_v6_prereg.md). Simulated servers and random teams: MODELED.
 
 tune / judge   different random incidents for each
+slow / seen    v7 against v6: new incidents with slowly growing crowds, and the incidents v6 was judged on
 """
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
+from functools import partial
 import json
 from math import inf
 from pathlib import Path
@@ -18,11 +20,13 @@ from enginesim import Engine, Request, quantile, simulate  # noqa: E402
 from scripts.f3_cases import TARGET_S, VICTIM  # noqa: E402
 from scripts.f3_loop_cases import SHAPES, TEAMS  # noqa: E402
 from scripts.f3_shared_cases import right  # noqa: E402
-from twinloop import f3_clients, f3_incident, f3_loop  # noqa: E402
+from twinloop import f3_clients, f3_crowds, f3_incident, f3_loop  # noqa: E402
 from twinloop.f3_blame import interference  # noqa: E402
 from twinloop.f3_shared import named, shares  # noqa: E402
 
 TUNE, JUDGE = range(50_000, 50_300), range(70_000, 70_600)  # 60000 to 60599 are used up: commit b16a782
+SLOW, SEEN = range(90_000, 90_600), (*range(60_000, 60_600), *JUDGE)  # for v7: new incidents, and the ones v6 was judged on
+METHODS = {"v5": f3_loop, "v6": f3_clients, "v7": f3_crowds}
 REPEATS = 3
 SICK = 4.0  # every tenth server takes this many times as long for each step, under a light load: nobody is to blame
 
@@ -42,6 +46,11 @@ def incident(seed):
             clients = r.randint(2, 20) if light else max(2, int(min(443_536 / sum(shape), 900) * r.uniform(0.3, 1.6)))
             teams[team] = {"kind": kind, "shape": shape, "clients": clients, "ramp": r.uniform(0, 0.6) * length,
                            "pause": r.uniform(2, 20) if kind == "pausing" else 0.0}
+    if seed >= 80_000:  # for v7: crowds that grow slowly too
+        slowly = Random(f"ramp {seed}")
+        for plan in teams.values():
+            if "ramp" in plan:
+                plan["ramp"] = slowly.uniform(0, 0.95) * length
     start = -inf if r.random() < 0.3 else length - r.uniform(45, 120)
     engine = replace(Engine(max_num_seqs=r.choice((512, 2048))),
                      **{n: getattr(Engine, n) * r.uniform(0.85, 1.15) for n in f3_incident.CONSTANTS})
@@ -77,7 +86,7 @@ def play(seed, present, repeat=0, slower=1.0):
     return simulate(requests, engine, on_finish=following)
 
 
-def one(seed):
+def one(seed, versions=("v5", "v6")):
     _, teams, start, engine = incident(seed)
     sick = SICK if seed % 10 == 0 else 1.0
 
@@ -105,8 +114,8 @@ def one(seed):
     known, targets = Engine(max_num_seqs=engine.max_num_seqs), dict.fromkeys(TEAMS, TARGET_S)  # F3 does not know the exact speed
     out = {"seed": seed, "window": start > 0, "truth": truth, "p95": round(everyone, 1), "kinds": [teams[t]["kind"] for t in TEAMS],
            "shares": {t: round(s, 2) for t, s in shares(parts).items()} if parts else {}}
-    for name, method in (("v5", f3_loop), ("v6", f3_clients)):
-        full = method.explain(rows, targets, known, start)
+    for name in versions:
+        full = METHODS[name].explain(rows, targets, known, start)
         found = full["victims"][VICTIM]
         out[name] = found["answer"]
         out[name + "_shared"] = parts is not None and right(named(VICTIM, found), everyone, parts)
@@ -122,19 +131,20 @@ def summary(rows):
             **{v: {"right": sum(r[v] == r["truth"] for r in clear), "unsure": sum(r[v] == "UNSURE" for r in clear),
                    "wrong_name": sum(r[v] not in (r["truth"], "UNSURE", "NON_LOAD", "OK") for r in clear),
                    "calm_right": count(v, "OK"), "sick_server_right": count(v, "NON_LOAD"),
-                   "with_shared_blame_right": sum(r[v + "_shared"] for r in slow)} for v in ("v5", "v6")}}
+                   "with_shared_blame_right": sum(r[v + "_shared"] for r in slow)} for v in METHODS if any(v in r for r in rows)}}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("tune", "judge"))
+    parser.add_argument("command", choices=("tune", "judge", "slow", "seen"))
     parser.add_argument("--rows", type=Path, required=True, help="write every incident here; a new start goes on from it")
     args = parser.parse_args(argv)
     lines = args.rows.read_text(encoding="utf-8").splitlines() if args.rows.exists() else []
     done = {row["seed"]: row for row in map(json.loads, lines)}
-    todo = [seed for seed in (TUNE if args.command == "tune" else JUDGE) if seed not in done]
+    plan, versions = {"tune": (TUNE, ("v5", "v6")), "judge": (JUDGE, ("v5", "v6")), "slow": (SLOW, ("v6", "v7")), "seen": (SEEN, ("v6", "v7"))}[args.command]
+    todo = [seed for seed in plan if seed not in done]
     with ProcessPoolExecutor() as pool, args.rows.open("a", encoding="utf-8", newline="\n") as file:
-        for seed, row in zip(todo, pool.map(one, todo)):
+        for seed, row in zip(todo, pool.map(partial(one, versions=versions), todo)):
             done[seed] = row or {"seed": seed, "skipped": True}
             file.write(json.dumps(done[seed]) + "\n")
             file.flush()
