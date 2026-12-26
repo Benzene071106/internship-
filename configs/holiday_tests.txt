@@ -1,7 +1,7 @@
 # What scripts/holiday.sh runs, in this order. name|max_num_seqs, or 0 if the test starts vLLM itself|minutes|command
 # Exit code 3 means: one round is measured, call it again.
 # The worst case comes first, because it has one night only; until then the script passes it over.
-worst-case-2|0|100|bash scripts/at_commit.sh 7d1c61e1dd780de0136d9d742627edd2a21611a2 python3 -m stress.worst_second --attack
+worst-case-2|0|100|bash scripts/at_commit.sh d34bee3702793a85ea32704b1115ff24a0491e9e python3 -m stress.worst_second --attack
 j9|0|95|bash scripts/holiday_sweeps.sh --j9
 j6-again|0|90|bash scripts/after_j9.sh j6
 fair-queue|512|30|python3 -m stress.fair_queue_gpu
@@ -19,6 +19,6 @@ f4-round2|2048|210|bash scripts/at_commit.sh 0984d0f14ec216ae37ae5e944dccaf2e2ff
 f1-round2|0|110|bash scripts/at_commit.sh 8d51679c8b7f4ec9f88f88d86043db63c8651744 bash scripts/second_model.sh
 f3-round2|512|200|bash scripts/at_commit.sh 71d1c0f41446b76cc32381f717c9bcee86b56f95 python3 scripts/f3_third.py
 f2-v5|0|210|bash scripts/at_commit.sh 3ace49abd87d637fe67ed4653444d6b58cf503bb bash scripts/holiday_sweeps.sh --j12
-scorecard-2|0|120|bash scripts/at_commit.sh 7d1c61e1dd780de0136d9d742627edd2a21611a2 python3 -m stress.scorecard_gpu --seed 2
+scorecard-2|0|120|bash scripts/at_commit.sh d34bee3702793a85ea32704b1115ff24a0491e9e python3 -m stress.scorecard_gpu --seed 2
 models-again|0|60|bash scripts/after_outage.sh models
 gateway-soak|512|480|bash scripts/at_commit.sh 8a94e7ca4e088b9479eaa9589b481d7bdf2894b6 python3 -m stress.long_soak
