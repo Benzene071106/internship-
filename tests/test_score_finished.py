@@ -75,6 +75,7 @@ def test_every_finished_test_is_scored_once_and_a_fail_stands(home):
     put(home, "j9-a/f1_grid_manifest.json", {"kv_cache_tokens": 1})
     put(home, "j9-c/f1_grid_manifest.json", {"status": "INCOMPLETE"})  # ended before its first cell
     put(home, "j11-a/f1_grid_manifest.json", {"kv_cache_tokens": 1})
+    put(home, "j12-a/f1_grid_manifest.json", {"kv_cache_tokens": 1})
     put(home, "fill-j9-b/f1_grid_manifest.json", {"kv_cache_tokens": 1})
     put(home, "dgx-f3-coalitions-a/manifest.json", {"status": "completed"})
     put(home, "dgx-f3-coalitions-a/coalitions/f3_cases.jsonl", {})
@@ -88,17 +89,18 @@ def test_every_finished_test_is_scored_once_and_a_fail_stands(home):
     text, calls = score(home)
     order = [next(i for i, call in enumerate(calls) if part in call) for part in
              ("clean_cells --out sweeps/cells-j9 sweeps/j9-a sweeps/fill-j9-b", "f2_rate_score.py sweeps/cells-j9", "f1_new_shapes_score.py sweeps/cells-j9",
-              "clean_cells --out sweeps/cells-j11 sweeps/j11-a", "j11_f2_score.py sweeps/cells-j11", "f1_new_shapes_score.py sweeps/cells-j11",
+              "clean_cells --out sweeps/cells-j11 sweeps/j11-a", "j11_f2_score.py sweeps/cells-j11", "f2_v5_score.py J sweeps/cells-j11",
+              "f1_new_shapes_score.py sweeps/cells-j11", "clean_cells --out sweeps/cells-j12 sweeps/j12-a", "f2_v5_score.py K sweeps/cells-j12",
               "f3_cases.py score", "f3_shared_cases.py score", "forecast.burst j6", "policy_mix_check.py score j6", "gpu_alone.py", "forecast.j3 score",
               "f3_second.py --score", "policy_mix_check.py score f3-second", "forecast.trouble --score", "scripts.late_probe --score",
               "policy_limits_check.py score fair-queue sweeps/holiday-fair-queue", "policy_limits_check.py score limits sweeps/holiday-limits",
               "stress.worst_case --score", "forecast.worst_case sweeps/holiday-worst-case/run-1",
               "shadow_worst_case.py --score sweeps/holiday-worst-case")]
-    assert order == list(range(21))
+    assert order == list(range(24))
     assert "f3_v4_verdict.json: verdict FAIL" in text and "holiday-fair-queue/result.json: verdict PASS" in text
     text, calls = score(home)
     assert [call for call in calls if "gpu_alone" not in call] == []
-    assert text.count("scored before") == 18
+    assert text.count("scored before") == 20
 
 
 def test_a_scorer_that_refuses_leaves_its_test_open(home):

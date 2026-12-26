@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # One round of J11 (tier J, docs/evidence/j11_prereg.md). When every cell of it is settled, one round of J10 (tier I,
 # docs/evidence/f2_light_prereg.md), if the alignment probe has a result and did not refute the slow steps.
-#   bash scripts/holiday_sweeps.sh [--out DIR] [--resume] [--j9]
+#   bash scripts/holiday_sweeps.sh [--out DIR] [--resume] [--j9 | --j12]
 # With --j9 it does J9 instead (tier H, docs/evidence/f2_new_shapes_prereg.md), in case its own queue did not measure it.
+# With --j12 it does J12 instead (tier K, docs/evidence/f2_v5_prereg.md).
 # Exit code: 0 nothing is left to do, 3 call it again, 4 no more time before END_BY or stopped by ~/holiday.stop,
 # 1 something needs a person. Run it from a clean clone of main, with the ops venv active.
 #
@@ -18,6 +19,7 @@ while (( $# )); do
     --out) out=$(realpath -m "${2:?--out needs a folder}"); shift 2 ;;
     --resume) shift ;;
     --j9) jobs=(j9:H); shift ;;
+    --j12) jobs=(j12:K); shift ;;
     *) echo "unknown argument $1"; exit 1 ;;
   esac
 done
