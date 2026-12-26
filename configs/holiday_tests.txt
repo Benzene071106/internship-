@@ -16,4 +16,6 @@ j4-again|0|90|bash scripts/after_j9.sh model
 f4-late-probe|2048|20|python3 -m scripts.late_probe
 sweeps|0|210|bash scripts/holiday_sweeps.sh
 f4-round2|2048|210|bash scripts/at_commit.sh 0984d0f14ec216ae37ae5e944dccaf2e2ff04de3 python3 -m forecast.round2
+f1-round2|0|110|bash scripts/at_commit.sh 8d51679c8b7f4ec9f88f88d86043db63c8651744 bash scripts/second_model.sh
+f2-v5|0|210|bash scripts/at_commit.sh 3ace49abd87d637fe67ed4653444d6b58cf503bb bash scripts/holiday_sweeps.sh --j12
 models-again|0|60|bash scripts/after_outage.sh models
