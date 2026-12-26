@@ -21,3 +21,4 @@ f3-round2|512|200|bash scripts/at_commit.sh 71d1c0f41446b76cc32381f717c9bcee86b5
 f2-v5|0|210|bash scripts/at_commit.sh 3ace49abd87d637fe67ed4653444d6b58cf503bb bash scripts/holiday_sweeps.sh --j12
 scorecard-2|0|120|bash scripts/at_commit.sh 7d1c61e1dd780de0136d9d742627edd2a21611a2 python3 -m stress.scorecard_gpu --seed 2
 models-again|0|60|bash scripts/after_outage.sh models
+gateway-soak|512|480|bash scripts/at_commit.sh 8a94e7ca4e088b9479eaa9589b481d7bdf2894b6 python3 -m stress.long_soak

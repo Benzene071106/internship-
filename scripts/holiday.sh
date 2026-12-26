@@ -119,7 +119,7 @@ while IFS='|' read -r name seqs minutes command <&3; do
   room=$minutes END_BY=@$end
   if (( now < from )); then END_BY=@$((from - 3600)); fi
   if [[ $command == *holiday_sweeps* ]]; then export END_BY; room=65; fi  # It measures only what fits before END_BY.
-  if [[ $command == *long_soak* ]]; then export END_BY; room=120; fi  # It ends itself at END_BY.
+  if [[ $command == *long_soak* ]]; then export END_BY; fi  # It ends itself in time.
   if [[ $name == worst* ]]; then (( now >= from && now < until )) || continue
   elif (( now < from && now + (room + 25) * 60 > from )); then continue; fi  # It would run into the worst case.
   # The security check runs in functional mode, which ends at 17:30 IST.
