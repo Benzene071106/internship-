@@ -53,6 +53,15 @@ The runner stops it as soon as somebody else uses the GPU, and it is gone within
 python3 -m stress.long_soak --score ~/sweeps/holiday-gateway-soak
 ```
 
+## Rehearsal
+
+60 minutes on 26 December against a stand-in for vLLM, at double load, with ten minutes counted as an hour. SIMULATED, and not a result: [data](long_soak_rehearsal.json).
+
+- 74,440 requests: none failed, no row lost, wrong or double.
+- Memory rose from 53 to 58.5 MiB. Most of the rise came in the first 13 minutes, in steps when more requests than ever before ran at once. It moved by less than 0.01 MiB in the last ten minutes. That looks like settling and not like a leak. It would also explain the old soak, but that is **not proven**, because this rehearsal had no PostgreSQL and no outages.
+- A leak of 2 MiB per hour that was planted on purpose was measured as 2.01 and failed the test.
+- With the real runner (`scripts/holiday.sh`, stand-ins for vLLM and `nvidia-smi`) the test was gone in less than a second when another user arrived, and began again when the GPU was quiet.
+
 ## What a PASS will not show
 
 - **The shared limits in PostgreSQL**, which the old soak used and which are not on the DGX. If memory settles here, the rise of the old soak can still come from there.
