@@ -36,11 +36,11 @@ def second(measured, cases):
     return {"verdict": verdict, "scored": len(scored), "right": right, "cases": rows}
 
 
-def worst(result, rows):
+def worst(result, rows, explain=None):
     marks, targets = result["marks"], dict.fromkeys((*worst_case.TENANTS, *worst_case.CULPRITS.values()), worst_case.TARGET_S)
     answers = {}
     for name, stop in (("creeping-overload", marks["hang-in-overload"]["start"]), ("sudden-flood", marks["sudden-flood"]["end"])):
-        found = f3_clients.explain([r for r in rows if r.arrival < stop], targets, Engine(kv_tokens=result["kv_tokens"]), marks[name]["start"])
+        found = (explain or f3_clients.explain)([r for r in rows if r.arrival < stop], targets, Engine(kv_tokens=result["kv_tokens"]), marks[name]["start"])
         answers[name] = {t: found["victims"].get(t, {}).get("answer") for t in worst_case.TENANTS}
     good = all(answer == worst_case.CULPRITS[name] for name, said in answers.items() for answer in said.values())
     return {"verdict": "PASS" if good else "FAIL", "answers": answers}

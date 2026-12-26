@@ -1,4 +1,4 @@
-"""The second worst case: the same disasters as stress.worst_case with new traffic, judged with F3 v6 and F4 v6.
+"""The second worst case: the same disasters as stress.worst_case with new traffic, judged with F3 v7 and F4 v6.
 
     python -m stress.worst_second --attack --out DIR
     python -m stress.worst_second --score DIR       # once
@@ -12,8 +12,9 @@ from forecast import core
 from forecast.v5 import OnTime
 from scripts import f3_clients_dgx
 from stress import worst_case as worst
+from twinloop import f3_crowds
 
-PAUSE_S = 5.0  # The clients of the creeping flood read about this long before they ask again. That is what F3 v6 is for.
+PAUSE_S = 5.0  # The clients of the creeping flood read about this long before they ask again. That is what F3 v6 and v7 are for.
 TRAFFIC = {"CHAT": (768, 96), "CREEP": ((640, 512), 1.35), "SUDDEN": ((2048, 128), 0.7),
            "CULPRITS": {"creeping-overload": "imports", "sudden-flood": "reports"}}
 FIRST_LANE, FIRST_JUDGE = worst.WorstLane, worst.judge
@@ -48,10 +49,11 @@ def f4(kv, marks, rule, slow_after):
 
 
 def judge(result, rows, pages, kv, attack=None):
-    """The marks of the first worst case, but F3 v6 and F4 v6 count. The versions that count there are reported beside them."""
+    """The marks of the first worst case, but F3 v7 and F4 v6 count. The versions that count there are reported beside them."""
     found = FIRST_JUDGE(result, rows, pages, kv, attack)
     parts, slow_after = found["parts"], found["F4"]["slow_after_s"]
-    found["F3 v4"], found["F3"] = {"ok": parts["F3"], **found["F3"]}, f3_clients_dgx.worst(result, rows)
+    found["F3 v4"], found["F3"] = {"ok": parts["F3"], **found["F3"]}, f3_clients_dgx.worst(result, rows, f3_crowds.explain)
+    found["F3 v6"] = f3_clients_dgx.worst(result, rows)
     found["F4 v3"], found["F4"] = (f4(kv, result["marks"], rule, slow_after) for rule in (core.Watcher, OnTime))
     parts["F3"], parts["F4"] = found["F3"]["verdict"] == "PASS", found["F4"]["ok"]
     if found["verdict"] != "NOT SCORED":
