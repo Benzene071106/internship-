@@ -8,8 +8,8 @@ set -uo pipefail
 {
 cd "$(dirname "$0")/.."
 model=Qwen/Qwen3-32B-FP8 sweeps=$HOME/sweeps need=${QUIET_SAMPLES:-30} pause=${SAMPLE_S:-10}
-end=${END:-1798533000}                # 29 December 2026, 14:00 IST
-night=${NIGHT:-1798381800 1798410600} # the worst case may start from 27 December 20:00 to 28 December 04:00 IST
+end=${END:-1798597800}                # 30 December 2026, 08:00 IST
+night=${NIGHT:-1798468200 1798497000} # the second worst case may start from 28 December 20:00 to 29 December 04:00 IST
 unset FORCE DRY_RUN FUNCTIONAL MODEL
 export HF_HUB_OFFLINE=1  # The weights are here. On 25 December vLLM asked for a file list, without internet, and died.
 say() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
@@ -86,7 +86,7 @@ run() {  # name, max_num_seqs, minutes, command. Leaves result.json in the folde
     args+=(--base "${server[0]}" --model "$model" --pid "${server[2]}" --vllm-log "${server[5]}")
     level=$(memory)
   fi
-  setsid "${command[@]}" "${args[@]}" > "$out/run-$try.log" 2>&1 &
+  APPROVED_COMMIT=$(git rev-parse HEAD) setsid "${command[@]}" "${args[@]}" > "$out/run-$try.log" 2>&1 &
   child=$!
   while kill -0 "$child" 2>/dev/null; do
     if [[ -n $level ]]; then
@@ -119,6 +119,7 @@ while IFS='|' read -r name seqs minutes command <&3; do
   room=$minutes END_BY=@$end
   if (( now < from )); then END_BY=@$((from - 3600)); fi
   if [[ $command == *holiday_sweeps* ]]; then export END_BY; room=65; fi  # It measures only what fits before END_BY.
+  if [[ $command == *long_soak* ]]; then export END_BY; fi  # It ends itself in time.
   if [[ $name == worst* ]]; then (( now >= from && now < until )) || continue
   elif (( now < from && now + (room + 25) * 60 > from )); then continue; fi  # It would run into the worst case.
   # The security check runs in functional mode, which ends at 17:30 IST.
