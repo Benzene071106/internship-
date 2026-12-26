@@ -1,0 +1,42 @@
+{
+  "model": "Qwen/Qwen3-30B-A3B-FP8",
+  "source": "Step times measured by J4 on 25 December 2026. decode_context_s and slow_token_s were set on J4's 12 cells, see docs/evidence/second_model_prereg.md.",
+  "engine": {
+    "kv_tokens": 1216304,
+    "max_num_seqs": 2048,
+    "batch_tokens": 8192,
+    "block": 16,
+    "step_s": 0.009794710442663064,
+    "token_s": 1.6120475397536524e-05,
+    "unaligned_token_s": 3.294257265294761e-06,
+    "decode_s": 3.558603840515789e-06,
+    "decode_context_s": 1.456e-07,
+    "slow_tokens": 6600,
+    "slow_token_s": 3.294257265294761e-06,
+    "generate_s": 0.006565470970044002,
+    "generate_request_s": 3.433516054439041e-05,
+    "context_s": 2.0891978479248517e-08,
+    "graph_tokens": 512,
+    "ingest_s": 0.001,
+    "ingest_token_s": 5.6e-07
+  },
+  "j4_engine": {
+    "kv_tokens": 1216304,
+    "max_num_seqs": 2048,
+    "batch_tokens": 8192,
+    "block": 16,
+    "step_s": 0.009794710442663064,
+    "token_s": 1.6120475397536524e-05,
+    "unaligned_token_s": 3.294257265294761e-06,
+    "decode_s": 3.558603840515789e-06,
+    "decode_context_s": 2.3486785347404207e-07,
+    "slow_tokens": 6600,
+    "slow_token_s": 6.3544048772183205e-06,
+    "generate_s": 0.006565470970044002,
+    "generate_request_s": 3.433516054439041e-05,
+    "context_s": 2.0891978479248517e-08,
+    "graph_tokens": 512,
+    "ingest_s": 0.001,
+    "ingest_token_s": 5.6e-07
+  }
+}
