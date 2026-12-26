@@ -25,6 +25,7 @@ import subprocess
 import sys
 from tempfile import mkdtemp
 import time
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 import numpy as np
@@ -70,15 +71,25 @@ def requests(number: int) -> list[tuple[float, int, int]]:
     return sorted(rows)
 
 
+class Case(NamedTuple):
+    kind: str
+    rows: list[tuple[float, int, int]]
+    stall: tuple[float, float] | None  # (start, length)
+
+
+def first_round() -> list[Case]:
+    return [Case(kind, requests(number), (STALL_AT, STALL_S) if kind == "stall" else None) for number, (kind, *_) in enumerate(EPISODES)]
+
+
 def order() -> list[int]:
     numbers = list(range(len(EPISODES)))
     random.Random(72).shuffle(numbers)
     return numbers
 
 
-def warning_starts(readings) -> list[float]:
+def warning_starts(readings, rule=core.Watcher) -> list[float]:
     """When the live rule would have started to warn, from (time, share of the cache or None)."""
-    watcher, before, starts = core.Watcher(), False, []
+    watcher, before, starts = rule(), False, []
     for t, kv in readings:
         seen = watcher.observe(t, kv)
         now = bool(seen and seen["warning"])
@@ -88,11 +99,11 @@ def warning_starts(readings) -> list[float]:
     return starts
 
 
-def judge(kind: str, world: simulated.World) -> dict:
+def judge(kind: str, world: simulated.World, rule=core.Watcher) -> dict:
     """A warning is right if a breach starts, or the cache is full, within two minutes."""
     t, kv = world.series.t, world.series.kv
     breaches = t[core.onsets(world.breach(TARGET_S))]
-    starts, first = warning_starts(zip(t.tolist(), kv.tolist())), float(breaches[0]) if len(breaches) else None
+    starts, first = warning_starts(zip(t.tolist(), kv.tolist()), rule), float(breaches[0]) if len(breaches) else None
     trouble = np.r_[breaches, t[kv >= 0.95]]
     early = [first - start for start in starts if 0 < first - start <= SOON_S] if first is not None else []
     arrival, ttft, prompt = ordered(world.arrival, world.ttft, world.prompt)
@@ -132,24 +143,28 @@ class World(simulated.World):
         object.__setattr__(self, "prompt", prompt)
 
 
-def predict(number: int, engine=None) -> World:
-    """The simulated server. A stall stops its clock: what arrives meanwhile is seen when it goes on."""
-    rows, stall = requests(number), EPISODES[number][0] == "stall"
+def with_stall(rows: list[tuple[float, int, int]], stall: tuple[float, float] | None, seconds: float, engine=None) -> World:
+    """The simulated server. A stall (start, length) stops its clock: what arrives meanwhile is seen when it goes on."""
+    begin, length = stall or (math.inf, 0.0)
 
     def server_time(at):
-        return at if not stall or at <= STALL_AT else max(STALL_AT, at - STALL_S)
+        return at if at <= begin else max(begin, at - length)
 
     def wall(at):
-        return np.where(stall & (at > STALL_AT), at + STALL_S, at)
+        return np.where(at > begin, at + length, at)
     world = simulated.run([(server_time(at), prompt, output, "") for at, prompt, output in rows], engine)
     arrival = np.array([row[0] for row in rows])
     ttft = wall(world.arrival + world.ttft) - arrival
-    t = np.arange(1, int(SECONDS / core.TICK_S) + 1) * core.TICK_S
+    t = np.arange(1, int(seconds / core.TICK_S) + 1) * core.TICK_S
     # The scrape a stalled server answers is the last one before the stall.
     seen = np.searchsorted(world.series.t, [server_time(at) for at in t], "right") - 1
     kv = np.where(seen >= 0, world.series.kv[seen], 0.0)
     nothing = np.full(len(t), np.nan)
     return World(core.Series(t, kv, nothing, nothing, nothing, nothing), arrival, ttft, np.array([row[1] for row in rows], float))
+
+
+def predict(number: int, engine=None) -> World:
+    return with_stall(requests(number), (STALL_AT, STALL_S) if EPISODES[number][0] == "stall" else None, SECONDS, engine)
 
 
 @contextmanager
@@ -172,13 +187,14 @@ def paused(pid: int, longest: float):
         helper.wait()
 
 
-async def measure(base: str, model: str, pid: int, out: Path, numbers: list[int], scale: float = 1.0, check_gpu: bool = True) -> None:
+async def measure(base: str, model: str, pid: int, out: Path, numbers: list[int], scale: float = 1.0, check_gpu: bool = True,
+                  cases: list[Case] | None = None) -> None:
     """The episodes that `out` does not have yet. Every request goes out at its time, whatever the server does.
 
     `scale` below 1 shortens everything for a rehearsal."""
     import aiohttp
     from b200.loadtest import GAUGE, fetch_metrics, scalar
-    clock, tick = time.perf_counter, core.TICK_S * scale
+    clock, tick, cases = time.perf_counter, core.TICK_S * scale, cases or first_round()
 
     async def send(session, number, index, row, start, file):
         at, prompt, output = row
@@ -218,10 +234,10 @@ async def measure(base: str, model: str, pid: int, out: Path, numbers: list[int]
                                    **{name: value if math.isfinite(value) else None for name, value in values.items()}}) + "\n")
             file.flush()
 
-    async def stall(start):
-        await asyncio.sleep(max(0, start + STALL_AT * scale - clock()))
-        with paused(pid, STALL_S * scale):
-            await asyncio.sleep(STALL_S * scale)
+    async def stall(start, begin, length):
+        await asyncio.sleep(max(0, start + begin * scale - clock()))
+        with paused(pid, length * scale):
+            await asyncio.sleep(length * scale)
 
     async def idle(session):
         for _ in range(300):
@@ -236,9 +252,9 @@ async def measure(base: str, model: str, pid: int, out: Path, numbers: list[int]
     async def episode(session, number, folder):
         with (folder / "requests.jsonl").open("w", encoding="utf-8") as sent, (folder / "scrapes.jsonl").open("w", encoding="utf-8") as seen:
             start = clock() + 0.2
-            tasks = [asyncio.create_task(send(session, number, index, row, start, sent)) for index, row in enumerate(requests(number))]
+            tasks = [asyncio.create_task(send(session, number, index, row, start, sent)) for index, row in enumerate(cases[number].rows)]
             try:
-                await asyncio.gather(watch(session, number, start, seen), *([stall(start)] if EPISODES[number][0] == "stall" else []))
+                await asyncio.gather(watch(session, number, start, seen), *([stall(start, *cases[number].stall)] if cases[number].stall else []))
                 await asyncio.sleep(AFTER_S * scale)
             finally:
                 for task in tasks:
@@ -254,16 +270,16 @@ async def measure(base: str, model: str, pid: int, out: Path, numbers: list[int]
                 with part(out, FOLDER.format(number)) as folder:
                     await episode(session, number, folder)
                     await idle(session)  # An episode does not count if the server died in it or somebody else came.
-                print(f"episode {number}: {EPISODES[number][0]} done", flush=True)
+                print(f"episode {number}: {cases[number].kind} done", flush=True)
 
 
-def load(out: Path) -> dict[int, World]:
-    worlds, everything = {}, []
-    for number in range(len(EPISODES)):
+def load(out: Path, cases: list[Case] | None = None) -> dict[int, World]:
+    worlds, everything, cases = {}, [], cases or first_round()
+    for number, case in enumerate(cases):
         if not (folder := out / FOLDER.format(number)).exists():
             continue
         rows = [json.loads(line) for line in (folder / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
-        if len(rows) != len(requests(number)):
+        if len(rows) != len(case.rows):
             raise ValueError(f"requests are missing in episode {number}: nothing is scored")
         (world,) = j3.load(folder)
         worlds[number] = World(world.series, world.arrival, world.ttft, np.array([row["prompt"] for row in rows], float))
@@ -271,24 +287,30 @@ def load(out: Path) -> dict[int, World]:
     if (failed := sum(row["error"] not in (None, "cut") for row in everything)) > FAILED * len(everything):
         raise ValueError(f"INVALID: {failed} of {len(everything)} requests failed")
     for number, world in worlds.items():
-        if EPISODES[number][0] == "stall":
-            first = world.arrival + world.ttft
-            if ((first > STALL_AT + 5) & (first < STALL_AT + STALL_S - 1)).any():
+        if cases[number].stall:
+            (begin, length), first = cases[number].stall, world.arrival + world.ttft
+            if ((first > begin + 5) & (first < begin + length - 1)).any():
                 raise ValueError(f"INVALID: the server went on during the stall of episode {number}")
         if np.isfinite(world.series.kv).mean() < 0.6 or len(world.series.t) != int(SECONDS / core.TICK_S):
             raise ValueError(f"INVALID: the cache was not read often enough in episode {number}")
     return worlds
 
 
-def score_folder(out: Path) -> dict:
+def measured(out: Path, cases: list[Case] | None = None) -> dict[int, World]:
+    """All episodes of a run that is complete and came from vLLM."""
     if not (out / "result.json").is_file():
         raise ValueError("the measurement is not complete: nothing is scored")
     if json.loads((out / "result.json").read_text(encoding="utf-8"))["source"] != "vLLM":
         raise ValueError("a rehearsal is not scored")
-    worlds = load(out)
-    if sorted(worlds) != list(range(len(EPISODES))):
+    worlds = load(out, cases)
+    if sorted(worlds) != list(range(len(cases or EPISODES))):
         raise ValueError("episodes are missing: nothing is scored")
-    return score([judge(EPISODES[number][0], worlds[number]) for number in sorted(worlds)])
+    return worlds
+
+
+def score_folder(out: Path, rule=core.Watcher) -> dict:
+    worlds = measured(out)
+    return score([judge(EPISODES[number][0], worlds[number], rule) for number in sorted(worlds)])
 
 
 async def interruptible(work) -> None:
@@ -297,7 +319,7 @@ async def interruptible(work) -> None:
     await work
 
 
-async def rehearse(out: Path, scale: float = 0.1) -> None:
+async def rehearse(out: Path, scale: float = 0.1, numbers: list[int] | None = None, cases: list[Case] | None = None) -> None:
     """The stand-in for vLLM and a tenth of the time: one calm episode and one with a stall."""
     folder = Path(mkdtemp(prefix="fake-vllm-"))
     from scripts.drills import port
@@ -309,7 +331,7 @@ async def rehearse(out: Path, scale: float = 0.1) -> None:
                 raise RuntimeError("the stand-in did not start")
             await asyncio.sleep(0.1)
         lines = ready.read_text(encoding="utf-8").splitlines()
-        await measure(lines[0], "stand-in", int(lines[2]), out, list(REHEARSED), scale, check_gpu=False)
+        await measure(lines[0], "stand-in", int(lines[2]), out, list(numbers or REHEARSED), scale, check_gpu=False, cases=cases)
     finally:
         server.terminate()
         server.wait()
