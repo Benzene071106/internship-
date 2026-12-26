@@ -86,7 +86,7 @@ run() {  # name, max_num_seqs, minutes, command. Leaves result.json in the folde
     args+=(--base "${server[0]}" --model "$model" --pid "${server[2]}" --vllm-log "${server[5]}")
     level=$(memory)
   fi
-  setsid "${command[@]}" "${args[@]}" > "$out/run-$try.log" 2>&1 &
+  APPROVED_COMMIT=$(git rev-parse HEAD) setsid "${command[@]}" "${args[@]}" > "$out/run-$try.log" 2>&1 &
   child=$!
   while kill -0 "$child" 2>/dev/null; do
     if [[ -n $level ]]; then
