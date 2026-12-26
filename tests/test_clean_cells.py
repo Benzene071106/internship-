@@ -85,7 +85,7 @@ def with_tier(run, tier, **reasons):
 
 
 def test_long_tiers_measure_a_cut_off_cell_again(tmp_path):
-    for tier in ("I", "J"):
+    for tier in ("I", "J", "K"):
         root = tmp_path / tier
         root.mkdir()
         first = with_tier(make(root, "first", "1", status={"a": "incomplete", "b": "running", "c": "pending"}), tier, a="interrupted")

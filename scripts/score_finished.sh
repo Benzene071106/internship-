@@ -20,7 +20,7 @@ once() {  # once FILE COMMAND...: the command writes FILE
 }
 save() { local file=$1; shift; "$@" > "$file.part" && mv "$file.part" "$file"; }  # For scorers that only print.
 
-for job in j9 j10 j11; do  # Cell by cell: docs/evidence/cell_rule_amendment.md
+for job in j9 j10 j11 j12; do  # Cell by cell: docs/evidence/cell_rule_amendment.md
   mapfile -t runs < <(grep -ls kv_cache_tokens "$sweeps"/{,fill-}"$job"-*/f1_grid_manifest.json)  # Others ended before their first cell.
   (( ${#runs[@]} )) || { echo "$job: not run yet"; continue; }
   cells=$sweeps/cells-$job
@@ -28,7 +28,9 @@ for job in j9 j10 j11; do  # Cell by cell: docs/evidence/cell_rule_amendment.md
   case $job in
     j9) once ~/f2_new_shapes_score.json python3 scripts/f2_rate_score.py "$cells" --json-out ~/f2_new_shapes_score.json ;;
     j10) once ~/f2_light_score.json python3 scripts/f2_light_score.py "$cells" --json-out ~/f2_light_score.json; continue ;;
-    j11) once ~/j11_f2_score.json python3 scripts/j11_f2_score.py "$cells" --json-out ~/j11_f2_score.json ;;
+    j11) once ~/j11_f2_score.json python3 scripts/j11_f2_score.py "$cells" --json-out ~/j11_f2_score.json
+         once ~/f2_v5_j11_score.json python3 scripts/f2_v5_score.py J "$cells" --json-out ~/f2_v5_j11_score.json ;;
+    j12) once ~/f2_v5_j12_score.json python3 scripts/f2_v5_score.py K "$cells" --json-out ~/f2_v5_j12_score.json; continue ;;
   esac
   once ~/"f1_${job}_score.json" python3 scripts/f1_new_shapes_score.py "$cells" --json-out ~/"f1_${job}_score.json"
 done
