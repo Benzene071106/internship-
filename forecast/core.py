@@ -139,6 +139,7 @@ def alarm(risk: np.ndarray, on: float = ON, off: float = OFF) -> np.ndarray:
 
 class Watcher:
     """The same rule for a live server: give it each new reading of the KV cache."""
+    LOOK_BACK_S = 30.0  # too strict for readings that come a little late: forecast/v5.py has the repair
 
     def __init__(self):
         self.readings: list[tuple[float, float]] = []
@@ -151,7 +152,7 @@ class Watcher:
             return None
         if self.readings and not 0 < now - self.readings[-1][0] <= 30:
             self.__init__()
-        self.readings = [(t, value) for t, value in self.readings if now - t <= 30] + [(now, kv)]
+        self.readings = [(t, value) for t, value in self.readings if now - t <= self.LOOK_BACK_S] + [(now, kv)]
         start, first = self.readings[0]
         # The first half minute has less history. The rise so far counts as the rise of 30 s, so it warns late, not early.
         rise = kv - first
