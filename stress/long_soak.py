@@ -1,6 +1,6 @@
-"""Does one Gateway stay healthy for ten hours in front of real vLLM? Plan and pass marks: docs/evidence/long_soak_prereg.md.
+"""Does one Gateway stay healthy for eight hours in front of real vLLM? Plan and pass marks: docs/evidence/long_soak_prereg.md.
 
-    python -m stress.long_soak --base http://127.0.0.1:8000 --model NAME --pid PID --out DIR   # up to 10 hours, 512 slots
+    python -m stress.long_soak --base http://127.0.0.1:8000 --model NAME --pid PID --out DIR   # up to 8 hours, 512 slots
     python -m stress.long_soak --score DIR                                                     # reads every attempt in DIR
     python -m stress.long_soak --rehearse --minutes 5 --hour 60 --out /tmp/soak                # a stand-in, judges nothing
 
@@ -33,7 +33,7 @@ TEAMS = {"chat": (6, 286, 128, True, 0.05), "long-prompts": (0.3, 3030, 64, True
 SETTINGS = {"group_limits": {"capped": 1}, "fair_queue": {"max_pending_tokens": 16384}}  # "capped" is refused now and then.
 POLICY = {"daily_token_budget": {"chat": 10 ** 9}, "tokens_per_minute": {"chat": 10 ** 7}}  # Counted, and never reached.
 WAIT_S, SAMPLE_S, LOST_S = 120, 15, 30
-LAST_START = 1798596000  # 30 December 2026, 07:30 IST. The runner can give an earlier end in END_BY.
+LATEST_END = 1798596000  # 30 December 2026, 07:30 IST. The runner can give an earlier end in END_BY.
 
 # Pass marks, fixed before the run.
 GROWTH_MIB = 1.0       # Memory per hour, between the first and the last third of what follows the first hour.
@@ -249,7 +249,7 @@ async def attempt(args, out, until):
 
 async def main(args):
     raise_file_limit()
-    until = min(time() + args.minutes * 60, float(os.environ.get("END_BY", f"@{LAST_START}").lstrip("@")) if not args.rehearse else float("inf"))
+    until = min(time() + args.minutes * 60, float(os.environ.get("END_BY", f"@{LATEST_END}").lstrip("@")) if not args.rehearse else float("inf"))
     if until - time() < 1200 and not args.rehearse:
         print("less than 20 minutes are left, so it does not start")
         return 2
@@ -273,7 +273,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--score"]:
         sys.exit(score(Path(sys.argv[2]).expanduser()))
     parser = options(__doc__)
-    parser.add_argument("--minutes", type=float, default=600)
+    parser.add_argument("--minutes", type=float, default=480)
     parser.add_argument("--hour", type=float, default=3600, help="with --rehearse: seconds that count as an hour")
     parser.add_argument("--load", type=float, default=1, help="with --rehearse: times the requests per second")
     chosen = parser.parse_args()

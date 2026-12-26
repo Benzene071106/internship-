@@ -1,4 +1,4 @@
-# Ten hours of the Gateway in front of real vLLM: plan and pass marks
+# Eight hours of the Gateway in front of real vLLM: plan and pass marks
 
 Written on 26 December 2026, before the test has run. The marks are constants in `stress/long_soak.py` and are not changed after a result is read.
 
@@ -8,7 +8,11 @@ The [50-minute soak](../platform_test.md) on mock servers left one question open
 
 ## The test
 
-One Gateway, not restarted, in front of one vLLM with 512 slots. Clients come at random moments and do not wait for each other.
+One Gateway, not restarted, in front of one vLLM with 512 slots. It runs in one piece and not in rounds, because each round would start a new process and could tell no more than the old soak. It ends after 8 hours, or by Wednesday 30 December, 07:30 IST.
+
+**It tests the Gateway of this branch, not the one on main.** This Gateway is newer (pull requests 218 and 220) and drops idle connections before vLLM closes them ([why](../platform_test.md)). So the number of failed requests says nothing about the version on main.
+
+Clients come at random moments and do not wait for each other.
 
 | Team | Per second | Prompt | Output | Special |
 |---|---:|---:|---:|---|
@@ -18,7 +22,7 @@ One Gateway, not restarted, in front of one vLLM with 512 slots. Clients come at
 | whole-answers | 1 | 286 | 64 | not streamed |
 | capped | 2 | 46 | 64 | may run one request at a time, so many are refused with 429 |
 
-That is about 10 requests per second and 370,000 in ten hours. It is a moderate load: about 1,500 output tokens per second. The fair queue is on. Every 15 s the test reads `/metrics`, as Prometheus would.
+That is about 10 requests per second and about 300,000 in eight hours. It is a moderate load: about 1,500 output tokens per second. The fair queue is on. Every 15 s the test reads `/metrics`, as Prometheus would.
 
 It pages nobody: there is no notifier, no Slack and no Jira in it.
 
@@ -53,4 +57,4 @@ python3 -m stress.long_soak --score ~/sweeps/holiday-gateway-soak
 
 - **The shared limits in PostgreSQL**, which the old soak used and which are not on the DGX. If memory settles here, the rise of the old soak can still come from there.
 - Sign-in with keys, several Gateways, or outages. The old soak and the drills cover those on mocks.
-- More than ten hours.
+- More than eight hours.

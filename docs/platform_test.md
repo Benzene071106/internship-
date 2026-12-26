@@ -66,7 +66,7 @@ Data: [`platform_clients.json`](evidence/platform_clients.json).
 
 **The first run failed:** 7 of 80,511 requests had no matching row. The fault was in the test, which read a row before its client had noted the answer. Comparing 20 times a second made it worse (5 of 1,758 in one minute), and after the repair the same setting gave none of 1,771.
 
-### Ten hours on real vLLM: planned
+### Eight hours on real vLLM: planned
 
 `stress/long_soak.py` is to answer the open question about memory on the DGX. [Plan and pass marks](evidence/long_soak_prereg.md).
 
