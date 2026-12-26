@@ -174,3 +174,44 @@ def test_one_empty_answer_of_nvidia_smi_is_not_a_visitor(dgx):
     (home / "one").write_text('touch "$HOME/blink"; sleep 1; echo "{}" > "$out/result.json"\n')
     ran, out = run()
     assert "someone else" not in out and "one: measured" in out and not (home / "blink").exists(), out
+
+
+def test_an_approved_version_goes_on_without_internet_and_another_one_does_not(dgx):
+    home, run = dgx
+    git = home / "bin/git"
+    git.write_text(git.read_text().replace('case "$*" in', 'if [[ $* == ls-remote* ]]; then exit 128; fi; case "$*" in', 1))
+    assert run(seconds=2)[0] == []
+    (home / "holiday.approved").write_text("b" * 40 + "\n")
+    assert run(seconds=2)[0] == []
+    (home / "holiday.approved").write_text("a" * 40 + "\n")
+    ran, out = run()
+    assert len(ran) == 2 and "no answer from GitHub" in out
+
+
+@pytest.fixture
+def outage(tmp_path):
+    """The parts of the package and security checks, with stand-ins for the checks themselves."""
+    for folder in ("clone/scripts", "clone/security", "sec2"):
+        (tmp_path / folder).mkdir(parents=True)
+    shutil.copy(ROOT / "scripts/after_outage.sh", tmp_path / "clone/scripts")
+    (tmp_path / "sec2/run.py").write_text("import sys, pathlib\nout = pathlib.Path(sys.argv[2]); out.mkdir()\n(out / 'security.json').write_text('{\"passed\": false}')\nsys.exit(1)\n")
+
+    def run(part, check="echo RESULT: PASS"):
+        (tmp_path / "clone/security/dgx_check.sh").write_text(f'mkdir "$1"; echo "HF ${{HF_HOME:-none}}"; {check}\n')
+        env = {k: v for k, v in os.environ.items() if k != "HF_HOME"}
+        subprocess.run(["bash", "clone/scripts/after_outage.sh", part, "--out", tmp_path / part, "--resume"], cwd=tmp_path,
+                       env={**env, "HOME": str(tmp_path)}, capture_output=True, timeout=30)
+        result = tmp_path / part / "result.json"
+        return result.read_text() if result.exists() else None
+    return run
+
+
+def test_the_checks_after_the_outage_leave_a_result_only_if_they_said_something(outage):
+    assert '"passed": false' in outage("security")
+    assert "HF /nonexistent" in outage("packages", "echo RESULT: FAIL")
+    assert "HF none" in outage("models")
+
+
+@pytest.mark.parametrize("check", ["echo 'Temporary failure in name resolution' > $1/a.txt; echo RESULT: FAIL", "echo cut off"])
+def test_without_internet_or_an_end_there_is_no_result(outage, check):
+    assert outage("packages", check) is None

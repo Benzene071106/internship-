@@ -5,9 +5,14 @@ worst-case|0|100|python3 -m stress.worst_case --attack
 j9|0|95|bash scripts/holiday_sweeps.sh --j9
 j6-again|0|90|bash scripts/after_j9.sh j6
 fair-queue|512|30|python3 -m stress.fair_queue_gpu
+limits|512|30|python3 -m stress.limits_gpu
 f4-trouble|2048|70|python3 -m forecast.trouble
+scorecard-again|0|125|bash scripts/after_j9.sh scorecard-gpu
+security-again|0|30|bash scripts/after_outage.sh security
+packages-again|0|20|bash scripts/after_outage.sh packages
 f3-second|512|200|python3 scripts/f3_second.py
 prefix-again|0|80|bash scripts/after_j9.sh align prefix
 j4-again|0|90|bash scripts/after_j9.sh model
 f4-late-probe|2048|20|python3 -m scripts.late_probe
 sweeps|0|210|bash scripts/holiday_sweeps.sh
+models-again|0|60|bash scripts/after_outage.sh models
