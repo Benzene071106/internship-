@@ -15,6 +15,13 @@ On 25 December the college had no internet from 19:52 to 13:38 IST. The fault sc
 
 **Second round.** Tests of repaired versions run from a fixed commit of their own branch (`scripts/at_commit.sh`), so nothing that a waiting test uses changes on main. The first is F4's (`f4-round2`), with 39 new episodes. Its plan, `docs/evidence/f4_round2_prereg.md`, is on that commit, pushed before the run. F1's (`f1-round2`, the calibrated second model, `docs/evidence/second_model_prereg.md`), F3's (`f3-round2`, long incidents for v6, `docs/evidence/f3_third_prereg.md`) and F2's (`f2-v5`, a version that decides more often, `docs/evidence/f2_v5_prereg.md`) follow in the same way. First-round verdicts stay.
 
+**Added on Monday 28 December**, each from its own fixed commit with its plan and marks written before the run. The list now ends on Wednesday 30 December, 08:00 IST.
+
+- `worst-case-2`: the disasters of the first worst case with new traffic, on Monday night. F3 v7 and F4 v6 count (`docs/evidence/worst_second_prereg.md`). It takes the place of `worst-case` on the list, whose only night is over.
+- `whole-chain`: from a flood to the approved remedy and back, ten episodes. The approver in it is a scripted test identity, not a person.
+- `scorecard-2`: the fault scorecard with the faults in another order (`docs/scorecard_gpu.md`).
+- `gateway-soak`: one Gateway in front of vLLM for up to 8 hours (`docs/evidence/long_soak_prereg.md`). Last, so nothing waits behind it.
+
 Results are in `~/sweeps/holiday-<name>/`, those of J6 and the probes in their usual folders. A test gets `--out <folder>`, from its second start on also `--resume`, and `--base --model --pid --vllm-log` if the runner starts vLLM for it.
 
 ## Scoring
