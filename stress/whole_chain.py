@@ -58,6 +58,14 @@ def p95(values):
     return quantile(values, 0.95) if values else None
 
 
+def answered(log):
+    """The answered requests, or none if the log does not exist yet or its last line is still being written: look again later."""
+    try:
+        return read_log(log)
+    except (OSError, ValueError):
+        return []
+
+
 def slow(rows, now):
     """Teams whose answers of the last minute broke the promise. rows: what the Gateway's log says (twinloop.f3_loop.Timed)."""
     recent = {}
@@ -193,7 +201,7 @@ class Episode:
     async def look(self):
         """One look at the log. F3 is asked only when a team is slow."""
         now = time()
-        rows = read_log(self.gateway_log) if self.gateway_log.exists() else []
+        rows = answered(self.folder / "gateway.jsonl")
         teams = slow(rows, now)
         if not teams:
             return None, None
@@ -201,10 +209,6 @@ class Episode:
         name = blamed(said["v5"])
         self.out["looks"].append({"at": now, "took_s": round(time() - now, 1), "slow": sorted(teams), "answers": said, "blamed": name})
         return name, measured_teams([r for r in rows if r.arrival >= now - LOG_S], now)
-
-    @property
-    def gateway_log(self):
-        return self.folder / "gateway.jsonl"
 
     async def ask(self, who, method, path, **options):
         async with self.client.request(method, f"http://{self.console.address}{path}", headers={"Authorization": f"Bearer {self.keys[who]}"},

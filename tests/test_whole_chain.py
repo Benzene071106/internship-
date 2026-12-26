@@ -102,6 +102,13 @@ def test_the_load_is_measured_only_where_the_log_is_complete():
     assert chain.measured_teams([r for r in rows if r.finish <= 31], 31) is None
 
 
+def test_a_line_that_is_only_half_written_does_not_stop_the_chain(tmp_path):
+    log = tmp_path / "gateway.jsonl"
+    assert chain.answered(log) == []
+    log.write_text('{"status": "error"}\n{"stat')
+    assert chain.answered(log) == []
+
+
 def test_the_plan_is_the_first_draw_and_the_document_states_it():
     plan = json.loads(chain.PLAN.read_text(encoding="utf-8"))
     assert plan["episodes"] == json.loads(json.dumps(check.draw()))
