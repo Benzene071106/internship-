@@ -79,6 +79,6 @@ Written on 25 December 2026, before the second F3 test and the worst case ran. v
 | [Second F3 test](f3_second_prereg.md) | it is right in at least 95% of the cases with a clear cause, the mark of v4. Fewer than 20 clear cases: INCONCLUSIVE | right in all 23 or 24, on 5 invented servers up to 15% off |
 | [Worst case](worst_case_prereg.md) | it names `research` in event 2 and `evals` in event 5, for both ordinary teams, the mark of v4 and v5 | right in both |
 
-v5 does as well as v6 on both. No team in these tests has clients that pause, so a pass shows only that v6 does no harm there. The part that is new in v6 has no DGX test yet.
+v5 does as well as v6 on both. No team in these tests has clients that pause, so a pass shows only that v6 does no harm there. The part that is new in v6 gets its own test: the [third F3 test](f3_third_prereg.md).
 
 **What this cannot show.** The incidents come from the simulator that v6 replays with, and they were made by the same rules as the tuning incidents. v6 has not been tried on a real server. Because v6 fits the speed to the log, a server that is up to 20% slower than normal is not reported as sick.
