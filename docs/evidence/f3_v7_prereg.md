@@ -38,4 +38,19 @@ Written on 26 December 2026, before the judge run. v7 (`twinloop/f3_crowds.py`) 
 
 Then the 1,200 incidents on which v6 was judged (`seen`). v7 also fails if it is right there less often than v6 over both rows together. They were seen before, so this can only show a loss.
 
+### Result: PASS on all five marks, no loss on the old incidents
+
+Run once at commit `c85d322`. MODELED.
+
+| New incidents | Cases | v6 right | v7 right |
+|---|---:|---:|---:|
+| Clear cause, whole incident in the log | 110 | 106 | 108 (98.2%) |
+| Clear cause, only the last 45 to 120 s judged | 228 | 219 | 221 (96.9%) |
+| Sick server | 17 | 17 | 17 |
+| Calm | 35 | 35 | 35 |
+
+v7 named no wrong team and answered UNSURE in 9 of 338. Over both rows it is right in 329 (97.3%), v6 in 325 (96.2%). **The lead over v6 is only 4 incidents.** On random incidents a hidden crowd is rare. It matters where a large crowd grows slowly and nearly all of it waits.
+
+On the 1,200 old incidents: v7 642 of 654, v6 639. One wrong name each. Calm and sick servers all right for both.
+
 **What this cannot show.** The incidents come from the simulator that F3 replays with. v7 has no DGX result.
