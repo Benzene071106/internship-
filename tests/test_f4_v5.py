@@ -86,6 +86,7 @@ def test_scores_both_rules_on_one_trouble_folder(tmp_path):
     assert (result["v3"]["false_warnings"]["stall"], result["v5"]["false_warnings"]["stall"]) == (2, 1)
     assert result["v3"]["warned_in_time"] == result["v5"]["warned_in_time"] == 6
     assert result["v5 is better"] and max(result["stuck readings without a stall"].values()) <= 3
+    assert result["v6 repairs v3"] == "PASS" or result["v6"]["median_lead_s"] == result["v3"]["median_lead_s"]  # exact times
     assert v5.main(["--trouble", str(tmp_path)]) == 0
 
 
@@ -135,3 +136,23 @@ def test_learning_repairs_the_flags_of_english_text():
 def test_sizes_are_matched_by_rank():
     rows = [{"prompt_tokens": tokens} for tokens in (90, 20, None, 400)]
     assert late_learned.estimates(rows, [500, 25, 100, 10]) == [100, 25, 10, 500]
+
+
+def test_v6_sees_the_same_trend_when_readings_come_late():
+    kv = np.r_[0.2 + 0.001 * np.arange(10), 0.21 + 0.028 * np.arange(1, 27)]
+    exact, late_by = 5.0 * np.arange(len(kv)), np.random.default_rng(3).uniform(0.0005, 0.01, len(kv))
+
+    def first(rule, t):
+        watcher = rule()
+        return next(i for i, seen in enumerate([watcher.observe(*one)["warning"] for one in zip(t, kv)]) if seen)
+    assert first(core.Watcher, exact) == first(v5.OnTime, exact) == first(v5.OnTime, exact + late_by)
+    assert first(core.Watcher, exact + late_by) > first(core.Watcher, exact)  # the bug
+
+
+def test_v6_has_to_warn_earlier_and_lose_nothing():
+    def row(warned, false, lead):
+        return {"slow rise": "PASS", "warned_in_time": warned, "false_warnings": {"stall": false},
+                "episodes": [{"kind": "rise", "breach_s": 200.0, "lead_s": lead}]}
+    assert v5.repaired({"v3": row(5, 1, 40), "v6": row(5, 1, 50)}) == "PASS"
+    for worse in (row(4, 1, 50), row(5, 2, 50), row(5, 1, 40)):
+        assert v5.repaired({"v3": row(5, 1, 40), "v6": worse}) == "FAIL"

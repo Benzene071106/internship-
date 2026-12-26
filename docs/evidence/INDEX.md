@@ -48,6 +48,7 @@ Each entry maps a claim in [RESULTS.md](../RESULTS.md) to the underlying evidenc
 | F3 v4 on the 18 December fairness trials | [Check](f3_v4_fairness_check.md) · [J6 plan](f3_v4_prereg.md) | MODELED versus MEASURED | Not independent: constants and two settings come from the same logs. |
 | F4 v3 early warning, three failed blind tests | [Result](../f4_v3.md) · [J3 plan](../f4_j3_plan.md) | SIMULATED | All three FAIL. Nothing measured on the DGX. |
 | F4 v5: no false alarm after a stall, learned prompt sizes | [Page, predictions and pass marks](../f4_v5.md) | SIMULATED | A small repair. Nothing measured on the DGX. |
+| F4 v6: the live rule looks back the full 30 s, second round on 39 new episodes | [Plan and pass marks](f4_round2_prereg.md) | SIMULATED | Plan only. |
 | Plans for the alignment probe, another model, the prefix cache and random arrivals | [Probe](align_probe_prereg.md) · [Model](model_sweep_prereg.md) · [Prefix](prefix_sweep_prereg.md) · [Arrivals](open_loop_prereg.md) | MODELED | Plans only. |
 | Tests for the holiday weekend of 25 to 28 December 2026 | [Runner](../holiday_tests.md) · J11: [F1](f1_holiday_prereg.md), [F2](j11_prereg.md) · [F3](f3_second_prereg.md) · [Fair queue](../fair_queue_gpu.md) · [Worst case](worst_case_prereg.md), [its Gateway part](../gateway_worst.md) | MODELED | Plans only. The worst case is expected to fail on F3. |
 | Fault scorecard, three runs | [Scorecard](../scorecard.md) | MEASURED on a mock | Run 3 repeats events that the rules had seen. |
