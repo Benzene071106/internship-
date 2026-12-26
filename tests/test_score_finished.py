@@ -100,7 +100,7 @@ def test_every_finished_test_is_scored_once_and_a_fail_stands(home):
     assert "f3_v4_verdict.json: verdict FAIL" in text and "holiday-fair-queue/result.json: verdict PASS" in text
     text, calls = score(home)
     assert [call for call in calls if "gpu_alone" not in call] == []
-    assert text.count("scored before") == 18
+    assert text.count("scored before") == 20
 
 
 def test_a_scorer_that_refuses_leaves_its_test_open(home):
