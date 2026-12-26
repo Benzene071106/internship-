@@ -53,4 +53,8 @@ v7 named no wrong team and answered UNSURE in 9 of 338. Over both rows it is rig
 
 On the 1,200 old incidents: v7 642 of 654, v6 639. One wrong name each. Calm and sick servers all right for both.
 
+## On the DGX
+
+Written on 26 December 2026, before the third F3 test ran. After v6 has its verdict there, v7 answers the same 25 cases once: `python scripts/f3_crowds_dgx.py DIR`. This has no mark and changes no verdict. No case there has a crowd that grows for longer than 25 s, so it can mainly show whether v7 does harm. The second worst case judges v7 with its own marks.
+
 **What this cannot show.** The incidents come from the simulator that F3 replays with. v7 has no DGX result.
