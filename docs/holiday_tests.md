@@ -11,6 +11,8 @@
 
 **Repeats.** J6, alignment, the prefix sweep and J4 are on the list too, because the first three starts of 25 December failed for reasons of our own ([J6](evidence/f3_v4_prereg.md), [alignment](evidence/align_probe_prereg.md)). Tiwari agreed to that on 25 December. If one of them has a valid result by then, it is not measured again.
 
+On 25 December the college had no internet from 19:52 to 13:38 IST. The fault scorecard, the security check and the package check ended without a result, because they asked for something online. They are on the list again (`scripts/after_outage.sh`). vLLM no longer asks Hugging Face for anything, and an approved version goes on when GitHub does not answer.
+
 Results are in `~/sweeps/holiday-<name>/`, those of J6 and the probes in their usual folders. A test gets `--out <folder>`, from its second start on also `--resume`, and `--base --model --pid --vllm-log` if the runner starts vLLM for it.
 
 ## Scoring
