@@ -31,7 +31,7 @@ from .late import LateWarning, Unread, parse_late_warning
 from .oidc import Oidc, OidcError, looks_like_jwt
 from .quota import Quotas, tokens as used_tokens
 from .rates import LIMITS, Rates, parse_limits, parse_rates
-from .replicas import CONNECT_SECONDS, Replicas, replica_urls
+from .replicas import CONNECT_SECONDS, KEEPALIVE_SECONDS, Replicas, replica_urls
 from .request_log import RequestLog
 from .shared import Lease, SharedLimits, parse_shared, share
 from .sse import Completion, Events, decode_event, has_text
@@ -364,7 +364,7 @@ class Gateway:
         self.quotas.restore(self.config.log_path, time(), authenticated_only=self.config.auth == "required")
         async with aiohttp.ClientSession(
             headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s, sock_connect=CONNECT_SECONDS),
-            connector=aiohttp.TCPConnector(limit=0),
+            connector=aiohttp.TCPConnector(limit=0, keepalive_timeout=KEEPALIVE_SECONDS),
         ) as self.session:
             tasks = []
             if self.config.auth == "required" and self.config.source is not None:

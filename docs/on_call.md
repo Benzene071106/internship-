@@ -17,7 +17,9 @@ For two people running one service. First [make a page reach your phone](paging.
 - **Second person:** is paged 5 minutes after an unacknowledged page.
 - **Away:** swap before you leave, and write the swap in the table. Exams and holidays count.
 - **Too much:** more than two pages in a night or five in a week means that an alert or the system needs fixing before anything new is built.
-- **Where phones are set:** `configs/notify.yaml`. The notifier knows no calendar, so whoever takes over switches the two topics on Monday and sends `--test`.
+- **Where phones are set:** each person has a channel in `configs/notify.yaml`, and the turns are in [`configs/oncall.yaml`](../configs/oncall.example.yaml). The notifier follows them by itself: it pages who is on call, after 5 minutes the second person, after 15 everyone, and then every 15 minutes until somebody acknowledges. `GET /oncall` says whose turn it is.
+- **Swap:** write it under `swaps` in that file. It counts at once. A file with a mistake is refused, and the last good one stays in force.
+- **Is it too much?** `python -m incidents.report --config configs/notify.yaml` [counts](incident_lifecycle.md#reports) the pages for each person and marks a week over the limit.
 
 | Week from | On call | Second | Swap |
 |---|---|---|---|

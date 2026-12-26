@@ -10,6 +10,7 @@ from prometheus_client import Counter, Gauge
 COOLDOWN_SECONDS = 10
 CONNECT_SECONDS = 5
 HEALTH_SECONDS = 5
+KEEPALIVE_SECONDS = 3  # vLLM closes an idle connection after 5 s. A request sent at that moment is lost and cannot be repeated.
 
 
 def replica_urls(data):

@@ -25,7 +25,7 @@ Checked on 2026-12-24 against `main` and the open pull requests 203 and 210. The
 | Secrets | Built | As 1.11 | |
 | No prompts in telemetry, redacted debug mode | Built | [`test_data_protection.py`](../tests/test_data_protection.py) | vLLM's own logs |
 | Transport | Built | `test_data_protection.py`, `smoke.sh` | The proxy talks plain HTTP to the Gateway inside the Compose network. TLS to vLLM was tried on a mock. |
-| Audit of limits, silences, incidents | Built | `test_audit_details.py` | Git shows who changed a limit, and the audit log when it took effect. Alertmanager does not check who silences. Nothing here carries out remediations, so there is no approval to record. |
+| Audit of limits, silences, incidents | Built | `test_audit_details.py` | Git shows who changed a limit, and the audit log when it took effect. Alertmanager does not check who silences. [Repairs](remediation.md) need the approval of a second person, and the audit log and the timeline have both names. |
 | Supply chain | Built | [Supply chain](supply_chain.md) | The DGX check has not run |
 | Gateway hardening | Built | `tests/security`, [limits](tenant_quotas.md) | Checks are our own code, not pydantic. **vLLM 0.11.1 has 65 known vulnerabilities.** The Gateway [refuses the fields](../tests/security/test_attack_vllm_flaws.py) that reach the ones we know of through text requests. Only an upgrade removes them, and whoever can reach vLLM's port skips the Gateway. |
 | Retention and deletion | Built | `test_data_protection.py`, [data](data.md) | Nobody has checked it against the DPDP Act |

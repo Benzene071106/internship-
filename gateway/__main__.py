@@ -24,7 +24,21 @@ async def drain_on_sigterm(app):
     loop.add_signal_handler(signal.SIGTERM, stop)
 
 
+def allow_many_files():
+    """Every request holds two sockets, and a Linux shell often allows 1,024 files. Beyond that, requests would get a 502."""
+    try:
+        import resource
+    except ImportError:  # Windows has no such limit.
+        return
+    _, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
+    except (ValueError, OSError):  # macOS refuses "unlimited".
+        pass
+
+
 def main():
+    allow_many_files()
     parser = argparse.ArgumentParser(description="Run the streaming vLLM gateway")
     parser.add_argument("--config", required=True)
     parser.add_argument("--host", default="127.0.0.1")

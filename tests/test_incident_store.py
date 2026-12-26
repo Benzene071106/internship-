@@ -59,7 +59,8 @@ def test_restart_keeps_the_incident_and_its_history(tmp_path):
     (event, second), = book.ingest(alert("c"))
     assert event == "opened" and second.id != first.id
     book = start()
-    assert [incident.id for incident in book.open_incidents()] == [second.id] and first.id not in book.by_id
+    assert [incident.id for incident in book.open_incidents()] == [second.id]
+    assert book.by_id[first.id].status == "resolved"  # Its postmortem is still to be written.
     with sqlite3.connect(tmp_path / "s.sqlite") as database:
         assert database.execute("SELECT status FROM incidents ORDER BY opened_at").fetchall() == [("resolved",), ("open",)]
 

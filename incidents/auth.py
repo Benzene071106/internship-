@@ -1,7 +1,8 @@
 """Keys for the notifier's HTTP API.
 
 The key file has one line per key: NAME SCOPE SHA256HEX. The scope "operator" may read and act on incidents,
-and NAME is written to the timeline. The scope "alerts" may only post alerts.
+and NAME is written to the timeline. The scope "alerts" may only post alerts. The scope "runner" may only fetch, start and
+finish approved remedies.
 
 Make a key with: python -m incidents.auth new NAME [--scope alerts] [--file PATH]
 """
@@ -18,7 +19,7 @@ from prometheus_client import Counter
 
 from gateway.auth import bearer, match_credential
 
-SCOPES = ("operator", "alerts")
+SCOPES = ("operator", "alerts", "runner")
 
 
 @dataclass(frozen=True)

@@ -30,8 +30,9 @@ groups:
           runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/HostMemoryWillExhaustIn1h.md
 
       - alert: KVCacheWillSaturateIn10m
+        # Above 1 the metric itself is wrong, and TelemetryImpossible says so.
         expr: >
-          (vllm:kv_cache_usage_perc > 0.60)
+          (vllm:kv_cache_usage_perc > 0.60 <= 1.001)
           and
           predict_linear(vllm:kv_cache_usage_perc[5m], 600) > 0.95
         for: 2m

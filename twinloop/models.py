@@ -138,14 +138,14 @@ def fit_scale(rows: list[Served], engine: Engine, **options) -> float:
 
 
 def refit(models: Models, rows: Iterable[Served], config: DriftConfig, by: str, *, policy: Policy = Policy(),
-          window_s: float = WINDOW_S, min_requests: int = MIN_REQUESTS) -> dict:
+          window_s: float = WINDOW_S, min_requests: int = MIN_REQUESTS, holes=()) -> dict:
     """Fit the speed of the server on the earlier half of the log, and test old and new on the later half.
 
     Registers the new version with its result. It does not put it into use: `Models.activate` needs a person."""
     current = models.in_use()
     if current is None:
         raise ValueError("no model is in use: register and activate one first")
-    options = {"policy": policy, "window_s": window_s, "min_requests": min_requests}
+    options = {"policy": policy, "window_s": window_s, "min_requests": min_requests, "holes": holes}
     parts = segments(rows)
 
     def scored(part, engine):

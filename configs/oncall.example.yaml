@@ -1,0 +1,14 @@
+# Who is paged. Copy to configs/oncall.yaml, name it in configs/notify.yaml as `oncall: configs/oncall.yaml`,
+# and give each person a channel with `person: <name>`. The notifier reads this file again when it changes.
+timezone: Asia/Kolkata         # every time below is local time there
+people: [person-a, person-b]   # the order of the turns; the first one starts
+start: 2026-12-28T10:00        # first handover
+days: 7                        # length of a turn
+steps:                         # minutes without an acknowledgement
+  - {minutes: 0, who: on_call}
+  - {minutes: 5, who: second}
+  - {minutes: 15, who: everyone}   # on_call, second, everyone or a name
+repeat_minutes: 15             # then the last step again, until somebody acknowledges
+hours: "08:00-23:00"           # only for the report: how many pages came outside them
+swaps: []
+#  - {from: 2026-12-30T10:00, to: 2027-01-02T10:00, away: person-a, cover: person-b}

@@ -32,16 +32,18 @@ def loopback(url):
 def app(knobs=Knobs(), *, fault_for_prompt=None):
     active = 0
     completed = 0
+    tokens = 0
 
     async def health(_):
         return web.Response(text="ok")
 
     async def metrics(_):
         return web.Response(text=f"vllm:num_requests_running {active}\nvllm:num_requests_waiting 0\n"
-                                 f"vllm:request_success_total {completed}\n")
+                                 f"vllm:request_success_total {completed}\nvllm:generation_tokens_total {tokens}\n"
+                                 "vllm:kv_cache_usage_perc 0\n")
 
     async def generate(request):
-        nonlocal active, completed
+        nonlocal active, completed, tokens
         body = await request.json()
         rng = random.Random(body.get("stress_id", 0))
         fault = body.get("stress_fault", "")
@@ -64,6 +66,7 @@ def app(knobs=Knobs(), *, fault_for_prompt=None):
             if not body.get("stream"):
                 choice = {"message": {"role": "assistant", "content": "x" * count}} if chat else {"text": "x" * count}
                 completed += 1
+                tokens += count
                 return web.json_response({"choices": [{"index": 0, **choice}],
                                           "usage": {"prompt_tokens": 8, "completion_tokens": count}})
             response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
@@ -97,6 +100,7 @@ def app(knobs=Knobs(), *, fault_for_prompt=None):
                 for seq in range(count):
                     choice = {"delta": {"content": "x"}} if chat else {"text": "x"}
                     await send({"choices": [{"index": 0, **choice}]})
+                    tokens += 1
                     if seq == 0:
                         if knobs.disconnect or fault == "disconnect":
                             request.transport.abort()
