@@ -81,3 +81,12 @@ def test_stop_kills_a_paused_server(tmp_path):
         return pids
     pids = asyncio.run(run())
     assert len(pids) > 1 and not any(Path(f"/proc/{pid}/cwd").exists() for pid in pids)  # A zombie has no directory.
+
+
+def test_another_seed_only_changes_the_order():
+    from stress.scorecard_gpu import EVENTS, plan
+    assert plan(1) == EVENTS
+    names = [event.name for event in plan(2)]
+    assert names == ["quiet", "traffic-triples", "gateway-crash", "clients-give-up", "gpu-exporter-dies", "tenant-floods-the-gpu",
+                     "tenant-over-cap", "engine-hangs", "vllm-crash"]  # As in docs/scorecard_gpu.md.
+    assert sorted(names) == sorted(event.name for event in EVENTS)

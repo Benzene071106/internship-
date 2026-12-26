@@ -50,3 +50,11 @@ I expect a **pass**, less surely than on the mock. What could go wrong:
 ## Results
 
 None yet.
+
+## Second plan: another order
+
+Written on 26 December 2026, before either plan had a result on real vLLM. `--seed 2` draws new arrival times and shuffles events 2 to 8:
+
+`quiet`, `traffic-triples`, `gateway-crash`, `clients-give-up`, `gpu-exporter-dies`, `tenant-floods-the-gpu`, `tenant-over-cap`, `engine-hangs`, `vllm-crash`
+
+Marks and rules stay the same. It asks whether the alerts depend on what happened before. **Two harmless events now follow a fault**, so an alert that looks back over an hour may page there. That would count as a false page. I expect a pass, less surely than for the first order. It has its own verdict, and the first plan's verdict stays.

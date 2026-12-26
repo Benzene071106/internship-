@@ -44,6 +44,15 @@ FLOOD_LOAD = 1.25  # Requests in flight, as a share of what fits in the KV cache
 START_S = 1350
 
 
+def plan(seed):
+    """Seed 1 is the plan of docs/scorecard_gpu.md. Another seed gives new arrival times and another order. The quiet part
+    stays first, and the vLLM crash last, because nothing starts vLLM again."""
+    middle = list(EVENTS[1:-1])
+    if seed != 1:
+        random.Random(seed).shuffle(middle)
+    return EVENTS[0], *middle, EVENTS[-1]
+
+
 def descendants(pid):
     """Every living child, grandchild and so on of `pid` (Linux)."""
     parents = {}
@@ -271,8 +280,12 @@ async def main(args):
             env = {"FUNCTIONAL": "1"}
         before = gate(args.functional)
     args.out = args.out.resolve()
+    folder = args.out
+    if args.seed != 1:  # From scripts/holiday.sh: every start gets a folder of its own, and result.json says that it is complete.
+        args.out /= f"run-{int(time())}"
     lane = GpuLane(args.out, launcher, env, exporter)
-    result = await lane.run(EVENTS, args.prometheus, args.alertmanager, args.scale)
+    lane.seed = args.seed
+    result = await lane.run(plan(args.seed), args.prometheus, args.alertmanager, args.scale)
     scored, events, stray = score([result], GRACE_S * args.scale)
     sick = [name for name, seen in lane.health.items() if name != "quiet" and seen["ok"] < 0.95 * max(1, seen["requests"])]
     scored.update(scale=args.scale, functional=args.functional, rehearsal=args.rehearse, unhealthy_before=sick)
@@ -286,6 +299,8 @@ async def main(args):
         "events": events, "outside_events": stray, "lanes": [result]}, indent=1) + "\n", encoding="utf-8")
     text = markdown(scored, events, stray) + (f"\nNot healthy before: {', '.join(sick)}\n" if sick else "")
     (args.out / "gpu.md").write_text(text, encoding="utf-8")
+    if folder != args.out:
+        (folder / "result.json").write_text(json.dumps({"folder": args.out.name, "commit": commit, **scored}) + "\n", encoding="utf-8")
     print(text)
 
 
@@ -295,6 +310,8 @@ if __name__ == "__main__":
     parser.add_argument("--functional", action="store_true", help="use the shared-GPU gate: 90 GB free, less KV cache, no performance claims")
     parser.add_argument("--rehearse", action="store_true", help="use a stand-in for vLLM and the GPU")
     parser.add_argument("--scale", type=float, default=1.0)
+    parser.add_argument("--seed", type=int, default=1, help="another seed gives new arrival times and another order of the events")
+    parser.add_argument("--resume", action="store_true", help="accepted from the runner; a stopped run starts from the beginning")
     parser.add_argument("--prometheus", default=shutil.which("prometheus") or shutil.which("prometheus", path=str(Path.home() / "opt/bin")))
     parser.add_argument("--alertmanager", default=shutil.which("alertmanager") or shutil.which("alertmanager", path=str(Path.home() / "opt/bin")))
     options = parser.parse_args()
