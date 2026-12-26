@@ -21,5 +21,6 @@ f3-round2|512|200|bash scripts/at_commit.sh 71d1c0f41446b76cc32381f717c9bcee86b5
 f2-v5|0|210|bash scripts/at_commit.sh 3ace49abd87d637fe67ed4653444d6b58cf503bb bash scripts/holiday_sweeps.sh --j12
 whole-chain|2048|110|bash scripts/at_commit.sh 8ecf1e51bb6b6cebd1d937521b6e3b4784caa135 python3 -m stress.whole_chain
 scorecard-2|0|120|bash scripts/at_commit.sh d34bee3702793a85ea32704b1115ff24a0491e9e python3 -m stress.scorecard_gpu --seed 2
+whole-chain-live|2048|90|bash scripts/at_commit.sh 64ba56acd8ca0c004438ffc2d1c5ccb9abe69a2d python3 -m stress.whole_chain --live
 models-again|0|60|bash scripts/after_outage.sh models
 gateway-soak|512|480|bash scripts/at_commit.sh 8a94e7ca4e088b9479eaa9589b481d7bdf2894b6 python3 -m stress.long_soak
