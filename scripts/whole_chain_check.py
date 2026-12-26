@@ -2,6 +2,8 @@
 
     python scripts/whole_chain_check.py plan > docs/evidence/whole_chain_plan.json
     python scripts/whole_chain_check.py rehearse --spread 0.15 --servers 20
+
+--live is for the variant without a restart (docs/evidence/whole_chain_live_prereg.md).
 """
 import argparse
 from collections import Counter
@@ -23,7 +25,7 @@ from twinloop.f3_loop import Timed  # noqa: E402
 from twinloop.policy_sim import Policy, compare, dispatch  # noqa: E402
 from twinloop.studio import parse_scenario  # noqa: E402
 
-SERVER, SEED = Engine(kv_tokens=477_504), 271226
+SERVER, SEED, LIVE_SEED = Engine(kv_tokens=477_504), 271226, 281226
 TEAMS = ("Maths", "Physics", "Biology")
 QUIET = ((512, 128, 1.5), (288, 96, 1.0))
 RESTART_S, THINK_S = 120, 10  # As measured in the rehearsal: a flooded Gateway takes two minutes to stop.
@@ -35,17 +37,18 @@ def capacity(prompt, output):
     return sum(60 <= r.finish < 120 for r in done) / 60
 
 
-def draw():
-    """Eight floods of 1.5 to 2.2 times what the server can do, a busy server, and a stall. The first draw of this seed."""
-    r, episodes = random.Random(SEED), []
-    for index in range(10):
-        kind = {4: "busy", 7: "stall"}.get(index, "flood")
+def draw(live=False):
+    """Eight floods of 1.5 to 2.2 times what the server can do, and without --live a busy server and a stall. The first draw of this seed."""
+    first = LIVE_SEED if live else SEED
+    r, episodes = random.Random(first), []
+    for index in range(8 if live else 10):
+        kind = "flood" if live else {4: "busy", 7: "stall"}.get(index, "flood")
         shape = 16 * r.randint(48, 126), 16 * r.randint(4, 28)
         load = r.uniform(1.5, 2.2) if kind == "flood" else 0.5 if kind == "busy" else 0.3
         loud = TEAMS[index % 3]
         others = r.sample(QUIET, 2)
         loads = {team: (*shape, round(capacity(*shape) * load, 2)) if team == loud else others.pop() for team in TEAMS}
-        episodes.append({"name": f"{index + 1} {kind}", "kind": kind, "loud": loud, "loads": loads, "seed": SEED + 10 * index})
+        episodes.append({"name": f"{index + 1} {kind}", "kind": kind, "loud": loud, "loads": loads, "seed": first + 10 * index})
     return episodes
 
 
@@ -135,6 +138,7 @@ def rehearse(plan, servers, spread):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument("--live", action="store_true")
     commands.add_parser("plan")
     trial = commands.add_parser("rehearse")
     trial.add_argument("--spread", type=float, default=0.15)
@@ -142,13 +146,13 @@ def main():
     trial.add_argument("--first", type=int, default=1, help="the first seed")
     args = parser.parse_args()
     if args.command == "plan":
-        plan = json.loads(json.dumps(draw()))
+        plan = json.loads(json.dumps(draw(args.live)))
         found = rehearse(plan, [0], 0)[0]
         expected = {name: {key: row.get(key) for key in ("chosen", "seconds", "ttft_p95_s", "served")} if "marks" in row else {"changes": 0}
                     for name, row in found["episodes"].items()}
-        print(json.dumps(chain.finite({"seed": SEED, "episodes": plan, "expected": expected}), indent=1))
+        print(json.dumps(chain.finite({"seed": LIVE_SEED if args.live else SEED, "episodes": plan, "expected": expected}), indent=1))
         return
-    found = rehearse(chain.load_plan(), range(args.first, args.first + args.servers), args.spread)
+    found = rehearse(chain.load_plan(args.live), range(args.first, args.first + args.servers), args.spread)
     print(Counter(row["verdict"] for row in found.values()))
     for seed, row in found.items():
         print(seed, row["verdict"], row["floods passed"], row["by step"], "wrong", row["wrong team limited"], "touched", row["changed without a culprit"],

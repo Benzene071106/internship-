@@ -1,0 +1,385 @@
+{
+ "seed": 281226,
+ "episodes": [
+  {
+   "name": "1 flood",
+   "kind": "flood",
+   "loud": "Maths",
+   "loads": {
+    "Maths": [
+     1952,
+     144,
+     7.94
+    ],
+    "Physics": [
+     512,
+     128,
+     1.5
+    ],
+    "Biology": [
+     288,
+     96,
+     1.0
+    ]
+   },
+   "seed": 281226
+  },
+  {
+   "name": "2 flood",
+   "kind": "flood",
+   "loud": "Physics",
+   "loads": {
+    "Maths": [
+     288,
+     96,
+     1.0
+    ],
+    "Physics": [
+     992,
+     304,
+     10.88
+    ],
+    "Biology": [
+     512,
+     128,
+     1.5
+    ]
+   },
+   "seed": 281236
+  },
+  {
+   "name": "3 flood",
+   "kind": "flood",
+   "loud": "Biology",
+   "loads": {
+    "Maths": [
+     288,
+     96,
+     1.0
+    ],
+    "Physics": [
+     512,
+     128,
+     1.5
+    ],
+    "Biology": [
+     1136,
+     256,
+     6.85
+    ]
+   },
+   "seed": 281246
+  },
+  {
+   "name": "4 flood",
+   "kind": "flood",
+   "loud": "Maths",
+   "loads": {
+    "Maths": [
+     896,
+     272,
+     8.13
+    ],
+    "Physics": [
+     288,
+     96,
+     1.0
+    ],
+    "Biology": [
+     512,
+     128,
+     1.5
+    ]
+   },
+   "seed": 281256
+  },
+  {
+   "name": "5 flood",
+   "kind": "flood",
+   "loud": "Physics",
+   "loads": {
+    "Maths": [
+     288,
+     96,
+     1.0
+    ],
+    "Physics": [
+     1312,
+     256,
+     7.67
+    ],
+    "Biology": [
+     512,
+     128,
+     1.5
+    ]
+   },
+   "seed": 281266
+  },
+  {
+   "name": "6 flood",
+   "kind": "flood",
+   "loud": "Biology",
+   "loads": {
+    "Maths": [
+     288,
+     96,
+     1.0
+    ],
+    "Physics": [
+     512,
+     128,
+     1.5
+    ],
+    "Biology": [
+     1952,
+     64,
+     10.6
+    ]
+   },
+   "seed": 281276
+  },
+  {
+   "name": "7 flood",
+   "kind": "flood",
+   "loud": "Maths",
+   "loads": {
+    "Maths": [
+     1616,
+     432,
+     7.2
+    ],
+    "Physics": [
+     288,
+     96,
+     1.0
+    ],
+    "Biology": [
+     512,
+     128,
+     1.5
+    ]
+   },
+   "seed": 281286
+  },
+  {
+   "name": "8 flood",
+   "kind": "flood",
+   "loud": "Physics",
+   "loads": {
+    "Maths": [
+     288,
+     96,
+     1.0
+    ],
+    "Physics": [
+     1280,
+     368,
+     6.93
+    ],
+    "Biology": [
+     512,
+     128,
+     1.5
+    ]
+   },
+   "seed": 281296
+  }
+ ],
+ "expected": {
+  "1 flood": {
+   "chosen": "limit 16",
+   "seconds": {
+    "flood to named": 84.0,
+    "flood to limit": 214.0
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Physics": 0.14136299304417577,
+     "Biology": 0.11433627658596635
+    },
+    "limited": {
+     "Physics": 2.0626229804930745,
+     "Biology": 1.9454334889128972
+    },
+    "after rollback": {
+     "Physics": 63.27739092423474,
+     "Biology": 56.705086379937825
+    }
+   },
+   "served": {
+    "measured": 0.31401475237091675,
+    "predicted": 0.3097054594673073
+   }
+  },
+  "2 flood": {
+   "chosen": "limit 32",
+   "seconds": {
+    "flood to named": 144.0,
+    "flood to limit": 274.0
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": 0.11397492551220267,
+     "Biology": 0.18050083349317347
+    },
+    "limited": {
+     "Maths": 1.9911543873012647,
+     "Biology": 0.9982303745022705
+    },
+    "after rollback": {
+     "Maths": 65.70483075752372,
+     "Biology": 61.21181877305355
+    }
+   },
+   "served": {
+    "measured": 0.2545191612436732,
+    "predicted": 0.2767395957002714
+   }
+  },
+  "3 flood": {
+   "chosen": "limit 64",
+   "seconds": {
+    "flood to named": 180.0,
+    "flood to limit": 310.0
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": 0.15825548769227282,
+     "Physics": 0.1681731053795874
+    },
+    "limited": {
+     "Maths": 1.4645531146743451,
+     "Physics": 1.3596301586500772
+    },
+    "after rollback": {
+     "Maths": 46.05152991139471,
+     "Physics": 46.9653172885055
+    }
+   },
+   "served": {
+    "measured": 0.49937733499377335,
+    "predicted": 0.4886814988290398
+   }
+  },
+  "4 flood": {
+   "chosen": "limit 128",
+   "seconds": {
+    "flood to named": 216.0,
+    "flood to limit": 346.0
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Physics": 0.11005892259038141,
+     "Biology": 0.15435443193339893
+    },
+    "limited": {
+     "Physics": 3.14968199678583,
+     "Biology": 2.6971094850754866
+    },
+    "after rollback": {
+     "Physics": 44.208370936598044,
+     "Biology": 44.62324867340192
+    }
+   },
+   "served": {
+    "measured": 0.46277665995975853,
+    "predicted": 0.5097157106504604
+   }
+  },
+  "5 flood": {
+   "chosen": "limit 32",
+   "seconds": {
+    "flood to named": 156.0,
+    "flood to limit": 286.0
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": 0.08163136989845299,
+     "Biology": 0.11530062123551943
+    },
+    "limited": {
+     "Maths": 1.5714465452473405,
+     "Biology": 1.9078780934125348
+    },
+    "after rollback": {
+     "Maths": 67.93242937261675,
+     "Biology": 65.56625708688364
+    }
+   },
+   "served": {
+    "measured": 0.34351949420442573,
+    "predicted": 0.36871111654757416
+   }
+  },
+  "6 flood": {
+   "chosen": null,
+   "seconds": {
+    "flood to named": 120.0,
+    "flood to limit": null
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": null,
+     "Physics": null
+    },
+    "limited": {},
+    "after rollback": {}
+   },
+   "served": {
+    "measured": null,
+    "predicted": null
+   }
+  },
+  "7 flood": {
+   "chosen": "limit 32",
+   "seconds": {
+    "flood to named": 144.0,
+    "flood to limit": 274.0
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Physics": 0.1114201618355306,
+     "Biology": 0.1467525169258881
+    },
+    "limited": {
+     "Physics": 2.1077205069295815,
+     "Biology": 1.9334901282026635
+    },
+    "after rollback": {
+     "Physics": 71.18361392891245,
+     "Biology": 75.41100689229563
+    }
+   },
+   "served": {
+    "measured": 0.2665198237885463,
+    "predicted": 0.23683657445252332
+   }
+  },
+  "8 flood": {
+   "chosen": "limit 64",
+   "seconds": {
+    "flood to named": 204.0,
+    "flood to limit": 334.0
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": 0.12154540726222324,
+     "Biology": 0.17139152515640887
+    },
+    "limited": {
+     "Maths": 2.070036336729004,
+     "Biology": 1.8571634354407252
+    },
+    "after rollback": {
+     "Maths": 52.63512048905136,
+     "Biology": 52.52948953856469
+    }
+   },
+   "served": {
+    "measured": 0.3901601830663616,
+    "predicted": 0.4169829018993758
+   }
+  }
+ }
+}

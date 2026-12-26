@@ -125,11 +125,33 @@ def test_the_runner_can_call_it():
     assert all(option in text for option in ("--out", "--resume", "--base", "--model", "--pid", "--vllm-log"))
 
 
+def test_the_live_variant_has_its_own_plan_and_two_more_marks(flood, monkeypatch):
+    plans = [json.loads(path.read_text(encoding="utf-8")) for path in (chain.PLAN, chain.LIVE_PLAN)]
+    assert plans[1]["episodes"] == json.loads(json.dumps(check.draw(live=True))) and {e["kind"] for e in plans[1]["episodes"]} == {"flood"}
+    seeds = [{e["seed"] + i for e in plan["episodes"] for i in range(3)} for plan in plans]
+    assert not seeds[0] & seeds[1]
+    text = (ROOT / "docs/evidence/whole_chain_live_prereg.md").read_text(encoding="utf-8")
+    for episode in plans[1]["episodes"]:
+        prompt, output, rate = episode["loads"][episode["loud"]]
+        assert f"| {episode['name']} | {episode['loud']} | {prompt} | {output} | {rate} |" in text
+
+    monkeypatch.setattr(chain, "LIVE_SETTLE_S", chain.SETTLE_S)  # The simulated episode restarts, and its phases are that short.
+    plan, row = flood
+    row = changed(row, live=True, apply__down_s=4, rollback__down_s=4)
+    assert chain.judge_episode(plan, row)["passed"]
+    slow = chain.judge_episode(plan, changed(row, apply__down_s=16))["marks"]
+    assert [name for name, ok in slow.items() if not ok] == ["in use at once"]
+    lost = copy.deepcopy(row)
+    for r in [r for r in lost["requests"] if r["team"] == "Physics" and r["start"] >= row["apply"]["at"]][:3]:
+        r["status"] = 502
+    assert not chain.judge_episode(plan, lost)["marks"]["nobody cut off"]
+
+
 def test_it_is_scored_only_when_complete_and_only_once(tmp_path, flood, monkeypatch, capsys):
     with pytest.raises(FileNotFoundError):
         chain.main(["--score", str(tmp_path)])
     plan, row = flood
-    monkeypatch.setattr(chain, "load_plan", lambda: [plan])
+    monkeypatch.setattr(chain, "load_plan", lambda live=False: [plan])
     (tmp_path / "episodes.jsonl").write_text(json.dumps(row) + "\n")
     (tmp_path / "result.json").write_text("{}")
     assert chain.main(["--score", str(tmp_path)]) == 1  # One flood is not seven.

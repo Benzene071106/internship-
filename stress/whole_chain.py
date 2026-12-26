@@ -43,15 +43,19 @@ from twinloop.f3_loop import read_log
 from twinloop.policy_sim import PASS
 
 PLAN = ROOT / "docs/evidence/whole_chain_plan.json"  # The episodes and the predictions, from scripts/whole_chain_check.py.
+LIVE_PLAN = PLAN.with_name("whole_chain_live_plan.json")
 TARGET_S = 5.0               # The promise to every team: 95% of first tokens within this time.
 LIMITS = (128, 64, 32, 16)   # What the test asks the twin about, loosest first.
 CALM_S, WATCH_S = 45, 330    # Before the flood, and how long the chain has to act after it began.
 LOOK_S, RECENT_S, LOG_S = 10, 60, 180  # Look this often, for slow answers of the last RECENT_S. F3 gets the last LOG_S of the log.
 SETTLE_S, HOLD_S, BACK_S = 15, 120, 150  # After a restart: let it settle, measure with the limit, measure after the rollback.
+LIVE_SETTLE_S, LIVE_S, LIVE_LOST = 60, 15, 0.01  # --live: the flood's begun answers finish first; a limit is in use this soon; so few others are cut off.
 STALL_AT_S, STALL_S = 60, 40
 PROPOSER, APPROVER, OPERATOR = "TEST-scripted-proposer", "TEST-scripted-approver", "TEST-scripted-operator"
 WHY = "TEST identity in an unattended test. No person has looked at this."
 MARKS = ("right team named", "limit applied", "F2 judged both loads right", "others recovered", "slow again after the rollback", "settings restored")
+LIVE_MARKS = ("in use at once", "nobody cut off")
+LIVE_NEEDED = 6              # The prediction itself gives one of these 8 floods no limit, because F2 calls the load behind it BORDERLINE.
 NEEDED = 7                   # Of the 8 floods. Both episodes without a culprit must be left alone, always.
 
 
@@ -255,7 +259,7 @@ class Episode:
         await ready(self.client, self.gateway)
         await until(self.console_answers)
         begin, traffic = time(), []
-        self.out["begin"] = begin
+        self.out.update(begin=begin, live=self.args.live)
         for index, (team, load) in enumerate(self.plan["loads"].items()):
             wait = CALM_S if self.plan["kind"] != "stall" and team == self.plan["loud"] else 0
             traffic.append(asyncio.create_task(self.traffic(team, load, self.plan["seed"] + index, begin + wait)))
@@ -320,7 +324,7 @@ class Episode:
         if number is None:
             return
         await self.change("apply", number)
-        await asyncio.sleep(SETTLE_S + HOLD_S)
+        await asyncio.sleep((LIVE_SETTLE_S if self.args.live else SETTLE_S) + HOLD_S)
         await self.change("rollback", number)
         await asyncio.sleep(BACK_S)
 
@@ -346,7 +350,9 @@ def judge_episode(plan, episode):
                 "answers": [look["answers"] for look in episode["looks"]], "broke": episode.get("broke")}
     loud, others = plan["loud"], [team for team in plan["loads"] if team != plan["loud"]]
     start = episode["begin"] + CALM_S
-    limited = waits(episode, others, applied["at"] + SETTLE_S, applied["at"] + SETTLE_S + HOLD_S) if applied else {}
+    live = episode.get("live", False)
+    settled = applied["at"] + (LIVE_SETTLE_S if live else SETTLE_S) if applied else None
+    limited = waits(episode, others, settled, settled + HOLD_S) if applied else {}
     after = waits(episode, others, back["at"], back["at"] + BACK_S) if back else {}
     twin = episode.get("twin") or {}
     chosen, verdicts = twin.get("chosen"), twin.get("f2", {})
@@ -357,7 +363,12 @@ def judge_episode(plan, episode):
         bool(limited) and all(value is not None and value <= TARGET_S for value in limited.values()),
         bool(after) and any(value is not None and value > TARGET_S for value in after.values()),
         bool(episode["restored"]))))
-    sent = [r for r in episode["requests"] if r["team"] == loud and applied and applied["at"] + SETTLE_S <= r["start"] < applied["at"] + SETTLE_S + HOLD_S]
+    if live:
+        changes = [step for step in (applied, back) if step]
+        near = [r["status"] in (0, 502) for r in episode["requests"] if r["team"] in others
+                and any(step["at"] - step["down_s"] <= r["start"] < step["at"] + LIVE_SETTLE_S for step in changes)]
+        marks.update(zip(LIVE_MARKS, (len(changes) == 2 and all(step["down_s"] <= LIVE_S for step in changes), bool(near) and sum(near) <= LIVE_LOST * len(near))))
+    sent = [r for r in episode["requests"] if r["team"] == loud and applied and settled <= r["start"] < settled + HOLD_S]
     served = sum(r["status"] != 429 for r in sent) / len(sent) if sent else None
     predicted = twin.get("predicted") or {}
     return {"passed": all(marks.values()), "marks": marks, "named": named and named["team"], "v4 named by then": v4, "wrong team limited": bool(applied) and named["team"] != loud,
@@ -377,15 +388,15 @@ def judge(plan, episodes):
     wrong = [name for name in floods if found[name]["wrong team limited"]]
     touched = [name for name in quiet if not found[name]["passed"]]
     ranges = [row["lower"] <= row["measured"] <= row["upper"] for name in floods for row in found[name]["twin"].values() if row["measured"] is not None]
-    return {"verdict": "PASS" if passed >= NEEDED and not wrong and not touched else "FAIL",
+    return {"verdict": "PASS" if passed >= (LIVE_NEEDED if any(row.get("live") for row in episodes.values()) else NEEDED) and not wrong and not touched else "FAIL",
             "approval": WHY, "floods passed": f"{passed} of {len(floods)}", "wrong team limited": wrong, "changed without a culprit": touched,
-            "by step": {mark: sum(found[name]["marks"][mark] for name in floods) for mark in MARKS},
+            "by step": {mark: sum(found[name]["marks"][mark] for name in floods) for mark in found[floods[0]]["marks"]},
             "only reported: floods where F3 v4 had named the right team by then": sum(found[name]["v4 named by then"] == p["loud"] for p in plan for name in [p["name"]] if name in floods),
             "only reported: measured inside the twin's range": f"{sum(ranges)} of {len(ranges)}", "episodes": found}
 
 
-def load_plan():
-    return json.loads(PLAN.read_text(encoding="utf-8"))["episodes"]
+def load_plan(live=False):
+    return json.loads((LIVE_PLAN if live else PLAN).read_text(encoding="utf-8"))["episodes"]
 
 
 def saved(path):
@@ -415,7 +426,7 @@ async def measure(args):
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
     raise_file_limit()
     args.out.mkdir(parents=True, exist_ok=True)
-    path, plan, stand_in = args.out / "episodes.jsonl", load_plan(), None
+    path, plan, stand_in = args.out / "episodes.jsonl", load_plan(args.live), None
     done = saved(path)
     if args.rehearse:
         stand_in = Program("vllm", args.out, lambda port: (sys.executable, "-m", "stress.sim_vllm", port), {})
@@ -472,13 +483,13 @@ def main(argv=None):
     parser.add_argument("--pid", type=int, help="process of that vLLM; one episode pauses it for 40 seconds")
     parser.add_argument("--vllm-log", type=Path)
     parser.add_argument("--rehearse", action="store_true", help="start a stand-in for vLLM; judges nothing")
-    parser.add_argument("--live", action="store_true", help="do not restart the Gateway for a new limit")
+    parser.add_argument("--live", action="store_true", help="the Gateway follows a limit without a restart; other episodes and marks. Also needed with --score")
     parser.add_argument("--only", type=int, nargs="+", help="with --rehearse: these episodes")
     parser.add_argument("--score", type=Path, metavar="DIR")
     args = parser.parse_args(argv)
     if args.score:
         json.loads((args.score / "result.json").read_text(encoding="utf-8"))  # Only a complete measurement is scored.
-        found = finite(judge(load_plan(), saved(args.score / "episodes.jsonl")))
+        found = finite(judge(load_plan(args.live), saved(args.score / "episodes.jsonl")))
         with (args.score / "score.json").open("x", encoding="utf-8") as file:
             json.dump(found, file, indent=1)
         print(json.dumps(found, indent=1))
