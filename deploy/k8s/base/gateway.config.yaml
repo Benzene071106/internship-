@@ -4,6 +4,8 @@ auth: required
 tenants_file: /run/gateway-keys/tenants.yaml
 port: 8001
 timeout_s: 600
+drain_s: 620  # A Gateway that is told to stop first finishes its answers.
+shared_limits: {gateways: 2}  # As many as the replicas in gateway.yaml.
 vocab_size: 151936  # Of the served model, from its config.json (Qwen3 here). Larger token ids crash vLLM.
 default_max_tokens: 2048  # For tenants with a token limit, when a chat sets no cap itself.
 log_path: /var/lib/gateway/requests.jsonl

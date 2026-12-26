@@ -1,0 +1,8 @@
+# The smoke test raises this alert with a request as the tenant "alarm" or "alarm-again".
+groups:
+  - name: smoke
+    rules:
+      - alert: SmokeAlarm
+        expr: sum by (group) (gateway_requests_total{group=~"alarm.*"}) > 0
+        labels: {severity: page}
+        annotations: {summary: "{{ $labels.group }}"}

@@ -108,8 +108,15 @@ def test_cluster_image_takes_only_named_source_folders():
     # Everything else, such as an untracked key file in the checkout, stays out of the image.
     assert rules[0] == "*" and rules[-1] == "**/__pycache__"
     named = {rule[1:] for rule in rules[1:-1]}
-    assert named == {"audit", "b200", "configs", "console", "enginesim", "gateway", "scripts", "stress", "twin", "twinloop", "twinpipe"}
-    assert all((ROOT / name).is_dir() for name in named)
+    assert named == {"audit", "b200", "configs", "console", "enginesim", "gateway", "incidents", "monitoring/render_rules.py",
+                     "monitoring/rules", "scripts", "stress", "twin", "twinloop", "twinpipe"}
+    assert all((ROOT / name).exists() for name in named)
+
+
+def test_kubernetes_uses_the_scanned_images():
+    images = set(re.findall(r"image: (\S+)", "".join(path.read_text(encoding="utf-8") for path in (ROOT / "deploy/k8s").rglob("*.yaml"))))
+    assert {image for image in images if not image.startswith("ops-")} == {
+        image for image in scan.third_party_images() if image.startswith(("prom/prometheus:", "prom/alertmanager:"))}
 
 
 def test_every_third_party_image_is_scanned():

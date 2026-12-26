@@ -1,17 +1,20 @@
-# Sessions live in this process, so keep one replica.
+# Two Consoles. Sign-ins and the history of decisions are in PostgreSQL. Without it, only API keys work.
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: console
 spec:
-  replicas: 1
-  strategy: {type: Recreate}
+  replicas: 2
+  serviceName: console
+  podManagementPolicy: Parallel
   selector: {matchLabels: {app: console}}
   template:
     metadata:
       labels: {app: console}
     spec:
       automountServiceAccountToken: false
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {app: console}}}
       # Otherwise the Service named console sets CONSOLE_PORT=tcp://..., which the Console reads as its port number.
       enableServiceLinks: false
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
@@ -23,7 +26,7 @@ spec:
             - {name: CONSOLE_HOST, value: 0.0.0.0}
             - {name: OPS_CONSOLE_KEYS_FILE, value: /run/console-keys/keys}
             - {name: OPS_AUDIT_LOG, value: /var/lib/console/audit.jsonl}
-            - {name: CONSOLE_AUDIT, value: /var/lib/console/verdicts.sqlite}
+            - {name: OPS_DATABASE_URL_FILE, value: /run/database/console-url}
             - {name: PROM_URL, value: "http://prometheus:9090"}
           ports: [{name: http, containerPort: 13001}]
           readinessProbe:
@@ -36,23 +39,29 @@ spec:
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts:
             - {name: keys, mountPath: /run/console-keys, readOnly: true}
+            - {name: database, mountPath: /run/database, readOnly: true}
             - {name: state, mountPath: /var/lib/console}
             - {name: tmp, mountPath: /tmp}
       volumes:
         - name: keys
           secret: {secretName: console-keys}
-        - name: state
-          persistentVolumeClaim: {claimName: console-state}
+        - name: database
+          secret: {secretName: database, items: [{key: console-url, path: console-url}]}
         - name: tmp
           emptyDir: {sizeLimit: 256Mi}
+  volumeClaimTemplates:
+    - metadata: {name: state}  # Each Console has its own audit log.
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
 ---
-apiVersion: v1
-kind: PersistentVolumeClaim
+apiVersion: policy/v1
+kind: PodDisruptionBudget
 metadata:
-  name: console-state
+  name: console
 spec:
-  accessModes: [ReadWriteOnce]
-  resources: {requests: {storage: 1Gi}}
+  maxUnavailable: 1
+  selector: {matchLabels: {app: console}}
 ---
 apiVersion: v1
 kind: Service

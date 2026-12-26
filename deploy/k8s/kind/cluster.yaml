@@ -1,0 +1,4 @@
+# Three workers, so that the two Gateways run on different nodes and one node can be stopped.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes: [{role: control-plane}, {role: worker}, {role: worker}, {role: worker}]

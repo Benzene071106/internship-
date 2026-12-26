@@ -3,5 +3,14 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: ops-preflight
 resources: [../base, mock-vllm.yaml]
+# The base configuration and a limit for the smoke test's tenant "capped".
+configMapGenerator:
+  - name: gateway-config
+    behavior: merge
+    files: [gateway.yaml]
+  - name: prometheus-config
+    behavior: merge
+    files: [smoke.rules.yml]
 images:
   - {name: ops-preflight, newTag: dev}
+  - {name: ops-postgres, newTag: dev}

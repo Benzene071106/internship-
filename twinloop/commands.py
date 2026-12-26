@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 
 from enginesim import Engine
+from audit.secrets import read_secret
 from twinloop.audit import AuditFilter, SQLiteAuditStore, TABLES
 from twinloop.drift import load_drift_config
 from twinloop.mechanism import Mechanism
@@ -123,6 +124,7 @@ def do_history(args, store, models):
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="python -m twinloop", description=__doc__)
     top.add_argument("--audit", type=Path, default=ROOT / "out/twin/audit.sqlite", help="history of all decisions")
+    top.add_argument("--database", action="store_true", help="use the history of several Consoles, at OPS_DATABASE_URL, instead of --audit")
     top.add_argument("--serving", type=Path, default=REVIEWED, help="the live server's configuration; it must be the reviewed one")
     commands = top.add_subparsers(dest="command", required=True)
 
@@ -175,8 +177,14 @@ def main(argv=None) -> int:
     args = parser().parse_args(argv)
     try:
         args.live = json.loads(args.serving.read_text(encoding="utf-8"))
-        args.audit.parent.mkdir(parents=True, exist_ok=True)
-        store = SQLiteAuditStore(args.audit)
+        if args.database:
+            from twinloop.postgres_audit import PostgresAuditStore
+            if not (url := read_secret("OPS_DATABASE_URL")):
+                raise ValueError("--database needs OPS_DATABASE_URL or OPS_DATABASE_URL_FILE")
+            store = PostgresAuditStore(url)
+        else:
+            args.audit.parent.mkdir(parents=True, exist_ok=True)
+            store = SQLiteAuditStore(args.audit)
         mechanism = Mechanism.from_config(json.loads(REVIEWED.read_text(encoding="utf-8")))
         return args.run(args, store, Models(store, mechanism)) or 0
     except (OSError, ValueError, TypeError) as error:

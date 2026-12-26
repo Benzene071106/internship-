@@ -42,7 +42,7 @@ jobs:
           print('Byte-compiling', len(files) - 1, 'Python files');
           [py_compile.compile(os.fsdecode(path), doraise=True) for path in files if path]"
       - name: Install test dependencies
-        run: python -m pip install -e ".[dev,online,stress,tracing]" aiohttp prometheus_client
+        run: python -m pip install -e ".[dev,online,stress,tracing,ha]" aiohttp prometheus_client
       - name: Check results evidence
         run: python scripts/check_results_numbers.py
       - name: Run pytest
@@ -176,11 +176,17 @@ jobs:
         run: |
           docker build -t ops-base monitoring/demo
           docker build -t ops-preflight:scan -f deploy/k8s/Dockerfile .
+          docker build -t ops-postgres:scan -f deploy/k8s/Dockerfile.postgres deploy/k8s/base
       - name: Scan all images and deployment files, and compare the packages with security/sbom.cdx.json
         run: |
           python3 -m venv "$RUNNER_TEMP/scan"
           "$RUNNER_TEMP/scan/bin/python" -m pip install -c requirements-ops.txt pyyaml
-          "$RUNNER_TEMP/scan/bin/python" security/scan_images.py ops-preflight:scan
+          "$RUNNER_TEMP/scan/bin/python" security/scan_images.py ops-preflight:scan ops-postgres:scan
+      - name: Show what --write-sbom would change
+        if: failure()
+        run: |
+          "$RUNNER_TEMP/scan/bin/python" security/scan_images.py ops-preflight:scan ops-postgres:scan --write-sbom > /dev/null || true
+          git diff -- security/sbom.cdx.json
       - name: Show that a planted bad image and a bad deployment file are caught
         run: '"$RUNNER_TEMP/scan/bin/python" security/drill.py images'
 
