@@ -21,6 +21,7 @@ On 25 December the college had no internet from 19:52 to 13:38 IST. The fault sc
 - `whole-chain`: from a flood to the approved remedy and back, ten episodes. The approver in it is a scripted test identity, not a person.
 - `scorecard-2`: the fault scorecard with the faults in another order (`docs/scorecard_gpu.md`).
 - `whole-chain-live`: eight new floods on a Gateway that takes a new limit without a restart (`docs/evidence/whole_chain_live_prereg.md` on its commit). Scripted approver again.
+- `ha-gpu`: two Gateways and PostgreSQL in front of one vLLM, with replaced and killed parts (`docs/ha_gpu.md` on its commit). One machine, so no proof of several servers.
 - `gateway-soak`: one Gateway in front of vLLM for up to 8 hours (`docs/evidence/long_soak_prereg.md`). Last, so nothing waits behind it.
 
 Results are in `~/sweeps/holiday-<name>/`, those of J6 and the probes in their usual folders. A test gets `--out <folder>`, from its second start on also `--resume`, and `--base --model --pid --vllm-log` if the runner starts vLLM for it.
