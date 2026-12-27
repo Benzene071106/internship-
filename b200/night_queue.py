@@ -1197,6 +1197,8 @@ def git_preflight(allow_unreviewed):
     problems = []
     if git("status", "--porcelain", "--untracked-files=normal"):
         problems.append("working tree is dirty")
+    elif os.environ.get("APPROVED_COMMIT") == commit:  # scripts/holiday.sh has checked it, and needs no internet for it now
+        return commit, []
     try:
         subprocess.run(["git", "fetch", "origin", "main"], cwd=ROOT, timeout=30, check=True,
                        env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="Never"),

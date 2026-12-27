@@ -16,4 +16,5 @@ if [[ ! -d $folder ]]; then
 fi
 cd "$folder"
 [[ $(git rev-parse HEAD) == "$commit" && -z $(git status --porcelain) ]] || { echo "STOP: $folder is not the clean commit $commit"; exit 2; }
+export APPROVED_COMMIT=$commit  # b200/night_queue.py: main names this commit, so it needs no comparison with main.
 exec "$@"

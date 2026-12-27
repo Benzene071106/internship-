@@ -37,7 +37,7 @@ def clone(tmp_path):
 def test_the_command_runs_at_its_commit_and_main_stays(clone):
     home, commit, run = clone
     for _ in range(2):
-        result = run(commit, "bash", "-c", 'cat what; echo " $*"; exit 3', "x", "--out", "/a b")
+        result = run(commit, "bash", "-c", 'cat what; echo " $*"; [[ $APPROVED_COMMIT == "$(git rev-parse HEAD)" ]] && exit 3', "x", "--out", "/a b")
         assert (result.returncode, result.stdout) == (3, "branch --out /a b\n"), result.stderr
     assert (home / "clone/what").read_text() == "main" and git(home / "clone", "status", "--porcelain") == ""
 
@@ -53,4 +53,4 @@ def test_a_changed_folder_or_a_short_hash_runs_nothing(clone):
 def test_the_list_names_full_commits():
     for line in (ROOT / "configs/holiday_tests.txt").read_text().splitlines():
         if "at_commit" in line:
-            assert re.search(r"at_commit\.sh [0-9a-f]{40} python3 ", line), line
+            assert re.search(r"at_commit\.sh [0-9a-f]{40} (python3|bash) ", line), line
