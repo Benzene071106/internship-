@@ -354,9 +354,10 @@ def test_failures(keys):
     run("docker", "stop", "--time", "0", dead, stdout=subprocess.DEVNULL)
     found = results(clients, f"{dead} is switched off")
     # Only what ran on that node, or was sent to it before Kubernetes noticed, may fail.
-    broken = found.get("cut_off", 0) + found.get("502", 0)
+    # Until then a new connection still goes there half of the time, so a client can use up its 10 tries.
+    broken = found.get("cut_off", 0) + found.get("502", 0) + found.get("gave_up", 0)
     check("clients are served while a node is dead", found["ok"] > 1000 and broken <= 60
-          and set(found) <= {"ok", "cut_off", "502", "longest_s", "no_connection_then_retried"})
+          and set(found) <= {"ok", "cut_off", "502", "gave_up", "longest_s", "no_connection_then_retried"})
     check("nothing fails once Kubernetes knows", lossless(results(load(keys["tenant"], 10, 10), "the node stays off")))
 
 

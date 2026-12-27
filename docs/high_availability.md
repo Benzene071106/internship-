@@ -28,7 +28,7 @@ The same on Kubernetes, in [GitHub's checks](https://github.com/Benzene071106/in
 | An update that cannot start | 17,015 of 17,015 answers. It undid itself. |
 | The database pod is killed | No failure |
 | The database is restored from the backup | Back in 6 s, with everything written 3 s before |
-| A node with a Gateway is switched off | 40,528 answers, 22 cut off, none refused for good. The longest wait was 9 s. |
+| A node with a Gateway is switched off | 40,528 answers, 22 cut off, none refused for good. The longest wait was 9 s. In [a later run](https://github.com/Benzene071106/internship-/actions/runs/52093443742) one client of 39,232 requests gave up: until Kubernetes notices the dead node, new connections still go there, and all of its 10 tries in 20 s did. |
 | A Console is killed | The browser stays signed in on the other one |
 | The active notifier is killed | The other one took over in 2 s and knew the open incident |
 | One Prometheus and one Alertmanager are stopped | An alert still arrives. With both pairs complete, one message goes out, not four. |
