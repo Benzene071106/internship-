@@ -1,4 +1,5 @@
-"""A throw-away PostgreSQL server for tests and drills that kill it. Needs the PostgreSQL programs of a Debian or Ubuntu package."""
+"""A throw-away PostgreSQL server for tests and drills that kill it. Needs the PostgreSQL programs of a Debian or Ubuntu package,
+or their folder in POSTGRES_BIN."""
 from glob import glob
 import os
 from pathlib import Path
@@ -7,7 +8,7 @@ import signal
 import socket
 import subprocess
 
-PROGRAMS = sorted(glob("/usr/lib/postgresql/*/bin"))
+PROGRAMS = [os.environ["POSTGRES_BIN"]] if "POSTGRES_BIN" in os.environ else sorted(glob("/usr/lib/postgresql/*/bin"))
 
 
 class Postgres:

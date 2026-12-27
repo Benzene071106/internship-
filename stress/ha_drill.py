@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 from time import monotonic
+from uuid import uuid4
 
 import aiohttp
 from aiohttp import web
@@ -55,16 +56,28 @@ def free_port():
 
 
 class Servers:
-    """Two mock vLLM servers that know how many requests of each tenant run at once."""
+    """Two mock vLLM servers that know how many requests of each tenant run at once.
 
-    def __init__(self):
+    With `base` both pass every request on to that real vLLM, whose model is `model`, and still count."""
+
+    def __init__(self, base=None, model=None):
+        self.base, self.model, self.session = base, model, None
         self.running, self.peak, self.ports, self.runners = Counter(), Counter(), [], []
 
     async def answer(self, request):
-        tenant = (await request.json())["model"]
+        body = await request.json()
+        tenant = body["model"]
         self.running[tenant] += 1
         self.peak[tenant] = max(self.peak[tenant], self.running[tenant])
         try:
+            if self.base:
+                async with self.session.post(self.base + "/v1/completions", json={**body, "model": self.model}) as real:
+                    response = web.StreamResponse(status=real.status, headers={"Content-Type": real.headers["Content-Type"]})
+                    await response.prepare(request)
+                    with suppress(ConnectionResetError):  # Its Gateway was killed. Leaving here ends the request at vLLM too.
+                        async for piece in real.content.iter_any():
+                            await response.write(piece)
+                    return response
             response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
             await response.prepare(request)
             for number in range(TOKENS):
@@ -77,6 +90,9 @@ class Servers:
             self.running[tenant] -= 1
 
     async def start(self):
+        if self.base:  # A new connection each time: vLLM closes idle ones, and that is not what is tested.
+            self.session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0, force_close=True),
+                                                 timeout=aiohttp.ClientTimeout(total=None))
         for _ in range(2):
             app = web.Application()
             app.router.add_post("/v1/completions", self.answer)
@@ -86,6 +102,12 @@ class Servers:
             self.ports.append(free_port())
             await web.TCPSite(runner, "127.0.0.1", self.ports[-1]).start()
             self.runners.append(runner)
+
+    async def stop(self):
+        for runner in self.runners:
+            await runner.cleanup()
+        if self.session:
+            await self.session.close()
 
 
 class Fleet:
@@ -126,23 +148,29 @@ class Fleet:
 
 
 class Clients:
-    def __init__(self, fleet, session):
+    def __init__(self, fleet, session, prompt_words=1, tokens=TOKENS):
         self.fleet, self.session, self.results, self.turn = fleet, session, Counter(), 0
+        self.prompt_words, self.tokens, self.slowest = prompt_words, tokens, 0.0
 
     async def ask(self, tenant):
+        body = {"model": tenant, "prompt": f"{uuid4().hex} " + "word " * self.prompt_words, "max_tokens": self.tokens, "stream": True,
+                "ignore_eos": True}
         for attempt in range(5):
             ready = [port for port, up in zip(self.fleet.ports, self.fleet.ready) if up] or self.fleet.ports
             self.turn += 1
             url = f"http://127.0.0.1:{ready[self.turn % len(ready)]}/v1/completions"
+            began = monotonic()
             try:
-                async with self.session.post(url, headers={"X-Group": tenant},
-                                             json={"model": tenant, "prompt": "x", "max_tokens": TOKENS, "stream": True}) as reply:
-                    body = await reply.read()
+                async with self.session.post(url, headers={"X-Group": tenant}, json=body) as reply:
+                    answer = await reply.read()
                     if reply.status == 429:
                         return "refused_by_limit"
                     if reply.status != 200:
                         return f"http_{reply.status}"
-                    return "ok" if b"[DONE]" in body else "cut_off"
+                    if b"[DONE]" not in answer:
+                        return "cut_off"
+                    self.slowest = max(self.slowest, monotonic() - began)
+                    return "ok"
             except aiohttp.ClientConnectorError:
                 self.results["connection_refused_then_retried"] += 1
                 await asyncio.sleep(0.3)
@@ -173,7 +201,8 @@ async def until(condition, seconds):
     return None
 
 
-async def drill(folder):
+async def drill(folder, base=None, model=None, steady=20, prompt_words=1, tokens=TOKENS, longer=1):
+    """With `base`: the same drill in front of a real vLLM. There is only one of those, so it is not killed."""
     database = Postgres(folder / "postgres")
     backup = folder / "postgres" / "backup"
     backup.mkdir()
@@ -190,12 +219,12 @@ async def drill(folder):
     if await until(copied, 30) is None:
         raise SystemExit("There is no backup")
 
-    servers = Servers()
+    servers = Servers(base, model)
     await servers.start()
     fleet = Fleet(folder, database.url, servers.ports)
     report, tasks = {}, []
     async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0)) as session:
-        clients = Clients(fleet, session)
+        clients = Clients(fleet, session, prompt_words, tokens)
 
         async def both_shared():
             return await fleet.shared(session) == 2
@@ -207,9 +236,11 @@ async def drill(folder):
             """Run the action under load, and report what clients got from its start until some seconds after it."""
             clients.results.clear()
             servers.peak.clear()
+            clients.slowest, began = 0.0, monotonic()
             details = await action() or {}
-            await asyncio.sleep(seconds)
-            report[name] = {**details, "clients": dict(sorted(clients.results.items())),
+            await asyncio.sleep(seconds * longer)
+            report[name] = {**details, "answers_per_second": round(clients.results["ok"] / (monotonic() - began), 1),
+                            "slowest_answer_s": round(clients.slowest, 1), "clients": dict(sorted(clients.results.items())),
                             "most_capped_at_once": servers.peak["capped"]}
             print(name, json.dumps(report[name]), flush=True)
 
@@ -268,13 +299,14 @@ async def drill(folder):
             tasks.append(asyncio.create_task(fleet.watch(session)))
             if await until(both_ready, 30) is None or await until(both_shared, 10) is None:
                 raise SystemExit("The Gateways did not start: " + (folder / "gateway-0.log").read_text())
-            tasks += [asyncio.create_task(clients.steady()) for _ in range(20)]
+            tasks += [asyncio.create_task(clients.steady()) for _ in range(steady)]
             tasks += [asyncio.create_task(clients.capped()) for _ in range(CAP + 6)]
-            await asyncio.sleep(2)
+            await asyncio.sleep(2 * longer)
             await step("nothing_fails", nothing, 4)
             await step("rolling_update", rolling, 2)
             await step("gateway_killed", kill_gateway, 3)
-            await step("vllm_server_killed", kill_server, 3)
+            if not base:
+                await step("vllm_server_killed", kill_server, 3)
             await step("database_killed", kill_database, 5)
             await asyncio.to_thread(database.start)
             await until(both_shared, 30)
@@ -288,8 +320,7 @@ async def drill(folder):
                 if process and process.returncode is None:
                     process.kill()
                     await process.wait()
-            for runner in servers.runners:
-                await runner.cleanup()
+            await servers.stop()
             copier.terminate()
             copier.wait()
             with suppress(Exception):

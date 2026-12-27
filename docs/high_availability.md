@@ -6,6 +6,8 @@ Two Gateways run side by side and count team limits together in PostgreSQL. Eith
 
 ## What clients notice
 
+The same faults in front of a real vLLM are planned in [ha_gpu.md](ha_gpu.md), not run yet.
+
 From one run of `python -m stress.ha_drill` ([numbers](evidence/ha_drill.json)): 20 steady clients, and 14 more that push one team against its limit of 8 requests at a time.
 
 | What happens | Clients notice | Measured |
