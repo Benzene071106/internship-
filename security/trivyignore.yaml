@@ -1,0 +1,3 @@
+# Accepted container vulnerabilities for security/scan_images.py (trivy ignore file format). None at the moment.
+# Each entry needs id, paths, statement and expired_at (at most 90 days ahead); trivy stops ignoring it on that date.
+vulnerabilities: []

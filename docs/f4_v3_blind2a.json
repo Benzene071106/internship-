@@ -1,0 +1,85 @@
+{
+ "speed": 20.92524730788603,
+ "blind": {
+  "F4 v3": {
+   "onsets": 119,
+   "warned": 9,
+   "false_alarms": 21,
+   "sudden": 109,
+   "days": 5.926215277777778,
+   "recall": 0.07563025210084033,
+   "precision": 0.3,
+   "median_lead_s": 60.0,
+   "useful": 7,
+   "useful_f1": 0.09395973154362416,
+   "auc": 0.6263646411299385,
+   "auc_active": 0.5824923779626652,
+   "by_world": [
+    "1/34, 4 false",
+    "2/29, 8 false",
+    "3/24, 4 false",
+    "3/32, 5 false"
+   ]
+  },
+  "KV cache above 40%": {
+   "onsets": 119,
+   "warned": 7,
+   "false_alarms": 29,
+   "sudden": 109,
+   "days": 5.926215277777778,
+   "recall": 0.058823529411764705,
+   "precision": 0.19444444444444445,
+   "median_lead_s": 70.0,
+   "useful": 7,
+   "useful_f1": 0.09032258064516129,
+   "auc": 0.8029283879412663,
+   "auc_active": 0.5072738694638147,
+   "by_world": [
+    "0/34, 12 false",
+    "1/29, 10 false",
+    "3/24, 3 false",
+    "3/32, 4 false"
+   ]
+  },
+  "8 requests waiting": {
+   "onsets": 119,
+   "warned": 15,
+   "false_alarms": 54,
+   "sudden": 109,
+   "days": 5.926215277777778,
+   "recall": 0.12605042016806722,
+   "precision": 0.21739130434782608,
+   "median_lead_s": 45.0,
+   "useful": 8,
+   "useful_f1": 0.0851063829787234,
+   "auc": 0.5500928344139274,
+   "auc_active": 0.6180361958784049,
+   "by_world": [
+    "4/34, 17 false",
+    "2/29, 16 false",
+    "4/24, 8 false",
+    "5/32, 13 false"
+   ]
+  },
+  "TTFT trend": {
+   "onsets": 119,
+   "warned": 34,
+   "false_alarms": 64,
+   "sudden": 109,
+   "days": 5.926215277777778,
+   "recall": 0.2857142857142857,
+   "precision": 0.3469387755102041,
+   "median_lead_s": 20.0,
+   "useful": 15,
+   "useful_f1": 0.1382488479262673,
+   "auc": 0.7058068876400734,
+   "auc_active": 0.628207082996759,
+   "by_world": [
+    "9/34, 30 false",
+    "6/29, 17 false",
+    "7/24, 8 false",
+    "12/32, 9 false"
+   ]
+  }
+ }
+}

@@ -7,11 +7,11 @@ import csv
 from dataclasses import dataclass
 from functools import lru_cache
 import glob
+import hashlib
 import io
 import math
 from pathlib import Path
 from statistics import median
-import subprocess
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
@@ -24,7 +24,15 @@ from .f1_curves import SUSPECT_POINTS, fit_shape_rows, predict_rows
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLISHED = "13158109e3cef666a2817c5668676605a99ae36c"
-SHAPES = ("p256_o64", "p256_o512", "p2048_o64", "p2048_o512")
+# Byte-for-byte copies of results/sweep/ at PUBLISHED: containers have no git to read them from.
+SWEEP_DIR = ROOT / "twin" / "sweep_1315810"
+SWEEP_SHA256 = {
+    "p256_o64": "fd6c744d435aaa1251e88fd8e53b1b7c31950174335f1054ec58453f90a77bfb",
+    "p256_o512": "e971de5677d52fe0681c8091b31d0a54acc8087ea216d79253f260fb40afff62",
+    "p2048_o64": "c58db85992d6f499befe37301200980d7ded7f6944ed7841959f234126e44ffb",
+    "p2048_o512": "32f3447a849e6dfc6be39940b0e8a584ee8eb803d62df50965515efca99308e5",
+}
+SHAPES = tuple(SWEEP_SHA256)
 DIAGNOSTIC_SHAPE = "p256_o64"
 TTFT_GATE = 0.30
 BASELINE = "isotonic-pchip"
@@ -78,11 +86,10 @@ def load_sweep(spec=None):
     raw = defaultdict(list)
     if spec is None:
         for name in SHAPES:
-            path = f"results/sweep/points_{name}.csv"
-            content = subprocess.check_output(
-                ["git", "show", f"{PUBLISHED}:{path}"], cwd=ROOT, encoding="utf-8",
-            )
-            raw[name].extend(row for row in csv.DictReader(io.StringIO(content)) if not excluded(row))
+            content = (SWEEP_DIR / f"points_{name}.csv").read_bytes()
+            if hashlib.sha256(content).hexdigest() != SWEEP_SHA256[name]:
+                raise ValueError(f"points_{name}.csv is not the copy published at {PUBLISHED}")
+            raw[name].extend(row for row in csv.DictReader(io.StringIO(content.decode("utf-8"))) if not excluded(row))
     else:
         for name in sorted(glob.glob(spec)):
             path = Path(name)

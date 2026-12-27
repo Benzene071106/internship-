@@ -1,0 +1,14 @@
+{"kind": "MODELED", "run": "fair-queue", "cells": [
+{"burst": "none", "setting": "off", "quiet_ttft_p95_s": 0.0541, "burst_ttft_p95_s": null, "served": null, "all_done_s": 3.885},
+{"burst": "none", "setting": "on", "quiet_ttft_p95_s": 0.0537, "burst_ttft_p95_s": null, "served": null, "all_done_s": 3.8851},
+{"burst": "none", "setting": "24576", "quiet_ttft_p95_s": 0.0541, "burst_ttft_p95_s": null, "served": null, "all_done_s": 3.8857},
+{"burst": "many chats", "setting": "off", "quiet_ttft_p95_s": 15.0002, "burst_ttft_p95_s": 15.3678, "served": 1.0, "all_done_s": 20.9365},
+{"burst": "many chats", "setting": "on", "quiet_ttft_p95_s": 1.227, "burst_ttft_p95_s": 15.2931, "served": 1.0, "all_done_s": 20.5504},
+{"burst": "many chats", "setting": "24576", "quiet_ttft_p95_s": 1.5831, "burst_ttft_p95_s": 15.3746, "served": 1.0, "all_done_s": 20.9371},
+{"burst": "long prompts", "setting": "off", "quiet_ttft_p95_s": 8.5309, "burst_ttft_p95_s": 8.9379, "served": 1.0, "all_done_s": 13.5817},
+{"burst": "long prompts", "setting": "on", "quiet_ttft_p95_s": 2.7987, "burst_ttft_p95_s": 18.4395, "served": 1.0, "all_done_s": 23.2131},
+{"burst": "long prompts", "setting": "24576", "quiet_ttft_p95_s": 1.5734, "burst_ttft_p95_s": 8.9434, "served": 1.0, "all_done_s": 13.3971},
+{"burst": "long answers", "setting": "off", "quiet_ttft_p95_s": 37.3077, "burst_ttft_p95_s": 37.311, "served": 1.0, "all_done_s": 56.0516},
+{"burst": "long answers", "setting": "on", "quiet_ttft_p95_s": 2.2549, "burst_ttft_p95_s": 37.0441, "served": 1.0, "all_done_s": 55.8079},
+{"burst": "long answers", "setting": "24576", "quiet_ttft_p95_s": 35.5389, "burst_ttft_p95_s": 37.1011, "served": 1.0, "all_done_s": 55.8273}
+]}

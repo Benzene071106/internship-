@@ -49,3 +49,18 @@ No hardware benchmark was measured.
 
 GW-ST-02 (CR-only SSE line endings, HIGH) is fixed in gateway/sse.py; test_cr_only_sse_can_be_aggregated is enabled with SSE delimiter unit tests.
 The stress regression file was renamed to `test_gateway_stress_faults.py` so it no longer collides with `tests/test_gateway_faults.py`.
+
+## Combined system, 23 December 2026
+
+`python -m stress.system_stress --out out/system_stress` takes about a minute. It runs the real Gateway in front of a mock vLLM with keys, a daily budget, a per-minute limit, an in-flight limit and eight kinds of fault or hang-up at the same time, once with fair queueing off and once on. Then 200 readers open the Console while Prometheus is healthy, has no numbers, sends rubbish, is gone, and hangs.
+
+All checks pass now. The first run found the first three faults below. The fourth came from reading the code.
+
+| Fault | Before | Now |
+|---|---|---|
+| Long prompts sent together passed a daily or per-minute token limit | Only the output was reserved. A budget of 400 tokens let 800 through. | An estimate of the prompt is reserved too |
+| Prometheus had no number in a history | The Console sent `NaN`, which no browser can read, so the page stopped updating | That point is left out |
+| Prometheus hung | The Console answered after 36 s, because four timeouts followed each other | 8 s |
+| A request gave up while it waited in the fair queue | Its tenant still paid for it with a later turn | It costs nothing |
+
+In the mock, 150 long prompts from one tenant arrived at once. The quiet tenant's first byte at p95 took 2.2 s without fair queueing and 0.09 s with it. The mock reads one prompt at a time, so this shows that the queue works, not what a GPU would do.

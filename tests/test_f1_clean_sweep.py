@@ -130,3 +130,108 @@ def test_each_planned_cell_commands_a_distinct_run_scoped_salt(tmp_path, tier):
             assert cell.key in salt
             salts.add(salt)
     assert len(salts) == 2 * len(cells)
+
+
+def test_slow_vllm_shutdown_escalates_and_run_still_reaches_complete(tmp_path, monkeypatch):
+    """Both 18 Dec attempts crashed in stop(): the launcher outlived SIGTERM, and COMPLETE was never written."""
+    sent = []
+    alive = {"up": True}
+    monkeypatch.setattr(job.sys, "platform", "linux")
+    # Windows CI has no signal.SIGKILL; the sweep itself only runs on Linux.
+    monkeypatch.setattr(job, "signal", SimpleNamespace(
+        SIGTERM=SimpleNamespace(name="SIGTERM"), SIGKILL=SimpleNamespace(name="SIGKILL")))
+    monkeypatch.setattr(job, "git_preflight", lambda *a: ("c" * 40, None))
+    monkeypatch.setattr(job, "gpu_plane", lambda index: ("GPU-x", 900, 0))
+    monkeypatch.setattr(job, "require_idle", lambda manifest: None)
+    monkeypatch.setattr(job, "parse_kv_cache_tokens", lambda log: 443536)
+    monkeypatch.setattr(job, "sleep", lambda s: None)
+    monkeypatch.setattr(job, "SHUTDOWN_WAIT", 0, raising=False)
+    monkeypatch.setattr(job.CleanServer, "start", lambda self: self.attempts.append(
+        {"directory": "server", "wrapper_pid": 4242}) or {"log": "x", "gpu_index": "0"})
+    monkeypatch.setattr(job.CleanServer, "owned", lambda self, attempt: alive["up"])
+    monkeypatch.setattr(job.CleanServer, "stop_functional_worker", lambda self, attempt: sent.append("worker"))
+
+    def fake_kill(pid, sig):
+        sent.append(sig.name)
+        if sig == job.signal.SIGKILL:
+            alive["up"] = False
+
+    monkeypatch.setattr(job.os, "kill", fake_kill)
+    monkeypatch.setattr(job, "collect_cell", lambda manifest, manager, server, cell: manifest.record(cell, status="complete"))
+    monkeypatch.setattr(job.GridManifest, "sample", lambda self: None)
+    args = SimpleNamespace(tier="A", out=tmp_path / "out", gpu_index=0, allocation="x", max_seqs=2048, port=8000, f3_floods=[], mech=False, fill=None, max_cells=None)
+    job.collect(args)
+    data = json.loads((tmp_path / "out" / "f1_grid_manifest.json").read_text())
+    assert sent == ["SIGTERM", "worker", "SIGKILL"]
+    assert data["status"] == "COMPLETE" and len(data["cells"]) == 30
+    assert all(row["status"] == "complete" for row in data["cells"].values())
+
+
+def test_tier_c_uses_only_unseen_shapes_one_seed_and_fits_the_cap():
+    rows = job.schedule(443_536, "C")
+    assert len(rows) == 25 and len({r.key for r in rows}) == 25
+    assert {r.shape for r in rows} == set(job.FRESH)
+    assert not set(job.FRESH) & {*job.NEW, *job.ANCHORS}
+    assert {r.seed for r in rows} == {job.FRESH_SEED}
+    assert max(r.concurrency for r in rows) <= 2048
+    assert rows == job.schedule(443_536, "C")
+
+
+def test_f3_phase_failure_is_recorded_and_not_raised(tmp_path, monkeypatch):
+    manifest = job.GridManifest(tmp_path, {"tier": "C"})
+    monkeypatch.setattr(job, "wait_idle", lambda *_: False)
+    job.f3_phase(manifest, None, {"base": "http://127.0.0.1:8000"}, [150])
+    assert manifest.data["f3"]["status"] == "failed" and "drain" in manifest.data["f3"]["reason"]
+
+
+def test_f3_phase_runs_command_on_the_running_server(tmp_path, monkeypatch):
+    manifest = job.GridManifest(tmp_path, {"tier": "C"})
+    monkeypatch.setattr(job, "wait_idle", lambda *_: True)
+    seen = {}
+
+    class Child:
+        returncode = 0
+        def poll(self):
+            return 0
+
+    def popen(command, **kw):
+        seen["command"] = command
+        out = Path(command[command.index("--out") + 1])
+        out.mkdir()
+        (out / "coalitions.json").write_text("{}", encoding="utf-8")
+        return Child()
+
+    monkeypatch.setattr(job.subprocess, "Popen", popen)
+    job.f3_phase(manifest, None, {"base": "http://127.0.0.1:8000"}, [150, 350])
+    assert manifest.data["f3"]["status"] == "complete"
+    assert seen["command"][seen["command"].index("--upstream") + 1] == "http://127.0.0.1:8000"
+    assert seen["command"][seen["command"].index("--floods") + 1:seen["command"].index("--floods") + 3] == ["150", "350"]
+
+
+def test_shared_gate_wants_the_agreed_memory_and_nobody_computing(monkeypatch):
+    monkeypatch.setattr(job, "sleep", lambda _: None)
+    sample = {}
+    manifest = SimpleNamespace(sample=lambda: sample)
+    monkeypatch.setenv("SHARED_BASELINE_MIB", "15324")
+    for memory, util, starts in ((15324, 0, True), (15724, 4, True), (15725, 0, False), (14923, 0, False), (936, 0, False), (15324, 5, False)):
+        sample.update(memory_mib=memory, util_pct=util)
+        if starts:
+            job.require_idle(manifest)
+        else:
+            with pytest.raises(ValueError, match="gate failed"):
+                job.require_idle(manifest)
+    for wrong in ("954", "24577", "15k", "-1"):
+        monkeypatch.setenv("SHARED_BASELINE_MIB", wrong)
+        with pytest.raises(ValueError):
+            job.require_idle(manifest)
+
+
+def test_a_sweep_goes_on_and_notes_when_someone_else_computed(tmp_path, monkeypatch):
+    monkeypatch.setattr(job, "sleep", lambda _: None)
+    manifest = job.GridManifest(tmp_path, {})
+    use = iter((0, 4, 0, 60))
+    monkeypatch.setattr(manifest, "sample", lambda: {"ts": "t", "cell": "c", "util_pct": next(use)})
+    job.look_for_others(manifest)
+    assert "others_computed" not in json.loads((tmp_path / "f1_grid_manifest.json").read_text())
+    job.look_for_others(manifest)
+    assert json.loads((tmp_path / "f1_grid_manifest.json").read_text())["others_computed"] == [{"ts": "t", "cell": "c", "util_pct": 60}]

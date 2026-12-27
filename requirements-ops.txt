@@ -12,6 +12,9 @@ nvidia-ml-py==13.615.71
 pandas==3.1.2
 prometheus-client==0.26.0
 psutil==7.2.2
+# PyJWT and cryptography were added on 2026-12-22 for OIDC (Group D); versions are not read from the DGX venv.
+cryptography==50.0.1
+PyJWT==2.15.0
 pydantic==2.14.4
 PyYAML==6.0.4
 river==0.27.0

@@ -72,6 +72,9 @@ class RequestTrace:
         """Start the CLIENT span and return headers that carry its context upstream."""
         if self.server is None:
             return {}
+        if self.upstream is not None:  # The previous replica refused the connection.
+            self.upstream.set_status(Status(StatusCode.ERROR, "refused"))
+            self.upstream.end()
         self.upstream = self._tracer.start_span(
             "gateway.upstream", context=trace.set_span_in_context(self.server), kind=SpanKind.CLIENT,
             attributes={"http.url": url})

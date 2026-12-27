@@ -1,0 +1,105 @@
+{
+ "kv_level": 0.4,
+ "fit": {
+  "F4 v3": {
+   "onsets": 78,
+   "warned": 64,
+   "cache_onsets": 67,
+   "cache_warned": 61,
+   "false_alarms": 27,
+   "days": 40.69207175925926,
+   "recall": 0.8205128205128205,
+   "precision": 0.7032967032967034,
+   "median_lead_s": 40.0,
+   "useful": 45,
+   "useful_f1": 0.5325443786982249,
+   "auc": 0.9695358246636996,
+   "auc_active": 0.9148015890115199,
+   "by_world": [
+    "7/8, 5 false",
+    "8/8, 4 false",
+    "9/11, 4 false",
+    "4/15, 0 false",
+    "8/8, 2 false",
+    "9/9, 5 false",
+    "10/10, 3 false",
+    "9/9, 4 false"
+   ]
+  },
+  "KV cache above 40%": {
+   "onsets": 78,
+   "warned": 60,
+   "cache_onsets": 67,
+   "cache_warned": 54,
+   "false_alarms": 39,
+   "days": 40.69207175925926,
+   "recall": 0.7692307692307693,
+   "precision": 0.6060606060606061,
+   "median_lead_s": 40.0,
+   "useful": 40,
+   "useful_f1": 0.4519774011299435,
+   "auc": 0.9935428524267452,
+   "auc_active": 0.8808441873063548,
+   "by_world": [
+    "7/8, 3 false",
+    "7/8, 8 false",
+    "7/11, 8 false",
+    "7/15, 1 false",
+    "7/8, 2 false",
+    "8/9, 9 false",
+    "8/10, 3 false",
+    "9/9, 5 false"
+   ]
+  },
+  "8 requests waiting": {
+   "onsets": 78,
+   "warned": 7,
+   "cache_onsets": 67,
+   "cache_warned": 6,
+   "false_alarms": 14,
+   "days": 40.69207175925926,
+   "recall": 0.08974358974358974,
+   "precision": 0.3333333333333333,
+   "median_lead_s": 40.0,
+   "useful": 5,
+   "useful_f1": 0.10101010101010101,
+   "auc": 0.6002870089946379,
+   "auc_active": 0.5908489611607574,
+   "by_world": [
+    "0/8, 13 false",
+    "0/8, 0 false",
+    "0/11, 0 false",
+    "1/15, 0 false",
+    "3/8, 1 false",
+    "0/9, 0 false",
+    "1/10, 0 false",
+    "2/9, 0 false"
+   ]
+  },
+  "TTFT trend": {
+   "onsets": 78,
+   "warned": 62,
+   "cache_onsets": 67,
+   "cache_warned": 53,
+   "false_alarms": 105,
+   "days": 40.69207175925926,
+   "recall": 0.7948717948717948,
+   "precision": 0.3712574850299401,
+   "median_lead_s": 40.0,
+   "useful": 43,
+   "useful_f1": 0.3510204081632653,
+   "auc": 0.9699560845297934,
+   "auc_active": 0.8128240923174903,
+   "by_world": [
+    "6/8, 10 false",
+    "8/8, 21 false",
+    "9/11, 17 false",
+    "11/15, 16 false",
+    "5/8, 5 false",
+    "9/9, 13 false",
+    "7/10, 11 false",
+    "7/9, 12 false"
+   ]
+  }
+ }
+}

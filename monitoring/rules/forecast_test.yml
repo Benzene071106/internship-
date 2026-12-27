@@ -1,0 +1,42 @@
+rule_files: [forecast.yml]
+evaluation_interval: 5s
+tests:
+  # Flat at 20%, then 4 points every 5 s from 1:00. In 30 s it gains 24 points: at 1:25 the cache is at 40% and on course
+  # for 80%; at 1:45 it is at 56% and on course for 104%. It pages one evaluation later and is full at 2:40.
+  - interval: 5s
+    input_series:
+      - series: 'vllm:kv_cache_usage_perc{instance="vllm"}'
+        values: '0.2x12 0.24+0.04x18 1x12 0.9-0.06x15'
+    promql_expr_test:
+      - expr: vllm:kv_cache_in_60s
+        eval_time: 105s
+        exp_samples: [{labels: 'vllm:kv_cache_in_60s{instance="vllm"}', value: 1.04}]
+    alert_rule_test:
+      - eval_time: 105s
+        alertname: KVCacheFullWithin1m
+        exp_alerts: []
+      - eval_time: 110s
+        alertname: KVCacheFullWithin1m
+        exp_alerts: &warning
+          - exp_labels: {severity: info, instance: vllm}
+            exp_annotations:
+              summary: "vLLM KV cache is on course to be full within a minute; first tokens will be slow"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/KVCacheFullWithin1m.md
+      # Full and flat: the forecast is still 1.0, so it stays on.
+      - eval_time: 200s
+        alertname: KVCacheFullWithin1m
+        exp_alerts: *warning
+      # Emptying: off.
+      - eval_time: 240s
+        alertname: KVCacheFullWithin1m
+        exp_alerts: []
+
+  # High but steady: never.
+  - interval: 5s
+    input_series:
+      - series: 'vllm:kv_cache_usage_perc{instance="vllm"}'
+        values: '0.85x60'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KVCacheFullWithin1m
+        exp_alerts: []

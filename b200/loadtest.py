@@ -165,6 +165,7 @@ async def fetch_metrics(session, base):
 
 
 DRAIN_TIMEOUT_S = 600
+ARRIVAL_GRACE_S = 0.5  # A random arrival planned inside the window still counts when it is sent this much late.
 KV_CACHE_SIZE = re.compile(r"\bGPU KV cache size:\s*([0-9][0-9,]*)\s+tokens\b")
 
 
@@ -514,7 +515,7 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
                 planned += 1
                 await asyncio.sleep(max(0, start + offset - time.perf_counter()))
                 pending.append(asyncio.create_task(worker(
-                    session, url, model, pool, args, deadline, results,
+                    session, url, model, pool, args, deadline + ARRIVAL_GRACE_S, results,
                     random.Random(prompt_seed), lo, hi, once=True)))
             await asyncio.gather(*pending)
         finally:
@@ -542,6 +543,7 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     cache_start = log_offset(cache_log)
     t_meas = time.perf_counter()
     t_end = t_meas + args.duration
+    arrival_end = t_end + (ARRIVAL_GRACE_S if getattr(args, "rate", None) else 0)
     tasks = start_workers(t_end, args.duration, args.seed)
     await asyncio.sleep(max(0.0, t_end - time.perf_counter()))
     m1 = await fetch_metrics(session, metrics_base) or {}
@@ -552,9 +554,9 @@ async def run_level(session, base, model, pool, args, level, sampler, lo, hi):
     drained = idle_after is not None
 
     if args.stream:
-        write_request_rows(args.out, level, results, t_meas, t_end_real, arrival_end=t_end)
+        write_request_rows(args.out, level, results, t_meas, t_end_real, arrival_end=arrival_end)
     throughput_samples = [r for r in results if t_meas <= r.end_t <= t_end_real and r.ok]
-    cohort = [r for r in results if t_meas <= r.start_t < t_end]
+    cohort = [r for r in results if t_meas <= r.start_t < arrival_end]
     ok = [r for r in cohort if r.ok]
     win = t_end_real - t_meas
     lat = sorted(r.end_t - r.start_t for r in ok)

@@ -22,6 +22,7 @@ def command(out, filename, *args):
     with log.open("w", encoding="utf-8") as file:
         result = subprocess.run([sys.executable, *args], cwd=ROOT, stdout=file, stderr=subprocess.STDOUT, env=env)
     if result.returncode:
+        print(log.read_text(encoding="utf-8", errors="replace")[-6000:], file=sys.stderr)  # CI does not keep the file.
         raise RuntimeError(f"exit {result.returncode}; see {log}")
     return log
 

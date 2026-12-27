@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 3 * * 1'  # Mondays. New vulnerabilities appear without a change here.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,6 +15,7 @@ jobs:
   test:
     name: Test (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +66,7 @@ jobs:
   ops-imports:
     name: Ops dependency import check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       PYTHONUTF8: '1'
     steps:
@@ -74,13 +79,16 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install ops dependencies only (no test extras)
-        run: python -m pip install -c requirements-ops.txt -e ".[ops]"
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements-ops.lock
+          python -m pip install --no-deps -e .
       - name: Import every non-test module
         run: python scripts/check_imports.py
 
   f2-change-gate:
     name: F2 preflight gate on proposed serving changes
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       PYTHONUTF8: '1'
       OPENBLAS_NUM_THREADS: '1'
@@ -102,6 +110,7 @@ jobs:
   monitoring-rules:
     name: Prometheus rule checks and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -116,3 +125,83 @@ jobs:
           "$HOME/opt/bin/promtool" test rules predictive_test.yml
           "$HOME/opt/bin/promtool" check rules availability.yml
           "$HOME/opt/bin/promtool" test rules availability_test.yml
+          "$HOME/opt/bin/promtool" check rules forecast.yml
+          "$HOME/opt/bin/promtool" test rules forecast_test.yml
+          "$HOME/opt/bin/promtool" check rules slo_burn.C60.yml
+          "$HOME/opt/bin/promtool" test rules slo_slow_test.yml
+          "$HOME/opt/bin/promtool" test rules error_budget_test.yml
+
+  dependency-audit:
+    name: Dependency audit (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Set up Python (DGX ops venv version)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install the project with the extras the tests use
+        run: python -m pip install -c requirements-ops.txt -e ".[ops,dev,online,stress,tracing]"
+      - name: Install pip-audit in its own environment
+        run: |
+          python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/python" -m pip install pyyaml pip-audit==2.10.1
+      - name: Audit the pinned DGX ops versions
+        run: '"$RUNNER_TEMP/audit/bin/python" security/pip_audit_gate.py -r requirements-ops.txt --no-deps --disable-pip'
+      - name: Audit the container image's locked versions
+        run: '"$RUNNER_TEMP/audit/bin/python" security/pip_audit_gate.py -r monitoring/demo/requirements.txt --no-deps --disable-pip'
+      - name: Audit the DGX lock, and show that a planted bad package is caught
+        run: '"$RUNNER_TEMP/audit/bin/python" security/drill.py packages'
+      - name: Audit the installed environment
+        run: |
+          site=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+          "$RUNNER_TEMP/audit/bin/python" security/pip_audit_gate.py --path "$site" --skip-editable
+
+  image-scan:
+    name: Image scan and bill of materials (trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: |
+          docker build -t ops-base monitoring/demo
+          docker build -t ops-preflight:scan -f deploy/k8s/Dockerfile .
+      - name: Scan all images and deployment files, and compare the packages with security/sbom.cdx.json
+        run: |
+          python3 -m venv "$RUNNER_TEMP/scan"
+          "$RUNNER_TEMP/scan/bin/python" -m pip install -c requirements-ops.txt pyyaml
+          "$RUNNER_TEMP/scan/bin/python" security/scan_images.py ops-preflight:scan
+      - name: Show that a planted bad image and a bad deployment file are caught
+        run: '"$RUNNER_TEMP/scan/bin/python" security/drill.py images'
+
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out full Git history
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks 8.30.1 and check its checksum
+        run: |
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar xzf gitleaks.tar.gz gitleaks
+      - name: Scan the whole Git history
+        run: ./gitleaks git --config security/gitleaks.toml --redact --no-banner .
+      - name: Scan the working tree
+        run: ./gitleaks dir --config security/gitleaks.toml --redact --no-banner .
+      - name: Show that a planted key is caught, also after a later commit removed it
+        run: python3 security/drill.py secrets ./gitleaks

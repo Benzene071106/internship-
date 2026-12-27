@@ -1,9 +1,10 @@
 """Open-loop request admission, timing, and output accounting."""
 import asyncio
+
+from audit.secrets import read_secret
 from collections import Counter
 from contextlib import contextmanager
 import json
-import os
 import random
 import signal
 from time import perf_counter, process_time, time
@@ -150,7 +151,7 @@ async def run_replay(arrivals, duration, gateway, out, *, part="fit", max_inflig
 
     trace = aiohttp.TraceConfig()
     trace.on_request_headers_sent.append(sent)
-    key = os.environ.get("OPS_API_KEY")
+    key = read_secret("OPS_API_KEY")
     auth = {"Authorization": f"Bearer {key}"} if key else {}
     with stop_signals(stop), destinations[0].open("x", encoding="utf-8") as requests, destinations[1].open(
         "x", encoding="utf-8"

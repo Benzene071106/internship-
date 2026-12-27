@@ -1,0 +1,258 @@
+{
+  "verdict": "PASS",
+  "status": "MEASURED client TTFT p95; predictions MODELED",
+  "scored_once": "2026-12-19",
+  "scorer": "scripts/f1_clean_score.py at c85402362ee4c48840f860059b0ebe15a4de8a41",
+  "pooled_median_ape_percent": 15.38,
+  "pooled_cells": 30,
+  "knee_median_ape_percent": 12.67,
+  "knee_cells": 20,
+  "per_shape_median_ape_percent": {
+    "p1536_o320": 12.67,
+    "p896_o192": 25.9,
+    "p384_o96": 27.81
+  },
+  "precision_note": "cells are rounded copies of the DGX file; full precision file sha256 d935af7aab75ac70a10363c6d30a8a9cccd2607fed305fc7854ce70c4508e12e (on the DGX, not committed)",
+  "cells": [
+    {
+      "shape": "p1536_o320",
+      "concurrency": 119,
+      "load_c_over_kv": 0.498,
+      "actual_p95_s": 6.8706,
+      "predicted_p95_s": 9.1218,
+      "ape": 0.3277
+    },
+    {
+      "shape": "p1536_o320",
+      "concurrency": 119,
+      "load_c_over_kv": 0.498,
+      "actual_p95_s": 6.9074,
+      "predicted_p95_s": 9.1218,
+      "ape": 0.3206
+    },
+    {
+      "shape": "p1536_o320",
+      "concurrency": 179,
+      "load_c_over_kv": 0.749,
+      "actual_p95_s": 11.997,
+      "predicted_p95_s": 12.5887,
+      "ape": 0.0493
+    },
+    {
+      "shape": "p1536_o320",
+      "concurrency": 179,
+      "load_c_over_kv": 0.749,
+      "actual_p95_s": 11.9562,
+      "predicted_p95_s": 12.5887,
+      "ape": 0.0529
+    },
+    {
+      "shape": "p1536_o320",
+      "concurrency": 239,
+      "load_c_over_kv": 1.0,
+      "actual_p95_s": 18.1733,
+      "predicted_p95_s": 15.8568,
+      "ape": 0.1275
+    },
+    {
+      "shape": "p1536_o320",
+      "concurrency": 239,
+      "load_c_over_kv": 1.0,
+      "actual_p95_s": 18.1406,
+      "predicted_p95_s": 15.8568,
+      "ape": 0.1259
+    },
+    {
+      "shape": "p1536_o320",
+      "concurrency": 358,
+      "load_c_over_kv": 1.498,
+      "actual_p95_s": 50.5877,
+      "predicted_p95_s": 42.8811,
+      "ape": 0.1523
+    },
+    {
+      "shape": "p1536_o320",
+      "concurrency": 358,
+      "load_c_over_kv": 1.498,
+      "actual_p95_s": 50.7573,
+      "predicted_p95_s": 42.8811,
+      "ape": 0.1552
+    },
+    {
+      "shape": "p1536_o320",
+      "concurrency": 478,
+      "load_c_over_kv": 2.0,
+      "actual_p95_s": 64.9815,
+      "predicted_p95_s": 70.1326,
+      "ape": 0.0793
+    },
+    {
+      "shape": "p1536_o320",
+      "concurrency": 478,
+      "load_c_over_kv": 2.0,
+      "actual_p95_s": 64.8728,
+      "predicted_p95_s": 70.1326,
+      "ape": 0.0811
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 462,
+      "load_c_over_kv": 0.5,
+      "actual_p95_s": 6.1193,
+      "predicted_p95_s": 9.8294,
+      "ape": 0.6063
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 462,
+      "load_c_over_kv": 0.5,
+      "actual_p95_s": 6.0625,
+      "predicted_p95_s": 9.8294,
+      "ape": 0.6214
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 693,
+      "load_c_over_kv": 0.75,
+      "actual_p95_s": 10.6567,
+      "predicted_p95_s": 13.5305,
+      "ape": 0.2697
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 693,
+      "load_c_over_kv": 0.75,
+      "actual_p95_s": 10.5163,
+      "predicted_p95_s": 13.5305,
+      "ape": 0.2866
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 924,
+      "load_c_over_kv": 1.0,
+      "actual_p95_s": 17.8908,
+      "predicted_p95_s": 17.016,
+      "ape": 0.0489
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 924,
+      "load_c_over_kv": 1.0,
+      "actual_p95_s": 17.7996,
+      "predicted_p95_s": 17.016,
+      "ape": 0.044
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 1386,
+      "load_c_over_kv": 1.5,
+      "actual_p95_s": 41.3548,
+      "predicted_p95_s": 47.4779,
+      "ape": 0.1481
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 1386,
+      "load_c_over_kv": 1.5,
+      "actual_p95_s": 43.1141,
+      "predicted_p95_s": 47.4779,
+      "ape": 0.1012
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 1849,
+      "load_c_over_kv": 2.001,
+      "actual_p95_s": 58.3198,
+      "predicted_p95_s": 78.0075,
+      "ape": 0.3376
+    },
+    {
+      "shape": "p384_o96",
+      "concurrency": 1849,
+      "load_c_over_kv": 2.001,
+      "actual_p95_s": 56.5904,
+      "predicted_p95_s": 78.0075,
+      "ape": 0.3785
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 204,
+      "load_c_over_kv": 0.5,
+      "actual_p95_s": 3.9686,
+      "predicted_p95_s": 9.4253,
+      "ape": 1.375
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 204,
+      "load_c_over_kv": 0.5,
+      "actual_p95_s": 3.983,
+      "predicted_p95_s": 9.4253,
+      "ape": 1.3664
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 306,
+      "load_c_over_kv": 0.751,
+      "actual_p95_s": 10.0787,
+      "predicted_p95_s": 12.9786,
+      "ape": 0.2877
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 306,
+      "load_c_over_kv": 0.751,
+      "actual_p95_s": 10.0522,
+      "predicted_p95_s": 12.9786,
+      "ape": 0.2911
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 408,
+      "load_c_over_kv": 1.001,
+      "actual_p95_s": 16.0809,
+      "predicted_p95_s": 16.3609,
+      "ape": 0.0174
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 408,
+      "load_c_over_kv": 1.001,
+      "actual_p95_s": 16.0894,
+      "predicted_p95_s": 16.3609,
+      "ape": 0.0169
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 611,
+      "load_c_over_kv": 1.499,
+      "actual_p95_s": 44.0822,
+      "predicted_p95_s": 44.5647,
+      "ape": 0.0109
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 611,
+      "load_c_over_kv": 1.499,
+      "actual_p95_s": 44.1075,
+      "predicted_p95_s": 44.5647,
+      "ape": 0.0104
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 816,
+      "load_c_over_kv": 2.002,
+      "actual_p95_s": 57.9371,
+      "predicted_p95_s": 73.0463,
+      "ape": 0.2608
+    },
+    {
+      "shape": "p896_o192",
+      "concurrency": 816,
+      "load_c_over_kv": 2.002,
+      "actual_p95_s": 58.1054,
+      "predicted_p95_s": 73.0463,
+      "ape": 0.2571
+    }
+  ]
+}

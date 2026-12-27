@@ -5,8 +5,8 @@ from aiohttp import ClientError, web
 from gateway.app import Config, Gateway
 
 def gw(tmp, t=2.0):
-    g = Gateway(Config("http://127.0.0.1:9999", 8001, t, Path(tmp)/"r.jsonl", {"ttft":(0.5,),"itl":(0.5,),"e2e":(1.0,)}))
-    g.log = g.config.log_path.open("a", encoding="utf-8")
+    g = Gateway(Config("http://127.0.0.1:9999", 8001, t, Path(tmp)/"r.jsonl", {"ttft":(0.5,),"itl":(0.5,),"e2e":(1.0,)}, auth="off"))
+    g.log.open(0)
     g.session = MagicMock()
     return g
 

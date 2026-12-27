@@ -1,0 +1,278 @@
+{
+  "verdict": "FAIL",
+  "mechanism_id": "mech-14a40585db",
+  "primary": [
+    {
+      "flood": 100,
+      "prompt_tokens": 280,
+      "targets_s": {
+        "AIML": 3.0,
+        "CSE": 5.0
+      },
+      "cse_request_fraction": 0.625,
+      "source": "synthetic",
+      "mechanism_id": "mech-14a40585db",
+      "status": "MODELED",
+      "excess_s": 2.512800454402484,
+      "non_load_excess_s": 0.0,
+      "shares_s": {
+        "AIML": 1.8105876130391243,
+        "CSE": 0.7022128413633597
+      },
+      "confidence": "OK",
+      "sensitivity_shares_s": {
+        "minus_10_pct": {
+          "AIML": 1.7924026054533049,
+          "CSE": 0.6806389448886523
+        },
+        "plus_10_pct": {
+          "AIML": 1.7894918310425303,
+          "CSE": 0.6815261502758578
+        }
+      },
+      "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. Rankings agree under the load perturbations."
+    },
+    {
+      "flood": 150,
+      "prompt_tokens": 280,
+      "targets_s": {
+        "AIML": 3.0,
+        "CSE": 5.0
+      },
+      "cse_request_fraction": 0.7142857142857143,
+      "source": "synthetic",
+      "mechanism_id": "mech-14a40585db",
+      "status": "MODELED",
+      "excess_s": 2.251023459240634,
+      "non_load_excess_s": 0.0,
+      "shares_s": {
+        "AIML": 1.4729893135722736,
+        "CSE": 0.7780341456683604
+      },
+      "confidence": "OK",
+      "sensitivity_shares_s": {
+        "minus_10_pct": {
+          "AIML": 1.4730608799619551,
+          "CSE": 0.7732969132593368
+        },
+        "plus_10_pct": {
+          "AIML": 1.4671625996377795,
+          "CSE": 0.7790453619336812
+        }
+      },
+      "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. Rankings agree under the load perturbations."
+    },
+    {
+      "flood": 300,
+      "prompt_tokens": 280,
+      "targets_s": {
+        "AIML": 3.0,
+        "CSE": 5.0
+      },
+      "cse_request_fraction": 0.8333333333333334,
+      "source": "synthetic",
+      "mechanism_id": "mech-14a40585db",
+      "status": "MODELED",
+      "excess_s": 5.0144827641904595,
+      "non_load_excess_s": 0.0,
+      "shares_s": {
+        "AIML": 2.5026345701583903,
+        "CSE": 2.511848194032069
+      },
+      "confidence": "LOW_CONFIDENCE",
+      "sensitivity_shares_s": {
+        "minus_10_pct": {
+          "AIML": 2.511920205356964,
+          "CSE": 2.5038071150536214
+        },
+        "plus_10_pct": {
+          "AIML": 2.502873802864294,
+          "CSE": 2.51224408993686
+        }
+      },
+      "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. The group ranking changed under a 10% load perturbation."
+    }
+  ],
+  "diagnostics": [
+    {
+      "flood": 100,
+      "prompt_tokens": 280,
+      "targets_s": {
+        "AIML": 3.0,
+        "CSE": 3.0
+      },
+      "cse_request_fraction": 0.625,
+      "source": "synthetic",
+      "mechanism_id": "mech-14a40585db",
+      "status": "MODELED",
+      "excess_s": 2.512800454402484,
+      "non_load_excess_s": 0.0,
+      "shares_s": {
+        "AIML": 0.8368209057596152,
+        "CSE": 1.6759795486428688
+      },
+      "confidence": "OK",
+      "sensitivity_shares_s": {
+        "minus_10_pct": {
+          "AIML": 0.8158303426182423,
+          "CSE": 1.6572112077237149
+        },
+        "plus_10_pct": {
+          "AIML": 0.8130205783084761,
+          "CSE": 1.657997403009912
+        }
+      },
+      "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. Rankings agree under the load perturbations."
+    },
+    {
+      "flood": 150,
+      "prompt_tokens": 280,
+      "targets_s": {
+        "AIML": 3.0,
+        "CSE": 3.0
+      },
+      "cse_request_fraction": 0.7142857142857143,
+      "source": "synthetic",
+      "mechanism_id": "mech-14a40585db",
+      "status": "MODELED",
+      "excess_s": 2.8569427119661572,
+      "non_load_excess_s": 0.0,
+      "shares_s": {
+        "AIML": 0.7759489399350352,
+        "CSE": 2.080993772031122
+      },
+      "confidence": "OK",
+      "sensitivity_shares_s": {
+        "minus_10_pct": {
+          "AIML": 0.7751210023820363,
+          "CSE": 2.075357035679418
+        },
+        "plus_10_pct": {
+          "AIML": 0.7697562693238456,
+          "CSE": 2.0816390316197473
+        }
+      },
+      "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. Rankings agree under the load perturbations."
+    },
+    {
+      "flood": 300,
+      "prompt_tokens": 280,
+      "targets_s": {
+        "AIML": 3.0,
+        "CSE": 3.0
+      },
+      "cse_request_fraction": 0.8333333333333334,
+      "source": "synthetic",
+      "mechanism_id": "mech-14a40585db",
+      "status": "MODELED",
+      "excess_s": 5.0144827641904595,
+      "non_load_excess_s": 0.0,
+      "shares_s": {
+        "AIML": 1.5026345701583903,
+        "CSE": 3.511848194032069
+      },
+      "confidence": "OK",
+      "sensitivity_shares_s": {
+        "minus_10_pct": {
+          "AIML": 1.5119202053569638,
+          "CSE": 3.5038071150536214
+        },
+        "plus_10_pct": {
+          "AIML": 1.5028738028642938,
+          "CSE": 3.51224408993686
+        }
+      },
+      "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. Rankings agree under the load perturbations."
+    },
+    {
+      "flood": 100,
+      "prompt_tokens": 512,
+      "targets_s": {
+        "AIML": 3.0,
+        "CSE": 5.0
+      },
+      "cse_request_fraction": 0.625,
+      "source": "synthetic",
+      "mechanism_id": "mech-14a40585db",
+      "status": "MODELED",
+      "excess_s": 4.117264543538665,
+      "non_load_excess_s": 0.0,
+      "shares_s": {
+        "AIML": 2.2337548997786816,
+        "CSE": 1.8835096437599836
+      },
+      "confidence": "OK",
+      "sensitivity_shares_s": {
+        "minus_10_pct": {
+          "AIML": 2.222733195171197,
+          "CSE": 1.8768768280413881
+        },
+        "plus_10_pct": {
+          "AIML": 2.221618717056719,
+          "CSE": 1.8773734610380208
+        }
+      },
+      "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. Rankings agree under the load perturbations."
+    },
+    {
+      "flood": 150,
+      "prompt_tokens": 512,
+      "targets_s": {
+        "AIML": 3.0,
+        "CSE": 5.0
+      },
+      "cse_request_fraction": 0.7142857142857143,
+      "source": "synthetic",
+      "mechanism_id": "mech-14a40585db",
+      "status": "MODELED",
+      "excess_s": 3.792884745856975,
+      "non_load_excess_s": 0.0,
+      "shares_s": {
+        "AIML": 1.4349982757443542,
+        "CSE": 2.357886470112621
+      },
+      "confidence": "OK",
+      "sensitivity_shares_s": {
+        "minus_10_pct": {
+          "AIML": 1.4196528323509825,
+          "CSE": 2.3760453334960974
+        },
+        "plus_10_pct": {
+          "AIML": 1.431396561408637,
+          "CSE": 2.3561761002220347
+        }
+      },
+      "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. Rankings agree under the load perturbations."
+    },
+    {
+      "flood": 300,
+      "prompt_tokens": 512,
+      "targets_s": {
+        "AIML": 3.0,
+        "CSE": 5.0
+      },
+      "cse_request_fraction": 0.8333333333333334,
+      "source": "synthetic",
+      "mechanism_id": "mech-14a40585db",
+      "status": "MODELED",
+      "excess_s": 10.518404523769297,
+      "non_load_excess_s": 0.0,
+      "shares_s": {
+        "AIML": 3.389880898960224,
+        "CSE": 7.128523624809072
+      },
+      "confidence": "OK",
+      "sensitivity_shares_s": {
+        "minus_10_pct": {
+          "AIML": 3.365577419442659,
+          "CSE": 7.149938215437746
+        },
+        "plus_10_pct": {
+          "AIML": 3.3902433715921374,
+          "CSE": 7.132115697631705
+        }
+      },
+      "explanation": "Shares are modeled changes in worst-group TTFT SLO excess. Rankings agree under the load perturbations."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+// Sends the demo's log files to Loki.
+loki.source.file "fleet" {
+  targets = [
+    {service = "gateway", __path__ = "/var/log/fleet/gateway/*.log"},
+    {service = "notifier", __path__ = "/var/log/fleet/notifier/*.log"},
+    {service = "mock-backend", __path__ = "/var/log/fleet/mock-backend/*.log"},
+  ]
+  forward_to = [loki.write.demo.receiver]
+
+  file_match {
+    enabled = true
+  }
+}
+
+loki.write "demo" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

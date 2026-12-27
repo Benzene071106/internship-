@@ -1,0 +1,8 @@
+# When has the model drifted? Placeholders from G11 in docs/MASTER_PROMPT.md: set before any drift was measured.
+# One pair is one team's TTFT p95 in one busy spell or window: predicted next to observed.
+window: 20            # pairs judged together, the newest ones
+min_pairs: 10         # fewer give no verdict
+consecutive: 3        # this many bad results in a row start a drift, as many good ones end it
+max_median_ape: 0.30
+min_coverage: 0.80    # share of the pairs inside the predicted range
+min_gain: 0.02        # a new fit must lower the median error by at least this much

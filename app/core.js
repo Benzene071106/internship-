@@ -177,7 +177,16 @@
       });
       h += '</div>';
     }
-    h += '<h3>F4 SLO breach forecast</h3>';
+    h += '<h3>F4 early warning</h3>';
+    var f = record && isObj(record.forecast) ? record.forecast : null;
+    if (!f) h += '<p>' + na() + '</p>';
+    else {
+      h += '<div class="card"><p><b>' + (f.warning ? 'Slow first tokens expected soon' : 'No trouble expected in the next minute') +
+        '</b></p><p>KV cache now: ' + (isNum(f.kv) ? esc(fmtPct(f.kv)) : na()) + '</p>' +
+        (f.warning && isNum(f.eta_s) ? '<p>Cache full in about ' + esc(fmtDuration(f.eta_s)) + '</p>' : '') +
+        '<p>Evidence: <span class="badge conf">' + esc(String(f.evidence)) + '</span></p></div>';
+    }
+    h += '<h3>Latency trend (F4 v1, not a reliable forecast)</h3>';
     var t = record && isObj(record.trend) ? record.trend : null;
     if (!t) { h += '<p>' + na() + '</p>'; return h; }
     var conf = typeof t.confidence === 'string' ? t.confidence : null;

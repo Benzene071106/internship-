@@ -7,3 +7,10 @@ datasources:
     url: http://loki:3100
     isDefault: false
     editable: false
+    jsonData:
+      derivedFields:
+        - name: trace
+          matcherRegex: '"otel_trace_id": "([0-9a-f]{32})"'
+          url: $${__value.raw}
+          urlDisplayLabel: Open trace
+          datasourceUid: ops-demo-jaeger

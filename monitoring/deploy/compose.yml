@@ -1,0 +1,81 @@
+x-python: &python
+  mem_limit: 512m
+  cpus: 2
+  build: ../demo
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  working_dir: /repo
+  tmpfs: [/tmp]
+  extra_hosts: ["host.docker.internal:host-gateway"]
+
+services:
+  gateway:
+    <<: *python
+    command: ["python", "-m", "gateway", "--config", "${OPS_DEPLOY_GATEWAY_CONFIG:-/repo/monitoring/deploy/gateway.yaml}", "--host", "0.0.0.0"]
+    environment:
+      OPS_AUDIT_LOG: /var/lib/gateway/audit.jsonl
+      OPS_TRUST_PROXY: "1"  # nginx overwrites X-Real-IP, so the audit log can use it.
+      # vLLM's own key. Put it in OPS_DEPLOY_TENANTS_DIR and export OPS_API_KEY_FILE=/run/gateway-keys/<file>.
+      OPS_API_KEY_FILE:
+      # Bundle with your identity provider's private CA, as a path in the container. Leave unset for a public one.
+      SSL_CERT_FILE: ${OPS_DEPLOY_GATEWAY_CA:-/etc/ssl/certs/ca-certificates.crt}
+    volumes:
+      - ../..:/repo:ro
+      - gateway-state:/var/lib/gateway
+      - type: bind
+        source: ${OPS_DEPLOY_TENANTS_DIR:?Set OPS_DEPLOY_TENANTS_DIR}
+        target: /run/gateway-keys
+        read_only: true
+        bind:
+          create_host_path: false
+  console:
+    <<: *python
+    command: ["python", "-m", "console.server"]
+    environment:
+      CONSOLE_HOST: 0.0.0.0
+      PROM_URL: http://host.docker.internal:9090
+      OPS_CONSOLE_KEYS_FILE: /run/console-keys/keys
+      # Single sign-on: put the file of docs/oidc.md in OPS_DEPLOY_CONSOLE_KEYS_DIR and export its path in the container,
+      # for example OPS_CONSOLE_OIDC_FILE=/run/console-keys/oidc.yaml.
+      OPS_CONSOLE_OIDC_FILE:
+      OPS_CONSOLE_OIDC_CLIENT_SECRET_FILE:
+      SSL_CERT_FILE: ${OPS_DEPLOY_CONSOLE_CA:-/etc/ssl/certs/ca-certificates.crt}
+      OPS_AUDIT_LOG: /var/lib/console/audit.jsonl
+      OPS_TRUST_PROXY: "1"
+      CONSOLE_AUDIT: /var/lib/console/verdicts.sqlite
+    volumes:
+      - ../..:/repo:ro
+      - console-state:/var/lib/console
+      - type: bind
+        source: ${OPS_DEPLOY_CONSOLE_KEYS_DIR:?Set OPS_DEPLOY_CONSOLE_KEYS_DIR}
+        target: /run/console-keys
+        read_only: true
+        bind:
+          create_host_path: false
+  proxy:
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    mem_limit: 128m
+    cpus: 1
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    ports: ["127.0.0.1:18080:8080", "127.0.0.1:18443:8443"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - type: bind
+        source: ${OPS_DEPLOY_TLS_DIR:?Set OPS_DEPLOY_TLS_DIR}
+        target: /tls
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on: [gateway, console]
+
+# The request log restores the day's token budgets after a restart. The audit logs must outlive the containers too.
+volumes:
+  gateway-state:
+  console-state:

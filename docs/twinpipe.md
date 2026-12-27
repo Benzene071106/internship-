@@ -1,0 +1,231 @@
+# twinpipe: response curves and a policy sandbox
+
+The tool behind the causal twin. It measures how a GPU server responds to load, fits curves, and predicts what an admission policy would do before anyone applies it.
+
+```
+ ┌────────────┐   ┌──────────┐   ┌───────────────┐   ┌────────────┐   ┌──────────┐   ┌──────────┐
+ │ 1. sweep   │──▶│ 2. fit   │──▶│ 4. simulate   │──▶│ 6. validate│──▶│ 7. report│
+ │ (measure   │   │ (curves =│   │ (predict each │   │ (predicted │   │ (md +    │
+ │  the GPU)  │   │ mechanism│   │  policy)      │   │  vs real)  │   │  charts) │
+ └────────────┘   └──────────┘   └───────────────┘   └────────────┘   └──────────┘
+                                   ▲        ▲               ▲
+                     ┌─────────────┘        │               │
+              ┌──────────────┐      ┌──────────────┐  ┌──────────────┐
+              │ 3. traffic   │      │ policy YAML  │  │ 5. replay    │
+              │ (synthetic or│      │ (caps,       │  │ (enforce the │
+              │  imported)   │      │  priority,   │  │  policy for  │
+              └──────────────┘      │  windows)    │  │  real)       │
+                                    └──────────────┘  └──────────────┘
+```
+
+## Reviewer demo
+
+Use a **full clone**. The F1 recipe reads the saved sweep with `git show` at commit `13158109`, so the commit must be available locally. Clones made with `--depth` or source ZIPs may lack it.
+
+Windows PowerShell:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,online,stress,tracing]" aiohttp prometheus_client
+.\.venv\Scripts\python.exe scripts/demo.py
+```
+
+Linux (install Python venv support for your distribution first, such as `python3-venv` on Debian-based systems):
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev,online,stress,tracing]" aiohttp prometheus_client
+.venv/bin/python scripts/demo.py
+```
+
+The demo writes one overview to `out/demo/summary.md` and retains each run's logs, F2 decisions and audit, synthetic F3 and F4 outputs, historical sweep heatmap, and replay JSONL below `out/demo/`. Steps use local files and a CPU-only fixture. Any step failure makes the command exit nonzero.
+
+- [F1 protocol](f1_clean_confirmation_protocol.md)
+- [F2 preflight](f2_preflight.md)
+- [F3 blame](f3_blame.md)
+- [F4 forecasting](f4_trend.md)
+- [Spatial analysis](spatial.md)
+- [Replay operator stream](replay_stream.md)
+- [Known limits](known_limits.md)
+- [Hardening roadmap (not implemented)](roadmap_hardening.md)
+- [Fleet dashboard reading guide](dashboard_guide.md)
+
+## Reviewer walkthrough
+
+Run these from the repository root in the `.venv` environment (with `aiohttp` and `prometheus_client` installed) from the Reviewer demo section above. See the [submission results](RESULTS.md) for evidence and limitations.
+
+| Area | Command | Output and evidence type |
+|---|---|---|
+| Integrated twin demo | `python scripts/demo.py` | `out/demo/summary.md`, audit and replay artifacts. F3, F4, and playback use synthetic fixtures. The heatmap comes from the historical B200 sweep, and F2 uses a model fitted on that history. |
+| Unified observability | `docker compose -p ops-preflight-demo -f monitoring/demo/compose.yml up --build -d` | Fleet Grafana, Prometheus, and Jaeger. The real gateway observes synthetic requests to a CPU mock. See [local dashboard URLs and stop command](../monitoring/demo/README.md). |
+| Proactive operations | `python scripts/f2_gate.py` | Verdicts on stdout and decisions in `out/f2-gate/audit.sqlite`. Predictions are modelled from historical measurements. The [predictive alert tests](proactive_ops.md) separately use synthetic Prometheus series. |
+| Incident management | `python scripts/drills.py --out out/reviewer-drills` | `results.md`, `results.json`, and notification timelines under `out/reviewer-drills/`. Times are measured with the mock backend on CPU; the production-rule drills take about 3–4 minutes each. Put Prometheus and Alertmanager on PATH and choose a fresh output directory for each run. |
+| Resource governance | `python scripts/fairness.py --out out/reviewer-fairness` | `results.md` and `gateway.jsonl` with CPU mock timings, success and rejection counts. Use a fresh output directory. Convert the log to per-tenant Markdown and CSV with the [usage reporting script](../scripts/usage_report.py). |
+
+## Quick start (no GPU needed)
+
+Use your project virtual environment and run the demo with its loopback port free. For the port option, see `python -m twinpipe demo --help`.
+
+```bash
+pip install -e ".[dev,online,stress,tracing]" aiohttp prometheus_client
+python -m twinpipe demo          # ~7 min (on POSIX/Linux; use python3 if needed): sweep, fit, simulate, replay, validate, report
+python -m pytest -q tests        # full test suite (may take ~1-2 min)
+```
+
+The demo runs against a **mock server** (`twinpipe/mock_server.py`). It imitates
+vLLM's API, metrics names, continuous batching, KV-cache limits and preemption,
+but its numbers are invented. It exists to test the pipeline, **not** to say
+anything about real GPUs. Results land in `runs/demo/report.md`.
+
+## What the demo shows (mock server, 819 requests over 60 s)
+
+This is example output from a CPU-mock run. Timings and prediction-band coverage vary between runs. Use your generated report for the current values.
+
+| | Baseline | Burst cap |
+| --- | --- | --- |
+| AI Tutor TTFT p95, predicted | 19.1 s | 0.90 s |
+| AI Tutor TTFT p95, measured | 19.6 s | 1.25 s |
+| CSE batch last request done, predicted / measured | 48 s / 49 s | 58 s / 67 s |
+| Measurements inside the predicted band | 100% | 100% |
+
+Two findings worth knowing before using it for real:
+
+- Reading the curves at the **batch's mean prompt length** (`--mix inflight`, default)
+  cut baseline TTFT error from 17% to 4% compared with using each request's own length,
+  because short requests wait behind long prompts being processed alongside them.
+- Under a cap, the sandbox still **under-predicts how long the capped batch waits**
+  (27 s predicted vs 39 s measured). The band covers it, but expect optimistic
+  central estimates for capped work until this is improved.
+
+## Fitting from B200 measurements
+
+From a source checkout with `pip install -e .`, convert the B200 sweep CSVs and fit the curves:
+
+```bash
+python -m twinpipe import-b200 --points /path/to/sweep/points_*.csv --out runs/b200
+python -m twinpipe fit --run runs/b200
+```
+
+Use the point files from one model and sweep. Invalid levels stay in the B200
+CSV and are excluded by the conversion. When an export lacks ITL p50, the
+importer uses its ITL mean as a proxy and marks that row with
+`itl_p50_source=mean_fallback`.
+
+Set `OPS_API_KEY` in your environment if a remote or authenticated endpoint requires a bearer/API key (not needed for local files).
+
+## Running against vLLM
+
+You need no root. Run it on the vLLM host or anywhere that can reach its port.
+
+```bash
+python -m venv .venv && source .venv/bin/activate  # POSIX; on Windows PowerShell use: .\.venv\Scripts\Activate.ps1
+pip install -e ".[gpu]"           # gpu extra = pynvml readings, optional
+
+# 1. Fill in the labels in configs/sweep_vllm.yaml (model, precision, vLLM version ...).
+# 2. Sweep ONLY inside an approved idle window. `nice` keeps the client polite.
+# On Linux/macOS you can prefix `nice -n 10` to keep load polite.
+python -m twinpipe sweep --config configs/sweep_vllm.yaml --out runs/vllm-run
+python -m twinpipe fit --run runs/vllm-run
+
+# 3. Traffic: import a real gateway log, or start with the synthetic burst day
+python -m twinpipe traffic import --log gateway.jsonl --name monday \
+       --tenant-map configs/tenant_map.example.yaml --out runs/vllm-run/traffic.jsonl
+
+# 4. Predict
+python -m twinpipe simulate --run runs/vllm-run \
+       --policy baseline --policy configs/policies/burst_cap.yaml --slos configs/slos.yaml
+
+# 5. Measure (sends real load: approved window only)
+python -m twinpipe replay --run runs/vllm-run --base-url http://127.0.0.1:8000 \
+       --policy baseline --policy configs/policies/burst_cap.yaml --slos configs/slos.yaml
+
+# 6-7. Compare and report
+python -m twinpipe validate --run runs/vllm-run
+python -m twinpipe report   --run runs/vllm-run
+```
+
+Safety guards in the sweep config stop climbing to higher load when the error
+rate passes `abort_error_rate` or TTFT p95 passes `abort_ttft_p95_s`.
+
+## What each stage does
+
+| Stage | Input | Output | Key idea |
+| --- | --- | --- | --- |
+| `sweep` | sweep YAML, live server | `sweep_points.csv`, `sweep_requests.csv` | Keep exactly *c* requests in flight; record TTFT, ITL, throughput, KV-cache %, queue, preemptions |
+| `fit` | sweep points | `mechanism.json` | Monotone log-log curves per request shape, held-out error, knee |
+| `traffic` | YAML or gateway log | `traffic.jsonl` + `.meta.json` | Every request tagged with department and workload |
+| `simulate` | mechanism, traffic, policies | `predicted/<policy>.json` | Step-by-step replay through the policy gate and the curves, 20 Monte Carlo runs for a p10–p90 band |
+| `replay` | traffic, policies, live server | `measured/<policy>.json` | Same gate code enforces the policy for real |
+| `validate` | predicted + measured | `validation_<policy>.json` | Error per metric, and whether the measurement fell inside the band |
+| `report` | everything | `report.md`, charts | One page for the ops team |
+
+## Terms
+
+- **TTFT** – time to first token: how long a user waits before the answer starts.
+- **ITL** – inter-token latency: time between tokens once the answer is streaming.
+- **In flight / concurrency (c)** – requests sent to the server and not yet finished.
+- **Knee** – the load beyond which more requests barely raise throughput but latency shoots up.
+- **Mechanism** – the twin's measured rule for how the GPU node reacts to load (`mechanism.json`).
+- **Policy gate** – the admission rules in front of the server: caps, priorities, time windows.
+- **Held-out (leave-one-out) error** – drop one measured point, refit, predict it; average the misses.
+- **Band** – the p10–p90 range of the prediction across Monte Carlo runs.
+
+## Policy file
+
+```yaml
+name: burst-cap
+default_priority: 5
+global_max_inflight: null          # optional cap on everything
+rules:                              # first matching rule wins
+  - match: {tenant: AIML, workload: ai-tutor}
+    priority: 10                    # higher = served first
+  - match: {tenant: CSE, workload: batch-eval}
+    max_inflight: 16
+    priority: 1
+    windows: ["09:00-17:00"]        # wall clock = traffic start_clock + ts; overnight OK
+```
+
+**Lesson the sandbox already teaches:** a priority rule with no cap anywhere does
+nothing. The gate admits every request straight away, so nothing ever waits at
+the gate where priority could act, and the server's own queue knows nothing about
+tenants. `priority-only` predicts exactly the same as `baseline` in the demo.
+
+## Gateway log format for `traffic import`
+
+One JSON object per line. Field names are configurable in code; defaults:
+
+```json
+{"ts": "2026-12-07T10:30:01Z", "department": "key-cse-research", "workload": "batch-eval",
+ "prompt_tokens": 812, "max_tokens": 64}
+```
+
+`ts` may be ISO time or epoch seconds. `--tenant-map` turns API keys into departments.
+
+## Model assumptions (state these when presenting)
+
+1. The server is a black box described only by the curves; `c` = requests in flight.
+2. A request's TTFT is read at the load present when it is admitted; its token rate is
+   re-read every step, so it slows when load rises.
+3. Noise is log-normal with the spread implied by the p50/p95 curves.
+4. Curve uncertainty comes from the held-out error; each Monte Carlo run scales the
+   curves by a factor drawn from it.
+
+## Limits
+
+- Curves are valid only for the exact model, precision, vLLM version and settings
+  they were measured on. Change any of them → re-sweep (labels are stored for this).
+- Load above the highest measured concurrency is **extrapolated** and flagged in the
+  prediction notes. Extend the sweep if this share is large.
+- Prompt mixes very different from the swept shapes reduce accuracy. Sweep shapes
+  that resemble your real traffic.
+- vLLM's prefix caching can make repeated prompts unrealistically fast; the load
+  generator adds a random tag to each prompt to avoid this.
+- The mock server is not vLLM. Demo numbers describe the mock server only.
+
+## How this plugs into the platform
+
+- `mechanism.json` is the `Mechanism` contract the twin service loads.
+- `simulate` becomes the scenario-sandbox API behind the governance UI.
+- `validate` results feed the twin health score.
+- The same `PolicyGate` logic is meant to run in the real gateway, so what was tested
+  is exactly what gets enforced.

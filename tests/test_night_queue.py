@@ -287,6 +287,17 @@ def test_git_preflight(monkeypatch, fetch_ok, fresh_head, dirty, problem):
     assert len(calls) == 2
 
 
+def test_git_preflight_takes_the_commit_that_the_holiday_runner_approved(monkeypatch):
+    clean = {("rev-parse", "HEAD"): "abc", ("status", "--porcelain", "--untracked-files=normal"): ""}
+    monkeypatch.setattr(night.subprocess, "check_output", lambda args, **_: clean[tuple(args[1:])])
+    monkeypatch.setattr(night.subprocess, "run", lambda *_, **__: (_ for _ in ()).throw(OSError("no internet")))
+    monkeypatch.setenv("APPROVED_COMMIT", "abc")
+    assert night.git_preflight(False) == ("abc", [])
+    monkeypatch.setenv("APPROVED_COMMIT", "another")
+    with pytest.raises(ValueError, match="could not fetch"):
+        night.git_preflight(False)
+
+
 def test_published_baseline_selects_highest_eligible_rate(monkeypatch):
     from b200 import make_rate_baseline
 

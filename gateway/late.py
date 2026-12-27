@@ -1,0 +1,53 @@
+"""Say on arrival that a request will miss its first-token target. See docs/f4_after_the_gpu_tests.md.
+
+vLLM reads prompts in order of arrival, so a request waits for every prompt token that came earlier and has no first token
+yet. This is the rule of forecast/burst.py (F4 v4), kept as a running sum. The Gateway image has no forecast code.
+"""
+import math
+from typing import NamedTuple
+
+TARGET_S = 3.0
+SECONDS_PER_TOKEN = 5e-5  # best case for Qwen3-32B-FP8 on one B200
+
+
+class LateWarning(NamedTuple):
+    target_s: float = TARGET_S
+    seconds_per_token: float = SECONDS_PER_TOKEN
+    refuse: bool = False
+
+
+def parse_late_warning(data):
+    """None when the setting is absent."""
+    if data is None:
+        return None
+    if not isinstance(data, dict) or set(data) - set(LateWarning._fields):
+        raise ValueError("late_warning takes target_s, seconds_per_token and refuse")
+    setting = LateWarning(**data)
+    if any(type(value) not in (int, float) or not math.isfinite(value) or value <= 0 for value in setting[:2]):
+        raise ValueError("late_warning target_s and seconds_per_token must be positive numbers")
+    if type(setting.refuse) is not bool:
+        raise ValueError("late_warning refuse must be true or false")
+    return setting
+
+
+class Unread:
+    """Prompt tokens at the servers without a first token. No awaits inside, so one event loop needs no lock."""
+
+    def __init__(self, seconds_per_token):
+        self.cost, self.tokens = seconds_per_token, 0
+
+    def expect(self, prompt, servers=1):
+        """Seconds until the first token if this request were sent now, at the servers' best speed."""
+        return (self.tokens + prompt) * self.cost / servers
+
+    def enter(self, prompt):
+        """Count a request. Call the result at its first token or its end; a second call does nothing."""
+        self.tokens += prompt
+        inside = True
+
+        def leave():
+            nonlocal inside
+            if inside:
+                inside = False
+                self.tokens -= prompt
+        return leave

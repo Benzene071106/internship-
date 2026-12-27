@@ -1,0 +1,85 @@
+{
+ "speed": 2.275122161763836,
+ "blind": {
+  "F4 v3": {
+   "onsets": 2,
+   "warned": 0,
+   "false_alarms": 0,
+   "sudden": 2,
+   "days": 54.50318287037037,
+   "recall": 0.0,
+   "precision": 0.0,
+   "median_lead_s": null,
+   "useful": 0,
+   "useful_f1": 0.0,
+   "auc": 0.540544942175377,
+   "auc_active": NaN,
+   "by_world": [
+    "0/0, 0 false",
+    "0/0, 0 false",
+    "0/0, 0 false",
+    "0/2, 0 false"
+   ]
+  },
+  "KV cache above 40%": {
+   "onsets": 2,
+   "warned": 0,
+   "false_alarms": 0,
+   "sudden": 2,
+   "days": 54.50318287037037,
+   "recall": 0.0,
+   "precision": 0.0,
+   "median_lead_s": null,
+   "useful": 0,
+   "useful_f1": 0.0,
+   "auc": 0.7744210218123262,
+   "auc_active": NaN,
+   "by_world": [
+    "0/0, 0 false",
+    "0/0, 0 false",
+    "0/0, 0 false",
+    "0/2, 0 false"
+   ]
+  },
+  "8 requests waiting": {
+   "onsets": 2,
+   "warned": 0,
+   "false_alarms": 0,
+   "sudden": 2,
+   "days": 54.50318287037037,
+   "recall": 0.0,
+   "precision": 0.0,
+   "median_lead_s": null,
+   "useful": 0,
+   "useful_f1": 0.0,
+   "auc": 0.5416380288391158,
+   "auc_active": NaN,
+   "by_world": [
+    "0/0, 0 false",
+    "0/0, 0 false",
+    "0/0, 0 false",
+    "0/2, 0 false"
+   ]
+  },
+  "TTFT trend": {
+   "onsets": 2,
+   "warned": 2,
+   "false_alarms": 411,
+   "sudden": 2,
+   "days": 54.50318287037037,
+   "recall": 1.0,
+   "precision": 0.004842615012106538,
+   "median_lead_s": 40.0,
+   "useful": 1,
+   "useful_f1": 0.004819277108433735,
+   "auc": 0.8155270092226614,
+   "auc_active": NaN,
+   "by_world": [
+    "0/0, 99 false",
+    "0/0, 96 false",
+    "0/0, 91 false",
+    "2/2, 125 false"
+   ]
+  }
+ }
+}

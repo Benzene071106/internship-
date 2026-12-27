@@ -33,7 +33,7 @@
 - **Claim** — The real-vLLM T4 burst cap reduced protected-tenant TTFT while ITL and end-to-end latency rose.
 - **Evidence** — [T4 fairness](../evidence/t4_fairness.md) · [Separate CPU mock results](../evidence/fairness.md)
 - **Evidence label** — MEASURED
-- **Speaker notes** — Show the TTFT and end-to-end trade-off alongside rejections. The older tail-latency improvement was measured on the CPU mock only.
+- **Speaker notes** — Show the TTFT and end-to-end trade-off alongside rejections. Use the MEASURED T4 numbers: AIML TTFT p95 fell to about 65 ms, while end-to-end p95 rose 10.6%, 34.0% and 77.9% at floods 100, 150 and 300. The cause of the rise is unknown. On the DGX B200 (one MEASURED session, 128-token requests) the cap lowered AIML end-to-end p95 by 37.2% and 50.3% at floods 100 and 150, while serving the flooding tenant only 8.0% and 5.3% of its requests ([DGX fairness](../evidence/dgx_fairness.md)). With distinct prompts, over three launches, the fall was 39.6% to 48.5%, 44.4% to 56.1% and 67.9% to 75.2% at floods 100, 150 and 300 ([distinct prompts](../evidence/dgx_fairness_distinct.md)). The older tail-latency improvement was measured on the CPU mock only.
 
 ## Validate a failure path
 
@@ -54,11 +54,11 @@
 - **Claim** — Prometheus rule tests demonstrate predictive warning behavior on generated resource trends.
 - **Evidence** — [Predictive alert tests and lead times](../proactive_ops.md)
 - **Evidence label** — SYNTHETIC
-- **Speaker notes** — Separate the test lead times from the [MEASURED host and accelerator counters](../evidence/real_telemetry.md).
+- **Speaker notes** — Separate the test lead times from the [MEASURED host and accelerator counters](../evidence/real_telemetry.md). One MODELED replay on a MEASURED T4 KV-cache metric fired ahead of saturation with a 90 s lead and no false alarms; it is one observation, not a rate ([KV scrape replay](../evidence/t4_kv_scrape.md)).
 
 ## Limits and unresolved questions
 
-- **Claim** — The submission supports advisory use with explicit validation limits. There was no new B200 serving run, and the gateway and incident experiments used a CPU mock. Fairness was measured on the CPU mock and T4. B200 fairness remains unmeasured. F1 is a CANDIDATE. F2 had [0](../evidence/f2_backtest.md) missed breaches out of [35](../evidence/f2_backtest.md), with [25](../evidence/f2_backtest.md) false alarms and no PASS verdicts. F3 is inconclusive on the original known-answer check. F4 is a negative result.
+- **Claim** — The submission supports advisory use with explicit validation limits. The only new B200 serving run is one fairness session, and the gateway and incident experiments used a CPU mock. Fairness was measured on the CPU mock, on T4, and in one DGX B200 session at two flood levels. F1 is a CANDIDATE. F2 had [0](../evidence/f2_backtest.md) missed breaches out of [35](../evidence/f2_backtest.md), with [25](../evidence/f2_backtest.md) false alarms and no PASS verdicts. F3 is inconclusive on the original known-answer check. F4 is a negative result.
 - **Evidence** — [Submission limits](../RESULTS.md#limits) · [F1 gate](../../configs/f1_gate_state.json) · [F2 backtest](../evidence/f2_backtest.md) · [F3 evidence](../evidence/f3_known_answer.md) · [F4 evaluation](../f4_v2_results.md)
 - **Evidence label** — MODELED
 - **Speaker notes** — The twin verdicts are MODELED and the drill timings are MEASURED on a CPU mock. End with the need for clean independent confirmation.

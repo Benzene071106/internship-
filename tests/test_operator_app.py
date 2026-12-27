@@ -103,6 +103,10 @@ def test_fixture_is_labelled_sample_and_renders_values():
 
 
 def test_forecast_none_is_not_a_fake_number():
+    html = js("C.renderBlame({forecast:{kv:0.8,kv_in_60s:1.7,eta_s:13.3,warning:true,evidence:'simulation only'}})")
+    assert "Slow first tokens expected" in html and "13" in html and "simulation only" in html
+    html = js("C.renderBlame({forecast:{kv:0.2,kv_in_60s:0.2,eta_s:null,warning:false,evidence:'simulation only'}})")
+    assert "No trouble expected" in html
     html = js("C.renderBlame({trend:{slo_breach_eta_s:null,eta_low_s:null,eta_high_s:null,confidence:'INSUFFICIENT_DATA'}})")
     assert "insufficient history" in html and NA in html
     assert NA in js("C.renderBlame({trend:{}})")

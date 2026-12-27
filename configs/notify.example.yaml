@@ -2,6 +2,8 @@
 # variables; the config only names them. The loader refuses password/url/token keys.
 reminder_minutes: 60        # repeat for an incident still open after this long
 max_per_minute: 10          # extra messages are counted and mentioned in the next one
+# keep_days: 365           # delete incidents this long after they were resolved (default: never)
+# alertmanager_url: http://127.0.0.1:9093   # record silences in the audit log (OPS_AUDIT_LOG)
 dashboard_url: http://127.0.0.1:3000   # Grafana demo (monitoring/demo)
 channels:
   - type: file              # always-on local record

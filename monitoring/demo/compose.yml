@@ -1,5 +1,24 @@
+# Limits, so that monitoring can never take the memory or CPU that serving needs.
+# The smoke test fails if a service uses more than 80% of its memory limit.
+x-owned: &owned
+  mem_limit: 512m
+  cpus: 1
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
+# The same limits for images that others publish. Their volumes and /tmp stay writable.
+x-vendor: &vendor
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
 services:
   demo:
+    <<: *owned
     build: .
     command:
       - /bin/sh
@@ -22,6 +41,7 @@ services:
     depends_on: [jaeger]
   demo-traffic:
     profiles: [traffic]
+    <<: *owned
     build: .
     command: ["python", "-u", "-m", "monitoring.demo.traffic"]
     working_dir: /repo
@@ -30,15 +50,38 @@ services:
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
     depends_on: [demo, notifier]
+  probe:
+    <<: *owned
+    build: .
+    command: ["python", "-u", "-m", "monitoring.probe", "--url", "http://demo:8001", "--host", "0.0.0.0"]
+    working_dir: /repo
+    volumes:
+      - ../..:/repo:ro
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    depends_on: [demo]
   jaeger:
-    image: jaegertracing/all-in-one:1.76.0
+    <<: *vendor
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    user: "10001:10001"
+    mem_limit: 512m
+    cpus: 1
     ports:
       - "127.0.0.1:16686:16686"
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
+    command: ["--config", "/etc/jaeger/config.yml"]
+    volumes:
+      - ./jaeger.yml:/etc/jaeger/config.yml:ro
   console:
+    <<: *owned
     build: .
-    command: ["python", "-u", "-m", "console.server"]
+    # A new demo key on every start. Read it with: docker compose logs console
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        rm -f "$$OPS_CONSOLE_KEYS_FILE"
+        python -u -m console.keys new operator --file "$$OPS_CONSOLE_KEYS_FILE"
+        exec python -u -m console.server
     working_dir: /repo
     volumes:
       - ../..:/repo:ro
@@ -47,13 +90,22 @@ services:
       PROM_URL: http://prometheus:9090
       CONSOLE_HOST: 0.0.0.0
       CONSOLE_AUDIT: /tmp/console-audit.sqlite
+      OPS_CONSOLE_KEYS_FILE: /tmp/console-keys
     ports:
       - "127.0.0.1:13001:13001"
     depends_on: [prometheus]
   node-exporter:
-    image: prom/node-exporter:v1.9.1
+    <<: *vendor
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    user: "65534:65534"
+    mem_limit: 128m
+    cpus: 0.5
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    <<: *vendor
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    user: "65534:65534"
+    mem_limit: 128m
+    cpus: 0.5
     command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
     ports:
       - "127.0.0.1:19093:9093"
@@ -61,6 +113,7 @@ services:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     depends_on: [notifier]
   notifier:
+    <<: *owned
     build: .
     command:
       - /bin/sh
@@ -78,7 +131,15 @@ services:
     ports:
       - "127.0.0.1:18010:8010"
   prometheus:
-    image: prom/prometheus:v3.5.0
+    <<: *vendor
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    user: "65534:65534"
+    mem_limit: 1g
+    cpus: 1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --enable-feature=exemplar-storage
     ports:
       - "127.0.0.1:19090:9090"
     volumes:
@@ -86,26 +147,39 @@ services:
       - ./rules.yml:/etc/prometheus/rules.yml:ro
       - ../rules/predictive.yml:/etc/prometheus/predictive.yml:ro
       - ../rules/availability.yml:/etc/prometheus/availability.yml:ro
-    depends_on: [demo, node-exporter, alertmanager, notifier]
+    depends_on: [demo, probe, node-exporter, alertmanager, notifier]
   loki:
-    image: grafana/loki:3.2.0
+    <<: *vendor
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    user: "10001:10001"
+    mem_limit: 512m
+    cpus: 1
     ports:
       - "127.0.0.1:13100:3100"
     command: ["-config.file=/etc/loki/local-config.yaml"]
     volumes:
       - ./loki-config.yml:/etc/loki/local-config.yaml:ro
-  promtail:
-    image: grafana/promtail:3.2.0
-    command: ["-config.file=/etc/promtail/config.yml"]
+      - loki-data:/loki
+  alloy:
+    <<: *vendor
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    user: "473:473"
+    mem_limit: 256m
+    cpus: 0.5
+    command: [run, /etc/alloy/config.alloy, --storage.path=/var/lib/alloy/data, --disable-reporting]
     volumes:
-      - ./promtail-config.yml:/etc/promtail/config.yml:ro
+      - ./config.alloy:/etc/alloy/config.alloy:ro
       - fleet-logs-gateway:/var/log/fleet/gateway:ro
       - fleet-logs-notifier:/var/log/fleet/notifier:ro
       - fleet-logs-mock-backend:/var/log/fleet/mock-backend:ro
-      - promtail-positions:/var/lib/promtail:rw
+      - alloy-data:/var/lib/alloy/data:rw
     depends_on: [loki]
   grafana:
-    image: grafana/grafana:12.2.0
+    <<: *vendor
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    user: "472:472"
+    mem_limit: 768m
+    cpus: 1
     ports:
       - "127.0.0.1:13000:3000"
     environment:
@@ -113,6 +187,7 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_VIEWERS_CAN_EDIT: "true"  # Opens Explore, where the trace links lead. Viewers still cannot save.
       GF_USERS_DEFAULT_THEME: dark
       # Open straight on the Fleet dashboard instead of the dashboard list.
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/demo-dashboards/fleet.json
@@ -121,10 +196,13 @@ services:
     volumes:
       - ./provisioning:/etc/grafana/provisioning:ro
       - ./dashboards:/var/lib/grafana/demo-dashboards:ro
-    depends_on: [prometheus, loki]
+      - grafana-data:/var/lib/grafana
+    depends_on: [prometheus, loki, jaeger]
 
 volumes:
   fleet-logs-gateway:
   fleet-logs-notifier:
   fleet-logs-mock-backend:
-  promtail-positions:
+  alloy-data:
+  loki-data:
+  grafana-data:

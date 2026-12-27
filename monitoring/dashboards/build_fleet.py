@@ -244,7 +244,7 @@ def build(*, dgx=False):
                                      {"id": "custom.fillOpacity", "value": 0},
                                      {"id": "custom.lineWidth", "value": 1}]}]
     panels += [
-        series("TTFT p95 by group (dashed: SLO)", [t(ttft_p95("", "$__rate_interval"), "{{group}}")] + slo_lines,
+        series("TTFT p95 by group (dashed: SLO)", [{**t(ttft_p95("", "$__rate_interval"), "{{group}}"), "exemplar": True}] + slo_lines,
                0, y, 10, 8, unit="s", minimum=0, overrides=slo_overrides, no_value="No traffic", fill=0,
                description="Gateway time to first token, p95. Dashed red lines are the targets in configs/slos.yaml"),
         series("Request rate by group", [t('sum by (group) (rate(gateway_requests_total{probe="0",status="ok"}'
@@ -254,6 +254,17 @@ def build(*, dgx=False):
                stack=True, fill=30, no_value="No traffic"),
     ]
     y += 8
+    panels += [
+        series(f"Error budget left: {title}", [t(f'gateway:error_budget_left:ratio{{slo="{slo}"}}', "{{group}}")],
+               x, y, 12, 7, unit="percentunit", minimum=-1, maximum=1, no_value="No traffic", fill=0,
+               thresholds=steps((RED, None), (AMBER, 0), (GREEN, 0.25)), threshold_style="dashed",
+               description=f"{what} 100% means that nothing was used, 0% that the target is just met, below 0% that it "
+                           "is missed. Over the last 7 days, or 84 minutes in the demo")
+        for x, slo, title, what in (
+            (0, "availability", "requests served", "Target: 99.5% of requests end without a 5xx."),
+            (12, "ttft", "first token", "Target: 95% of requests meet the time in configs/slos.yaml."))
+    ]
+    y += 7
     # ---------------------------------------------------------------- alerts and incidents
     panels.append(row("Alerts and incidents", y)); y += 1
     severity_colours = {"type": "value", "options": {
@@ -323,7 +334,7 @@ def build(*, dgx=False):
                overrides=[{"matcher": {"id": "byRegexp", "options": ".* 5xx$"},
                            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": RED}}]}]),
     ]
-    y = 47
+    y += 8
     panels.append(row("Logs", y)); y += 1
     panels.append({"id": next(_ids), "title": "Fleet logs (gateway, notifier, mock-backend)", "type": "logs", "datasource": LOKI_DS, "gridPos": {"x": 0, "y": y, "w": 24, "h": 8}, "targets": [{"refId": "A", "datasource": LOKI_DS, "expr": '{service=~"gateway|notifier|mock-backend"}'}], "options": {"showTime": True, "showLabels": True, "wrapLogMessage": True, "dedupStrategy": "none", "enableLogDetails": True}})
     y += 8
@@ -337,6 +348,10 @@ def build(*, dgx=False):
         "time": {"from": "now-24h", "to": "now"},
         "links": [{"title": "Evidence index", "type": "link", "targetBlank": True,
                    "url": "https://github.com/Benzene071106/internship-/blob/main/docs/evidence/INDEX.md"}],
+        "annotations": {"list": [
+            {"name": "Restarts and configuration changes", "datasource": DS, "enable": True, "iconColor": "blue",
+             "expr": 'ALERTS{kind="change",alertstate="firing"}', "step": "60s",
+             "titleFormat": "{{alertname}}", "textFormat": "{{job}} {{instance}}"}]},
         "templating": {"list": [
             {"name": "datasource", "label": "Prometheus", "type": "datasource", "query": "prometheus",
              "current": {}, "hide": 0},

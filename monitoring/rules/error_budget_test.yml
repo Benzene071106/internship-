@@ -1,0 +1,89 @@
+# The rules here are rendered for 60x replay: 6 h becomes 6 min, 3 days become 72 min, and the 7-day budget 168 min.
+rule_files:
+  - slo_burn.C60.yml
+
+evaluation_interval: 1m
+
+tests:
+  # 100 requests a minute. One in 25 fails with a 5xx: 4%, too few for the 5% page, but 8 times what 99.5% allows.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_requests_total{group="lab",probe="0",status="ok"}'
+        values: '0+96x200'
+      - series: 'gateway_requests_total{group="lab",probe="0",status="error"}'
+        values: '0+4x200'
+      - series: 'gateway_server_errors_total{group="lab",probe="0",code="502"}'
+        values: '0+4x200'
+    alert_rule_test:
+      - {eval_time: 1m, alertname: GatewayErrorsOverBudget, exp_alerts: []}
+      - eval_time: 10m
+        alertname: GatewayErrorsOverBudget
+        exp_alerts:
+          - exp_labels: {severity: ticket, group: lab}
+            exp_annotations:
+              summary: "lab: failing requests use up the 99.5% availability target too fast"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayErrorsOverBudget.md
+    promql_expr_test:
+      # 4% failed and 0.5% was allowed: the budget is spent 8 times over.
+      - expr: round(gateway:error_budget_left:ratio{slo="availability"}, 0.01)
+        eval_time: 180m
+        exp_samples: [{labels: '{slo="availability", group="lab"}', value: -7}]
+
+  # 1 in 100 fails: only the slow window sees it.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_requests_total{group="lab",probe="0",status="ok"}'
+        values: '0+99x200'
+      - series: 'gateway_server_errors_total{group="lab",probe="0",code="502"}'
+        values: '0+1x200'
+    alert_rule_test:
+      - {eval_time: 8m, alertname: GatewayErrorsOverBudget, exp_alerts: []}
+      - eval_time: 80m
+        alertname: GatewayErrorsOverBudget
+        exp_alerts:
+          - exp_labels: {severity: ticket, group: lab}
+            exp_annotations:
+              summary: "lab: failing requests use up the 99.5% availability target too fast"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayErrorsOverBudget.md
+
+  # Half of the requests are refused with a 429. That is the limit working, so it costs no budget.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_requests_total{group="lab",probe="0",status="ok"}'
+        values: '0+50x200'
+      - series: 'gateway_requests_total{group="lab",probe="0",status="error"}'
+        values: '0+50x200'
+    alert_rule_test:
+      - {eval_time: 180m, alertname: GatewayErrorsOverBudget, exp_alerts: []}
+    promql_expr_test:
+      - expr: gateway:error_budget_left:ratio{slo="availability"}
+        eval_time: 180m
+        exp_samples: [{labels: 'gateway:error_budget_left:ratio{slo="availability", group="lab"}', value: 1}]
+
+  # Everything fails and nothing ever succeeded. Three failures of a quiet tenant are too few for a ticket.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_server_errors_total{group="down",probe="0",code="502"}'
+        values: '0+10x200'
+      - series: 'gateway_server_errors_total{group="quiet",probe="0",code="502"}'
+        values: '0 1 2 3x200'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GatewayErrorsOverBudget
+        exp_alerts:
+          - exp_labels: {severity: ticket, group: down}
+            exp_annotations:
+              summary: "down: failing requests use up the 99.5% availability target too fast"
+              runbook_url: https://github.com/Benzene071106/internship-/blob/main/docs/runbooks/GatewayErrorsOverBudget.md
+
+  # 2% of first tokens miss the 5 s target and 5% may: 60% of the budget is left.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_ttft_seconds_count{group="GPT-4-API log",probe="0"}'
+        values: '0+100x200'
+      - series: 'gateway_ttft_seconds_bucket{group="GPT-4-API log",probe="0",le="5.0"}'
+        values: '0+98x200'
+    promql_expr_test:
+      - expr: round(gateway:error_budget_left:ratio{slo="ttft"}, 0.01)
+        eval_time: 180m
+        exp_samples: [{labels: '{slo="ttft", group="GPT-4-API log"}', value: 0.6}]

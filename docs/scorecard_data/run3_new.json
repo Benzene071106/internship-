@@ -1,0 +1,551 @@
+{
+ "result": {
+  "faults": 7,
+  "detected": 7,
+  "recall": 1.0,
+  "true_pages": 7,
+  "false_pages": 0,
+  "precision": 1.0,
+  "pages_per_incident": 1.0,
+  "seconds_to_page": [
+   17.5,
+   101.8,
+   101.8,
+   129.6,
+   191.7,
+   215.6,
+   308.8
+  ],
+  "passed": {
+   "recall": true,
+   "precision": true,
+   "pages_per_incident": true
+  },
+  "verdict": "PASS",
+  "valid": true,
+  "scale": 1.0
+ },
+ "events": [
+  {
+   "name": "gateway-restart-40-s",
+   "tier": "none",
+   "start": 1797963283.5585144,
+   "seconds": 300,
+   "end": 1797963583.5591924,
+   "lane": 105,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "one-replica-hangs",
+   "tier": "page",
+   "start": 1797963943.559884,
+   "seconds": 300,
+   "end": 1797964243.560806,
+   "lane": 105,
+   "opened": [
+    {
+     "at": 1797964135.2157087,
+     "alert": "VLLMStalled",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 191.7
+  },
+  {
+   "name": "long-non-streaming-answer",
+   "tier": "none",
+   "start": 1797964603.5611959,
+   "seconds": 300,
+   "end": 1797964903.561929,
+   "lane": 105,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "one-tenant-slow",
+   "tier": "page",
+   "start": 1797965263.5621173,
+   "seconds": 600,
+   "end": 1797965863.563168,
+   "lane": 105,
+   "opened": [
+    {
+     "at": 1797965407.3446841,
+     "alert": "GatewayTTFTBurn",
+     "group": "GPT-4-API log",
+     "severity": "info"
+    },
+    {
+     "at": 1797965572.3577182,
+     "alert": "GatewayTTFTSlow",
+     "group": "GPT-4-API log",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 308.8
+  },
+  {
+   "name": "invalid-requests",
+   "tier": "none",
+   "start": 1797963283.5638108,
+   "seconds": 300,
+   "end": 1797963584.500382,
+   "lane": 106,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "vllm-crash-loop",
+   "tier": "page",
+   "start": 1797963944.5007663,
+   "seconds": 300,
+   "end": 1797964244.5016682,
+   "lane": 106,
+   "opened": [
+    {
+     "at": 1797964031.392784,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1797964046.313505,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 101.8
+  },
+  {
+   "name": "slow-night-trickle",
+   "tier": "none",
+   "start": 1797964604.5022366,
+   "seconds": 600,
+   "end": 1797965204.502473,
+   "lane": 106,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "errors-for-one-tenant",
+   "tier": "page",
+   "start": 1797965564.5030384,
+   "seconds": 300,
+   "end": 1797965864.5037177,
+   "lane": 106,
+   "opened": [
+    {
+     "at": 1797965666.3095956,
+     "alert": "GatewayServerErrors",
+     "group": "GPT-4-API log",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 101.8
+  },
+  {
+   "name": "just-inside-the-target",
+   "tier": "none",
+   "start": 1797963283.5626466,
+   "seconds": 600,
+   "end": 1797963883.5633314,
+   "lane": 107,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "gateway-crash-loop",
+   "tier": "page",
+   "start": 1797964243.563997,
+   "seconds": 300,
+   "end": 1797964543.564546,
+   "lane": 107,
+   "opened": [
+    {
+     "at": 1797964373.142233,
+     "alert": "GatewayDown",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 129.6
+  },
+  {
+   "name": "gpu-exporter-dies",
+   "tier": "ticket",
+   "start": 1797964903.565075,
+   "seconds": 480,
+   "end": 1797965383.5657809,
+   "lane": 107,
+   "opened": [
+    {
+     "at": 1797965212.9252973,
+     "alert": "ScrapeTargetDown",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 309.4
+  },
+  {
+   "name": "tokens-come-slowly",
+   "tier": "ticket",
+   "start": 1797965743.5661864,
+   "seconds": 600,
+   "end": 1797966343.5674307,
+   "lane": 107,
+   "opened": [
+    {
+     "at": 1797966052.931384,
+     "alert": "GatewayITLSlow",
+     "group": "GPT-4-API log",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 309.4
+  },
+  {
+   "name": "one-minute-burst",
+   "tier": "none",
+   "start": 1797963283.410655,
+   "seconds": 300,
+   "end": 1797963583.4116144,
+   "lane": 108,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "hang-without-traffic",
+   "tier": "page",
+   "start": 1797963943.412666,
+   "seconds": 300,
+   "end": 1797964243.4132273,
+   "lane": 108,
+   "opened": [
+    {
+     "at": 1797964159.0053036,
+     "alert": "SyntheticProbeFailing",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 215.6
+  },
+  {
+   "name": "one-replica-restarts-for-90-s",
+   "tier": "none",
+   "start": 1797964603.4141285,
+   "seconds": 300,
+   "end": 1797964903.4145653,
+   "lane": 108,
+   "opened": [
+    {
+     "at": 1797964684.040803,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "uncorrectable-memory-error",
+   "tier": "page",
+   "start": 1797965263.4156282,
+   "seconds": 300,
+   "end": 1797965563.4163487,
+   "lane": 108,
+   "opened": [
+    {
+     "at": 1797965280.9163017,
+     "alert": "GPUHardwareError",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 17.5
+  }
+ ],
+ "outside_events": [],
+ "lanes": [
+  {
+   "seed": 105,
+   "events": [
+    {
+     "name": "gateway-restart-40-s",
+     "tier": "none",
+     "start": 1797963283.5585144,
+     "seconds": 300,
+     "end": 1797963583.5591924
+    },
+    {
+     "name": "one-replica-hangs",
+     "tier": "page",
+     "start": 1797963943.559884,
+     "seconds": 300,
+     "end": 1797964243.560806
+    },
+    {
+     "name": "long-non-streaming-answer",
+     "tier": "none",
+     "start": 1797964603.5611959,
+     "seconds": 300,
+     "end": 1797964903.561929
+    },
+    {
+     "name": "one-tenant-slow",
+     "tier": "page",
+     "start": 1797965263.5621173,
+     "seconds": 600,
+     "end": 1797965863.563168
+    }
+   ],
+   "opened": [
+    {
+     "at": 1797964135.2157087,
+     "alert": "VLLMStalled",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1797965407.3446841,
+     "alert": "GatewayTTFTBurn",
+     "group": "GPT-4-API log",
+     "severity": "info"
+    },
+    {
+     "at": 1797965572.3577182,
+     "alert": "GatewayTTFTSlow",
+     "group": "GPT-4-API log",
+     "severity": "page"
+    }
+   ],
+   "warm_up": {
+    "requests": 582,
+    "ok": 582
+   }
+  },
+  {
+   "seed": 106,
+   "events": [
+    {
+     "name": "invalid-requests",
+     "tier": "none",
+     "start": 1797963283.5638108,
+     "seconds": 300,
+     "end": 1797963584.500382
+    },
+    {
+     "name": "vllm-crash-loop",
+     "tier": "page",
+     "start": 1797963944.5007663,
+     "seconds": 300,
+     "end": 1797964244.5016682
+    },
+    {
+     "name": "slow-night-trickle",
+     "tier": "none",
+     "start": 1797964604.5022366,
+     "seconds": 600,
+     "end": 1797965204.502473
+    },
+    {
+     "name": "errors-for-one-tenant",
+     "tier": "page",
+     "start": 1797965564.5030384,
+     "seconds": 300,
+     "end": 1797965864.5037177
+    }
+   ],
+   "opened": [
+    {
+     "at": 1797964031.392784,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1797964046.313505,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1797965666.3095956,
+     "alert": "GatewayServerErrors",
+     "group": "GPT-4-API log",
+     "severity": "page"
+    }
+   ],
+   "warm_up": {
+    "requests": 634,
+    "ok": 634
+   }
+  },
+  {
+   "seed": 107,
+   "events": [
+    {
+     "name": "just-inside-the-target",
+     "tier": "none",
+     "start": 1797963283.5626466,
+     "seconds": 600,
+     "end": 1797963883.5633314
+    },
+    {
+     "name": "gateway-crash-loop",
+     "tier": "page",
+     "start": 1797964243.563997,
+     "seconds": 300,
+     "end": 1797964543.564546
+    },
+    {
+     "name": "gpu-exporter-dies",
+     "tier": "ticket",
+     "start": 1797964903.565075,
+     "seconds": 480,
+     "end": 1797965383.5657809
+    },
+    {
+     "name": "tokens-come-slowly",
+     "tier": "ticket",
+     "start": 1797965743.5661864,
+     "seconds": 600,
+     "end": 1797966343.5674307
+    }
+   ],
+   "opened": [
+    {
+     "at": 1797964373.142233,
+     "alert": "GatewayDown",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1797965212.9252973,
+     "alert": "ScrapeTargetDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1797966052.931384,
+     "alert": "GatewayITLSlow",
+     "group": "GPT-4-API log",
+     "severity": "ticket"
+    }
+   ],
+   "warm_up": {
+    "requests": 623,
+    "ok": 623
+   }
+  },
+  {
+   "seed": 108,
+   "events": [
+    {
+     "name": "one-minute-burst",
+     "tier": "none",
+     "start": 1797963283.410655,
+     "seconds": 300,
+     "end": 1797963583.4116144
+    },
+    {
+     "name": "hang-without-traffic",
+     "tier": "page",
+     "start": 1797963943.412666,
+     "seconds": 300,
+     "end": 1797964243.4132273
+    },
+    {
+     "name": "one-replica-restarts-for-90-s",
+     "tier": "none",
+     "start": 1797964603.4141285,
+     "seconds": 300,
+     "end": 1797964903.4145653
+    },
+    {
+     "name": "uncorrectable-memory-error",
+     "tier": "page",
+     "start": 1797965263.4156282,
+     "seconds": 300,
+     "end": 1797965563.4163487
+    }
+   ],
+   "opened": [
+    {
+     "at": 1797964159.0053036,
+     "alert": "SyntheticProbeFailing",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1797964684.040803,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1797965280.9163017,
+     "alert": "GPUHardwareError",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "warm_up": {
+    "requests": 608,
+    "ok": 608
+   }
+  }
+ ]
+}

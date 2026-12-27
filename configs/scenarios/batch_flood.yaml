@@ -1,0 +1,7 @@
+# Example for `python -m twinloop compare`. The numbers are invented: replace them with your teams' own.
+teams:
+  AI Tutor: {prompt: 512, output: 128, rate_per_s: 2, ttft_p95_s: 5.0, min_served: 1.0}
+  CSE batch: {prompt: 1024, output: 256, rate_per_s: 12, min_served: 0.3}
+policies:
+  cap 40: {group_limits: {CSE batch: 40}}
+  cap 60: {group_limits: {CSE batch: 60}}
