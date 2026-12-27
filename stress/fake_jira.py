@@ -32,6 +32,11 @@ class FakeJira:
                 raise web.HTTPGatewayTimeout
             return web.json_response({"key": key}, status=201)
 
+        async def show(request):
+            issue = self.issues[request.match_info["key"]]
+            return web.json_response({"fields": {"labels": issue["labels"], "comment": {"total": len(issue["comments"])},
+                                                 "status": {"statusCategory": {"key": "done" if issue["status"] == "Done" else "new"}}}})
+
         async def comment(request):
             self.issues[request.match_info["key"]]["comments"].append((await request.json())["body"])
             return web.json_response({}, status=201)
@@ -48,6 +53,7 @@ class FakeJira:
         app.router.add_get("/rest/api/2/search/jql", search)
         app.router.add_get("/rest/api/2/search", search)
         app.router.add_post("/rest/api/2/issue", create)
+        app.router.add_get("/rest/api/2/issue/{key}", show)
         app.router.add_post("/rest/api/2/issue/{key}/comment", comment)
         app.router.add_route("*", "/rest/api/2/issue/{key}/transitions", transitions)
         return app
