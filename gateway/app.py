@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 from time import perf_counter, time
 from uuid import uuid4
+import hmac
+import os
 
 import aiohttp
 from aiohttp import web
@@ -136,6 +138,9 @@ class Gateway:
             return web.Response(status=503)
 
     async def metrics(self, request):
+        auth_token = os.environ.get("GATEWAY_AUTH_TOKEN","").strip()
+        if auth_token and not hmac.compare_digest(request.headers.get("Authorization",""), f"Bearer {auth_token}"):
+            return web.json_response({"error": {"message": "Unauthorized"}}, status=401)
         return web.Response(body=generate_latest(self.registry),
                             headers={"Content-Type": CONTENT_TYPE_LATEST})
 
@@ -177,7 +182,19 @@ class Gateway:
 
     async def proxy(self, request):
         start = perf_counter()
-        group = request.headers.get("X-Group") or "default"
+        auth_token = os.environ.get("GATEWAY_AUTH_TOKEN","").strip()
+        if auth_token:
+            auth = request.headers.get("Authorization","")
+            if not hmac.compare_digest(auth, f"Bearer {auth_token}"):
+                return web.json_response({"error": {"message": "Unauthorized"}}, status=401)
+        raw_group = request.headers.get("X-Group") or "default"
+        allowed_groups = set(self.config.group_limits.keys()) | {"default"}
+        if allowed_groups and raw_group not in allowed_groups:
+            if os.environ.get("GATEWAY_STRICT_GROUPS") == "1":
+                return web.json_response({"error": {"message": "Unknown X-Group"}}, status=403)
+            group = "other"
+        else:
+            group = raw_group
         probe = "1" if request.headers.get("X-Probe") == "1" else "0"
         trace = request.headers.get(TRACE_HEADER) or str(uuid4())
         headers = {TRACE_HEADER: trace}
@@ -233,6 +250,9 @@ class Gateway:
 
             record["model"] = body.get("model") if isinstance(body.get("model"), str) else None
             requested_max = body.get("max_completion_tokens", body.get("max_tokens"))
+            if requested_max is not None:
+                if isinstance(requested_max, bool) or not isinstance(requested_max, int) or requested_max < 1:
+                    return error(400, "max_tokens / max_completion_tokens must be a positive integer")
             streaming = body.get("stream", False)
             body.update(stream=True, stream_options=dict(options or {}, include_usage=True))
             completion = None if streaming else Completion(request.path.endswith("/chat/completions"))
