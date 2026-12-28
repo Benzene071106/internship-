@@ -12,7 +12,7 @@ from .log import AuditFull, append
 
 
 MAX_DETAIL = 200
-USED_S = 3600  # A key in use is recorded once an hour. Every single request is in the request log.
+USED_S = 3600  # A key in use is recorded once an hour, unless OPS_AUDIT_EVERY=1. Every single request is in the request log.
 
 
 def where(request):
@@ -43,11 +43,12 @@ class AuditTrail:
         self.last_rejection, self.last_use = {}, {}
         self.pending_reloads = deque()
         self.lock = Lock()
-        self.rotation_failed = False
+        self.rotation_failed = self.every = False
 
     def configure(self):
         """Read OPS_AUDIT_LOG and its limits. Without a path, no events are recorded."""
         self.path = os.environ.get("OPS_AUDIT_LOG")
+        self.every = os.environ.get("OPS_AUDIT_EVERY") == "1"  # Every accepted and refused request, at one disk write each.
         limits = []
         for setting, default in (("OPS_AUDIT_MAX_BYTES", 64 * 1024 * 1024), ("OPS_AUDIT_KEEP", 5)):
             try:
@@ -84,7 +85,7 @@ class AuditTrail:
         if not self.path:
             return
         details = {name: str(value)[:MAX_DETAIL] for name, value in details.items() if value}
-        if action == "auth_rejected":
+        if action == "auth_rejected" and not self.every:
             slot = outcome, actor
             now = monotonic()
             previous = self.last_rejection.get(slot)
@@ -104,9 +105,11 @@ class AuditTrail:
                 self.dropped.inc()
 
     async def used(self, actor, key_id, request):
-        """Record who is using which key, once an hour."""
+        """Record who is using which key, once an hour or at every request."""
         slot, now = (actor, key_id), monotonic()
-        if self.path and now - self.last_use.get(slot, now - USED_S) >= USED_S:
+        if self.path and self.every:
+            await self.record(actor, "key_used", "ok", key_id=key_id, **where(request))
+        elif self.path and now - self.last_use.get(slot, now - USED_S) >= USED_S:
             self.last_use = {known: seen for known, seen in self.last_use.items() if now - seen < USED_S}
             self.last_use[slot] = now
             await self.record(actor, "key_used", "ok", key_id=key_id, **where(request))

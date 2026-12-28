@@ -38,3 +38,23 @@ def test_synthetic_range_response(monkeypatch):
         ("nvml_gpu_utilization_percent", '{"host":"fixture"}', 400, "8", 60, "MEASURED")
     ]
     assert alerts.future_outcome([0, 60], {0: 4, 60: 3}, 0, 120, 60, "<", 0) == "unknown"
+
+
+def test_the_read_token_may_come_from_a_file(monkeypatch, tmp_path, capsys):
+    import pytest
+
+    sent = []
+    monkeypatch.setattr(export, "metrics", lambda dashboard: ["up"])
+    monkeypatch.setattr(export, "fetch", lambda base, headers, *rest: sent.append(headers["Authorization"]) or [])
+    monkeypatch.setenv("GC_URL", "https://metrics.invalid")
+    for name in ("GC_READ_TOKEN", "GC_USER"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "token").write_text("from-file\n", encoding="utf-8")
+    monkeypatch.setenv("GC_READ_TOKEN_FILE", str(tmp_path / "token"))
+    monkeypatch.setattr("sys.argv", ["export", "--out", str(tmp_path / "out.csv")])
+    export.main()
+    assert sent == ["Bearer from-file"]
+    monkeypatch.setenv("GC_READ_TOKEN", "also-here")
+    with pytest.raises(SystemExit):
+        export.main()
+    assert "Set only one" in capsys.readouterr().err

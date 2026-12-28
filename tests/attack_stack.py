@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import parse_qsl, urlsplit
 
 import aiohttp
 from aiohttp import web
@@ -36,7 +37,7 @@ from deploy_login_check import HOST, certificate  # noqa: E402
 SITE, TEXT, CHAT = "https://localhost:18443", "/v1/completions", "/v1/chat/completions"
 ISSUER = f"https://{HOST}:18446"
 COMPOSE = ["docker", "compose", "-p", "ops-attack", "-f", str(ROOT / "monitoring/deploy/compose.yml")]
-CEILING, FLOOD_LIMIT, PER_MINUTE, BUDGET = 64, 4, 5, 100
+CEILING, FLOOD_LIMIT, PER_MINUTE, BUDGET, COUNTED = 64, 4, 5, 100, 12
 LEAKS = re.compile(r"Traceback|File \"|/repo/|site-packages|aiohttp|Python/3")
 PAST, FUTURE = "2026-01-01T00:00:00Z", "2099-01-01T00:00:00Z"
 
@@ -106,7 +107,28 @@ def tokens():
         "algorithm none": f"{b64({'alg': 'none', 'typ': 'JWT', 'kid': 'k'})}.{b64(claims)}.",
         "algorithm confusion, HS256 with the public key": f"{confused}.{b64(hmac.new(pem, confused.encode(), 'sha256').digest())}"}
     public = dict(jwt.algorithms.RSAAlgorithm.to_jwk(good.public_key(), as_dict=True), kid="k", alg="RS256")
-    return valid, sign(team="stranger"), attacks, {"keys": [public]}
+    return valid, sign(team="stranger"), attacks, {"keys": [public]}, sign
+
+
+class Provider:
+    """The token endpoint of an identity provider. It gives a code once, and only to who holds the PKCE verifier."""
+
+    def __init__(self, sign):
+        self.sign, self.codes = sign, {}
+
+    def login(self, address, nonce=None):
+        """What a person does at the provider: turn the address the Console sent them to into a code."""
+        query = dict(parse_qsl(urlsplit(address).query))
+        code = token_urlsafe(16)
+        self.codes[code] = query["code_challenge"], nonce or query["nonce"]
+        return query["state"], code
+
+    async def token(self, request):
+        form = await request.post()
+        challenge, nonce = self.codes.pop(form.get("code"), (None, None))
+        if challenge is None or challenge != b64(hashlib.sha256(form["code_verifier"].encode()).digest()):
+            return web.json_response({"error": "invalid_grant"}, status=400)
+        return web.json_response({"id_token": self.sign(aud="ops-console", nonce=nonce, team="root", roles=["ops"])})
 
 
 def prepare(work, keys):
@@ -120,13 +142,16 @@ def prepare(work, keys):
         return {"name": name, "keys": [{"id": f"{kind}-1", "sha256": digest(keys[kind]), **extra} for kind, extra in kinds], **more}
     tenants = [entry("alpha", ("alpha", {}), ("revoked", {"revoked_at": PAST}), ("expired", {"not_after": PAST}),
                      ("early", {"not_before": FUTURE}), ("doomed", {})),
-               *(entry(name, (name, {})) for name in ("beta", "gamma", "flood", "limited")), entry("reader", ("unscoped", {}), scopes=["read"])]
+               *(entry(name, (name, {})) for name in ("beta", "gamma", "flood", "limited")),
+               entry("counted", ("counted", {}), ("counted revoked", {"revoked_at": PAST})), entry("reader", ("unscoped", {}), scopes=["read"])]
     (folders["gateway"] / "tenants.yaml").write_text(yaml.safe_dump({"tenants": tenants}), encoding="utf-8")
     (folders["gateway"] / "policy.yaml").write_text(yaml.safe_dump({
         "daily_token_budget": {"gamma": BUDGET}, "max_output_tokens": {"beta": CEILING}, "requests_per_minute": {"limited": PER_MINUTE}}), encoding="utf-8")
     oidc = {"issuer": ISSUER, "audience": "ops-gateway", "jwks_uri": f"{ISSUER}/keys", "tenant_claim": "team",
             "tenants": {"acme": "alpha", "root": "-"}, "roles_claim": "roles", "roles": {"ops": "admin", "view": "viewer"}}
-    (folders["console"] / "oidc.yaml").write_text(yaml.safe_dump(oidc), encoding="utf-8")
+    login = {"client_id": "ops-console", "authorization_endpoint": f"{ISSUER}/authorize", "token_endpoint": f"{ISSUER}/token",
+             "redirect_uri": f"{SITE}/login/oidc/callback"}
+    (folders["console"] / "oidc.yaml").write_text(yaml.safe_dump({**oidc, "login": login}), encoding="utf-8")
     rows = [f"{role} - {digest(keys['console ' + role])}" for role in ("viewer", "operator", "admin")]
     rows += [f"operator {name} {digest(keys['console ' + name])}" for name in ("alpha", "beta")]
     (folders["console"] / "keys").write_text("\n".join(rows) + "\n", encoding="utf-8")
@@ -139,7 +164,7 @@ def prepare(work, keys):
     return folders, {**os.environ, "OPS_DEPLOY_TLS_DIR": str(folders["tls"]), "OPS_DEPLOY_TENANTS_DIR": str(folders["gateway"]),
                      "OPS_DEPLOY_CONSOLE_KEYS_DIR": str(folders["console"]), "OPS_DEPLOY_GATEWAY_CONFIG": "/run/gateway-keys/gateway.yaml",
                      "OPS_DEPLOY_GATEWAY_CA": "/run/gateway-keys/ca.crt", "OPS_DEPLOY_CONSOLE_CA": "/run/console-keys/ca.crt",
-                     "OPS_CONSOLE_OIDC_FILE": "/run/console-keys/oidc.yaml"}
+                     "OPS_CONSOLE_OIDC_FILE": "/run/console-keys/oidc.yaml", "OPS_AUDIT_EVERY": "1"}
 
 
 class Record:
@@ -159,7 +184,7 @@ class Record:
 
 
 async def attack(record, vllm, client, folders, run):
-    keys, note = record.keys, record.note
+    keys, note, provider = record.keys, record.note, run["provider"]
 
     def bearer(name):
         return {"Authorization": f"Bearer {keys[name]}"}
@@ -256,6 +281,45 @@ async def attack(record, vllm, client, folders, run):
         await blocked("1.2", f"{name}, at the Gateway", TEXT, bearer(name))
         await blocked("1.2", f"{name}, at the Console", "/api/state", bearer(name), method="GET", raw=b"")
     await blocked("1.2", "a tenant that is not configured", TEXT, bearer("stranger token"), expected=(403,))
+
+    # 1.2: the browser sign-in at the Console
+    async def start():
+        _, _, headers = await send("GET", "/login/oidc")
+        return headers["Location"], {"Cookie": headers["Set-Cookie"].split(";")[0]}
+
+    async def back(state, code, cookie):
+        status, text, headers = await send("GET", f"/login/oidc/callback?state={state}&code={code}", cookie)
+        return status, text, next((value for value in headers.getall("Set-Cookie", []) if value.startswith("__Host-console_session=")), "")
+
+    address, cookie = await start()
+    state, code = provider.login(address)
+    status, text, session = await back(state, code, cookie)
+    keys["sso session cookie"] = session.split(";")[0].partition("=")[2] or "none"
+    note("1.2", "an honest browser sign-in opens a session", status == 200 and all(word in session for word in ("Secure", "HttpOnly", "SameSite=Strict")),
+         "code flow with PKCE", f"{status} {session}", control=True)
+    await works("1.2", "that session opens the Console", "", "/api/state", headers={"Cookie": session.split(";")[0]}, method="GET")
+
+    async def refused(name, state, code, cookie):
+        status, text, session = await back(state, code, cookie)
+        note("1.2", f"browser sign-in: {name}", status in (400, 401, 403) and not session, "GET /login/oidc/callback", f"{status} {text} {session}")
+    await refused("the same answer used twice", state, code, cookie)
+    address, cookie = await start()
+    state, code = provider.login(address)
+    await refused("a link prepared by someone else, without the cookie", state, code, {})
+    other_address, other_cookie = await start()
+    other_state, other_code = provider.login(other_address)
+    await refused("the cookie of another sign-in", state, code, other_cookie)
+    await refused("another person's code", state, other_code, cookie)
+    await refused("a changed state", state[:-1] + ("A" if state[-1] != "A" else "B"), code, cookie)
+    address, cookie = await start()
+    await refused("a token with a wrong nonce", *provider.login(address, nonce="guess"), cookie)
+    address, cookie = await start()
+    await refused("a guessed code", provider.login(address)[0], "guess", cookie)
+
+    # 1.12: every accepted and every refused request leaves a line. inspect() counts them.
+    counted = [(await send("POST", TEXT, bearer(name), json={"model": "m", "prompt": "x", "max_tokens": 1}))[0]
+               for name in ["counted"] * COUNTED + ["counted revoked"] * COUNTED]
+    note("1.12", "the requests to be counted were answered as planned", counted == [200] * COUNTED + [401] * COUNTED, f"{COUNTED} good, {COUNTED} revoked", str(counted), control=True)
 
     # 1.3, 1.6, 1.7: the Console
     routes = ["/", "/api/state", "/api/twin/curves", "/api/twin/whatif", "/api/twin/blame", "/api/studio", "/static/app.js"]
@@ -367,7 +431,7 @@ async def attack(record, vllm, client, folders, run):
 
     # 1.17: things that should not be reachable
     for path in ("/metrics", "/health", "/healthz", "/debug", "/debug/pprof", "/docs", "/openapi.json", "/admin", "/.env", "/.git/config", "/configs/gateway.yaml",
-                 "/gateway.yaml", "/v1/tenants", "/reset_prefix_cache", "/load", "/nginx_status", "/login/oidc"):
+                 "/gateway.yaml", "/v1/tenants", "/reset_prefix_cache", "/load", "/nginx_status"):
         await blocked("1.17", f"open door {path}", path, owner, method="GET", raw=b"", expected=(404, 401))
 
 
@@ -405,13 +469,18 @@ def inspect(record, env, work):
         words = ("missing", "revoked", "expired", "scope", "group_mismatch") if service == "gateway" else ("missing", "invalid", "role", "tenant", "csrf")
         note("1.12", f"{service}'s audit log names each kind of refusal", all(f'"{word}"' in text for word in words), str(words),
              str({word: text.count(f'"{word}"') for word in words}))
+        if service == "gateway":
+            rows = [json.loads(line) for line in lines]
+            found = [sum(row["action"] == action and row.get("key_id") == f"counted/{key}-1" for row in rows)
+                     for action, key in (("key_used", "counted"), ("auth_rejected", "counted revoked"))]
+            note("1.12", "every accepted and every refused request is in the audit log", found == [COUNTED, COUNTED], f"{COUNTED} of each within a second", str(found))
     (left / "changed.jsonl").unlink()
     logs = run(*COMPOSE, "logs", "--no-color")
     places = {"container output": logs.stdout + logs.stderr, "answers": "\n".join(text for _, text in record.answers),
               **{str(path.relative_to(left)): path.read_text(encoding="utf-8", errors="replace") for path in left.rglob("*") if path.is_file()}}
     # The answer to a sign-in hands out the session and its CSRF token on purpose.
     found = [f"{name} in {place}" for place, text in places.items() for name, key in record.keys.items()
-             if (key in text or digest(key) in text) and not (place == "answers" and name in ("session cookie", "csrf token"))]
+             if (key in text or digest(key) in text) and not (place == "answers" and name in ("session cookie", "sso session cookie", "csrf token"))]
     note("1.11", "no key, token or digest in any log or answer", not found, f"{len(record.keys)} secrets in {len(places)} places: {', '.join(sorted(places))}", str(found or "none"))
     hits = sorted({match for _, answer in record.answers for match in LEAKS.findall(answer)})
     note("1.17", "no stack trace, path or version in any answer", not hits, f"{len(record.answers)} answers", str(hits or "none"))
@@ -422,19 +491,19 @@ def inspect(record, env, work):
 
 
 async def main(args, work):
-    names = ("alpha", "beta", "gamma", "flood", "limited", "revoked", "expired", "early", "doomed", "fresh", "unscoped", "unknown",
+    names = ("alpha", "beta", "gamma", "flood", "limited", "revoked", "expired", "early", "doomed", "fresh", "counted", "counted revoked", "unscoped", "unknown",
              *(f"console {name}" for name in ("viewer", "operator", "admin", "alpha", "beta")))
     keys = {name: token_urlsafe(32) for name in names}
     folders, env = prepare(work, keys)
-    keys["token"], keys["stranger token"], forged, public = tokens()
+    keys["token"], keys["stranger token"], forged, public, sign = tokens()
     keys.update({f"token {name}": value for name, value in forged.items()})
-    record, vllm = Record(keys), Vllm()
+    record, vllm, provider = Record(keys), Vllm(), Provider(sign)
     idp_tls = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     idp_tls.load_cert_chain(work / "idp.crt", work / "idp.key")
     tls = ssl.create_default_context(cafile=work / "proxy.crt")
     servers = []
     for port, context, routes in ((8000, None, [web.post(TEXT, vllm.complete), web.post(CHAT, vllm.complete)]), (9090, None, [web.get("/api/v1/{kind}", prometheus)]),
-                                  (18446, idp_tls, [web.get("/keys", lambda _: asyncio.sleep(0, web.json_response(public)))])):
+                                  (18446, idp_tls, [web.get("/keys", lambda _: asyncio.sleep(0, web.json_response(public))), web.post("/token", provider.token)])):
         app = web.Application()
         app.add_routes(routes)
         servers.append(web.AppRunner(app, access_log=None))
@@ -457,7 +526,7 @@ async def main(args, work):
                 await asyncio.sleep(1)
             else:
                 raise RuntimeError("the deployment did not start")
-            await attack(record, vllm, client, folders, {"tls": tls})
+            await attack(record, vllm, client, folders, {"tls": tls, "provider": provider})
         await asyncio.to_thread(inspect, record, env, work)
     except Exception as error:  # A broken run is reported too.
         problem = f"{type(error).__name__}: {error}"

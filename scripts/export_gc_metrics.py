@@ -6,12 +6,16 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 from time import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from audit.secrets import read_secret  # noqa: E402
+
 FIELDS = ("metric", "labels", "timestamp", "value", "step_s", "label")
 
 
@@ -54,10 +58,13 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.hours <= 26 or args.step <= 0:
         parser.error("hours must be within 1–26 and step must be positive")
-    base, token = os.getenv("GC_URL", ""), os.getenv("GC_READ_TOKEN", "")
+    try:
+        base, token = os.getenv("GC_URL", ""), read_secret("GC_READ_TOKEN")
+    except ValueError as error:
+        parser.error(str(error))
     url = urlsplit(base)
     if url.scheme != "https" or not url.netloc or url.username or url.query or url.fragment or not token:
-        parser.error("set GC_URL to the HTTPS Prometheus base URL and GC_READ_TOKEN in the environment")
+        parser.error("set GC_URL to the HTTPS Prometheus base URL and GC_READ_TOKEN or GC_READ_TOKEN_FILE")
     user = os.getenv("GC_USER")
     auth = "Basic " + base64.b64encode(f"{user}:{token}".encode()).decode() if user else f"Bearer {token}"
     end = int(time()) // args.step * args.step

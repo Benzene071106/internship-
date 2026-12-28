@@ -25,7 +25,7 @@ These have to be readable in plain text, so guard the files.
 | `OPS_CONSOLE_OIDC_CLIENT_SECRET` | Console | Pose as the Console to the identity provider | Replace at the provider, then restart the Console. `OPS_CONSOLE_OIDC_FILE` itself holds no secret. |
 | `OPS_NOTIFY_WEBHOOK_URL`, `OPS_PHONE_URL`, `OPS_SMTP_USER`, `OPS_SMTP_PASSWORD` (names are set in the notifier YAML) | Notifier | Send false alerts, or read them on an ntfy topic | Replace at the provider, restart the notifier, send a test alert |
 | `OPS_HC_URL` | `monitoring/stack.sh`, the GPU job queue | Keep the heartbeat alive while monitoring is dead | New check at the heartbeat provider, then restart the stack |
-| `GC_READ_TOKEN` | `scripts/export_gc_metrics.py` | Read all metrics in Grafana Cloud | Revoke in Grafana Cloud. It has no `_FILE` form. |
+| `GC_READ_TOKEN` | `scripts/export_gc_metrics.py` | Read all metrics in Grafana Cloud | Revoke in Grafana Cloud |
 | Metrics write token | Prometheus on the DGX (`password_file`) | Write false metrics | Revoke in Grafana Cloud, replace the file |
 | TLS private key | nginx, from `OPS_DEPLOY_TLS_DIR` | Pose as the server | New certificate, then restart the proxy. The development certificate lasts 7 days. |
 
