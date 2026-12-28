@@ -4,6 +4,8 @@ Record these checks before executing the Kubernetes failover drill. The drill ru
 
 ## Standby loss under load
 
+Pass mark: kill the STANDBY under load; Gateway admissions and database writes continue with no request failing because of it.
+
 1. The original primary and standby run on different nodes. The primary reports one streaming asynchronous sender named `ops_standby`, and the standby is in recovery. The primary's `synchronous_standby_names` is empty.
 2. Start capped traffic and observe fresh Gateway token usage. SIGKILL the standby under load, then scale it to zero to keep it down. With the standby pod gone and no sender named `ops_standby`, issue a capped request for a separate tenant. Require HTTP 200 with a complete response and fresh shared quota usage on the original primary. Both Gateway pods must report a healthy shared store and keep their UIDs. Within a 30-second SQL statement timeout, an explicit locally durable write must also commit while the standby is absent.
 3. The continuous clients receive at least 50 complete responses with only complete HTTP 200 responses and expected HTTP 429 refusals. Restart the standby and confirm streaming resumes. Fail if any mark is missed.
