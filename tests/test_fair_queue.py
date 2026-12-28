@@ -3,13 +3,17 @@ from dataclasses import replace
 import json
 
 import aiohttp
+from prometheus_client import Gauge
 from aiohttp import web
 import pytest
 
 from gateway.app import create_app, load_config
-from gateway.fair_queue import FairQueue, Turnstile, parse_fair_queue, prompt_tokens
-from scripts.fair_queue_sim import BURSTS, QUIET, dispatch
+from gateway.fair_queue import FairQueue, SlotQueue, Turnstile, parse_fair_queue, prompt_tokens
+from enginesim import quantile
+from scripts.fair_queue_sim import BURSTS, QUIET, SERVER, dispatch
 from tests.test_gateway import CONFIG, serve, stream_bytes
+from twinloop import policy_sim
+from twinloop.f3_incident import CONSTANTS
 
 
 def order(queue, prompt=10):
@@ -57,7 +61,7 @@ def test_large_request_runs_alone_and_an_idle_queue_forgets():
     assert (queue.pending, queue.last, queue.lines) == (0, {}, {})
 
 
-@pytest.mark.parametrize("bad", [[], {}, {"max_pending_tokens": 0}, {"max_pending_tokens": True}, {"max_pending_tokens": 5, "x": 1},
+@pytest.mark.parametrize("bad", [[], {}, {"max_pending_tokens": 0}, {"max_pending_tokens": True}, {"max_pending_tokens": 5, "x": 1}, {"max_pending_tokens": 5, "slots": 7}, {"max_pending_tokens": 5, "slots": True},
                                  {"max_pending_tokens": 5, "weights": {"a": 0}}, {"max_pending_tokens": 5, "weights": {"a": float("nan")}}])
 def test_bad_settings_are_refused(bad):
     with pytest.raises(ValueError):
@@ -68,6 +72,95 @@ def test_off_by_default_and_prompt_sizes():
     assert load_config(CONFIG).fair_queue is None
     assert prompt_tokens({"prompt": [1, 2, 3]}) == 3 and prompt_tokens({"prompt": [[1, 2], [3]]}) == 3
     assert prompt_tokens({"prompt": "x" * 400}) == 100 and prompt_tokens({}) == 1
+
+
+def test_with_slots_one_team_never_fills_the_server():
+    queue = SlotQueue(10_000, {}, 80)
+    for i in range(200):
+        queue.add("burst", 1, 600, ("burst", i))
+    assert len(queue.ready()) == 70  # The next one would need 71 <= 7 * (80 - 71).
+    for _ in range(70):
+        queue.done(1)  # First tokens: the old queue would now send 130 more.
+    assert queue.ready() == []
+    queue.add("quiet", 1, 1, "quiet")
+    assert queue.ready() == ["quiet"], "passes the waiting burst"
+    queue.finish("quiet")
+    for _ in range(3):
+        queue.finish("burst")
+    assert [item[0] for item in queue.ready()] == ["burst"] * 3
+
+
+def test_slots_count_parallel_completions_and_a_large_request_still_runs():
+    queue = SlotQueue(10_000, {}, 80)
+    queue.add("a", 1, 1, "sixty", 60)
+    queue.add("a", 1, 1, "more", 20)
+    queue.add("b", 1, 1, "larger than the server", 200)
+    assert queue.ready() == ["sixty", "larger than the server"]
+    queue.finish("b", 200)
+    queue.finish("a", 60)
+    assert queue.ready() == ["more"]
+    queue.done(3)
+    queue.finish("a", 20)
+    assert queue.ready() == [] and not queue.running and not queue.size and not queue.last
+
+
+def test_a_slot_is_free_only_when_the_answer_ends():
+    async def run():
+        gate = Turnstile(1000, {}, lambda team: Gauge("x", "x", registry=None), 8)
+        first = [await gate.enter("a", 1, 1, 1) for _ in range(7)]
+        waiting = asyncio.create_task(gate.enter("a", 1, 1, 5))
+        for leave in first:
+            leave()
+        await asyncio.sleep(0)
+        assert not waiting.done()
+        first[0](ended=True)
+        first[0](ended=True)
+        assert (await waiting) and gate.queue.running == {"a": 7}
+        with pytest.raises(TimeoutError):
+            await gate.enter("a", 1, 1, 0.01)
+        assert gate.queue.running == {"a": 7} and len(gate.queue.size) == 0
+    asyncio.run(run())
+
+
+def test_the_gateway_frees_a_slot_when_an_answer_ends_not_at_its_first_token(tmp_path):
+    async def run():
+        begun, end = asyncio.Queue(), asyncio.Event()
+
+        async def complete(request):
+            body = await request.json()
+            response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+            await response.prepare(request)
+            await response.write(b'data: {"choices":[{"index":0,"text":"a","finish_reason":null}]}\n\n')
+            begun.put_nowait(body["model"])
+            await end.wait()
+            await response.write(b"data: [DONE]\n\n")
+            return response
+        app = web.Application()
+        app.router.add_post("/v1/completions", complete)
+        async with serve(app) as upstream:
+            config = replace(load_config(CONFIG), upstream_url=upstream, log_path=tmp_path / "log", fair_queue=(10_000, {}, 16))
+            async with serve(create_app(config)) as url, aiohttp.ClientSession() as client:
+                async def send(team):
+                    body = {"model": team, "prompt": "x", "max_tokens": 5}
+                    async with client.post(url + "/v1/completions", json=body, headers={"X-Group": team}) as reply:
+                        return reply.status
+                burst = [asyncio.create_task(send("burst")) for _ in range(20)]
+                for _ in range(14):
+                    assert await asyncio.wait_for(begun.get(), 3) == "burst"
+                quiet = asyncio.create_task(send("quiet"))
+                assert await asyncio.wait_for(begun.get(), 3) == "quiet" and begun.empty()
+                end.set()
+                assert await asyncio.gather(quiet, *burst) == [200] * 21
+    asyncio.run(run())
+
+
+def test_the_simulation_with_slots_protects_against_long_answers():
+    rows = [(*row[:3], row[3]) for row in QUIET + BURSTS["long answers"]]
+    slow = replace(SERVER, **{name: getattr(SERVER, name) * 1.1 for name in CONSTANTS})
+
+    def quiet(queue):
+        return quantile([r.first_token - row[0] for row, r in policy_sim.dispatch(rows, policy_sim.Policy("x", {}, queue), slow) if row[3] == "quiet"], 0.95)
+    assert quiet((16384, {})) > 20 and quiet((16384, {}, 512)) < 3
 
 
 def test_timeout_and_cancel_leave_nothing_behind():

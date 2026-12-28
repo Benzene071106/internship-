@@ -68,7 +68,7 @@ class Config:
     max_output_tokens: dict[str, int] = field(default_factory=dict)  # Longest answer a tenant may ask for.
     default_max_tokens: int | None = None  # For tenants with a token limit or a fair queue, when a request sets no cap itself.
     isolate_prefix_cache: bool = True  # With auth: required, one cache salt for each tenant.
-    fair_queue: tuple | None = None  # (max_pending_tokens, weights)
+    fair_queue: tuple | None = None  # (max_pending_tokens, weights[, slots])
     late_warning: LateWarning | None = None
     debug_log: DebugLog | None = None  # The shape of some tenants' requests, for at most a day.
     request_fields: tuple = (frozenset(), None)  # (fields allowed beyond request_fields.FIELDS, vocabulary size)
@@ -261,7 +261,7 @@ class Gateway:
             self.known_groups |= set(config.fair_queue[1])
             waiting = Gauge("gateway_fair_queue_waiting", "Requests held in the Gateway by fair queueing", ("group",),
                             registry=self.registry)
-            self.turnstile = Turnstile(*config.fair_queue, lambda group: waiting.labels(self.metric_group(group)))
+            self.turnstile = Turnstile(*config.fair_queue[:2], lambda group: waiting.labels(self.metric_group(group)), *config.fair_queue[2:])
         self.unread = None
         if config.late_warning:
             self.unread = Unread(config.late_warning.seconds_per_token)
@@ -560,7 +560,7 @@ class Gateway:
             if self.turnstile:
                 queued = perf_counter()
                 try:
-                    leave = await self.turnstile.enter(group, prompt, cap, self.config.timeout_s)
+                    leave = await self.turnstile.enter(group, prompt, cap, self.config.timeout_s, parallel)
                 finally:
                     record["queued_s"] = perf_counter() - queued
             if self.unread:
@@ -647,7 +647,7 @@ class Gateway:
             return error(502, "Upstream request failed")
         finally:
             if leave:
-                leave()
+                leave(ended=True) if self.turnstile else leave()
             if record["e2e_s"] is None:
                 record["e2e_s"] = perf_counter() - start
             if usage_so_far:

@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from b200.loadtest import poisson_schedule
 from enginesim import Engine, Request, Result, quantile, simulate
-from gateway.fair_queue import FairQueue, parse_fair_queue
+from gateway.fair_queue import make_queue, parse_fair_queue
 from gateway.rates import Rates
 from twinloop.f2_v4 import DURATION, MAX_RATE, NEARBY, SEEDS, UPPER_Q, Range, judge, load_config, supported
 
@@ -56,7 +56,7 @@ class Team(BaseModel):
 class Policy:
     name: str = "today"
     group_limits: dict[str, int] = field(default_factory=dict)
-    fair_queue: tuple[int, dict[str, float]] | None = None
+    fair_queue: tuple | None = None  # (max_pending_tokens, weights[, slots])
 
     def __post_init__(self):
         if any(type(limit) is not int or limit < 0 for limit in self.group_limits.values()):
@@ -77,7 +77,7 @@ class Policy:
     def settings(self) -> dict:
         queue = self.fair_queue
         return {"group_limits": dict(self.group_limits),
-                "fair_queue": None if queue is None else {"max_pending_tokens": queue[0], "weights": dict(queue[1])}}
+                "fair_queue": None if queue is None else {"max_pending_tokens": queue[0], "weights": dict(queue[1]), **({"slots": queue[2]} if queue[2:] else {})}}
 
 
 def meters(teams: dict[str, Team]) -> Rates:
@@ -124,10 +124,11 @@ def dispatch(rows: Iterable[Row], policy: Policy, engine: Engine, teams: dict[st
     if policy.fair_queue is None:
         return limited(rows, policy.group_limits, engine, teams)
     sent = {i: row[0] for i, row in enumerate(rows)}
+    slots = bool(policy.fair_queue[2:])
     for _ in range(MAX_REPLAYS):
         order = sorted(sent, key=lambda i: (sent[i], i))
         results = dict(zip(order, simulate([Request(sent[i], *rows[i][1:]) for i in order], engine)))
-        queue, new, running = FairQueue(*policy.fair_queue), {}, dict.fromkeys(policy.group_limits, 0)
+        queue, new, running = make_queue(*policy.fair_queue), {}, dict.fromkeys(policy.group_limits, 0)
         rates, tries = meters(teams), dict.fromkeys(range(len(rows)), 0)
         events = [(row[0], 2, i) for i, row in enumerate(rows)]  # at one moment: 0 finished, 1 first token, 2 arrives
         heapq.heapify(events)
@@ -135,9 +136,12 @@ def dispatch(rows: Iterable[Row], policy: Policy, engine: Engine, teams: dict[st
             now, kind, i = heapq.heappop(events)
             _, prompt, output, team = rows[i]
             if kind == 0:
-                running[team] -= 1
-                continue
-            if kind == 1:
+                if team in running:
+                    running[team] -= 1
+                if not slots:
+                    continue
+                queue.finish(team)
+            elif kind == 1:
                 queue.done(prompt)
             else:
                 full = team in running and running[team] >= policy.group_limits[team]
@@ -154,7 +158,7 @@ def dispatch(rows: Iterable[Row], policy: Policy, engine: Engine, teams: dict[st
                 new[j] = now
                 first, last = (results[j].first_token, results[j].finish) if j in results else (now, now)
                 heapq.heappush(events, (max(now, first), 1, j))
-                if rows[j][3] in running:
+                if slots or rows[j][3] in running:
                     heapq.heappush(events, (max(now, last), 0, j))
         if new == sent:
             return [(row, results.get(i)) for i, row in enumerate(rows)]

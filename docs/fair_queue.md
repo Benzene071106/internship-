@@ -24,8 +24,31 @@ A quiet team sends 20 short chats per second for 2 s while another team bursts. 
 
 **No limit is best for every burst.** 16384 is the only one tried that protects the quiet team in all three, but it doubles the bursting team's time with long prompts, because the server's steps are then no longer full. 24576 avoids that and fails to help against long answers, which fill the server's request slots before the queue forms.
 
+## Keep request slots free (`slots`)
+
+The queue above holds prompts back, not running answers. One team's long answers can still fill every request slot of the server, and then a chat waits until one of them ends. With `slots` the Gateway also counts running answers:
+
+```yaml
+fair_queue:
+  max_pending_tokens: 24576
+  slots: 512                  # vLLM's --max-num-seqs
+```
+
+A team may hold at most 7 times the slots that are still free: 448 of 512 if it is alone, 238 each if two teams want everything. So some always stay free for a team that comes later. A team with nothing at the server may always send one request. Without `slots` the queue works as before.
+
+The simulation is `python scripts/fair_slots_sim.py`: the bursts and marks of the [GPU test](fair_queue_gpu.md) on 40 simulated servers whose constants differ from ours by up to 15%, and 40 with up to 30%. The numbers are servers on which both marks hold.
+
+| Burst | 16384 | 24576 | 16384 and slots | 24576 and slots |
+|---|---:|---:|---:|---:|
+| many chats | 40, 40 | 40, 40 | 40, 40 | 40, 40 |
+| long prompts | 38, 31 | 40, 40 | 38, 30 | 40, 40 |
+| long answers | 15, 11 | 6, 0 | 40, 40 | 40, 40 |
+
+SIMULATED, not run on a GPU. The test's own bursts were used to choose this version, so its result there is no blind proof.
+
 ## Limits
 
+- `slots` protects request slots, not KV memory. Long prompts and answers of one team can still fill that.
 - Not tested on a GPU. Measure it before turning it on: [plan and pass marks](fair_queue_gpu.md).
 - Prompt size is estimated at four characters per token, so other scripts such as Hindi are undercounted. The simulation uses exact sizes.
 - A team is the authenticated tenant. With `auth: "off"`, anyone can invent team names and get more turns.

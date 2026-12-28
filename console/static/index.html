@@ -491,10 +491,10 @@ function studioScenario() {
     teams[name] = {prompt: number("prompt"), output: number("output"), rate_per_s: number("rate_per_s"), ttft_p95_s: number("ttft_p95_s"), min_served: (number("min_served") ?? 0) / 100};
     if (number("limit") != null) limits[name] = number("limit");
   }
-  const queue = $("squeue").value, weights = STUDIO?.today?.fair_queue?.weights || {};
+  const queue = $("squeue").value, {weights = {}, slots} = STUDIO?.today?.fair_queue || {};
   const others = Object.fromEntries(Object.entries(STUDIO?.today?.group_limits || {}).filter(([team]) => !Object.hasOwn(teams, team)));
   return {teams, policies: {[$("sname").value.trim() || "new policy"]: {group_limits: {...others, ...limits},
-    fair_queue: queue === "" ? null : {max_pending_tokens: Number(queue), weights}}}};
+    fair_queue: queue === "" ? null : {max_pending_tokens: Number(queue), weights, ...(slots && {slots})}}}};
 }
 
 function studioResult(found) {
