@@ -1,5 +1,4 @@
-# The shared counts of the Gateways, the incidents, and the Consoles' sign-ins and history. One copy: when it is away, each Gateway enforces its share of the limits
-# and goes on, and the active notifier goes on from memory.
+# The original primary for shared limits, incidents and Console state.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:

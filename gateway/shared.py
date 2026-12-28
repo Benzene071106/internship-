@@ -64,11 +64,10 @@ class SharedLimits:
         self.task = asyncio.create_task(self.work())
 
     async def connect(self):
-        async def quick(connection):
-            # A crash of the database may then lose the last second of counts. Waiting for the disk would slow every request.
-            await connection.execute("SET synchronous_commit = off")
+        # An acknowledged limit write must survive promotion of the synchronous standby.
         pool = await self.asyncpg.create_pool(self.url, min_size=1, max_size=8, timeout=ADMIT_SECONDS * 4,
-                                              command_timeout=BEAT_SECONDS, init=quick)
+                                              command_timeout=BEAT_SECONDS,
+                                              server_settings={"synchronous_commit": "on"})
         try:
             async with pool.acquire() as connection, connection.transaction():
                 await connection.execute("SELECT pg_advisory_xact_lock(7301)")  # Two Gateways may start at once.
@@ -103,12 +102,12 @@ class SharedLimits:
             try:
                 await self.beat()
                 await self.flush()
-                async with asyncio.timeout(BEAT_SECONDS):
-                    while True:
-                        await self.wake.wait()
-                        await self.flush()
-            except TimeoutError:
-                pass  # Time for the next beat. A store that hangs fails that one.
+                while True:
+                    try:
+                        await asyncio.wait_for(self.wake.wait(), BEAT_SECONDS)
+                    except TimeoutError:
+                        break  # Time for the next beat.
+                    await self.flush()
             except self.errors as error:
                 self.lost(error)
                 if self.pool:  # Connect again from the start: the next answer may come from a restored database.

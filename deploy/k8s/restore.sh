@@ -9,6 +9,13 @@ options="$*"
 run_in() { kubectl $options --namespace ops-preflight exec "$@"; }
 data=/var/lib/postgresql/data
 
+# A restored copy and a streaming copy may have different timelines.
+if [ "$(k $options get service postgres -o 'jsonpath={.spec.selector.app}')" != postgres ] ||
+   [ "$(k $options get statefulset postgres-standby -o 'jsonpath={.spec.replicas}')" != 0 ]; then
+  echo "restore: follow the standby disaster recovery procedure first" >&2
+  exit 1
+fi
+
 run="$(run_in deployment/backup -- sh -c 'ls -d /backup/run-*Z/complete | sort | tail -n 1')"
 run="$(basename "$(dirname "$run")")"
 echo "restoring $run"

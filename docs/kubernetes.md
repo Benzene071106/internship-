@@ -44,19 +44,20 @@ For a real cluster:
 4. Put an HTTPS ingress in front. The Console's session cookie needs HTTPS. Label its namespace, or nothing can reach the services: `kubectl label namespace <name> ops-preflight/clients=true`.
 5. Give the notifiers a channel. The base only writes messages to a file, so **nobody is paged** until you do. In your overlay, replace `notifier.yaml` in the ConfigMap `notifier-config`, pass the channel's secret as an environment variable, and add a network policy that lets `app: notifier` reach that service.
 6. Match [`prometheus.config.yaml`](../deploy/k8s/base/prometheus.config.yaml) to your vLLM pods. For alert rules of your own, add a file `NAME.rules.yml` to the ConfigMap `prometheus-config` in your overlay. The alerts on GPUs and hosts need exporters that are not part of these files.
-7. Later, update with [`update.py`](high_availability.md#updates-that-undo-themselves). Signing in with OIDC or sending traces needs a network policy of your own for that address.
+7. Commission the synchronous PostgreSQL standby and review the failover runbook. [PostgreSQL hot standby](high_availability.md#postgresql-hot-standby)
+8. Later, update with [`update.py`](high_availability.md#updates-that-undo-themselves). Signing in with OIDC or sending traces needs a network policy of your own for that address.
 
 The pods run as UID 10001 with read-only root filesystems, no capabilities and no service-account token, in a namespace that enforces the `restricted` pod security level. All network traffic is closed unless a policy in [`network.yaml`](../deploy/k8s/base/network.yaml) opens it: only the Gateway and Prometheus reach vLLM, and the Gateway cannot call out to anything but vLLM. This has no effect on a cluster whose network plugin ignores NetworkPolicy.
 
 ### What the CI test checks
 
-[`k8s.yml`](../.github/workflows/k8s.yml) runs `smoke.py` on a fresh kind cluster: authentication, an even split over two replicas, the allowed and blocked network paths, read-only roots, no failed requests after a replica is removed, traffic returning when it comes back, and the request log surviving a Gateway pod replacement. Then, with clients sending all the time: one limit over two Gateways, an update of both, the loss of the database, a restore from the backup, and a node that is switched off. One of the two notifiers is killed as well, and the other must know the open incident. A browser session must outlive its Console. A request raises an alert that must arrive as one message through both monitoring pairs, and again with one of each left. An update that cannot start must undo itself. The replicas are mocks, so it says nothing about GPU scheduling, real vLLM behaviour or performance.
+[`k8s.yml`](../.github/workflows/k8s.yml) runs `smoke.py` on a fresh kind cluster: authentication, an even split over two replicas, the allowed and blocked network paths, read-only roots, no failed requests after a replica is removed, traffic returning when it comes back, and the request log surviving a Gateway pod replacement. Then, with clients sending all the time: one limit over two Gateways, an update of both, the loss of the database, a restore from the backup, fenced promotion of a synchronous standby, and a node that is switched off. One of the two notifiers is killed as well, and the other must know the open incident. A browser session must outlive its Console. A request raises an alert that must arrive as one message through both monitoring pairs, and again with one of each left. An update that cannot start must undo itself. The replicas are mocks, so it says nothing about GPU scheduling, real vLLM behaviour or performance.
 
 ## What still assumes one
 
 | Part | Limit today | Needed to go further |
 |---|---|---|
-| PostgreSQL | One copy on one node. While it is away, the Gateways [enforce shares](high_availability.md). | A standby copy that takes over by itself |
+| PostgreSQL | A primary and a synchronous standby on separate nodes when commissioned. Gateways enforce local shares during the switch. | Operator fencing and promotion |
 | Routing | Counts requests, not tokens or KV-cache use | A load signal from vLLM's own metrics |
 | Models | One model per Gateway. Requests are not routed by `model`. | A replica set per model |
 | Twin (F1, F2) | Fitted on one model, one vLLM configuration and one B200. A second replica doubles nothing in its predictions. | A sweep per deployment, and predictions per replica |

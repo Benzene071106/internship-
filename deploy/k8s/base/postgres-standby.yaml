@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-standby
+spec:
+  # Commission explicitly after the primary and its backup are healthy.
+  replicas: 0
+  serviceName: postgres
+  selector: {matchLabels: {app: postgres-standby}}
+  template:
+    metadata:
+      labels: {app: postgres-standby}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector: {matchLabels: {app: postgres}}
+      containers:
+        - name: postgres-standby
+          image: ops-postgres
+          command: [/scripts/standby.sh]
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports: [{name: postgres, containerPort: 5432}]
+          readinessProbe:
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, postgres]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: passwords, mountPath: /run/database, readOnly: true}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: run, mountPath: /var/run/postgresql}
+            - {name: run, mountPath: /tmp}
+      volumes:
+        - name: passwords
+          secret: {secretName: database, items: [{key: backup, path: backup}]}
+        - name: scripts
+          configMap: {name: postgres-scripts, defaultMode: 0555}
+        - name: run
+          emptyDir: {sizeLimit: 64Mi}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 5Gi}}

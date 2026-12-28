@@ -100,9 +100,26 @@ def node_of(pod):
     return kubectl("get", "pod", pod, "-o", "jsonpath={.spec.nodeName}", capture_output=True, text=True).stdout
 
 
-def count(sql):
-    return int(kubectl("exec", "postgres-0", "--", "psql", "-U", "postgres", "-d", "gateway", "-XAtc", sql,
-                       capture_output=True, text=True).stdout)
+def database_query(sql, pod="postgres-0"):
+    return kubectl("exec", pod, "--", "psql", "-U", "postgres", "-d", "gateway", "-XAt", "-v",
+                   "ON_ERROR_STOP=1", "-c", sql, capture_output=True, text=True, timeout=15).stdout.strip()
+
+
+def count(sql, pod="postgres-0"):
+    return int(database_query(sql, pod))
+
+
+def shared_limits(status):
+    metrics = ("import urllib.request as u; "
+               "print(u.urlopen('http://127.0.0.1:8001/metrics', timeout=5).read().decode())")
+    return all(f"gateway_shared_limits_up {status:.1f}" in kubectl(
+        "exec", pod, "--", "python", "-c", metrics, capture_output=True, text=True, timeout=15).stdout
+        for pod in ("gateway-0", "gateway-1"))
+
+
+def gateway_pod_uids():
+    return kubectl("get", "pod", "gateway-0", "gateway-1", "-o",
+                   "jsonpath={.items[*].metadata.uid}", capture_output=True, text=True).stdout
 
 
 def forward(service, ports):
@@ -132,7 +149,7 @@ def deploy(keys):
         tenants, console, notifier = (Path(folder) / name for name in ("tenants.yaml", "keys", "notifier-keys"))
         tenants.write_text(json.dumps({"tenants": [{"name": "smoke", "keys": [{"id": "k", "sha256": digests["tenant"]}]},
                                                    *({"name": name, "keys": [{"id": "k", "sha256": digests[name]}]}
-                                                     for name in ("capped", "alarm", "alarm-again"))]}))
+                                                     for name in ("capped", "failover-probe", "alarm", "alarm-again"))]}))
         console.write_text(f"viewer - {digests['console']}\n")
         notifier.write_text(f"alertmanager alerts {digests['alerts']}\nsmoke operator {digests['operator']}\n")
         passwords = {name: token_urlsafe(24) for name in ("postgres", "gateway", "notifier", "console", "backup")}
@@ -370,9 +387,8 @@ def test_failures(keys):
     found = results(clients, "the database is restored")
     check("a restore of the database fails no request", set(found) <= {"ok", "429", "longest_s"} and found["ok"] > 50)
     check("the restored database has the last changes", count("SELECT count(*) FROM proof") == 1000)
-    metrics = "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8001/metrics').read().decode())"
-    check("both Gateways share limits again", wait_for(lambda: all("gateway_shared_limits_up 1.0" in kubectl(
-        "exec", pod, "--", "python", "-c", metrics, capture_output=True, text=True).stdout for pod in ("gateway-0", "gateway-1"))))
+    check("both Gateways share limits again", wait_for(lambda: shared_limits(1)))
+    test_postgres_standby(keys)
 
     dead = node_of("gateway-1")
     clients = load(keys["tenant"], 20, 90)
@@ -387,8 +403,68 @@ def test_failures(keys):
     check("nothing fails once Kubernetes knows", lossless(results(load(keys["tenant"], 10, 10), "the node stays off")))
 
 
+def test_postgres_standby(keys):
+    """Committed quota state and client traffic across fenced PostgreSQL promotion."""
+    run("sh", "deploy/k8s/pg-standby.sh", "enable", *CONTEXT)
+    standby = "postgres-standby-0"
+    sync_sender = ("SELECT count(*) FROM pg_stat_replication WHERE application_name='ops_standby' "
+                   "AND state='streaming' AND sync_state='sync'")
+    check("standby is synchronous and on a separate node",
+          node_of(standby) != node_of("postgres-0") and count(sync_sender) == 1
+          and database_query("SELECT pg_is_in_recovery()", standby) == "t")
+    check("both Gateways share limits before failover", wait_for(lambda: shared_limits(1), 60))
+    gateway_uids = gateway_pod_uids()
+    capped = "SELECT coalesce((SELECT used FROM gateway_tenants WHERE tenant='capped'), 0)"
+    marker = "SELECT used FROM gateway_tenants WHERE tenant='standby-proof'"
+    initial = count(capped)
+    clients = load(keys["capped"], 4, 150, 50)
+    try:
+        check("active Gateway traffic commits fresh quota usage", wait_for(lambda: count(capped) > initial, 25))
+        prior_used = count(capped)
+        # This commit flushes the prefix of WAL containing the observed live counter.
+        database_query("BEGIN; SET LOCAL synchronous_commit = on; "
+                       "INSERT INTO gateway_tenants (tenant, day, used) VALUES "
+                       "('standby-proof', floor(extract(epoch FROM now()) / 86400), 123456); COMMIT")
+        check("the prior quota state is observable on the primary", count(marker) == 123456)
+        kill_container(node_of("postgres-0"), "postgres")
+        # Keep the outage open long enough to exercise the existing local-share fallback.
+        kubectl("scale", "statefulset/postgres", "--replicas=0")
+        check("the old primary pod is gone", wait_for(lambda: not kubectl(
+            "get", "pod", "postgres-0", "--ignore-not-found", "-o", "name",
+            capture_output=True, text=True, timeout=10).stdout.strip(), 45))
+        check("both Gateways enter local-share mode", wait_for(lambda: shared_limits(0), 30))
+        check("a capped request can complete during the database outage",
+              results(load(keys["failover-probe"], 1, 5), "no database primary").get("ok", 0) > 0)
+
+        run("sh", "deploy/k8s/pg-standby.sh", "promote", *CONTEXT)
+        began = time.monotonic()
+        check("the postgres Service targets the writable standby",
+              kubectl("get", "service", "postgres", "-o", "jsonpath={.spec.selector.app}",
+                      capture_output=True, text=True).stdout == "postgres-standby"
+              and database_query("SELECT pg_is_in_recovery()", standby) == "f")
+        check("promotion preserves committed quota data",
+              count(marker, standby) == 123456 and count(capped, standby) >= prior_used)
+        check("both original Gateways reconnect within 60 seconds",
+              wait_for(lambda: shared_limits(1), max(0, 60 - (time.monotonic() - began)))
+              and gateway_pod_uids() == gateway_uids)
+        check("continuous traffic spans the promotion", clients.poll() is None)
+        found = results(clients, "the standby takes over")
+        check("promotion serves traffic without unexpected responses",
+              found.get("ok", 0) > 50 and set(found) <= {"ok", "429", "longest_s"})
+        last = count(capped, standby)
+        check("the promoted database records new quota use",
+              results(load(keys["capped"], 1, 0), "the promoted primary serves new traffic").get("ok") == 1
+              and wait_for(lambda: count(capped, standby) > last, 30))
+        found = results(load(keys["capped"], 12, 0, 300), "limits after promotion")
+        check("the shared cap still applies across the Gateways", found.get("ok") == 4 and found.get("429") == 8)
+    finally:
+        if clients.poll() is None:
+            clients.terminate()
+            clients.wait(timeout=10)
+
+
 def main():
-    keys = {name: token_urlsafe(32) for name in ("tenant", "capped", "alarm", "alarm-again", "console", "alerts", "operator")}
+    keys = {name: token_urlsafe(32) for name in ("tenant", "capped", "failover-probe", "alarm", "alarm-again", "console", "alerts", "operator")}
     forwards = []
     try:
         deploy(keys)
@@ -400,7 +476,7 @@ def main():
         test_failures(keys)
     except (subprocess.CalledProcessError, SystemExit):
         for command in (("get", "pods,events", "-o", "wide"), ("describe", "pods"), ("logs", "-l", "app=gateway", "--tail=50"),
-                        ("logs", "postgres-0", "--tail=50"), ("logs", "deployment/backup", "--tail=50"), ("logs", "-l", "app=notifier", "--tail=50"),
+                        ("logs", "postgres-0", "--tail=50"), ("logs", "postgres-standby-0", "--tail=50"), ("logs", "deployment/backup", "--tail=50"), ("logs", "-l", "app=notifier", "--tail=50"),
                         ("logs", "-l", "app=prometheus", "--tail=30"), ("logs", "-l", "app=alertmanager", "--tail=30"),
                         ("logs", "console-0", "--tail=50")):
             subprocess.run([*KUBECTL, *command], check=False)
