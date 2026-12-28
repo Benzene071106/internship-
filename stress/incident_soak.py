@@ -97,7 +97,15 @@ class Stack(Lane):
         return self.notifier
 
     async def sample(self):
+        alerts = (self.folder / "firing.jsonl").open("a", encoding="utf-8")  # What Prometheus fires, to tell a lost message from a lasting alert.
         while True:
+            try:
+                async with self.client.get(self.prom + "/api/v1/alerts") as reply:
+                    found = [(row["labels"]["alertname"], row["labels"].get("group", "-"), row["state"]) for row in (await reply.json())["data"]["alerts"]]
+                alerts.write(json.dumps({"t": time(), "alerts": found}) + "\n")
+                alerts.flush()
+            except Exception as error:  # A test fault may stop Prometheus' answer; the next sample tries again.
+                alerts.write(json.dumps({"t": time(), "error": type(error).__name__}) + "\n")
             for name, child in (("gateway", self.gateway), ("notifier", self.notifier)):
                 if child.runner and child.runner.returncode is None and (found := resources(child.runner.pid)):
                     self.samples.append({"t": time(), "what": name, "pid": child.runner.pid, **found})

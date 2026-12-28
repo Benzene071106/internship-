@@ -36,4 +36,5 @@ jobs:
         run: |
           cat out/soak/report.md >> "$GITHUB_STEP_SUMMARY" || true
           for file in out/soak/report.json out/soak/stack*/notifications.jsonl; do echo "BEGIN $file"; cat "$file"; echo "END $file"; done
-          tail -n 20 out/soak/stack*/notifier.log out/soak/stack*/gateway.log
+          tail -n 20 out/soak/stack*/notifier.log out/soak/stack*/gateway.log out/soak/stack*/alertmanager.log
+          for file in out/soak/stack*/firing.jsonl; do echo "BEGIN $file"; tail -n 60 "$file"; echo "END $file"; done

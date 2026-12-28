@@ -48,7 +48,7 @@ Each entry maps a claim in [RESULTS.md](../RESULTS.md) to the underlying evidenc
 | F2 v4 rule and its three tests | [J7](f2_v4_prereg.md) · [J8](f2_rate_prereg.md) · [J9](f2_new_shapes_prereg.md) | MODELED versus MEASURED | [J7 and J8 passed](j7_j8_results.md), beside another tenant and judged cell by cell. J9 has not run. |
 | F3 v4 on the 18 December fairness trials | [Check](f3_v4_fairness_check.md) · [J6 plan](f3_v4_prereg.md) | MODELED versus MEASURED | Not independent: constants and two settings come from the same logs. |
 | Eight hours of the Gateway on real vLLM | [Plan and pass marks](long_soak_prereg.md) | planned | Has not run. |
-| Five hours of planted faults with a fake model | [Plan and pass marks](incident_soak_prereg.md) · [Runs](incident_soak_runs.md) | SIMULATED | Running. It is not the 24-hour run. |
+| Five hours of planted faults with a fake model | [Plan and pass marks](incident_soak_prereg.md) · [Runs](incident_soak_runs.md) | SIMULATED | Run 1 FAILED on one of 12 marks: one page stayed open. Run 2 is running. It is not the 24-hour run. |
 | A real Slack and Jira take the notifier's messages and tickets | [Drill](slack_jira_drill.md) | MEASURED, a drill and not a live alert | Passed on 28 December 2026, on Tiwari's laptop. |
 | F4 v3 early warning, three failed blind tests | [Result](../f4_v3.md) · [J3 plan](../f4_j3_plan.md) | SIMULATED | All three FAIL. Nothing measured on the DGX. |
 | Plans for the alignment probe, another model, the prefix cache and random arrivals | [Probe](align_probe_prereg.md) · [Model](model_sweep_prereg.md) · [Prefix](prefix_sweep_prereg.md) · [Arrivals](open_loop_prereg.md) | MODELED | Plans only. |
