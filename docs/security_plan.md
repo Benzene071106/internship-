@@ -15,7 +15,7 @@ Checked on 2026-12-24 against `main` and the open pull requests 203 and 210. The
 | 1.12 Audit log | Built | [`test_audit_log.py`](../tests/test_audit_log.py), [`test_audit_details.py`](../tests/test_audit_details.py) | A key in use is recorded once an hour, not at every request. Nothing copies the files off the host. |
 | 1.13 Containers without root | Built | [`test_deploy_hardening.py`](../tests/test_deploy_hardening.py) | |
 | 1.14 to 1.16 Scanners | Built | [Supply chain](supply_chain.md), CI | Accepted risks expire on 2027-03-15 |
-| 1.17, 1.18 Attack tests | Built | [Results](security_tests.md) | The report is there, not in `docs/evidence/security_phase1.md` |
+| 1.17, 1.18 Attack tests | Built | [Results](security_tests.md), [evidence for each item](evidence/security_phase1.md) | |
 
 ## Readiness document, section 11
 
