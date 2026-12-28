@@ -64,10 +64,10 @@ class SharedLimits:
         self.task = asyncio.create_task(self.work())
 
     async def connect(self):
-        # An acknowledged limit write must survive promotion of the synchronous standby.
+        # Use the original asynchronous WAL commit behavior for shared limit accounting.
         pool = await self.asyncpg.create_pool(self.url, min_size=1, max_size=8, timeout=ADMIT_SECONDS * 4,
                                               command_timeout=BEAT_SECONDS,
-                                              server_settings={"synchronous_commit": "on"})
+                                              server_settings={"synchronous_commit": "off"})
         try:
             async with pool.acquire() as connection, connection.transaction():
                 await connection.execute("SELECT pg_advisory_xact_lock(7301)")  # Two Gateways may start at once.

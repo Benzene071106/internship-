@@ -100,9 +100,9 @@ def node_of(pod):
     return kubectl("get", "pod", pod, "-o", "jsonpath={.spec.nodeName}", capture_output=True, text=True).stdout
 
 
-def database_query(sql, pod="postgres-0"):
+def database_query(sql, pod="postgres-0", timeout=15):
     return kubectl("exec", pod, "--", "psql", "-U", "postgres", "-d", "gateway", "-XAt", "-v",
-                   "ON_ERROR_STOP=1", "-c", sql, capture_output=True, text=True, timeout=15).stdout.strip()
+                   "ON_ERROR_STOP=1", "-c", sql, capture_output=True, text=True, timeout=timeout).stdout.strip()
 
 
 def count(sql, pod="postgres-0"):
@@ -403,29 +403,91 @@ def test_failures(keys):
     check("nothing fails once Kubernetes knows", lossless(results(load(keys["tenant"], 10, 10), "the node stays off")))
 
 
-def test_postgres_standby(keys):
-    """Committed quota state and client traffic across fenced PostgreSQL promotion."""
+STANDBY = "postgres-standby-0"
+STANDBY_SENDERS = "SELECT count(*) FROM pg_stat_replication WHERE application_name='ops_standby'"
+
+
+def start_postgres_standby():
     run("sh", "deploy/k8s/pg-standby.sh", "enable", *CONTEXT)
-    standby = "postgres-standby-0"
-    sync_sender = ("SELECT count(*) FROM pg_stat_replication WHERE application_name='ops_standby' "
-                   "AND state='streaming' AND sync_state='sync'")
-    check("standby is synchronous and on a separate node",
-          node_of(standby) != node_of("postgres-0") and count(sync_sender) == 1
-          and database_query("SELECT pg_is_in_recovery()", standby) == "t")
-    check("both Gateways share limits before failover", wait_for(lambda: shared_limits(1), 60))
+    streaming = STANDBY_SENDERS + " AND state='streaming' AND sync_state='async'"
+    check("standby is asynchronous and on a separate node",
+          node_of(STANDBY) != node_of("postgres-0") and count(streaming) == 1
+          and not database_query("SHOW synchronous_standby_names")
+          and database_query("SELECT pg_is_in_recovery()", STANDBY) == "t")
+
+
+def used_by(tenant):
+    # Only fixed, local drill tenant names reach this helper.
+    return f"SELECT coalesce((SELECT used FROM gateway_tenants WHERE tenant='{tenant}'), 0)"
+
+
+def write_quota_marker(tenant):
+    database_query("BEGIN; SET LOCAL statement_timeout='30s'; SET LOCAL synchronous_commit=on; "
+                   "INSERT INTO gateway_tenants (tenant, day, used) VALUES "
+                   f"('{tenant}', floor(extract(epoch FROM now()) / 86400), 123456); COMMIT", timeout=35)
+
+
+def stop_load(process):
+    if process.poll() is None:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+def assert_capped_traffic(found):
+    check("traffic completes with only expected quota refusals",
+          found.get("ok", 0) >= 50 and set(found) <= {"ok", "429", "longest_s"})
+
+
+def test_postgres_standby_loss(keys):
+    """Writes and admission continue with no streaming standby."""
+    start_postgres_standby()
+    check("both Gateways share limits before standby loss", wait_for(lambda: shared_limits(1), 60))
+    uids = gateway_pod_uids()
+    capped = used_by("capped")
+    probe = used_by("failover-probe")
+    initial = count(capped)
+    clients = load(keys["capped"], 4, 100, 50)
+    try:
+        check("Gateway traffic commits before standby loss", wait_for(lambda: count(capped) > initial, 25))
+        kill_container(node_of(STANDBY), "postgres-standby")
+        kubectl("scale", "statefulset/postgres-standby", "--replicas=0")
+        check("the standby is gone and no standby sender remains", wait_for(lambda: not kubectl(
+            "get", "pod", STANDBY, "--ignore-not-found", "-o", "name", capture_output=True, text=True,
+            timeout=10).stdout.strip() and count(STANDBY_SENDERS) == 0, 45))
+        write_quota_marker("standby-down-proof")
+        check("locally durable writes continue without a standby", count(used_by("standby-down-proof")) == 123456)
+        prior = count(probe)
+        found = results(load(keys["failover-probe"], 1, 0), "the standby is absent")
+        check("Gateway admissions and shared quota writes continue without a standby",
+              found.get("ok") == 1 and wait_for(lambda: count(probe) > prior, 30)
+              and shared_limits(1) and gateway_pod_uids() == uids)
+        check("continuous client load spans the standby outage", clients.poll() is None)
+        assert_capped_traffic(results(clients, "the standby is killed"))
+    finally:
+        stop_load(clients)
+    start_postgres_standby()
+
+
+def test_postgres_standby(keys):
+    """Fence the old primary and preserve the replayed WAL prefix."""
+    test_postgres_standby_loss(keys)
+    standby = STANDBY
+    check("both Gateways share limits before primary failover", wait_for(lambda: shared_limits(1), 60))
     gateway_uids = gateway_pod_uids()
-    capped = "SELECT coalesce((SELECT used FROM gateway_tenants WHERE tenant='capped'), 0)"
-    marker = "SELECT used FROM gateway_tenants WHERE tenant='standby-proof'"
+    capped = used_by("capped")
+    marker = used_by("standby-proof")
     initial = count(capped)
     clients = load(keys["capped"], 4, 150, 50)
     try:
         check("active Gateway traffic commits fresh quota usage", wait_for(lambda: count(capped) > initial, 25))
         prior_used = count(capped)
-        # This commit flushes the prefix of WAL containing the observed live counter.
-        database_query("BEGIN; SET LOCAL synchronous_commit = on; "
-                       "INSERT INTO gateway_tenants (tenant, day, used) VALUES "
-                       "('standby-proof', floor(extract(epoch FROM now()) / 86400), 123456); COMMIT")
-        check("the prior quota state is observable on the primary", count(marker) == 123456)
+        # The marker's local flush covers the prefix containing the observed counter.
+        write_quota_marker("standby-proof")
+        watermark = database_query("SELECT pg_current_wal_flush_lsn()")
+        check("the standby replayed the committed quota prefix before the crash",
+              re.fullmatch(r"[0-9A-F]+/[0-9A-F]+", watermark) and wait_for(
+                  lambda: database_query(
+                      f"SELECT pg_last_wal_replay_lsn() >= '{watermark}'::pg_lsn", standby) == "t", 30))
         kill_container(node_of("postgres-0"), "postgres")
         # Keep the outage open long enough to exercise the existing local-share fallback.
         kubectl("scale", "statefulset/postgres", "--replicas=0")
@@ -442,15 +504,13 @@ def test_postgres_standby(keys):
               kubectl("get", "service", "postgres", "-o", "jsonpath={.spec.selector.app}",
                       capture_output=True, text=True).stdout == "postgres-standby"
               and database_query("SELECT pg_is_in_recovery()", standby) == "f")
-        check("promotion preserves committed quota data",
+        check("promotion preserves the replayed quota prefix",
               count(marker, standby) == 123456 and count(capped, standby) >= prior_used)
         check("both original Gateways reconnect within 60 seconds",
               wait_for(lambda: shared_limits(1), max(0, 60 - (time.monotonic() - began)))
               and gateway_pod_uids() == gateway_uids)
         check("continuous traffic spans the promotion", clients.poll() is None)
-        found = results(clients, "the standby takes over")
-        check("promotion serves traffic without unexpected responses",
-              found.get("ok", 0) > 50 and set(found) <= {"ok", "429", "longest_s"})
+        assert_capped_traffic(results(clients, "the standby takes over"))
         last = count(capped, standby)
         check("the promoted database records new quota use",
               results(load(keys["capped"], 1, 0), "the promoted primary serves new traffic").get("ok") == 1
@@ -458,9 +518,7 @@ def test_postgres_standby(keys):
         found = results(load(keys["capped"], 12, 0, 300), "limits after promotion")
         check("the shared cap still applies across the Gateways", found.get("ok") == 4 and found.get("429") == 8)
     finally:
-        if clients.poll() is None:
-            clients.terminate()
-            clients.wait(timeout=10)
+        stop_load(clients)
 
 
 def main():

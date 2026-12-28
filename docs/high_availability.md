@@ -52,18 +52,20 @@ The address comes from `OPS_DATABASE_URL` or `OPS_DATABASE_URL_FILE`. Install th
 - When the database is lost or comes back, a team can run more than its limit for as long as the answers that were already running last. With two Gateways the worst case is one and a half times the limit.
 - If only one Gateway loses the database, the other still grants the full limit. The worst case is the same.
 - A share is at least 1, so a limit of 1 becomes 2 while the database is away.
-- Shared limit writes wait for a durable commit. Once the synchronous standby is enabled, commits also wait for that standby to flush WAL. Gateway admission still has its existing time bound and can fall back to local shares.
+- Gateway sessions use `synchronous_commit=off`. Admission and limit accounting can return before the primary flushes WAL. A crash can lose recent quota updates before the primary's local flush, and asynchronous failover can lose updates the standby has yet to receive and replay.
 - The [fair queue](fair_queue.md) works per Gateway, each with its part of `max_pending_tokens`. `late_warning` cannot be combined with `shared_limits`.
 
 ## PostgreSQL hot standby
 
-The base provides a separate PostgreSQL StatefulSet and volume for one physical standby. Kubernetes places it on a different node from the primary. It uses the existing PostgreSQL image and replication credentials. Before commissioning, deploy this Gateway revision and confirm both Gateways have reconnected, so their sessions use durable commits. Then run from the repository root:
+The base provides a separate PostgreSQL StatefulSet and volume for one physical standby. Kubernetes places it on a different node from the primary. It uses the existing PostgreSQL image and replication credentials. Deploy this Gateway revision, confirm both Gateways share the store, then commission the standby from the repository root:
 
 ```bash
 sh deploy/k8s/pg-standby.sh enable --context CLUSTER
 ```
 
-Commissioning starts the standby with `pg_basebackup`, waits for recovery and streaming, and configures the primary to require the single named synchronous sender `ops_standby`. It reports success only after PostgreSQL reports that sender as synchronous. Commit acknowledgement then waits for WAL flush on both copies. If the standby disappears, synchronous writes may wait, and Gateways use their existing local-share fallback. Client completions served in fallback can precede the database write. Unacknowledged writes can have an ambiguous outcome.
+Commissioning starts the standby with `pg_basebackup` and verifies that `ops_standby` streams asynchronously. PostgreSQL must have an empty `synchronous_standby_names`. If upgrading from the synchronous review revision, run `ALTER SYSTEM RESET synchronous_standby_names` and then `SELECT pg_reload_conf()` on the primary. Verify the setting is empty before commissioning.
+
+When the standby is unavailable, the primary continues to accept writes and the Gateways continue to share limits. On promotion, the standby replays the WAL it has received. Acknowledged writes beyond that point can be lost. The loss window depends on replication lag at failure and can include the entire interval since the standby last caught up. This setup has no fixed recovery point bound. Monitor `pg_stat_replication` and the standby's receive and replay LSNs. A planned switch can quiesce writes and wait for a recorded primary flush position before fencing. The failure drill verifies a pre-crash replay watermark and separately verifies admissions and writes while the standby is down.
 
 ### Promote after losing the primary
 

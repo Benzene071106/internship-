@@ -25,26 +25,20 @@ case "$action" in
     [ "$fenced" = 0 ] || fail '--primary-fenced is only for promotion'
     [ "$(route "$@")" = postgres ] || fail 'The Service must target the original primary'
     [ "$(psql_in postgres-0 'SELECT pg_is_in_recovery()' "$@")" = f ] || fail 'Original primary is not writable'
+    [ -z "$(psql_in postgres-0 'SHOW synchronous_standby_names' "$@")" ] ||
+      fail 'Disable synchronous_standby_names on the original primary before commissioning'
     k "$@" scale statefulset/postgres-standby --replicas=1
     k "$@" rollout status statefulset/postgres-standby --timeout=180s
     [ "$(psql_in postgres-standby-0 'SELECT pg_is_in_recovery()' "$@")" = t ] || fail 'Standby is already writable'
-    streaming="SELECT count(*) FROM pg_stat_replication WHERE application_name='ops_standby' AND state='streaming'"
+    streaming="SELECT count(*) FROM pg_stat_replication WHERE application_name='ops_standby' AND state='streaming' AND sync_state='async'"
     for i in $(seq 1 30); do
-      [ "$(psql_in postgres-0 "$streaming" "$@")" != 1 ] || break
-      sleep 1
-    done
-    [ "$(psql_in postgres-0 "$streaming" "$@")" = 1 ] ||
-      fail 'Expected one streaming standby before enabling synchronous commits'
-    psql_in postgres-0 "ALTER SYSTEM SET synchronous_standby_names = 'FIRST 1 (ops_standby)'" "$@"
-    psql_in postgres-0 'SELECT pg_reload_conf()' "$@" >/dev/null
-    for i in $(seq 1 30); do
-      if [ "$(psql_in postgres-0 "SELECT count(*) FROM pg_stat_replication WHERE application_name='ops_standby' AND state='streaming' AND sync_state='sync'" "$@")" = 1 ]; then
-        echo 'One synchronous standby is streaming'
+      if [ "$(psql_in postgres-0 "$streaming" "$@")" = 1 ]; then
+        echo 'One asynchronous standby is streaming'
         exit 0
       fi
       sleep 1
     done
-    fail 'Synchronous standby did not become active'
+    fail 'Expected one streaming asynchronous standby'
     ;;
   promote)
     current=$(route "$@")
