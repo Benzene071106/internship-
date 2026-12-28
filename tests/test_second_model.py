@@ -123,6 +123,12 @@ def test_launcher_measures_and_stops_its_server(launcher):
     assert "--resume" in (home / "ran").read_text() and "--vllm-log /the/vllm.log" in (home / "ran").read_text()
 
 
+def test_launcher_passes_quick_on(launcher):
+    home, run = launcher
+    assert run("--quick").returncode == 0
+    assert "--quick" in (home / "ran").read_text() and "--resume" not in (home / "ran").read_text()
+
+
 def test_launcher_gives_way_to_a_visitor(launcher):
     home, run = launcher
     (home / "measure").write_text('echo 175000 > "$HOME/used"; exec sleep 30\n')
@@ -198,3 +204,31 @@ def test_an_answer_without_visible_text_is_an_answer():
     assert 0 <= ttft < 1 and gap >= 0
     with pytest.raises(RuntimeError, match="2 tokens, not 3"):
         asyncio.run(client.read_answer(stream(2), client.perf_counter(), 3))
+
+
+def test_the_quick_test_has_its_own_plan_and_new_cells():
+    assert second.table(quick=True) in (ROOT / "docs/evidence/quick_calibration_prereg.md").read_text(encoding="utf-8")
+    cells = second.schedule(quick=True)
+    assert [c["kind"] for c in cells].count("clients") == 6 and len(cells) == 12 and {c["seed"] for c in cells} == {second.QUICK_SEED}
+    assert not {(c["prompt"], c["output"]) for c in cells} & {*j4.SHAPES, *second.FIRST_RUN, *second.SECOND_RUN}
+
+
+def test_the_time_to_send_answers_is_not_work_of_the_step():
+    """Probes with a delay of 60 microseconds for each generating request: the fit takes it for work, the repair does not."""
+    true = replace(second.FROZEN, decode_s=second.FROZEN.generate_request_s - second.FROZEN.token_s)
+    reads = {n + extra: true.ingest_s + (n + extra) * true.ingest_token_s + true.step_time(n + extra, 0, 0) for n in j4.READS for extra in (0, 1)}
+    generates = {(count, prompt): true.step_time(0, count, count * (prompt + j4.GENERATE_OUTPUT // 2)) for count, prompt in j4.GENERATES}
+    beside = {(count, prompt): [(size, count * (prompt + done), true.ingest_s + size * true.ingest_token_s + 60e-6 * count
+                                 + true.step_time(0, count, count * (prompt + done)) / 2 + true.step_time(size, count, count * (prompt + done)))
+                                for size in (512, 513, 2048, 2051) for done in (100, 500)] for count, prompt in second.BESIDE}
+    fitted = second.fit(reads, generates, beside, true.kv_tokens)
+    assert fitted.decode_s > 3 * true.decode_s
+    repaired = second.without_delay(fitted)
+    assert repaired.decode_s == pytest.approx(true.decode_s, rel=0.03)
+    assert repaired.decode_context_s == pytest.approx(true.decode_context_s, rel=0.05)
+
+
+def test_the_quick_verdict_judges_only_the_repair():
+    rows = [{**row, "predicted_p95_s": {**row["predicted_p95_s"], "quick": 1.1}} for row in cells(1.3)]
+    result = second.verdict(rows, second.QUICK_LIMITS)
+    assert result["quick"]["verdict"] == "PASS" and "verdict" not in result["short"] and "verdict" not in result["frozen"]

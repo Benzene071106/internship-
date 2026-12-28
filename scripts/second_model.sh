@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Start vLLM with the second model on a quiet GPU 0 and run scripts/second_model.py on it. Plan: docs/evidence/second_model_repeat_prereg.md
-#   bash scripts/second_model.sh --out DIR [--resume]       # 2 hours; the ops venv must be active
+#   bash scripts/second_model.sh [--quick] --out DIR [--resume]       # 2 hours, with --quick 75 minutes; the ops venv must be active
 # It stops itself when someone else comes to the GPU or ~/holiday.stop appears, and prints PAUSED. Call it again with --resume.
 # It stops only its own processes. Exit code: 0 if DIR/result.json is there, else 1.
 set -uo pipefail
 
-out= resume=()
+out= resume=() quick=()
 while (( $# )); do
   case $1 in
     --out) out=$(realpath -m "${2:?--out needs a folder}"); shift 2 ;;
     --resume) resume=(--resume); shift ;;
+    --quick) quick=(--quick); shift ;;  # docs/evidence/quick_calibration_prereg.md
     *) echo "unknown argument $1"; exit 1 ;;
   esac
 done
@@ -56,7 +57,7 @@ until [[ -s $out/server-$try/queue-server.ready ]]; do
 done
 mapfile -t server < "$out/server-$try/queue-server.ready"  # URL, alias, PID, GPU index, GPU UUID, log, ...
 level=$(memory) grown= why=
-python3 scripts/second_model.py --base "${server[0]}" --model "$model" --vllm-log "${server[5]}" --out "$out" "${resume[@]}" &
+python3 scripts/second_model.py --base "${server[0]}" --model "$model" --vllm-log "${server[5]}" --out "$out" "${quick[@]}" "${resume[@]}" &
 child=$!
 while kill -0 "$child" 2>/dev/null; do
   now=$(memory); echo "$(date +%s) $now" >> "$out/gpu-memory.txt"

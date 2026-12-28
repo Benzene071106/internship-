@@ -1,0 +1,269 @@
+{
+  "source": "vLLM",
+  "model": "Qwen/Qwen3-30B-A3B-FP8",
+  "cells": [
+    {
+      "kind": "random",
+      "prompt": 1559,
+      "output": 350,
+      "level": 15.41,
+      "requests": 3751,
+      "actual_p95_s": 121.42835570452735,
+      "predicted_p95_s": {
+        "frozen": 92.90635722321647,
+        "short": 137.67177252099228,
+        "j4": 171.29173828302578
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 440,
+      "output": 259,
+      "level": 1738,
+      "requests": 8985,
+      "actual_p95_s": 13.729140786919743,
+      "predicted_p95_s": {
+        "frozen": 13.860773383178229,
+        "short": 20.332057568428652,
+        "j4": 17.28240616102159
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 493,
+      "output": 167,
+      "level": 1747,
+      "requests": 9417,
+      "actual_p95_s": 16.006487214937806,
+      "predicted_p95_s": {
+        "frozen": 15.287916810630904,
+        "short": 22.740426014169405,
+        "j4": 19.728113707552374
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 440,
+      "output": 259,
+      "level": 42.63,
+      "requests": 10267,
+      "actual_p95_s": 161.08753321925178,
+      "predicted_p95_s": {
+        "frozen": 100.34562033628504,
+        "short": 228.78089294800762,
+        "j4": 193.24571481286824
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 978,
+      "output": 603,
+      "level": 5.02,
+      "requests": 1220,
+      "actual_p95_s": 0.06865585315972567,
+      "predicted_p95_s": {
+        "frozen": 0.0628796266329914,
+        "short": 0.06775535297308011,
+        "j4": 0.07023513714364071
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 440,
+      "output": 259,
+      "level": 1862,
+      "requests": 9025,
+      "actual_p95_s": 15.650518159847707,
+      "predicted_p95_s": {
+        "frozen": 16.014368511165934,
+        "short": 22.854725100040074,
+        "j4": 20.03665285163056
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 1559,
+      "output": 350,
+      "level": 639,
+      "requests": 3086,
+      "actual_p95_s": 18.802099742926657,
+      "predicted_p95_s": {
+        "frozen": 18.679443818450114,
+        "short": 21.951310116951614,
+        "j4": 24.195217116626562
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 493,
+      "output": 167,
+      "level": 1913,
+      "requests": 9225,
+      "actual_p95_s": 19.434129227884114,
+      "predicted_p95_s": {
+        "frozen": 18.523318679717878,
+        "short": 27.621134078546405,
+        "j4": 24.298150601581803
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 978,
+      "output": 603,
+      "level": 420,
+      "requests": 3780,
+      "actual_p95_s": 4.030753125902265,
+      "predicted_p95_s": {
+        "frozen": 4.642603451866243,
+        "short": 5.348646678647036,
+        "j4": 5.340045291650624
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 840,
+      "output": 65,
+      "level": 45.94,
+      "requests": 11066,
+      "actual_p95_s": 23.422692348714918,
+      "predicted_p95_s": {
+        "frozen": 22.958648552797314,
+        "short": 76.84107234460433,
+        "j4": 73.6725734021988
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 1437,
+      "output": 143,
+      "level": 1047,
+      "requests": 4241,
+      "actual_p95_s": 37.74464918486774,
+      "predicted_p95_s": {
+        "frozen": 35.156841199742885,
+        "short": 43.34700455906848,
+        "j4": 47.572120676606325
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 840,
+      "output": 65,
+      "level": 1654,
+      "requests": 11133,
+      "actual_p95_s": 26.055362408049405,
+      "predicted_p95_s": {
+        "frozen": 25.883770629075478,
+        "short": 31.5926989170773,
+        "j4": 31.253109509420057
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 978,
+      "output": 603,
+      "level": 928,
+      "requests": 2869,
+      "actual_p95_s": 20.157078017946333,
+      "predicted_p95_s": {
+        "frozen": 20.007300019820804,
+        "short": 23.673695198941132,
+        "j4": 23.894366880422982
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 1559,
+      "output": 350,
+      "level": 634,
+      "requests": 3112,
+      "actual_p95_s": 18.29107924969867,
+      "predicted_p95_s": {
+        "frozen": 18.679443818450114,
+        "short": 21.647539021940993,
+        "j4": 23.85881414426499
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 840,
+      "output": 65,
+      "level": 770,
+      "requests": 10294,
+      "actual_p95_s": 4.638797814026475,
+      "predicted_p95_s": {
+        "frozen": 4.575614359085165,
+        "short": 6.435686823977128,
+        "j4": 6.368757508430279
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 1437,
+      "output": 143,
+      "level": 601,
+      "requests": 4334,
+      "actual_p95_s": 12.233119755983353,
+      "predicted_p95_s": {
+        "frozen": 12.232799515753168,
+        "short": 14.939259901165801,
+        "j4": 16.374791599866235
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 493,
+      "output": 167,
+      "level": 31.13,
+      "requests": 7467,
+      "actual_p95_s": 0.3316557980142534,
+      "predicted_p95_s": {
+        "frozen": 0.10113832520849542,
+        "short": 24.697839579934737,
+        "j4": 2.205468225950682
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 1437,
+      "output": 143,
+      "level": 13.91,
+      "requests": 3359,
+      "actual_p95_s": 0.13927803607657552,
+      "predicted_p95_s": {
+        "frozen": 0.14622173767302016,
+        "short": 0.1721945762596988,
+        "j4": 0.20025135806535843
+      }
+    }
+  ],
+  "failed_cells": 0,
+  "frozen": {
+    "median_error": {
+      "clients": 0.0174265553673858,
+      "random": 0.1595102582600486
+    },
+    "limits": {
+      "clients": 0.1,
+      "random": 0.2
+    },
+    "verdict": "PASS"
+  },
+  "short": {
+    "median_error": {
+      "clients": 0.27408692935309653,
+      "random": 0.32828204294963015
+    },
+    "limits": {
+      "clients": 0.15,
+      "random": 0.2
+    },
+    "verdict": "FAIL"
+  },
+  "j4": {
+    "median_error": {
+      "clients": 0.2703110972618228,
+      "random": 0.4242108336134659
+    }
+  }
+}
