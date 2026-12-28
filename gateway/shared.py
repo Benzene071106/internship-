@@ -102,9 +102,11 @@ class SharedLimits:
             try:
                 await self.beat()
                 await self.flush()
-                while True:
+                clock = asyncio.get_running_loop().time
+                deadline = clock() + BEAT_SECONDS
+                while (remaining := deadline - clock()) > 0:
                     try:
-                        await asyncio.wait_for(self.wake.wait(), BEAT_SECONDS)
+                        await asyncio.wait_for(self.wake.wait(), remaining)
                     except TimeoutError:
                         break  # Time for the next beat.
                     await self.flush()
