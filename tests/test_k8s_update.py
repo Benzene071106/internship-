@@ -29,10 +29,10 @@ class Pretended:
         return {"statefulset/gateway": copy.deepcopy({
             "metadata": {"generation": 1}, "spec": {"replicas": 2, "template": self.template},
             "status": {"observedGeneration": 1, "replicas": 2, "readyReplicas": sum(map(self.works, self.pods)),
-                       "updatedReplicas": self.pods.count(self.template)}})}
+                       "updatedReplicas": self.pods.count(self.template), "updateRevision": self.template}})}
 
     def items(self, *_):
-        return [{"metadata": {"name": str(n)}, "status": {"conditions": [{"type": "Ready", "status": str(self.works(pod))}]}}
+        return [{"metadata": {"name": str(n), "labels": {"controller-revision-hash": pod}}, "status": {"conditions": [{"type": "Ready", "status": str(self.works(pod))}]}}
                 for n, pod in enumerate(self.pods)]
 
     def run(self, action, *rest):
@@ -56,3 +56,19 @@ def test_an_update_ends_with_one_version_everywhere(monkeypatch, works, code, po
     monkeypatch.setattr(update, "sleep", lambda seconds: None)
     assert update.main(["overlay", "--timeout", "0.1"]) == code
     assert (cluster.pods, cluster.log) == (pods, log)
+
+
+def test_undo_spares_a_pod_of_the_old_template_that_is_not_ready_yet():
+    """On GitHub on 28 December the controller had already made the old pod again, and the undo deleted it while it started."""
+    cluster = Pretended(lambda pod: pod == "old")
+    cluster.run("apply")
+    cluster.settle()
+    cluster.run("patch")
+    pods = [{"metadata": {"name": "0", "labels": {"controller-revision-hash": "old"}}, "status": {"conditions": [{"type": "Ready", "status": "False"}]}},
+            {"metadata": {"name": "1", "labels": {"controller-revision-hash": "new"}}, "status": {"conditions": [{"type": "Ready", "status": "False"}]}}]
+    cluster.items = lambda *_: pods
+    before = {"statefulset/gateway": {"spec": {"template": "old"}}}
+    cluster.template = "new"
+    update.sleep = lambda seconds: None
+    update.undo(cluster, before)
+    assert cluster.log.count("delete") == 1 and cluster.pods[0] == "old" and cluster.pods[1] is None

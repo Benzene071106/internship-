@@ -61,10 +61,13 @@ def undo(cluster, before):
             print(f"{name} is new. It stays, because there is nothing to go back to.", flush=True)
     sleep(2)
     # Kubernetes never replaces a StatefulSet's pod that did not become ready, not even with a template that works.
+    # Only pods of the failed template go: one that the controller has just made from the old one may not be ready yet.
     for name in changed:
         if name.startswith("statefulset/"):
+            revision = cluster.programs()[name]["status"].get("updateRevision")
             for pod in cluster.items("pods", "-l", f"app={name.partition('/')[2]}"):
-                if not any(c["type"] == "Ready" and c["status"] == "True" for c in pod["status"].get("conditions", [])):
+                ready = any(c["type"] == "Ready" and c["status"] == "True" for c in pod["status"].get("conditions", []))
+                if not ready and pod["metadata"].get("labels", {}).get("controller-revision-hash") != revision:
                     cluster.run("delete", "pod", pod["metadata"]["name"], "--wait=false")
     return changed
 
