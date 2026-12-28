@@ -184,18 +184,23 @@ class Lane:
         self.gpu = Gpu()
         self.exporter = exporter = Server(self.gpu.app)
         urls = tuple(f"http://{backend.address}" for backend in self.backends)
-        config = replace(load_config(ROOT / "configs/gateway.yaml"), upstream_url=urls[0], upstream_urls=urls, timeout_s=600,
-                         group_limits={"batch": 2}, log_path=self.folder / "gateway.jsonl")
-        self.gateway = Server(lambda: create_app(config))
         self.notifications = self.folder / "notifications.jsonl"
-        book = IncidentBook(postmortems=self.folder / "postmortems", state=self.folder / "incidents.sqlite")
-        notifier = Server(lambda: notifier_app(Notifier([FileChannel(self.notifications)], book, max_per_minute=1000)))
+        self.gateway, notifier = self.make_gateway(urls), self.make_notifier()
         probe = Server(lambda: Probe(f"http://{self.gateway.address}").app())
         for server in (*self.backends, exporter, self.gateway, notifier, probe):
             await server.start()
             stack.push_async_callback(server.stop)
         await self.watch(stack, prometheus, alertmanager, notifier, {
             "gateway": [self.gateway], "vllm": self.backends, "nvml": [exporter], "notifier": [notifier], "probe": [probe]})
+
+    def make_gateway(self, urls):
+        config = replace(load_config(ROOT / "configs/gateway.yaml"), upstream_url=urls[0], upstream_urls=urls, timeout_s=600,
+                         group_limits={"batch": 2}, log_path=self.folder / "gateway.jsonl")
+        return Server(lambda: create_app(config))
+
+    def make_notifier(self):
+        book = IncidentBook(postmortems=self.folder / "postmortems", state=self.folder / "incidents.sqlite")
+        return Server(lambda: notifier_app(Notifier([FileChannel(self.notifications)], book, max_per_minute=1000)))
 
     async def watch(self, stack, prometheus, alertmanager, notifier, jobs):
         """Start Prometheus and Alertmanager with the production rules and routing."""
