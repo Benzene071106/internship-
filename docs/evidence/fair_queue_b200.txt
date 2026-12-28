@@ -1,0 +1,122 @@
+{
+  "verdict": "FAIL",
+  "conditions": {
+    "size": true,
+    "choice": false,
+    "time until all is done": true
+  },
+  "waits": 18,
+  "median_error": 0.092,
+  "inside_range": [
+    16,
+    18
+  ],
+  "all_done_median_error": 0.0419,
+  "choices": [
+    {
+      "burst": "many chats",
+      "pick": "on: helps",
+      "good": true,
+      "counts": true
+    },
+    {
+      "burst": "many chats",
+      "pick": "24576: helps",
+      "good": true,
+      "counts": true
+    },
+    {
+      "burst": "long prompts",
+      "pick": "on: helps",
+      "good": false,
+      "counts": true
+    },
+    {
+      "burst": "long prompts",
+      "pick": "24576: helps",
+      "good": true,
+      "counts": true
+    },
+    {
+      "burst": "long answers",
+      "pick": "on: helps",
+      "good": false,
+      "counts": false
+    },
+    {
+      "burst": "long answers",
+      "pick": "24576: does not help",
+      "good": true,
+      "counts": true
+    }
+  ]
+}
+FAIL []
+{"check": "requests lost with the queue", "value": 0, "limit": 0, "passed": true}
+{"check": "no burst: seconds added to the quiet team's TTFT p95", "value": -0.0009, "limit": 0.05, "passed": true}
+{"check": "many chats: quiet team's TTFT p95, on / off", "value": 0.081, "limit": 0.5, "passed": true}
+{"check": "many chats: time until all is done, on / off", "value": 1.0227, "limit": 2.0, "passed": true}
+{"check": "long prompts: quiet team's TTFT p95, on / off", "value": 0.5393, "limit": 0.5, "passed": false}
+{"check": "long prompts: time until all is done, on / off", "value": 1.8135, "limit": 2.0, "passed": true}
+{"check": "long answers: quiet team's TTFT p95, on / off", "value": 0.995, "limit": 0.5, "passed": false}
+{"check": "long answers: time until all is done, on / off", "value": 0.9976, "limit": 2.0, "passed": true}
+none off 0 0.049 None 3.903 40 40
+none on 0 0.048 None 3.901 40 40
+none 24576 0 0.05 None 3.911 40 40
+many chats off 0 15.315 15.707 20.764 640 640
+many chats on 0 1.202 13.899 18.83 640 640
+many chats 24576 0 1.622 15.805 20.843 640 640
+long prompts off 0 9.365 9.836 14.3 100 100
+long prompts on 0 5.041 21.436 25.915 100 100
+long prompts 24576 0 1.623 9.91 14.152 100 100
+long answers off 0 32.719 32.763 48.663 740 740
+long answers on 0 32.68 32.694 48.662 740 740
+long answers 24576 0 33.195 33.209 49.247 740 740
+none on 1 0.048 None 3.913 40 40
+none 24576 1 0.047 None 3.918 40 40
+none off 1 0.049 None 3.918 40 40
+many chats on 1 4.254 17.473 22.516 640 640
+many chats 24576 1 1.667 14.036 19.505 640 640
+many chats off 1 15.531 15.917 20.737 640 640
+long prompts on 1 5.069 21.55 26.039 100 100
+long prompts 24576 1 1.615 9.912 14.159 100 100
+long prompts off 1 9.396 9.864 14.331 100 100
+long answers on 1 32.843 32.862 48.783 740 740
+long answers 24576 1 32.62 32.628 48.527 740 740
+long answers off 1 34.223 34.249 50.277 740 740
+none 24576 2 0.049 None 3.908 40 40
+none off 2 0.047 None 3.907 40 40
+none on 2 0.049 None 3.914 40 40
+many chats 24576 2 1.609 15.829 20.871 640 640
+many chats off 2 14.278 14.667 19.949 640 640
+many chats on 2 1.213 13.998 18.922 640 640
+long prompts 24576 2 1.636 9.917 14.168 100 100
+long prompts off 2 9.395 9.87 14.338 100 100
+long prompts on 2 2.437 20.194 25.108 100 100
+long answers 24576 2 32.917 32.933 48.896 740 740
+long answers off 2 33.138 33.152 49.163 740 740
+long answers on 2 33.213 33.229 49.265 740 740
+none off 3 0.048 None 3.917 40 40
+none on 3 0.047 None 3.917 40 40
+none 24576 3 0.049 None 3.914 40 40
+many chats off 3 15.491 15.89 20.941 640 640
+many chats on 3 4.276 17.48 22.532 640 640
+many chats 24576 3 1.616 15.899 20.944 640 640
+long prompts off 3 9.383 9.857 14.321 100 100
+long prompts on 3 5.061 21.487 25.97 100 100
+long prompts 24576 3 1.633 9.942 14.183 100 100
+long answers off 3 32.193 32.201 48.121 740 740
+long answers on 3 32.972 32.987 49.045 740 740
+long answers 24576 3 33.003 33.02 49.001 740 740
+none on 4 0.048 None 3.917 40 40
+none 24576 4 0.046 None 3.91 40 40
+none off 4 0.05 None 3.914 40 40
+many chats on 4 1.255 16.402 21.236 640 640
+many chats 24576 4 1.653 14.058 19.531 640 640
+many chats off 4 15.501 15.893 20.95 640 640
+long prompts on 4 5.073 21.556 26.044 100 100
+long prompts 24576 4 1.63 9.922 14.169 100 100
+long prompts off 4 9.38 9.85 14.316 100 100
+long answers on 4 33.217 33.233 49.267 740 740
+long answers 24576 4 32.559 32.566 48.506 740 740
+long answers off 4 33.183 33.196 49.179 740 740

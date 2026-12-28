@@ -1,6 +1,6 @@
 # Fair queueing on real vLLM: plan
 
-**Written before the run. Not run yet.** [fair_queue.md](fair_queue.md) has only simulated numbers. This test asks whether the queue protects a quiet team on the real GPU, and what it costs.
+**Written before the run. Result: FAIL, 6 of 8 marks** ([cause and fix](evidence/fair_queue_cause.md)). [fair_queue.md](fair_queue.md) has only simulated numbers. This test asks whether the queue protects a quiet team on the real GPU, and what it costs.
 
 ```bash
 python3 -m stress.fair_queue_gpu --base URL --model NAME --pid PID --vllm-log FILE --out DIR

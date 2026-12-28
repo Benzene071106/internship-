@@ -4,7 +4,7 @@ Off by default. To turn it on, add this to `gateway.yaml` and restart:
 
 ```yaml
 fair_queue:
-  max_pending_tokens: 16384     # about two full vLLM steps
+  max_pending_tokens: 24576     # three full vLLM steps; 16384 failed on the GPU
   weights: {interactive: 2}     # optional; every other team has weight 1
 ```
 
@@ -22,7 +22,7 @@ A quiet team sends 20 short chats per second for 2 s while another team bursts. 
 | 60 long prompts | 8.5 / 8.9 | 1.9 / 8.9 | 1.6 / 9.0 | 2.8 / 18.4 | 2.5 / 26.3 |
 | 700 long answers | 37.8 / 37.8 | 37.8 / 37.8 | 35.9 / 37.2 | 2.3 / 37.7 | 1.4 / 35.8 |
 
-**No limit is best for every burst.** 16384 is the only one tried that protects the quiet team in all three, but it doubles the bursting team's time with long prompts, because the server's steps are then no longer full. 24576 avoids that and fails to help against long answers, which fill the server's request slots before the queue forms.
+**No limit is best for every burst** without `slots`, see below. In this simulation 16384 is the only one tried that protects the quiet team in all three, but it doubles the bursting team's time with long prompts, because the server's steps are then no longer full. 24576 avoids that and fails to help against long answers, which fill the server's request slots before the queue forms.
 
 ## Keep request slots free (`slots`)
 
@@ -49,7 +49,7 @@ SIMULATED, not run on a GPU. The test's own bursts were used to choose this vers
 ## Limits
 
 - `slots` protects request slots, not KV memory. Long prompts and answers of one team can still fill that.
-- Not tested on a GPU. Measure it before turning it on: [plan and pass marks](fair_queue_gpu.md).
+- Without `slots` it failed its GPU test, with 16384: [cause and fix](evidence/fair_queue_cause.md). With `slots` it has not run on a GPU.
 - Prompt size is estimated at four characters per token, so other scripts such as Hindi are undercounted. The simulation uses exact sizes.
 - A team is the authenticated tenant. With `auth: "off"`, anyone can invent team names and get more turns.
 - One queue per Gateway process, for all replicas together.
