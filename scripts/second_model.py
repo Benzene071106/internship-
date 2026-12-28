@@ -1,6 +1,6 @@
 """Is the twin right for a second model, Qwen3-30B-A3B-FP8, once its step times are calibrated? The repeat of J4 on new cases.
 
-Plan, predictions and pass marks: docs/evidence/second_model_prereg.md.
+Plan, predictions and pass marks of this second run: docs/evidence/second_model_repeat_prereg.md.
 
     python scripts/second_model.py --plan                       # the 18 cells and the predictions, before the run
     python scripts/second_model.py --rehearse --out DIR         # against a stand-in, about three minutes, judges nothing
@@ -33,7 +33,9 @@ from stress.mock_vllm import loopback  # noqa: E402
 
 MODEL = "Qwen/Qwen3-30B-A3B-FP8"
 FROZEN = Engine(**json.loads((ROOT / "configs/engine_qwen3_30b_a3b.json").read_text(encoding="utf-8"))["engine"])
-DURATION, SEED, SHAPES, CACHE_TOLERANCE = 240, 83, 6, 0.02
+DURATION, SEED, SHAPES, CACHE_TOLERANCE = 240, 89, 6, 0.02
+FIRST_RUN = ((689, 240), (810, 94), (822, 555), (881, 460), (1140, 99), (1494, 191))  # Seed 83, second_model_prereg.md: these are used up.
+AFTER_FAILURE_S = 15  # vLLM drops the requests that were stopped with the cell
 CLIENT_LOADS = ((0.5, 1.0), (1.0, 1.5))  # share of the KV cache that the requests in flight need, one from each range
 RATES = ((0.3, 0.7), (0.7, 1.1))  # share of the highest simulated rate; the shapes take turns. Overload starts near 0.8
 ENOUGH = 200  # finished requests, for a p95
@@ -55,7 +57,7 @@ def predict(cell, engine, duration=DURATION):
 
 def schedule():
     """Six shapes that nobody measured with this model, three loads each, drawn by a fixed seed. Only request counts are looked at."""
-    rng, cells, taken = random.Random(SEED), [], {(prompt, output) for prompt, output in j4.SHAPES}
+    rng, cells, taken = random.Random(SEED), [], {*j4.SHAPES, *FIRST_RUN}
 
     def draw(kind, shape, level):
         while True:
@@ -63,7 +65,7 @@ def schedule():
             if (kind == "random" or cell["level"] <= j4.MAX_SEQS) and len(ttfts(cell, FROZEN)) >= ENOUGH:
                 return cell
 
-    while len(taken) < len(j4.SHAPES) + SHAPES:
+    while len(cells) < 3 * SHAPES:
         shape = tuple(round(math.exp(rng.uniform(math.log(low), math.log(high)))) for low, high in ((384, 2048), (64, 640)))
         full = FROZEN.kv_tokens / sum(shape)
         if shape in taken or 1.1 * full > j4.MAX_SEQS:  # A smaller shape cannot fill the cache with 2,048 requests.
@@ -186,6 +188,7 @@ async def run(base, model, kv_tokens, out, cells, duration=DURATION, speed=1.0):
                 async with http.get(base + "/health") as response:  # A dead server ends the round; the cell is measured again.
                     response.raise_for_status()
                 found, why = [], repr(error)
+                await asyncio.sleep(AFTER_FAILURE_S)
             write(path, {**cell, "ttft_s": found, "failed": why, "ended": time()})
             print(f"cell {number + 1} of {len(cells)}: {cell}, {why or f'TTFT p95 {quantile(found, 0.95):.2f} s'}, predicted {predictions[number]['frozen']:.2f} s", flush=True)
     rows = []

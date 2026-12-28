@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start vLLM with the second model on a quiet GPU 0 and run scripts/second_model.py on it. Plan: docs/evidence/second_model_prereg.md
+# Start vLLM with the second model on a quiet GPU 0 and run scripts/second_model.py on it. Plan: docs/evidence/second_model_repeat_prereg.md
 #   bash scripts/second_model.sh --out DIR [--resume]       # 2 hours; the ops venv must be active
 # It stops itself when someone else comes to the GPU or ~/holiday.stop appears, and prints PAUSED. Call it again with --resume.
 # It stops only its own processes. Exit code: 0 if DIR/result.json is there, else 1.

@@ -24,7 +24,19 @@ def tokens(rng, count):
 
 
 def session():
-    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600), connector=aiohttp.TCPConnector(limit=0))
+    """A new connection for each request. vLLM closes a connection that was idle for 5 s, and a request sent on it at that moment fails."""
+    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600), connector=aiohttp.TCPConnector(limit=0, force_close=True))
+
+
+async def together(coroutines):
+    """asyncio.gather, but when one fails the others are stopped before the error goes on, so they do not load the next cell."""
+    tasks = [asyncio.create_task(coroutine) for coroutine in coroutines]
+    try:
+        return await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def only_token(content, start):
@@ -70,7 +82,7 @@ async def open_loop(http, base, model, times, prompts, output, salt):
     async def one(offset, prompt):
         await asyncio.sleep(max(0, zero + offset - perf_counter()))
         return (await ask(http, base, model, prompt, output, salt, zero + offset))[0]
-    return await asyncio.gather(*(one(*pair) for pair in zip(times, prompts, strict=True)))
+    return await together(one(*pair) for pair in zip(times, prompts, strict=True))
 
 
 async def closed_loop(http, base, model, clients, prompt_tokens, output, duration, seed):
@@ -83,7 +95,7 @@ async def closed_loop(http, base, model, clients, prompt_tokens, output, duratio
         while perf_counter() < stop:
             # A new first token makes every cached block of the prompt useless.
             ttfts.append((await ask(http, base, model, [rng.randint(LO, HI)] + rng.choice(pool)[1:], output, salt))[0])
-    await asyncio.gather(*(client() for _ in range(clients)))
+    await together(client() for _ in range(clients))
     return ttfts
 
 

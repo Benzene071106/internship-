@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import replace
 import json
 import os
@@ -6,22 +7,24 @@ import shutil
 import subprocess
 import sys
 
+from aiohttp import web
 import pytest
 
 from enginesim import Engine
-from scripts import model_sweep as j4, second_model as second
+from scripts import model_sweep as j4, probe_client as client, second_model as second
+from stress.mock_vllm import serve
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_the_document_holds_the_predictions():
-    assert second.table() in (ROOT / "docs/evidence/second_model_prereg.md").read_text(encoding="utf-8")
+    assert second.table() in (ROOT / "docs/evidence/second_model_repeat_prereg.md").read_text(encoding="utf-8")
 
 
 def test_the_cells_are_new():
     cells = second.schedule()
     assert [c["kind"] for c in cells].count("clients") == 12 and len(cells) == 18
-    assert not {(c["prompt"], c["output"]) for c in cells} & set(j4.SHAPES)
+    assert not {(c["prompt"], c["output"]) for c in cells} & {*j4.SHAPES, *second.FIRST_RUN}
     assert max(c["level"] for c in cells if c["kind"] == "clients") <= j4.MAX_SEQS
 
 
@@ -133,3 +136,54 @@ def test_launcher_does_not_start_on_a_busy_gpu(launcher, used):
     home, run = launcher
     (home / "used").write_text(used + "\n")
     assert "PAUSED: the GPU is in use" in run().stdout and not (home / "started").exists()
+
+
+def test_every_request_gets_its_own_connection():
+    """In the first run, requests failed on connections that vLLM had just closed."""
+    seen = set()
+
+    async def answer(request):
+        seen.add(request.transport.get_extra_info("peername"))
+        return web.Response()
+
+    async def main():
+        app = web.Application()
+        app.router.add_get("/", answer)
+        async with serve(app) as base, client.session() as http:
+            for _ in range(3):
+                async with http.get(base) as response:
+                    await response.read()
+    asyncio.run(main())
+    assert len(seen) == 3
+
+
+def test_a_failed_cell_does_not_go_on_beside_the_next_one(tmp_path, monkeypatch):
+    sending, beside = set(), []
+
+    async def ask(http, base, model, prompt, output, salt, start=None):
+        if len(prompt) == 700 and len(sending) == 3:
+            raise client.aiohttp.ServerDisconnectedError
+        if len(prompt) == 800:
+            beside.append(len(sending))
+            return 1.0, None
+        sending.add(salt := object())
+        try:
+            await asyncio.sleep(0.05)
+        finally:
+            sending.discard(salt)
+        return 1.0, None
+
+    async def health(_):
+        return web.Response()
+
+    async def main():
+        app = web.Application()
+        app.router.add_get("/health", health)
+        async with serve(app) as base:
+            cells = [{"kind": "clients", "prompt": 700, "output": 9, "level": 4}, {"kind": "random", "prompt": 800, "output": 9, "level": 20.0}]
+            (tmp_path / "calibration.json").write_text(json.dumps({"predictions_p95_s": [{"frozen": 1.0, "short": 1.0, "j4": 1.0}] * 2}))
+            return await second.run(base, "m", 1, tmp_path, cells, duration=1)
+    monkeypatch.setattr(client, "ask", ask)
+    monkeypatch.setattr(second, "AFTER_FAILURE_S", 0)
+    result = asyncio.run(main())
+    assert [cell["actual_p95_s"] for cell in result["cells"]] == [None, 1.0] and beside and not any(beside)
