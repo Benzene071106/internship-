@@ -11,6 +11,7 @@ model=Qwen/Qwen3-32B-FP8 sweeps=$HOME/sweeps need=${QUIET_SAMPLES:-30} pause=${S
 end=${END:-1798597800}                # 30 December 2026, 08:00 IST
 night=${NIGHT:-1798468200 1798497000} # the second worst case may start from 28 December 20:00 to 29 December 04:00 IST
 unset FORCE DRY_RUN FUNCTIONAL MODEL
+ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)"  # With 1,024, both F3 tests lost requests on 26 and 27 December.
 export HF_HUB_OFFLINE=1  # The weights are here. On 25 December vLLM asked for a file list, without internet, and died.
 say() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 
