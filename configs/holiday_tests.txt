@@ -13,11 +13,11 @@ packages-again|0|20|bash scripts/after_outage.sh packages
 f3-second-b|512|200|python3 scripts/f3_second.py
 f4-late-probe-b|2048|20|python3 -m scripts.late_probe
 f3-round2-b|512|200|bash scripts/at_commit.sh 71d1c0f41446b76cc32381f717c9bcee86b56f95 python3 scripts/f3_third.py
+f1-round3|0|115|bash scripts/at_commit.sh 838775bcc0d729a2452277799bab674801c41d6d bash scripts/second_model.sh
 f4-round2-b|2048|210|bash scripts/at_commit.sh 0984d0f14ec216ae37ae5e944dccaf2e2ff04de3 python3 -m forecast.round2
 prefix-again|0|80|bash scripts/after_j9.sh align prefix
 j4-again|0|90|bash scripts/after_j9.sh model
 sweeps|0|210|bash scripts/holiday_sweeps.sh
-f1-round2|0|110|bash scripts/at_commit.sh 8d51679c8b7f4ec9f88f88d86043db63c8651744 bash scripts/second_model.sh
 f2-v5|0|210|bash scripts/at_commit.sh 3ace49abd87d637fe67ed4653444d6b58cf503bb bash scripts/holiday_sweeps.sh --j12
 whole-chain|2048|110|bash scripts/at_commit.sh 8ecf1e51bb6b6cebd1d937521b6e3b4784caa135 python3 -m stress.whole_chain
 scorecard-2|0|120|bash scripts/at_commit.sh d34bee3702793a85ea32704b1115ff24a0491e9e python3 -m stress.scorecard_gpu --seed 2
