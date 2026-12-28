@@ -1,0 +1,6 @@
+# Not real keys: a throwaway key of a local test with its last character changed, recorded by tests/attack_stack.py on 2026-12-28.
+# See the end of docs/evidence/security_phase1_prereg.md. Never add a key that opened anything outside a test.
+1736b8ac5c862e3b6f15f76e626796f9f5d99bf6:docs/evidence/security_phase1_run4.json:ops-bearer-key:44
+826210868b34b98c8c5eb4467d7d84a666b5c568:docs/evidence/security_phase1_run2.json:ops-bearer-key:47
+8bed1e5a14dd1ad9affaca75bb39c1959aa9b4b7:docs/evidence/security_phase1_run1.json:ops-bearer-key:50
+b4a21d2cc0ec5d7598347889752e80f850e064e3:docs/evidence/security_phase1_run3.json:ops-bearer-key:50
