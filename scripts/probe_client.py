@@ -55,7 +55,9 @@ async def read_answer(content, start, output):
             last = perf_counter()
             first = first or last
         count = (event.get("usage") or {}).get("completion_tokens", count)
-    if first is None or count != output:
+    if first is None:
+        raise RuntimeError("the answer held no token")
+    if count != output:
         raise RuntimeError(f"the answer held {count} tokens, not {output}")
     return first - start, (last - first) / (output - 1) if output > 1 else None
 

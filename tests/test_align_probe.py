@@ -54,7 +54,7 @@ def answer(*events):
         for event in (*events, "[DONE]"):
             yield f"data: {event}\n".encode()
             yield b"\n"
-    return asyncio.run(client.read_answer(lines(), client.perf_counter(), 1))
+    return asyncio.run(client.read_answer(lines(), client.perf_counter(), 1))[0]
 
 
 def test_one_token_without_visible_text_counts():
