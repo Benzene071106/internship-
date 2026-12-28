@@ -31,3 +31,5 @@ Results are in `~/sweeps/holiday-<name>/`, those of J6 and the probes in their u
 `bash scripts/score_finished.sh 2>&1 | tee -a ~/score_finished.log` scores J9, J10, J11, J6, J3, the second F3 test and the worst case, each as soon as it is finished and only once. It ends with a list of all verdicts. Then `bash scripts/export_results.sh` packs everything.
 
 **Both F3 tests again.** `f3-second` (26 and 27 December) and `f3-round2` (27 December) ended as INVALID after 2 to 3 minutes: the runner allowed 1,024 open files, and requests failed with "Too many open files". That was our own setting. Nothing was scored and no answer of F3 was looked at. The runner now allows 65,536. Both tests start again from zero in new folders, `f3-second-b` and `f3-round2-b`, with the same code, cases and marks. The old folders stay as they are.
+
+**Two tests of F4 again, for the same reason.** `f4-round2` lost 20,866 of 92,680 requests (INVALID), and `f4-late-probe` lost some in its largest burst, so it was not scored. Both start again from zero as `f4-round2-b` and `f4-late-probe-b`, with the same commit, episodes and marks. No verdict of either was seen.
