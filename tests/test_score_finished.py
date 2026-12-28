@@ -79,9 +79,10 @@ def test_every_finished_test_is_scored_once_and_a_fail_stands(home):
     put(home, "dgx-f3-coalitions-a/manifest.json", {"status": "completed"})
     put(home, "dgx-f3-coalitions-a/coalitions/f3_cases.jsonl", {})
     put(home, "j3-a/f1_grid_manifest.json", {"status": "COMPLETE"})
-    put(home, "holiday-f3-second/result.json", {"status": "COMPLETE"})
+    put(home, "holiday-f3-second-b/result.json", {"status": "COMPLETE"})
     put(home, "holiday-f4-trouble/result.json", {"complete": True})
-    put(home, "holiday-f4-late-probe/result.json", {"complete": True})
+    put(home, "holiday-f4-late-probe-b/result.json", {"complete": True})
+    put(home, "holiday-worst-case/plan.json", [1])  # A list, as on the DGX.
     put(home, "holiday-worst-case/result.json", {"folder": "run-1"})
     put(home, "holiday-fair-queue/result.json", {"verdict": "PASS"})
     put(home, "holiday-limits/result.json", {"verdict": "MEASURED"})

@@ -215,3 +215,11 @@ def test_the_checks_after_the_outage_leave_a_result_only_if_they_said_something(
 @pytest.mark.parametrize("check", ["echo 'Temporary failure in name resolution' > $1/a.txt; echo RESULT: FAIL", "echo cut off"])
 def test_without_internet_or_an_end_there_is_no_result(outage, check):
     assert outage("packages", check) is None
+
+
+def test_tests_may_open_many_files(dgx):
+    """With 1,024 both F3 tests lost requests on the DGX."""
+    home, run = dgx
+    (home / "one").write_text('ulimit -n > "$HOME/files"\necho "{}" > "$out/result.json"\n')
+    run()
+    assert int((home / "files").read_text()) >= 4096

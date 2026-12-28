@@ -131,3 +131,7 @@ Requests per second × prompt words → output tokens. The last two columns are 
 | random 9409 | 157/s × 256 → 32 | 64/s × 64 → 300 | 126/s × 64 → 300 |  | SELF | SELF |
 | random 9410 | 61/s × 700 → 300 | 50/s × 700 → 32 | 85/s × 256 → 32 |  | UNSURE | CSE, SELF |
 | random 9411 | 112/s × 256 → 128 | 114/s × 256 → 32 | 61/s × 700 → 32 |  | OPS | OPS |
+
+## Change to the check for other users, 28 December, before any trial was saved
+
+The first start on the DGX paused before trial 1: the memory in use rose from 172,920 to 173,532 MiB. That is our own vLLM, which takes about 612 MiB more once, at its first load with 512 slots. `scripts/gpu_alone.py` and `scripts/holiday.sh` have allowed that single step since 25 December; this test's own check did not. Now it allows one step up of 400 to 800 MiB per server start. Any other movement, a second step, or use of the GPU between two trials still drops the trial. Cases, marks and scoring are unchanged, and so is the third test (`scripts/f3_third.py`), which uses the same loop.

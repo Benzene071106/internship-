@@ -174,3 +174,8 @@ def test_the_studio_reads_retries_and_per_minute_limits():
     teams = {"A": Team(prompt=512, output=128, rate_per_s=4.0, ttft_p95_s=5.0, requests_per_minute=60)}
     found = evaluate(teams, Policy())["teams"]["A"]["served"]
     assert found["point"] == pytest.approx(1.25 * 60 / 240, abs=0.03)  # a full minute at the start, then one per second
+
+
+def test_the_slots_of_a_fair_queue_survive_a_round_trip():
+    settings = {"group_limits": {}, "fair_queue": {"max_pending_tokens": 24576, "weights": {"a": 2}, "slots": 512}}
+    assert Policy.from_settings("x", settings).settings() == settings

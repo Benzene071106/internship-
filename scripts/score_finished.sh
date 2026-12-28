@@ -52,15 +52,15 @@ if [[ -n $j3 ]]; then once ~/f4_j3_score.json python3 -m forecast.j3 score "$j3"
 else echo "j3: no valid run yet"; fi
 
 measured() { [[ -s $sweeps/holiday-$1/result.json ]] || { echo "$1: not run yet"; return 1; }; }
-out=$sweeps/holiday-f3-second
-if measured f3-second; then
+out=$sweeps/holiday-f3-second-b
+if measured f3-second-b; then
   once "$out/verdict.json" python3 scripts/f3_second.py --score "$out"
   once "$out/policy_mix.json" python3 scripts/policy_mix_check.py score f3-second "$out/trials.jsonl" --f3-verdict "$out/verdict.json" --json-out "$out/policy_mix.json"
 fi
 out=$sweeps/holiday-f4-trouble
 if measured f4-trouble; then once "$out/score.json" save "$out/score.json" python3 -m forecast.trouble --score "$out"; fi
-out=$sweeps/holiday-f4-late-probe
-if measured f4-late-probe; then once "$out/score.json" save "$out/score.json" python3 -m scripts.late_probe --score "$out"; fi
+out=$sweeps/holiday-f4-late-probe-b
+if measured f4-late-probe-b; then once "$out/score.json" save "$out/score.json" python3 -m scripts.late_probe --score "$out"; fi
 for name in fair-queue limits; do
   out=$sweeps/holiday-$name
   if measured "$name"; then once "$out/policy_check.json" python3 scripts/policy_limits_check.py score "$name" "$out"; fi
@@ -85,6 +85,8 @@ files = [f for p in ("f[1-4]_*.json", "policy_mix_j6.json", "j11_*.json", "sweep
          for f in sorted(home.glob(p))]
 for file in files:
     found = json.loads(file.read_text(encoding="utf-8"))
+    if not isinstance(found, dict):
+        continue
     shown = {k: v for k, v in found.items() if isinstance(v, str) and k in ("verdict", "band", "simulator", "status")}
     if shown:
         print(f"  {file.relative_to(home)}: " + ", ".join(f"{k} {v}" for k, v in shown.items()))
