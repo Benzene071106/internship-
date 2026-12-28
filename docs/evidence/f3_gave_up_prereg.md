@@ -75,4 +75,23 @@ On seeds that were seen before, the sick servers of both runs and the 100 first 
 
 400 other incidents (seeds 103000 to 103399), once, with the same five marks. This is a third attempt and must be reported as one.
 
+### Result: FAIL on mark 1, by one case
+
+Run once at commit `c4338a4`. MODELED.
+
+| | Cases | Usual reader | New reader |
+|---|---:|---:|---:|
+| Clear cause, whole incident in the log | 66 | 6 | 63 (95.5%) |
+| Clear cause, only the last 45 to 120 s judged | 161 | 8 | 144 (89.4%, mark 90%) |
+| Sick server | 12 | 2 | 12 |
+| Calm | 23 | 23 | 23 |
+
+One wrong name in 227.
+
+**So the new reader failed all three judge runs, each time on one of the five marks, and there is no fourth.** Over the three runs the versions were right in 619 of 664 incidents with a clear cause (93.2%), the usual reader in 48 (7.2%). It is far better than the usual reader, but it is not proven to the level I asked for.
+
+All 7 NON_LOAD answers of the third run come from teams of which not one request was completed, so nobody knows how long their requests are. Borrowing sizes blamed small teams in the second run. Not borrowing hides some floods in the third. No reader can settle that. The repair belongs in the Gateway: it should log the prompt length and `max_tokens` of every request when it arrives.
+
+In the worst case on the DGX, every ordinary team has complete answers from the quiet time before the flood. This gap does not touch it.
+
 **What this cannot show.** MODELED. A flood whose own clients give up is not tested. A flood without one complete answer in the log gets no blame: F3 then says NON_LOAD at best. If clients give up after 30 s, F3 sees at most 30 s and may take the server for faster than it is.
