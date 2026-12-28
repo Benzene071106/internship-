@@ -2,10 +2,17 @@
 
 Record these checks before executing the Kubernetes failover drill. The drill runs in the existing kind smoke test with real PostgreSQL and mock model servers. The nodes are containers on one machine.
 
-1. The original primary and standby run on different Kubernetes nodes. The primary reports exactly one streaming synchronous sender named `ops_standby`, and the standby is in recovery.
-2. During a continuous capped-client load, the primary's Gateway-written `gateway_tenants.used` increases. Insert a separate immutable token-count marker into `gateway_tenants` using a normal synchronous commit and record the live tenant's last observed count. Both observations must precede SIGKILL of the old PostgreSQL container.
-3. The operator script removes the old primary from service, scales it down, waits for its pod to disappear, promotes the standby and switches the stable `postgres` Service. The new pod reports that it is writable. Its marker is identical and its live tenant count is at least the previously observed value.
-4. Both original Gateway pods reconnect to the shared store within 60 seconds after promotion and show `gateway_shared_limits_up 1.0`. Their pod UIDs are unchanged. A fresh capped request succeeds and the shared token count advances on the new primary. Once load has drained, 12 simultaneous capped requests again yield exactly four completions and eight quota refusals.
-5. The continuous clients receive at least 50 complete responses and see only complete HTTP 200 responses and expected quota HTTP 429 responses. No interrupted streams, HTTP 5xx responses or exhausted connection retries. The smoke job fails if any mark is missed.
+## Standby loss under load
 
-The test covers one PostgreSQL process crash followed by manual, fenced promotion. It measures acknowledged database commits on the synchronous pair. Kind cannot establish physical host or storage independence.
+1. The original primary and standby run on different nodes. The primary reports one streaming asynchronous sender named `ops_standby`, and the standby is in recovery. The primary's `synchronous_standby_names` is empty.
+2. Start capped traffic and observe fresh Gateway token usage. SIGKILL the standby under load, then scale it to zero to keep it down. With the standby pod gone and no sender named `ops_standby`, issue a capped request for a separate tenant. Require HTTP 200 with a complete response and fresh shared quota usage on the original primary. Both Gateway pods must report a healthy shared store and keep their UIDs. Within a 30-second SQL statement timeout, an explicit locally durable write must also commit while the standby is absent.
+3. The continuous clients receive at least 50 complete responses with only complete HTTP 200 responses and expected HTTP 429 refusals. Restart the standby and confirm streaming resumes. Fail if any mark is missed.
+
+## Primary loss under load and promotion
+
+1. While capped traffic commits fresh usage, record the live tenant's observed count and write an immutable token-count marker to `gateway_tenants` with a locally durable commit. Record a flushed WAL position that covers the marker and the observed count. Before killing the old primary, require the standby's replay position to reach that watermark. There is no intentional traffic pause after the watermark.
+2. SIGKILL the old primary. Keep it fenced and exercise local-share admissions during the outage. Promote the standby and switch the stable `postgres` Service. Require the promoted pod to be writable, the replicated marker to match, and the live tenant counter to be at least the previously observed count. This verifies only data covered by the pre-fault replay watermark. Later acknowledged writes can be lost under asynchronous replication.
+3. Both original Gateway pods reconnect within 60 seconds after promotion and report `gateway_shared_limits_up 1.0`. Their UIDs are unchanged. A fresh capped request completes and advances the token count on the promoted primary. After load drains, 12 simultaneous capped requests again yield four completions and eight quota refusals.
+4. Continuous clients receive at least 50 complete responses and only complete HTTP 200 responses or expected HTTP 429 refusals. Fail on interrupted streams, HTTP 5xx or exhausted connection retries.
+
+The test measures two separate PostgreSQL process crashes using kind. It establishes survival of the replayed prefix and availability during standby loss. Asynchronous replication has no guaranteed zero-loss failover.
