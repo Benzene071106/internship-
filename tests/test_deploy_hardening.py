@@ -324,16 +324,23 @@ def test_kubernetes_network_is_closed_unless_a_policy_opens_it():
     def app(name):
         return {"podSelector": {"matchLabels": {"app": name}}}
     clients = {"namespaceSelector": {"matchLabels": {"ops-preflight/clients": "true"}}}
+    databases = {"podSelector": {"matchExpressions": [
+        {"key": "app", "operator": "In", "values": ["postgres", "postgres-standby"]},
+    ]}}
     assert peers("vllm", "ingress") == [(app("gateway"), [8000]), (app("prometheus"), [8000])]
     assert peers("gateway", "ingress") == [(clients, [8001]), (app("prometheus"), [8001])]
-    assert peers("gateway", "egress") == [(app("vllm"), [8000]), (app("postgres"), [5432])]
+    assert peers("gateway", "egress") == [(app("vllm"), [8000]), (databases, [5432])]
+    assert policies["postgres"]["podSelector"] == databases["podSelector"]
     assert peers("postgres", "ingress") == [(app("gateway"), [5432]), (app("notifier"), [5432]), (app("console"), [5432]),
-                                            (app("backup"), [5432])]
+                                            (app("backup"), [5432]), (app("postgres-standby"), [5432])]
+    assert policies["postgres-standby-streaming"]["podSelector"] == app("postgres-standby")["podSelector"]
+    assert peers("postgres-standby-streaming", "egress") == [(app("postgres"), [5432])]
+    assert peers("postgres-standby-streaming", "ingress") == []
     assert peers("notifier", "ingress") == [(app("alertmanager"), [8010]), (app("prometheus"), [8010])]
-    assert peers("notifier", "egress") == [(app("postgres"), [5432])]
-    assert peers("backup", "egress") == [(app("postgres"), [5432])] and peers("backup", "ingress") == []
+    assert peers("notifier", "egress") == [(databases, [5432])]
+    assert peers("backup", "egress") == [(databases, [5432])] and peers("backup", "ingress") == []
     assert peers("console", "ingress") == [(clients, [13001])]
-    assert peers("console", "egress") == [(app("prometheus"), [9090]), (app("postgres"), [5432])]
+    assert peers("console", "egress") == [(app("prometheus"), [9090]), (databases, [5432])]
     assert peers("prometheus", "ingress") == [(app("console"), [9090]), (app("prometheus"), [9090])]
     assert peers("alertmanager", "ingress") == [(app("prometheus"), [9093]), (app("alertmanager"), [9094, 9094])]
     for spec in policies.values():
