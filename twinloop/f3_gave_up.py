@@ -33,9 +33,8 @@ def read_log(path: Path, target_s: float) -> list[Timed]:
                 continue
             ttft = waited
         kept.append((r["group"], r["ts_start"], prompt, output, ttft, waited))
-    every = [size for own in sizes.values() for size in own]
-    if not every:
-        return []  # not one complete answer: nothing says how long the requests are
+    # Not one complete answer: nothing says how long the requests are. As one token each they explain no wait, so F3 blames no team.
+    every = [size for own in sizes.values() for size in own] or [(1, 1)]
     usual = {group: [round(median(size[i] for size in sizes.get(group) or every)) for i in (0, 1)] for group, *_ in kept}
     return [Timed(group, at, prompt or usual[group][0], output or usual[group][1], ttft, None if waited is None else at + waited)
             for group, at, prompt, output, ttft, waited in kept]

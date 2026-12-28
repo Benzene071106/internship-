@@ -36,8 +36,10 @@ def test_given_up_requests_get_their_wait_and_the_teams_usual_size(tmp_path):
     assert rows[:4] == f3_loop.read_log(log)
 
 
-def test_a_log_without_a_complete_answer_says_nothing(tmp_path):
-    assert f3_gave_up.read_log(write(tmp_path / "log", [line(**GONE)]), 3.0) == []
+def test_if_nobody_got_an_answer_no_team_is_blamed(tmp_path):
+    rows = f3_gave_up.read_log(write(tmp_path / "log", [line(t, at, **GONE) for at in range(40) for t in "AB"]), 3.0)
+    victims = f3_crowds.explain(rows, dict.fromkeys("AB", 3.0), Engine())["victims"]
+    assert {t: v["answer"] for t, v in victims.items()} == {"A": "NON_LOAD", "B": "NON_LOAD"}
 
 
 @pytest.mark.parametrize("read, answers", [(f3_loop.read_log, {"A": "OK", "B": "OK"}),

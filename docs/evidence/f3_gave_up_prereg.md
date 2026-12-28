@@ -33,4 +33,25 @@ The usual reader and the method of [v7](f3_v7_prereg.md) do not change. Without 
 4. NON_LOAD for at least 90% of the sick servers;
 5. OK for at least 95% of the calm incidents.
 
-**What this cannot show.** MODELED. A flood whose own clients give up is not tested. If a log holds not one complete answer, the new reader finds nothing either. If clients give up after 30 s, F3 sees at most 30 s and may take the server for faster than it is.
+### Result: FAIL on mark 4
+
+Run once at commit `b628616`. MODELED.
+
+| | Cases | Usual reader | New reader |
+|---|---:|---:|---:|
+| Clear cause, whole incident in the log | 79 | 11 | 74 (93.7%) |
+| Clear cause, only the last 45 to 120 s judged | 147 | 6 | 135 (91.8%) |
+| Sick server | 11 | 5 | 9 (81.8%, mark 90%) |
+| Calm | 27 | 27 | 27 |
+
+One wrong name in 226. Marks 1, 2, 3 and 5 hold, mark 4 does not, so **the run counts as failed**.
+
+Both misses (seeds 101020 and 101300) have the same cause: the server was so slow that nobody got a complete answer within 30 s. The reader then had no request sizes and returned nothing, and F3 said OK.
+
+## Second judge run
+
+Written after the result above and before the second run. One change: if the log holds not one complete answer, every request counts as one token. Such requests explain no wait, so F3 answers NON_LOAD and blames no team.
+
+400 other incidents (seeds 102000 to 102399), once, with the same five marks. This is a second attempt and must be reported as one.
+
+**What this cannot show.** MODELED. A flood whose own clients give up is not tested. If a log holds not one complete answer, F3 can only say NON_LOAD, also when a flood is the cause. If clients give up after 30 s, F3 sees at most 30 s and may take the server for faster than it is.

@@ -18,7 +18,7 @@ from scripts.f3_cases import TARGET_S  # noqa: E402
 from twinloop import f3_crowds, f3_gave_up, f3_loop  # noqa: E402
 
 PATIENCE_S, LITTLE = 30.0, 0.3
-SEEDS = {"try": range(100_000, 100_100), "judge": range(101_000, 101_400)}
+SEEDS = {"try": range(100_000, 100_100), "judge": range(102_000, 102_400)}  # 101000 to 101399 are used up: commit b628616
 
 
 def record(r, patience=None):
