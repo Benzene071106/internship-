@@ -4,11 +4,16 @@ from collections import Counter
 from contextlib import AsyncExitStack
 from dataclasses import replace
 import signal
+import sys
 from time import monotonic
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import aiohttp
 from aiohttp import web
 import pytest
+from prometheus_client import CollectorRegistry
 
 from gateway import shared
 from gateway.app import GATEWAY, Gateway, create_app, load_config
@@ -16,6 +21,27 @@ from postgres import postgres  # noqa: F401
 from test_gateway import CONFIG, serve, stream_bytes
 
 USED = 10  # Tokens of one answer from stream_bytes.
+
+
+def test_admission_treats_driver_protocol_failure_as_store_loss(monkeypatch):
+    class DriverProtocolError(Exception):
+        pass
+
+    monkeypatch.setitem(sys.modules, "asyncpg", SimpleNamespace(
+        PostgresError=OSError, InterfaceError=ConnectionError, InternalClientError=DriverProtocolError))
+    loss = []
+    store = shared.SharedLimits("unused", load_config(CONFIG), loss.append, CollectorRegistry())
+    store.up = True
+    store.used = {"a": 10}
+    store.pool = SimpleNamespace(fetchrow=AsyncMock(side_effect=DriverProtocolError("closing connection")))
+    lease = shared.Lease(uuid4(), "a", 1)
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(store.admit(lease, 10))
+
+    assert not store.up
+    assert loss == [{"a": 10}]
+    assert lease.id not in store.running
 
 
 class Fleet:

@@ -47,7 +47,8 @@ class SharedLimits:
     def __init__(self, url, config, on_loss, registry):
         import asyncpg  # Only a deployment with several Gateways needs the package.
         self.asyncpg, self.url, self.on_loss = asyncpg, url, on_loss
-        self.errors = (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError)
+        self.errors = (asyncpg.PostgresError, asyncpg.InterfaceError, asyncpg.InternalClientError,
+                       OSError, TimeoutError)
         self.limits = (config.daily_token_budget, config.group_limits, config.tokens_per_minute, config.requests_per_minute)
         self.name = f"{socket.gethostname()}-{uuid4().hex[:8]}"  # New at every start: old requests died with the old process.
         self.up, self.pool, self.used = False, None, {}
@@ -65,7 +66,9 @@ class SharedLimits:
 
     async def connect(self):
         # Use the original asynchronous WAL commit behavior for shared limit accounting.
-        pool = await self.asyncpg.create_pool(self.url, min_size=1, max_size=8, timeout=ADMIT_SECONDS * 4,
+        # Acquire on demand; the initial schema transaction below verifies the connection.
+        # A zero floor prevents background pool refill racing with a database shutdown.
+        pool = await self.asyncpg.create_pool(self.url, min_size=0, max_size=8, timeout=ADMIT_SECONDS * 4,
                                               command_timeout=BEAT_SECONDS,
                                               server_settings={"synchronous_commit": "off"})
         try:
