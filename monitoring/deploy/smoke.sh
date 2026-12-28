@@ -128,8 +128,9 @@ PY
 check "demo links a slow metric to its trace and its log line" wait_for python3 -c "$follow_links"
 check "demo has no permission or startup errors" bash -c '
   set -eo pipefail
-  count=$("$@" logs --no-color | grep -Eic "permission denied|read-only file system|traceback|operation not permitted|panic:" || true)
-  printf "Matching diagnostics: %s\n" "$count"
+  found=$("$@" logs --no-color | grep -Ei "permission denied|read-only file system|traceback|operation not permitted|panic:" || true)
+  count=$(grep -c . <<<"$found" || true)
+  printf "Matching diagnostics: %s\n%s\n" "$count" "$found"
   [[ "$count" == 0 ]]
 ' -- "${demo[@]}"
 check "synthetic probe gets a token through the gateway" wait_for "${demo[@]}" exec -T probe python -c '
