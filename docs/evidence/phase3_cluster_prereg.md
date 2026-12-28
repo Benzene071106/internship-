@@ -46,3 +46,17 @@ Commit 75fe98d, three runs, each scored against the marks above. **PASS in all t
 | 5. Node switched off: lost | 11 of 40,941 | 5 of 40,664 | 9 of 40,506 |
 
 Rows 1 and 6 passed in each run too. Refusals by the team's limit (429) are not counted as lost.
+
+## Results, rows 7 to 11
+
+Commit 614d773 three times, and once more at 888980a (only this page changed). **PASS in all four.** Real clusters, fake model, one machine.
+
+| | [52293261847](https://github.com/Benzene071106/internship-/actions/runs/52293261847) | [52293517338](https://github.com/Benzene071106/internship-/actions/runs/52293517338) | [52293520202](https://github.com/Benzene071106/internship-/actions/runs/52293520202) | [52293538668](https://github.com/Benzene071106/internship-/actions/runs/52293538668) |
+|---|---|---|---|---|
+| 7. 12 at once, limit 4 | 4 admitted | 4 | 4 | 4 |
+| 8. Other cluster while the first holds all 4 | 12 of 12 refused | 12 of 12 | 12 of 12 | 12 of 12 |
+| 9. Cluster switched off: lost | 10 of 26,489 | 10 of 27,179 | 10 of 26,650 | 10 of 27,382 |
+| 10. Places of the dead cluster free after | 14 s | 13 s | 10 s | 11 s |
+| 11. Back: shares limits after | 7 s | 6 s | 7 s | 6 s |
+
+The 10 losses are exactly the requests that ran in the dead cluster. In row 11 the cluster shared limits within 7 s, but its first answer came only 20 to 40 s later, because the node was still starting its network. Clients that tried it in that time gave up after 10 tries. The marks allowed that, and a load balancer that checks `/health` would not send them there.

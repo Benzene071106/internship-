@@ -17,4 +17,4 @@ Two or more Kubernetes clusters can serve the same teams. Each has its own Gatew
 - **Each cluster keeps its own request log.** Reports need all of them.
 - Incidents and Console sign-ins belong to one cluster. Only the limits are shared.
 
-The test is [`clusters.py`](../deploy/k8s/clusters.py): two clusters on one of GitHub's machines, with a fake model. Its pass marks were [fixed before the first run](evidence/phase3_cluster_prereg.md).
+The test is [`clusters.py`](../deploy/k8s/clusters.py): two clusters on one of GitHub's machines, with a fake model. Its pass marks were [fixed before the first run](evidence/phase3_cluster_prereg.md). It passed four runs of four: a switched-off cluster lost only the 10 requests that ran in it, and its 4 places were free for the other cluster within 14 s.
