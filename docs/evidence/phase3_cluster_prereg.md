@@ -16,3 +16,17 @@ The test is [`smoke.py`](../../deploy/k8s/smoke.py). Rows 1, 3, 5 and 6 ran befo
 "No request lost" allows a refusal by the team's limit (429, rows 3 and 4) and a connection that was never made and that the client tries again.
 
 **Verdict:** three runs of the same commit. PASS needs every row in all three. A run that ends before the first row, for example because an image could not be loaded, is repeated. Any other failure counts and stays in the record.
+
+## Two clusters
+
+**Added on 28 December 2026, before the first run of this test.** Two kind clusters with one node, one Gateway and mock model servers each, and one PostgreSQL outside both. The clients are outside both clusters too, and go to the other cluster when they get no connection. Again one machine, so no distance and no real network between the clusters. The test is [`clusters.py`](../../deploy/k8s/clusters.py).
+
+| | | PASS needs |
+|---|---|---|
+| 7 | 12 requests come at once to both clusters, for a limit of 4 | exactly 4 are admitted (without sharing it would be 8) |
+| 8 | The first cluster holds all 4 places, and 12 more come to the second | all 12 are refused |
+| 9 | One whole cluster is switched off while 20 clients send | at most 10 requests lost, one for each client that was there; no client gives up; none lost while it stays off |
+| 10 | The 4 places that the dead cluster held | free for the other one within 60 s |
+| 11 | The cluster is switched on again | shares limits within 300 s, serves, and row 7 holds again |
+
+The verdict follows the same rule: three runs of one commit. A repair of the test before its first complete run is allowed, and is listed with the results. The marks above stay.
