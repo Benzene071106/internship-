@@ -38,6 +38,10 @@ def check(body, extra=frozenset(), vocabulary=None):
     for name in ("n", "best_of"):
         if type(body.get(name)) is int and body[name] > MAX_COMPLETIONS:
             raise Refused(f"{name} may be at most {MAX_COMPLETIONS}")
+    for name in ("max_tokens", "max_completion_tokens", "min_tokens", "n", "best_of"):
+        value = body.get(name)
+        if type(value) is int and (value < 0 or (value == 0 and name != "max_completion_tokens")):
+            raise Refused(f"{name} must be a positive whole number")
     shape = body.get("response_format")
     if shape is not None and "response_format" not in extra and (
             not isinstance(shape, dict) or shape.keys() != {"type"} or shape["type"] not in ("text", "json_object")):

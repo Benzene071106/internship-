@@ -307,3 +307,24 @@ def test_unquoted_off_is_explicit_and_false_is_not_an_auth_mode(tmp_path):
     path.write_text("auth: false\n", encoding="utf-8")
     with pytest.raises(ValueError, match="auth must be required or off"):
         load_config(path)
+
+
+def test_request_fields_rejects_non_positive_answer_lengths():
+    from gateway import request_fields
+    import pytest
+
+    for field in ("max_tokens", "max_completion_tokens", "min_tokens", "n", "best_of"):
+        values = (-1,) if field == "max_completion_tokens" else (0, -1)
+        for value in values:
+            with pytest.raises(request_fields.Refused, match="positive whole number"):
+                request_fields.check({field: value})
+    request_fields.check({"max_tokens": 1, "max_completion_tokens": 0, "n": 1})
+
+
+def test_authenticate_rejects_unknown_team():
+    from gateway.auth import authenticate, parse_tenants
+
+    creds = parse_tenants([])
+    tenant, reason, _, _ = authenticate(creds, "missing-team-token", ["unknown-team"], 0.0)
+    assert tenant is None
+    assert reason == "unknown"
