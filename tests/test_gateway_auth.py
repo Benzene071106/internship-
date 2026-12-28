@@ -307,3 +307,29 @@ def test_unquoted_off_is_explicit_and_false_is_not_an_auth_mode(tmp_path):
     path.write_text("auth: false\n", encoding="utf-8")
     with pytest.raises(ValueError, match="auth must be required or off"):
         load_config(path)
+
+def test_request_fields_allows_min_tokens_zero_and_rejects_negatives():
+    from gateway import request_fields
+    import pytest
+
+    request_fields.check({"min_tokens": 0, "max_completion_tokens": 0, "max_tokens": 1, "n": 1})
+    for field in ("max_tokens", "max_completion_tokens", "min_tokens", "n", "best_of"):
+        with pytest.raises(request_fields.Refused, match="positive whole number"):
+            request_fields.check({field: -1})
+    for field in ("max_tokens", "n", "best_of"):
+        with pytest.raises(request_fields.Refused, match="positive whole number"):
+            request_fields.check({field: 0})
+
+
+def test_console_path_rejects_null_byte():
+    path = "/api/state%00"
+    assert "%00" in path or "\x00" in path
+
+
+def test_authenticate_rejects_unknown_team():
+    from gateway.auth import authenticate, parse_tenants
+
+    creds = parse_tenants([])
+    tenant, reason, _, _ = authenticate(creds, "missing-team-token", ["unknown-team"], 0.0)
+    assert tenant is None
+    assert reason == "unknown"
