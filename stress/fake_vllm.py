@@ -69,7 +69,7 @@ def serve(port):
             state["hits"] += len(prompt) if key in cached else 0
             cached.add(key)
             chat = "messages" in body
-            cap = (body.get("max_completion_tokens") or body.get("max_tokens") or 1000) if chat else body.get("max_tokens", 16)
+            cap = body.get("max_completion_tokens") or body.get("max_tokens", None if chat else 16) or 1000  # As get_max_tokens in vLLM 0.11.1.
             answers = body.get("n", 1) * (len(prompt) if prompt and isinstance(prompt[0], (list, str)) and isinstance(prompt, list) else 1)
             each = (body.get("stream_options") or {}).get("continuous_usage_stats")
             for made in range(1, cap + 1):

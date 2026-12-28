@@ -506,6 +506,9 @@ class Gateway:
                     self.config.debug_log.write(trace, group, body)
                 parallel, each = sequences(body)
                 most = cap_of(body, request.path.endswith("/chat/completions"))
+                if not request.path.endswith("/chat/completions"):
+                    # Not a field of this route, but vLLM 0.11.1 keeps unknown fields and lets this one overrule max_tokens.
+                    body.pop("max_completion_tokens", None)
                 if self.config.auth == "required":
                     if body.get("priority") not in (None, 0):
                         raise ValueError
