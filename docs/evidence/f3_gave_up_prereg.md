@@ -90,7 +90,7 @@ One wrong name in 227.
 
 **So the new reader failed all three judge runs, each time on one of the five marks, and there is no fourth.** Over the three runs the versions were right in 619 of 664 incidents with a clear cause (93.2%), the usual reader in 48 (7.2%). It is far better than the usual reader, but it is not proven to the level I asked for.
 
-All 7 NON_LOAD answers of the third run come from teams of which not one request was completed, so nobody knows how long their requests are. Borrowing sizes blamed small teams in the second run. Not borrowing hides some floods in the third. No reader can settle that. The repair belongs in the Gateway: it should log the prompt length and `max_tokens` of every request when it arrives.
+In all 8 misses of the third run with the answer NON_LOAD, not one request of the slow team was completed, so nobody knows how long their requests are. Borrowing sizes blamed small teams in the second run. Not borrowing hides some floods in the third. No reader can settle that. The repair belongs in the Gateway: it should log the prompt length and `max_tokens` of every request when it arrives.
 
 In the worst case on the DGX, every ordinary team has complete answers from the quiet time before the flood. This gap does not touch it.
 
