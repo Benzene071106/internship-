@@ -316,6 +316,17 @@ def test_notifiers(keys):
     kubectl("rollout", "status", "statefulset/notifier", "--timeout=120s")
 
 
+def kill_container(node, name):
+    """kill -9 from the node, as when a process crashes: the pod stays, and Kubernetes gets no warning."""
+    number = subprocess.run(["docker", "exec", node, "sh", "-c", f"crictl inspect -o go-template --template '{{{{.info.pid}}}}' "
+                             f"$(crictl ps -q --name '^{name}$')"], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+    run("docker", "exec", node, "kill", "-9", number)
+
+
+def restarts(pod):
+    return int(kubectl("get", "pod", pod, "-o", "jsonpath={.status.containerStatuses[0].restartCount}", capture_output=True, text=True).stdout)
+
+
 def test_failures(keys):
     """What clients inside the cluster notice while parts of it are replaced or die."""
     nodes = [node_of("gateway-0"), node_of("gateway-1")]
@@ -329,6 +340,18 @@ def test_failures(keys):
     kubectl("rollout", "status", "statefulset/gateway", "--timeout=120s")
     check("an update of both Gateways loses no request", lossless(results(clients, "both Gateways are replaced")))
 
+    node, clients = node_of("gateway-1"), load(keys["tenant"], 20, 45)
+    time.sleep(5)
+    kill_container(node, "gateway")
+    began = time.monotonic()
+    check("a killed Gateway starts again", wait_for(lambda: restarts("gateway-1") == 1, 60))
+    kubectl("wait", "--for=condition=Ready", "pod/gateway-1", "--timeout=60s")
+    print(f"ready again after {time.monotonic() - began:.0f} s", flush=True)
+    found = results(clients, "one Gateway is killed")
+    # Each of the 20 clients has one request at a time, so at most 20 can run in the Gateway that dies.
+    check("a killed Gateway loses only what ran in it", found["ok"] > 1000 and found.get("cut_off", 0) + found.get("502", 0) <= 20
+          and set(found) <= {"ok", "cut_off", "502", "longest_s", "no_connection_then_retried"})
+
     clients = load(keys["capped"], 4, 40, 50)
     kubectl("delete", "pod", "postgres-0", "--grace-period=0", "--force")
     found = results(clients, "the database is replaced")
@@ -340,9 +363,12 @@ def test_failures(keys):
     kubectl("exec", "postgres-0", "--", "psql", "-U", "postgres", "-d", "gateway", "-c",
             "CREATE TABLE proof AS SELECT generate_series(1, 1000) AS n", stdout=subprocess.DEVNULL)
     time.sleep(3)
+    clients = load(keys["capped"], 4, 60, 50)
     began = time.monotonic()
     run("deploy/k8s/restore.sh", *CONTEXT)
     print(f"restored in {time.monotonic() - began:.0f} s", flush=True)
+    found = results(clients, "the database is restored")
+    check("a restore of the database fails no request", set(found) <= {"ok", "429", "longest_s"} and found["ok"] > 50)
     check("the restored database has the last changes", count("SELECT count(*) FROM proof") == 1000)
     metrics = "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8001/metrics').read().decode())"
     check("both Gateways share limits again", wait_for(lambda: all("gateway_shared_limits_up 1.0" in kubectl(
