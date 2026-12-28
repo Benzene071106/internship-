@@ -52,8 +52,8 @@ if [[ -n $j3 ]]; then once ~/f4_j3_score.json python3 -m forecast.j3 score "$j3"
 else echo "j3: no valid run yet"; fi
 
 measured() { [[ -s $sweeps/holiday-$1/result.json ]] || { echo "$1: not run yet"; return 1; }; }
-out=$sweeps/holiday-f3-second
-if measured f3-second; then
+out=$sweeps/holiday-f3-second-b
+if measured f3-second-b; then
   once "$out/verdict.json" python3 scripts/f3_second.py --score "$out"
   once "$out/policy_mix.json" python3 scripts/policy_mix_check.py score f3-second "$out/trials.jsonl" --f3-verdict "$out/verdict.json" --json-out "$out/policy_mix.json"
 fi
