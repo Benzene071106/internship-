@@ -41,4 +41,4 @@ Run 1 is kept as [`security_phase1_run1.json`](security_phase1_run1.json). The s
 - The `cap-*` attacks now measure the harm itself: tokens made by vLLM must stay within the ceiling, whether the request is refused or answered. Run 1 fails under this rule too (512 tokens, ceiling 64).
 - `cap-null` is new: the same attack with `max_tokens: null`.
 
-Run 2 attacks the Gateway of main again with this script. Run 3 attacks the repaired Gateway.
+Run 2 was meant to attack the Gateway of main again. By my mistake the repair was already in the working folder, not yet committed (its file lists it under `changed_files`), so run 2 is a run of the repaired Gateway. Run 3 attacks the Gateway of main with the new script. Run 4 attacks the committed repair.
