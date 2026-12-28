@@ -42,3 +42,5 @@ Run 1 is kept as [`security_phase1_run1.json`](security_phase1_run1.json). The s
 - `cap-null` is new: the same attack with `max_tokens: null`.
 
 Run 2 was meant to attack the Gateway of main again. By my mistake the repair was already in the working folder, not yet committed (its file lists it under `changed_files`), so run 2 is a run of the repaired Gateway. Run 3 attacks the Gateway of main with the new script. Run 4 attacks the committed repair.
+
+After run 4, one text was removed from each of the four result files: the attack "one character changed" had recorded a key that differed from a real one only in its last character. Those keys existed for about 30 seconds in a stack on one machine. The script now hides such a key too. No result changed. The four old lines stay in the Git history and are named in `.gitleaksignore`.

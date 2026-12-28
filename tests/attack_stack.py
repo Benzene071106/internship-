@@ -149,6 +149,7 @@ class Record:
     def hide(self, text):
         for name, key in self.keys.items():
             text = text.replace(key, f"<{name}>").replace(digest(key), f"<sha256 of {name}>")
+            text = text.replace(key[:-1], f"<{name}, last character changed>")
         return text
 
     def note(self, item, name, passed, sent="", got="", control=False):

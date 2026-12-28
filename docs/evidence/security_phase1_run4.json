@@ -41,7 +41,7 @@
    "attack": "one character changed",
    "control": false,
    "passed": true,
-   "sent": "POST /v1/completions {'Authorization': 'Bearer BmL1iIyUHzg94iZYHXSZfBFGSNgy1xIqfv8CrGtOguA'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha, last character changed>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
    "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
   },
   {
