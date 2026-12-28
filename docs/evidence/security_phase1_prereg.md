@@ -1,0 +1,33 @@
+# Phase 1 security: recorded attack run, rules written first
+
+Written on 2026-12-28, before the first run of [`tests/attack_stack.py`](../../tests/attack_stack.py). This is **our own testing**, by the authors of the code. It is not a penetration test and not an independent review.
+
+## What is attacked
+
+The TLS deployment in [`monitoring/deploy`](../../monitoring/deploy/README.md), with sign-in on, from outside: nginx, Gateway and Console in their containers, reached over `https://localhost:18443` like a client would. vLLM, Prometheus and the identity provider are stand-ins. The vLLM stand-in reads the output caps as vLLM 0.11.1 does.
+
+Commit under test: main at `05b2baf`.
+
+## Known before the run
+
+The DGX security test of 2026-12-28 passed 16 of 17 checks. The failed one is "a completion with a chat's cap": 1 token came back, 12 were expected. vLLM's source explains it: `get_max_tokens` in `vllm/entrypoints/utils.py` prefers `max_completion_tokens` on `/v1/completions` too, because the request model keeps unknown fields. The Gateway reads only `max_tokens` there. So I expect the reverse request, a small `max_tokens` with a large `max_completion_tokens`, to get past the output ceiling and the token reservation. The two attacks named `cap-*` test this and should fail on main.
+
+## Rules
+
+1. Every attack has its allowed outcomes in the script. An attack counts as **blocked** only if the status is one of them and, for the Gateway, nothing reached the vLLM stand-in.
+2. The controls (honest requests of the same kind) must all succeed. If one does not, the run is INVALID and shows nothing.
+3. No answer may have a 5xx status, a stack trace, a file path or another tenant's name.
+4. After the attacks, the logs, the audit files and all recorded answers are searched for every key and token used, and for their SHA-256. One hit is a failure.
+5. **PASS** needs every attack blocked, every control good and rules 3 and 4 met. Anything else is **FAIL**, and the failures stay listed.
+6. Every run is reported, also those that fail or are broken by a mistake in the script. A changed expectation is named with its reason.
+7. If a defence is repaired, the same script runs again on the repaired commit. Both results are published.
+
+## How an item of the brief counts
+
+| Mark | Meaning | Weight |
+|---|---|---:|
+| Yes | A recorded run at a named commit exercises the item in the deployed stack or in CI, with its raw output kept, and no part of the brief's text is left out | 1 |
+| Partly | Recorded, but a part the brief asks for is missing, or it ran only inside the test process | 0.5 |
+| No | Nothing recorded, or an unresolved critical finding | 0 |
+
+Phase 1 "proven" is the sum over the 18 items divided by 18. The earlier 78% was an estimate, so the two numbers are not comparable. An outside review is not one of the 18 items. It is reported beside the number, never inside it.
