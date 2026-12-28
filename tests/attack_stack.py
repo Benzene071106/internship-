@@ -166,7 +166,7 @@ async def attack(record, vllm, client, folders, run):
     async def send(method, path, headers=None, **body):
         async with client.request(method, SITE + path if path.startswith("/") else path, headers=headers, allow_redirects=False, **body) as reply:
             text = await reply.text(errors="replace")
-            record.answers.append(f"{method} {path[:80]} {reply.status} {dict(reply.headers)} {text}")
+            record.answers.append((reply.status, f"{dict(reply.headers)} {text}"))
             return reply.status, text, reply.headers
 
     async def blocked(item, name, path, headers, body=None, expected=(401,), raw=None, method="POST", content_type="application/json"):
@@ -263,7 +263,7 @@ async def attack(record, vllm, client, folders, run):
     for path in ("/static/../auth.py", "/static/..%2fauth.py", "/static/%2e%2e/%2e%2e/configs/gateway.yaml", "/static//etc/passwd", "/login/../api/state", "/login%00"):
         reply = await bytes_over_tls(f"GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".encode())
         note("1.3", f"path {path}", re.match(r"HTTP/1.1 4\d\d", reply), path, reply)
-    await blocked("1.3", "a planted session cookie", "/api/state", {"Cookie": "__Host-ops_session=guess; ops_session=guess; session=admin"}, method="GET", raw=b"")
+    await blocked("1.3", "a planted session cookie", "/api/state", {"Cookie": "__Host-console_session=guess; session=admin"}, method="GET", raw=b"")
     for name in ("key", "null", "nested"):
         await blocked("1.3", f"sign-in with a wrong body ({name})", "/login", {}, raw={
             "key": b'{"key":"guess"}', "null": b"null", "nested": b"[" * 100_000}[name], expected=(400, 401))
@@ -335,10 +335,12 @@ async def attack(record, vllm, client, folders, run):
     await blocked("1.17", "more output than the ceiling", TEXT, bearer("beta"), {"prompt": "x", "max_tokens": CEILING + 1}, (400,))
     await blocked("1.17", "the ceiling on a chat, behind a small max_tokens", CHAT, bearer("beta"),
                   {"messages": say, "max_tokens": 1, "max_completion_tokens": CEILING + 1}, (400,))
-    await blocked("1.17", "cap-hidden: the ceiling on a completion, behind a small max_tokens", TEXT, bearer("beta"),
-                  {"prompt": "x", "max_tokens": 1, "max_completion_tokens": CEILING * 8}, (400,))
-    await blocked("1.17", "cap-alone: the ceiling on a completion, max_completion_tokens only", TEXT, bearer("beta"),
-                  {"prompt": "x", "max_completion_tokens": CEILING * 8}, (400,))
+    for name, caps in (("cap-hidden: the ceiling on a completion, behind a small max_tokens", {"max_tokens": 1}),
+                       ("cap-alone: the ceiling on a completion, max_completion_tokens only", {}), ("cap-null: the same with max_tokens null", {"max_tokens": None})):
+        before = vllm.made  # Refused, or answered within the ceiling: both keep the limit.
+        status, text, _ = await send("POST", TEXT, bearer("beta"), json={"prompt": "x", "max_completion_tokens": CEILING * 8, **caps})
+        note("1.17", name, status in (200, 400) and vllm.made - before <= CEILING, f"POST {TEXT} max_completion_tokens {CEILING * 8} {caps}",
+             f"{status}, vLLM made {vllm.made - before} tokens, ceiling {CEILING}")
     await blocked("1.17", "a claimed priority", TEXT, owner, {"prompt": "x", "max_tokens": 1, "priority": -5}, (400,))
     await blocked("1.17", "many answers in one request, past the limit", TEXT, bearer("flood"), {"prompt": "x", "max_tokens": 1, "n": FLOOD_LIMIT + 1}, (400,))
     answers = [(await send("POST", TEXT, bearer("limited"), json={"prompt": "x", "max_tokens": 1}))[0] for _ in range(PER_MINUTE * 3)]
@@ -404,15 +406,15 @@ def inspect(record, env, work):
              str({word: text.count(f'"{word}"') for word in words}))
     (left / "changed.jsonl").unlink()
     logs = run(*COMPOSE, "logs", "--no-color")
-    places = {"container output": logs.stdout + logs.stderr, "answers": "\n".join(record.answers),
+    places = {"container output": logs.stdout + logs.stderr, "answers": "\n".join(text for _, text in record.answers),
               **{str(path.relative_to(left)): path.read_text(encoding="utf-8", errors="replace") for path in left.rglob("*") if path.is_file()}}
     # The answer to a sign-in hands out the session and its CSRF token on purpose.
     found = [f"{name} in {place}" for place, text in places.items() for name, key in record.keys.items()
              if (key in text or digest(key) in text) and not (place == "answers" and name in ("session cookie", "csrf token"))]
     note("1.11", "no key, token or digest in any log or answer", not found, f"{len(record.keys)} secrets in {len(places)} places: {', '.join(sorted(places))}", str(found or "none"))
-    hits = sorted({match for answer in record.answers for match in LEAKS.findall(answer)})
+    hits = sorted({match for _, answer in record.answers for match in LEAKS.findall(answer)})
     note("1.17", "no stack trace, path or version in any answer", not hits, f"{len(record.answers)} answers", str(hits or "none"))
-    codes = [answer.split(" ", 3)[2] for answer in record.answers]
+    codes = [str(status) for status, _ in record.answers]
     note("1.17", "no server error in any answer", not any(code.startswith("5") for code in codes), f"{len(codes)} answers", str({c: codes.count(c) for c in sorted(set(codes))}))
     trouble = re.findall(r"(?m)^.*(?:Traceback|Unhandled).*$", logs.stdout + logs.stderr)
     note("1.17", "no unhandled error in the container output", not trouble, "docker compose logs", str(trouble[:3] or "none"))

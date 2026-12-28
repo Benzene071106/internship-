@@ -31,3 +31,14 @@ The DGX security test of 2026-12-28 passed 16 of 17 checks. The failed one is "a
 | No | Nothing recorded, or an unresolved critical finding | 0 |
 
 Phase 1 "proven" is the sum over the 18 items divided by 18. The earlier 78% was an estimate, so the two numbers are not comparable. An outside review is not one of the 18 items. It is reported beside the number, never inside it.
+
+## Changes after run 1
+
+Run 1 is kept as [`security_phase1_run1.json`](security_phase1_run1.json). The script then changed in four places, before run 2:
+
+- "no key in any answer" failed by a mistake of the script: it searched its own copy of the address, which holds the key of the attack "the key in the address". It now searches only what the server answered.
+- The planted cookie now has the Console's real cookie name. Run 1 used a wrong one, which made that attack too weak.
+- The `cap-*` attacks now measure the harm itself: tokens made by vLLM must stay within the ceiling, whether the request is refused or answered. Run 1 fails under this rule too (512 tokens, ceiling 64).
+- `cap-null` is new: the same attack with `max_tokens: null`.
+
+Run 2 attacks the Gateway of main again with this script. Run 3 attacks the repaired Gateway.
