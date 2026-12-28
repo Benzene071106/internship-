@@ -33,3 +33,16 @@ The verdict follows the same rule: three runs of one commit. A repair of the tes
 
 Repairs before the first complete run:
 - 28 Dec, run [52292550417](https://github.com/Benzene071106/internship-/actions/runs/52292550417): row 8 failed because the four requests that were meant to hold the places ended after 2.6 s (the mock answers at most 256 tokens), not after 30 s. Now four clients ask again at once for 40 s. Rows 7 and 7's repeat had passed. Marks unchanged.
+
+## Results, rows 1 to 6
+
+Commit 75fe98d, three runs, each scored against the marks above. **PASS in all three, 61 of 61 checks each.** Real cluster, fake model, one machine.
+
+| | [52291205617](https://github.com/Benzene071106/internship-/actions/runs/52291205617) | [52291208944](https://github.com/Benzene071106/internship-/actions/runs/52291208944) | [52291216892](https://github.com/Benzene071106/internship-/actions/runs/52291216892) |
+|---|---|---|---|
+| 2. Gateway killed: lost of answers, back after | 11 of 20,531, 1 s | 11 of 20,369, 1 s | 11 of 20,019, 2 s |
+| 3. Database pod killed: lost | 0 of 305 | 0 of 302 | 0 of 298 |
+| 4. Database rebuilt from backup: lost, time | 0 of 429, 17 s | 0 of 392, 17 s | 0 of 384, 20 s |
+| 5. Node switched off: lost | 11 of 40,941 | 5 of 40,664 | 9 of 40,506 |
+
+Rows 1 and 6 passed in each run too. Refusals by the team's limit (429) are not counted as lost.
