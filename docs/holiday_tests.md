@@ -35,3 +35,5 @@ Results are in `~/sweeps/holiday-<name>/`, those of J6 and the probes in their u
 **Two tests of F4 again, for the same reason.** `f4-round2` lost 20,866 of 92,680 requests (INVALID), and `f4-late-probe` lost some in its largest burst, so it was not scored. Both start again from zero as `f4-round2-b` and `f4-late-probe-b`, with the same commit, episodes and marks. No verdict of either was seen.
 
 **F1's second model again.** `f1-round2` has the verdict FAIL, and that stays. Nine of its 18 cells had failed requests, seven because the load client reused connections that vLLM had closed, and two because it took an answer without visible text for a failure. `f1-round3` has a repaired client and 18 new cells with the same frozen constants and marks (`docs/evidence/second_model_repeat_prereg.md` on its commit).
+
+**The F3 tests paused before every first trial (28 December).** Their own check took the 612 MiB that our vLLM adds at its first load for another user. It now allows that one step, as this runner does (`docs/evidence/f3_second_prereg.md`). No trial had been saved. `f3-round2-b` runs from 394cb1d, which is 71d1c0f plus this change.

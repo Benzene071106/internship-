@@ -29,7 +29,7 @@ from b200.loadtest import parse_kv_cache_tokens  # noqa: E402
 from enginesim import Request, quantile, simulate  # noqa: E402
 from scripts.f3_cases import PAUSE_AT_S, PAUSE_S, PREFIX_TOKENS, REPEATS, SERVER, TARGET_S, VICTIM, Case, Load, rival, subsets, truth  # noqa: E402
 from scripts.f3_shared_cases import measured_parts, right  # noqa: E402
-from scripts.gpu_alone import LIMIT_MIB  # noqa: E402
+from scripts.gpu_alone import GROWTH_MIB, LIMIT_MIB  # noqa: E402
 from stress.mock_vllm import loopback  # noqa: E402
 from twinloop import f3_loop  # noqa: E402
 from twinloop.f3_incident import CONSTANTS, Logged, explain  # noqa: E402
@@ -173,12 +173,23 @@ async def gpu():
     return int(memory), int(used)
 
 
+class Level:
+    """The memory in use must stand still, but our own vLLM may step up once, at its first load (scripts/gpu_alone.py)."""
+    def __init__(self, memory):
+        self.memory, self.grown = memory, False
+
+    def moved(self, memory):
+        if not self.grown and LIMIT_MIB < memory - self.memory <= GROWTH_MIB:
+            self.memory, self.grown = memory, True
+        return abs(memory - self.memory) > LIMIT_MIB
+
+
 async def alone(level):
     """Between two trials our server does nothing, so any use of the GPU is somebody else's."""
     for _ in range(3):
         await asyncio.sleep(1.5)
         memory, used = await gpu()
-        if abs(memory - level) > LIMIT_MIB:
+        if level.moved(memory):
             return False
         if used < 5:
             return True
@@ -198,7 +209,7 @@ def saved(path):
 async def collect(path, base, model, pid, kv_tokens, watch=True, plan=None):
     """Measure what is missing. Raises SystemExit when a visitor comes or a request fails."""
     done, plan = saved(path), plan or trials()
-    level = (await gpu())[0] if watch else 0
+    level = Level((await gpu())[0]) if watch else None
     if watch and not await alone(level):
         raise SystemExit("PAUSED: someone else is using the GPU. Nothing is lost; start again later.")
     with path.open("a", encoding="utf-8", newline="\n") as file:
@@ -211,7 +222,7 @@ async def collect(path, base, model, pid, kv_tokens, watch=True, plan=None):
             async def look():
                 nonlocal moved
                 while True:
-                    moved = moved or abs((await gpu())[0] - level) > LIMIT_MIB
+                    moved = level.moved((await gpu())[0]) or moved
                     await asyncio.sleep(2)
             looking = asyncio.create_task(look()) if watch else None
             try:

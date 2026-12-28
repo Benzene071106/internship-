@@ -12,7 +12,7 @@ security-again|0|30|bash scripts/after_outage.sh security
 packages-again|0|20|bash scripts/after_outage.sh packages
 f3-second-b|512|200|python3 scripts/f3_second.py
 f4-late-probe-b|2048|20|python3 -m scripts.late_probe
-f3-round2-b|512|200|bash scripts/at_commit.sh 71d1c0f41446b76cc32381f717c9bcee86b56f95 python3 scripts/f3_third.py
+f3-round2-b|512|200|bash scripts/at_commit.sh 394cb1d73fde8a51594f8243364f2cffc9a66304 python3 scripts/f3_third.py
 f1-round3|0|115|bash scripts/at_commit.sh 720c4f58d6383cac7ef5d920be08d4bb2f7a4421 bash scripts/second_model.sh
 f4-round2-b|2048|210|bash scripts/at_commit.sh 0984d0f14ec216ae37ae5e944dccaf2e2ff04de3 python3 -m forecast.round2
 prefix-again|0|80|bash scripts/after_j9.sh align prefix

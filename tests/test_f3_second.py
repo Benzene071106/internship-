@@ -72,6 +72,20 @@ def test_memory_that_moves_during_a_trial_drops_it(tmp_path, few, monkeypatch):
     assert second.saved(tmp_path / "trials.jsonl") == {}
 
 
+def test_the_server_may_grow_once_at_its_first_load(tmp_path, few, monkeypatch):
+    """28 December on the DGX: 172,920 MiB, then 173,532. That was our own vLLM, and the run paused before every first trial."""
+    path, measure, memory = tmp_path / "trials.jsonl", second.measure, iter((173_532, 173_532, 174_144))
+    few["gpu"] = (172_920, 0)
+
+    async def grows(*trial):
+        few["gpu"] = (next(memory), 0)
+        return await measure(*trial)
+    monkeypatch.setattr(second, "measure", grows)
+    with pytest.raises(SystemExit, match="PAUSED before trial 3 of 3"):  # a second step is not ours
+        collect(path)
+    assert len(second.saved(path)) == 2
+
+
 @pytest.mark.parametrize("fault", ["500", "disconnect"])
 def test_a_failed_request_makes_the_run_invalid_for_good(tmp_path, few, fault):
     path = tmp_path / "trials.jsonl"
