@@ -32,3 +32,15 @@ Those of the first worst case. It is one more run, and two runs are two examples
 ## v7 on the third F3 test
 
 Decided now, before that test has run: v7 also answers the cases of the [third F3 test](f3_third_prereg.md), once, after v6 has its verdict. It is reported without a mark.
+
+## Amendment, 28 December 2026, before the run: a reader that sees given-up requests
+
+Written before the second worst case started (window from 28 December, 20:00 IST); the GPU run itself stays at d34bee3.
+
+**Why.** In the first worst case the ordinary teams' clients gave up after 30 s. The Gateway logged those requests with status "error", and `read_log` keeps only "ok" rows, so F3 saw no victims and said OK in both floods. F4's truth "slow after" comes from the same rows and was empty.
+
+**What counts now.** Scoring reads `gateway.jsonl` with `twinloop.f3_gave_up.read_log(path, TARGET_S)` at commit 3256ab35c77ba5af19e8a3a02f9e53f56e290c93. It keeps complete answers and errors with http_code null, 200 or 504; it drops 4xx, 502, 503 and requests given up within the target without a first token. The F3 v7 verdict and F4's "slow after" use this reader. The verdicts with the old reader are reported beside them, unchanged in meaning. Marks, traffic and F3 v7 are unchanged.
+
+**Known weakness, said before the run.** The new reader failed its own simulated marks in three judge runs of 400 new incidents (sick servers 9 of 11, then 12 of 14, then last-minute incidents 144 of 161 where 145 were needed); in total 619 of 664 clear causes right, the old reader 48. Teams without one complete answer have no request sizes in the log, which caused at most two wrong names. In this test the ordinary teams have complete answers from the quiet phase.
+
+The first worst case's FAIL stands. A replay of its log with this reader is allowed and is reported as not blind.
