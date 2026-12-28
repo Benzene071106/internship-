@@ -39,7 +39,9 @@ def test_every_workflow_reads_the_repository_only():
         assert workflow["permissions"] == {"contents": "read"}, path.name
         for name, job in workflow["jobs"].items():
             assert "permissions" not in job, name
-            assert job.get("timeout-minutes", 999) <= 120, f"{path.name}: {name} can run for six hours"
+            # One deliberate exception: the soak with a fake model lasts 5 hours, and only a change of its list of runs starts it.
+            longest = 350 if path.name == "incident_soak.yml" else 120
+            assert job.get("timeout-minutes", 999) <= longest, f"{path.name}: {name} can run for six hours"
 
 
 def test_third_party_images_are_pinned_by_digest():
