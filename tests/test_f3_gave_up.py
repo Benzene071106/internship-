@@ -32,7 +32,7 @@ def test_given_up_requests_get_their_wait_and_the_teams_usual_size(tmp_path):
         line(at=8, **GONE | {"http_code": 502}), line(at=9, **GONE | {"http_code": 429}), line(at=10, **GONE | {"probe": "1"})])
     rows = f3_gave_up.read_log(log, 3.0)
     assert [(r.tenant, r.arrival, r.prompt, r.output, r.ttft, r.finish) for r in rows[4:]] == [
-        ("A", 4, 200, 20, 30.0, 34.0), ("A", 5, 200, 20, 12.0, 35.0), ("C", 6, 250, 15, 30.0, 36.0)]
+        ("A", 4, 200, 20, 30.0, 34.0), ("A", 5, 200, 20, 12.0, 35.0), ("C", 6, 1, 1, 30.0, 36.0)]
     assert rows[:4] == f3_loop.read_log(log)
 
 

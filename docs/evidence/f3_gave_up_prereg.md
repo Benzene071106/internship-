@@ -7,7 +7,7 @@ Written on 28 December 2026, before the judge run and before the second worst ca
 **What is new.** `twinloop/f3_gave_up.py` reads the same log and also keeps requests that were given up:
 
 - The TTFT is the time to the first token, if there was one. Otherwise it is the time until the client gave up. The real wait would have been longer.
-- Token counts are missing in the log. The reader takes the median of the team's complete answers, or of all complete answers if the team has none.
+- Token counts are missing in the log. The reader takes the median of the team's complete answers, or one token if the team has none (since the third judge run, see below).
 - Left out: refused requests (HTTP 4xx, 502, 503), and requests given up within the target without a first token.
 
 The usual reader and the method of [v7](f3_v7_prereg.md) do not change. Without given-up requests, both readers return the same.
@@ -54,4 +54,25 @@ Written after the result above and before the second run. One change: if the log
 
 400 other incidents (seeds 102000 to 102399), once, with the same five marks. This is a second attempt and must be reported as one.
 
-**What this cannot show.** MODELED. A flood whose own clients give up is not tested. If a log holds not one complete answer, F3 can only say NON_LOAD, also when a flood is the cause. If clients give up after 30 s, F3 sees at most 30 s and may take the server for faster than it is.
+### Result: FAIL on mark 4 again
+
+Run once at commit `78952bb`. MODELED.
+
+| | Cases | Usual reader | New reader |
+|---|---:|---:|---:|
+| Clear cause, whole incident in the log | 62 | 9 | 59 (95.2%) |
+| Clear cause, only the last 45 to 120 s judged | 149 | 8 | 144 (96.6%) |
+| Sick server | 14 | 4 | 12 (85.7%, mark 90%) |
+| Calm | 27 | 27 | 27 |
+
+One wrong name in 211. In both misses (seeds 102100 and 102380) a small team had no complete answer at all and borrowed the sizes of another team's much larger requests. F3 then blamed it.
+
+## Third judge run
+
+Written after both results and before the third run. One change: a team without one complete answer borrows nothing, and each of its requests counts as one token. A team whose request sizes nobody knows is never blamed for a wait.
+
+On seeds that were seen before, the sick servers of both runs and the 100 first incidents: sick 27 of 27 (before 23), clear causes 50 of 53 (before 51), calm 8 of 8.
+
+400 other incidents (seeds 103000 to 103399), once, with the same five marks. This is a third attempt and must be reported as one.
+
+**What this cannot show.** MODELED. A flood whose own clients give up is not tested. A flood without one complete answer in the log gets no blame: F3 then says NON_LOAD at best. If clients give up after 30 s, F3 sees at most 30 s and may take the server for faster than it is.
