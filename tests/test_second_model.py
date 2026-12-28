@@ -187,3 +187,14 @@ def test_a_failed_cell_does_not_go_on_beside_the_next_one(tmp_path, monkeypatch)
     monkeypatch.setattr(second, "AFTER_FAILURE_S", 0)
     result = asyncio.run(main())
     assert [cell["actual_p95_s"] for cell in result["cells"]] == [None, 1.0] and beside and not any(beside)
+
+
+def test_an_answer_without_visible_text_is_an_answer():
+    """Random prompts now and then get only special tokens. In the first run that made two cells fail."""
+    async def stream(count):
+        for data in ['{"choices":[{"text":""}]}'] * 3 + [json.dumps({"choices": [], "usage": {"completion_tokens": count}}), "[DONE]"]:
+            yield f"data: {data}\n".encode()
+    ttft, gap = asyncio.run(client.read_answer(stream(3), client.perf_counter(), 3))
+    assert 0 <= ttft < 1 and gap >= 0
+    with pytest.raises(RuntimeError, match="2 tokens, not 3"):
+        asyncio.run(client.read_answer(stream(2), client.perf_counter(), 3))

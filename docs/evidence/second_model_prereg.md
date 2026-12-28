@@ -1,6 +1,6 @@
 # The twin on a second model: plan for the repeat of J4
 
-> Run on the DGX from commit `8d51679`: **FAIL**, with failed requests in 9 of 18 cells. Our load client had two faults, see [the plan of the second run](second_model_repeat_prereg.md). The text below is as it was before the run.
+> Run on the DGX from commit `8d51679`: **FAIL**, with failed requests in 9 of 18 cells. Our load client had three faults, see [the plan of the second run](second_model_repeat_prereg.md). The text below is as it was before the run.
 
 Written on 26 December 2026, before any cell of this test was run. Predictions are MODELED, collected values will be MEASURED. Scored once. [J4's verdict](model_sweep_prereg.md) stays FAIL and is reported next to this one.
 

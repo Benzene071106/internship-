@@ -6,14 +6,15 @@ Written on 28 December 2026, before any cell of this run was measured. Predictio
 
 [The first run](second_model_prereg.md) (commit `8d51679`, seed 83) ended with **FAIL**. In 9 of its 18 cells a request failed, 7 times with `ServerDisconnectedError`, and by its plan such a cell counts as an error of 100%. The result is reported next to this one, and next to [J4's FAIL](model_sweep_prereg.md).
 
-Two faults of our load client were found:
+Three faults of our load client were found:
 
-1. **Old connections were used again.** vLLM closes a connection that was idle for 5 seconds. A request that is sent on it at that moment fails. With a stand-in server and a client that was busy for one second, all of 300 requests failed this way, and none with a new connection for each request. This is the likely cause on the DGX, not a proven one.
+1. **Old connections were used again.** vLLM closes a connection that was idle for 5 seconds. A request that is sent on it at that moment fails. With a stand-in server and a client that was busy for one second, all of 300 requests failed this way, and none with a new connection for each request. This is the likely cause of those 7 on the DGX, not a proven one.
 2. **A failed cell went on in the background.** After the first failed request, the other clients of the cell kept sending while the next cell was measured. So the cells of the first run that look good may be disturbed too. They are not used here, neither for a fit nor as evidence.
+3. **An answer without visible text counted as a failure.** This stopped the other 2 cells (`completion stream contained no generated text`). We send random token ids and ask for a fixed number of tokens, so now and then all tokens of an answer have no text, for example special tokens. vLLM had answered. The first plan's client already accepted this for answers of one token, but not for longer ones.
 
-Now each request has its own connection. When a request fails, the rest of its cell is stopped, and the next cell starts 15 seconds later.
+Now a token counts when vLLM sends it, with or without text, and an answer fails if it does not hold the asked number of tokens. If the first token of an answer has no text, its TTFT is now earlier than the old client would say. Each request has its own connection. When a request fails, the rest of its cell is stopped, and the next cell starts 15 seconds later.
 
-When this plan was written, its author knew the number of failed cells and their errors, but no measured latency and no prediction error of the first run.
+When this plan was written, its author knew which cells had failed and their errors, but no measured latency and no prediction error of the first run.
 
 ## The run
 
