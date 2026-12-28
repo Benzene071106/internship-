@@ -77,7 +77,8 @@ def test(keys):
     check("two clusters admit one limit together", found.get("ok") == 4 and found.get("429") == 8)
 
     clients = load(URLS, keys["tenant"], 20, 60)
-    held = load(URLS[:1], keys["capped"], 4, 0, 3000)  # 30 s long: they fill the limit in the cluster that dies.
+    # The mock answers at most 256 tokens, 2.6 s. Four clients that ask again at once keep the cluster that dies at the limit.
+    held = load(URLS[:1], keys["capped"], 4, 40, 256)
     time.sleep(10)
     check("the other cluster knows that the limit is full", admitted(URLS[1:], keys["capped"], "the first cluster holds all 4 places").get("429") == 12)
     run("docker", "stop", "--time", "0", NODES[0], stdout=subprocess.DEVNULL)

@@ -30,3 +30,6 @@ The test is [`smoke.py`](../../deploy/k8s/smoke.py). Rows 1, 3, 5 and 6 ran befo
 | 11 | The cluster is switched on again | shares limits within 300 s, serves, and row 7 holds again |
 
 The verdict follows the same rule: three runs of one commit. A repair of the test before its first complete run is allowed, and is listed with the results. The marks above stay.
+
+Repairs before the first complete run:
+- 28 Dec, run [52292550417](https://github.com/Benzene071106/internship-/actions/runs/52292550417): row 8 failed because the four requests that were meant to hold the places ended after 2.6 s (the mock answers at most 256 tokens), not after 30 s. Now four clients ask again at once for 40 s. Rows 7 and 7's repeat had passed. Marks unchanged.
