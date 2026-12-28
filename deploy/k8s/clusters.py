@@ -1,6 +1,6 @@
 """Create two kind clusters that share team limits through one PostgreSQL outside both, and switch one off under load.
 
-Usage: python deploy/k8s/clusters.py. Needs docker, kind and kubectl. Pass marks: docs/evidence/phase3_cluster_prereg.md.
+Usage: python -m deploy.k8s.clusters. Needs docker, kind and kubectl. Pass marks: docs/evidence/phase3_cluster_prereg.md.
 """
 from hashlib import sha256
 import json
@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import time
 
-from smoke import ROOT, check, results, run, wait_for
+from deploy.k8s.smoke import ROOT, check, results, run, wait_for
 
 CLUSTERS = ("ops-one", "ops-two")
 NODES = [f"{name}-control-plane" for name in CLUSTERS]  # Each cluster has a single node.

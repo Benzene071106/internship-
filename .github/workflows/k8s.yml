@@ -36,4 +36,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Create two clusters and a database, and test them
-        run: python3 deploy/k8s/clusters.py
+        run: python3 -m deploy.k8s.clusters
