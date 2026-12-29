@@ -52,7 +52,7 @@ The address comes from `OPS_DATABASE_URL` or `OPS_DATABASE_URL_FILE`. Install th
 - When the database is lost or comes back, a team can run more than its limit for as long as the answers that were already running last. With two Gateways the worst case is one and a half times the limit.
 - If only one Gateway loses the database, the other still grants the full limit. The worst case is the same.
 - A share is at least 1, so a limit of 1 becomes 2 while the database is away.
-- Gateway sessions use `synchronous_commit=off`. Admission and limit accounting can return before the primary flushes WAL. A crash can lose recent quota updates before the primary's local flush, and asynchronous failover can lose updates the standby has yet to receive and replay.
+- Gateway sessions use `synchronous_commit=off`. Admission can return before the primary flushes WAL. Background completion batches wait only for local durability before the Gateway drops the batch. Neither path delays the client for standby replication. A crash can lose recent unflushed admissions, and asynchronous failover can lose updates the standby has yet to receive and replay.
 - The [fair queue](fair_queue.md) works per Gateway, each with its part of `max_pending_tokens`. `late_warning` cannot be combined with `shared_limits`.
 
 ## PostgreSQL hot standby

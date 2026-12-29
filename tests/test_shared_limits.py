@@ -178,6 +178,9 @@ def test_the_store_dies_and_comes_back_while_requests_run(tmp_path, monkeypatch,
             fleet.gate.clear()
             running = asyncio.create_task(fleet.many(2))
             await fleet.until(lambda: fleet.active == 2)
+            # Admission acknowledges before WAL flush. Establish the durable state
+            # this crash test expects to recover before simulating power loss.
+            await fleet.query("CHECKPOINT")
             await asyncio.to_thread(postgres.kill)
             started = monotonic()
             waiting = asyncio.create_task(fleet.many(20))

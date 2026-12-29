@@ -124,8 +124,12 @@ class SharedLimits:
         self.wake.clear()
         batch = sorted(self.finished, key=lambda item: item[0].tenant)  # One order of row locks in every Gateway.
         if batch:
-            await self.pool.executemany("SELECT gateway_finish($1, $2, $3, $4, $5)", [
-                (lease.id, lease.tenant, used, date, lease.outage) for lease, used, date in batch])
+            # This runs after inference. Keep completed counts durable on the primary
+            # before dropping the batch, without waiting for any replication connection.
+            async with self.pool.acquire() as connection, connection.transaction():
+                await connection.execute("SET LOCAL synchronous_commit = local")
+                await connection.executemany("SELECT gateway_finish($1, $2, $3, $4, $5)", [
+                    (lease.id, lease.tenant, used, date, lease.outage) for lease, used, date in batch])
             del self.finished[:len(batch)]
 
     async def answer(self, query):
