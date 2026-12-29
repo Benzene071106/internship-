@@ -19,6 +19,7 @@ The DGX security test pointed to it: 16 of 17 checks passed, and "a completion w
 | [3](security_phase1_run3.json) | main | 163 of 168 | 23 of 23 | FAIL: three forms of the gap above, a negative length sent on to vLLM, and the 502 that followed from it |
 | [4](security_phase1_run4.json) | repair, commit `0fbc047` | 168 of 168 | 23 of 23 | PASS |
 | [5](security_phase1_run5.json) | this branch, commit `84de4fa`, with browser sign-in and counted audit lines added to the script | 175 of 175 | 26 of 26 | PASS |
+| [6](security_phase1_run6.json) | this branch, commit `f392db3`, with a new connection to vLLM for every request (PR 237) | 175 of 175 | 26 of 26 | PASS |
 
 The images were built from the locked packages of `monitoring/demo/Dockerfile`, with one added line for this machine's proxy certificate.
 
