@@ -12,6 +12,7 @@ import asyncio
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, replace
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,7 @@ import signal
 import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from unittest.mock import patch
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,10 +152,12 @@ async def measure(case, subset, base, model, pid):
     from gateway.app import create_app, load_config
     from stress.mock_vllm import serve
 
-    with TemporaryDirectory() as folder:
+    # The Gateway opens a new connection to vLLM for every request. After a freeze vLLM closes the idle ones, with the requests that wait in them.
+    clients, fresh = aiohttp.TCPConnector(limit=0), partial(aiohttp.TCPConnector, force_close=True)
+    with TemporaryDirectory() as folder, patch.object(aiohttp, "TCPConnector", fresh):
         log = Path(folder) / "gateway.jsonl"
         config = replace(load_config(ROOT / "configs/gateway.yaml"), upstream_url=base, log_path=log, group_limits={})
-        async with serve(create_app(config)) as gateway, aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0)) as http:
+        async with serve(create_app(config)) as gateway, aiohttp.ClientSession(connector=clients) as http:
             start, done = perf_counter() + 0.1, []
 
             async def ask(tenant, sender, request):

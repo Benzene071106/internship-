@@ -1,5 +1,10 @@
 import asyncio
 from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+from time import sleep
 
 import pytest
 
@@ -55,6 +60,30 @@ def test_only_a_complete_run_is_scored(tmp_path, few):
     with pytest.raises(SystemExit, match="2 trials are missing"):
         third.main(["--score", str(tmp_path)])
     assert not (tmp_path / "verdict.json").exists()
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGSTOP"), reason="needs SIGSTOP")
+def test_a_frozen_server_loses_no_request(tmp_path, few, monkeypatch):
+    """vLLM's timer for idle connections runs out during the freeze. A request sent on such a connection would be lost."""
+    case = third.Case("stopped 0", {"AIML": third.Team(60, 4, rate=20, stop=4.0), "CSE": third.Team(60, 4, clients=200, ramp=0.2, pause=1.0)}, True)
+    for name, value in (("LENGTH_S", 4.0), ("STOP_AT_S", 1.5), ("STOP_S", 2.0), ("cases", lambda: [case])):
+        monkeypatch.setattr(third, name, value)
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "--app-dir", str(Path(__file__).parent), "frozen_vllm:app",
+                               "--port", str(port), "--timeout-keep-alive", "1", "--log-level", "warning"])
+    try:
+        for _ in range(100):
+            with socket.socket() as probe:
+                if not probe.connect_ex(("127.0.0.1", port)):
+                    break
+            sleep(0.1)
+        row = asyncio.run(third.measure(case, tuple(case.loads), f"http://127.0.0.1:{port}", "mock", server.pid))
+    finally:
+        server.kill()
+        server.wait()
+    assert row["failed"] == 0 and max(ttft for _, ttft in row["ttft"]) > 1.5  # it was frozen, and every answer came
 
 
 def rows(misses=0, wrong=0, clear=16):
