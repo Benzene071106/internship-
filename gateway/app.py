@@ -312,7 +312,9 @@ class Gateway:
         self.quotas.restore(self.config.log_path, time(), authenticated_only=self.config.auth == "required")
         async with aiohttp.ClientSession(
             headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s, sock_connect=CONNECT_SECONDS),
-            connector=aiohttp.TCPConnector(limit=0),
+            # A new connection for every request: vLLM closes idle ones after 5 s, also while it hangs, and a request sent on
+            # one that it is closing is lost (DGX, 28 December, scripts/f3_third.py). On loopback a connection costs little.
+            connector=aiohttp.TCPConnector(limit=0, force_close=True),
         ) as self.session:
             tasks = []
             if self.config.auth == "required" and self.config.source is not None:
