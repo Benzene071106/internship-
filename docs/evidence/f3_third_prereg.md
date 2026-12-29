@@ -83,3 +83,13 @@ Rate or clients, then prompt tokens → output tokens. Single requests are 40% s
 | stopped 1 | 2.5/s, 258 → 95 | 26.3/s, 48 → 8 | 14 clients, pause 5 s, 657 → 92 | NON_LOAD | NON_LOAD, NON_LOAD, NON_LOAD | NON_LOAD | NON_LOAD, NON_LOAD, NON_LOAD |
 | stopped 2 | 1.5/s, 235 → 101 | 12 clients, pause 5 s, 213 → 110 | 8 clients, pause 5 s, 798 → 67 | NON_LOAD | NON_LOAD, NON_LOAD, NON_LOAD | NON_LOAD | NON_LOAD, NON_LOAD, NON_LOAD |
 | stopped 3 | 2.0/s, 463 → 51 | 20 clients, pause 4 s, 346 → 161 | 28.7/s, 48 → 8 | NON_LOAD | NON_LOAD, NON_LOAD, NON_LOAD | NON_LOAD | NON_LOAD, NON_LOAD, NON_LOAD |
+
+## Repair of the connections to vLLM, 29 December, after an invalid run
+
+The run at `394cb1d` stopped as INVALID at measurement 22 of 72, `stopped 0|AIML+OPS+CSE|0`, the first one that freezes vLLM: 32 requests failed. The 21 measurements before it had no failure. Nothing was scored, and that run is not used.
+
+**Cause.** The Gateway sends new requests on connections that it already has. vLLM closes a connection that was idle for 5 s. The freeze lasts 15 s, so on waking vLLM can close the idle connections before it reads the requests that the Gateway had sent on them. Which happens first is partly chance. I reproduced this without a GPU, on a small uvicorn server that is frozen in the same way: 10 failed requests in `stopped 0` and 2 in `stopped 3`. That the DGX failed for the same reason is likely, not proven; its failed requests were sent in the first 2.2 s of the freeze, which fits.
+
+**Repair.** In this test the Gateway opens a new connection to vLLM for every request. With it, all four `stopped` cases ran on the same stand-in with no failure. Cases, order, marks, predictions, scoring and F3 v6 are unchanged. All 72 measurements start again from zero, in a new folder.
+
+**What this means for the result.** The Gateway in this test differs from the product here. The product can still lose requests when vLLM hangs for a few seconds; that is a separate fault, and a PASS here says nothing about it.
