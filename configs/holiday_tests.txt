@@ -25,4 +25,5 @@ whole-chain-live|2048|90|bash scripts/at_commit.sh 64ba56acd8ca0c004438ffc2d1c5c
 ha-gpu|512|20|bash scripts/at_commit.sh 419a83567459ac38d17f981f2060e02ae873f453 bash scripts/ha_gpu.sh
 models-again|0|60|bash scripts/after_outage.sh models
 f1-quick|0|80|bash scripts/at_commit.sh c274066cd26cc47c4255c78cc191d6c250dd7acd bash scripts/second_model.sh --quick
+f3-round2-c|512|200|bash scripts/at_commit.sh fc1cdcfb499a811515a539f387cfec0817307e02 python3 scripts/f3_third.py
 gateway-soak|512|480|bash scripts/at_commit.sh 8a94e7ca4e088b9479eaa9589b481d7bdf2894b6 python3 -m stress.long_soak
