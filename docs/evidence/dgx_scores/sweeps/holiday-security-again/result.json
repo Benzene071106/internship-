@@ -1,0 +1,141 @@
+{
+ "passed": false,
+ "rehearsal": false,
+ "commit": "66fd76f8d3744be39c79bcb2e01a0b3b656dc388",
+ "gpu_before": {
+  "memory_used_mib": 15324,
+  "utilization_percent": 0
+ },
+ "checks": [
+  {
+   "check": "first use of a prompt misses the cache",
+   "passed": true,
+   "looked_up": 1024.0,
+   "found": 0.0
+  },
+  {
+   "check": "the same tenant hits it",
+   "passed": true,
+   "looked_up": 1024.0,
+   "found": 1008.0
+  },
+  {
+   "check": "another tenant misses it",
+   "passed": true,
+   "looked_up": 1024.0,
+   "found": 0.0
+  },
+  {
+   "check": "another tenant that names the first one's salt misses it",
+   "passed": true,
+   "looked_up": 1024.0,
+   "found": 0.0
+  },
+  {
+   "check": "hanging up during one answer is charged, and vLLM stops",
+   "passed": true,
+   "client_saw": 40,
+   "charged": 40,
+   "vllm_made": 40.0
+  },
+  {
+   "check": "hanging up during two answers is charged, and vLLM stops",
+   "passed": true,
+   "client_saw": 40,
+   "charged": 40,
+   "vllm_made": 40.0
+  },
+  {
+   "check": "hanging up during a chat is charged, and vLLM stops",
+   "passed": true,
+   "client_saw": 40,
+   "charged": 40,
+   "vllm_made": 40.0
+  },
+  {
+   "check": "a chat with two caps",
+   "passed": true,
+   "status": 200,
+   "charged": 12,
+   "vllm_made": 12.0,
+   "expected": 12
+  },
+  {
+   "check": "a completion with a chat's cap",
+   "passed": false,
+   "status": 200,
+   "charged": 1,
+   "vllm_made": 1.0,
+   "expected": 12
+  },
+  {
+   "check": "three prompts, two answers each",
+   "passed": true,
+   "status": 200,
+   "charged": 48,
+   "vllm_made": 48.0,
+   "expected": 48
+  },
+  {
+   "check": "a completion without a cap",
+   "passed": true,
+   "status": 200,
+   "charged": 16,
+   "vllm_made": 16.0,
+   "expected": 16
+  },
+  {
+   "check": "a chat without a cap",
+   "passed": true,
+   "status": 200,
+   "charged": 64,
+   "vllm_made": 64.0,
+   "expected": 64
+  },
+  {
+   "check": "too long a chat behind a small cap",
+   "passed": true,
+   "status": 400,
+   "charged": 0,
+   "vllm_made": 0.0,
+   "expected": 0
+  },
+  {
+   "check": "too long a completion behind a small cap",
+   "passed": true,
+   "status": 400,
+   "charged": 0,
+   "vllm_made": 0.0,
+   "expected": 0
+  },
+  {
+   "check": "a claimed priority",
+   "passed": true,
+   "status": 400,
+   "charged": 0,
+   "vllm_made": 0.0,
+   "expected": 0
+  },
+  {
+   "check": "a token of the identity provider",
+   "passed": true,
+   "status": 200,
+   "charged": 4,
+   "vllm_made": 4.0,
+   "expected": 4
+  },
+  {
+   "check": "a forged token",
+   "passed": true,
+   "status": 401,
+   "charged": 0,
+   "vllm_made": 0.0,
+   "expected": 0
+  }
+ ],
+ "added_time": {
+  "pairs": 300,
+  "median_ms": 0.6,
+  "p99_ms": 1.35
+ }
+}

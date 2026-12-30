@@ -1,0 +1,223 @@
+{
+ "commit": "419a83567459ac38d17f981f2060e02ae873f453",
+ "rehearsal": false,
+ "verdict": "PASS",
+ "checks": [
+  {
+   "round": 1,
+   "problems": [],
+   "passed": true
+  },
+  {
+   "round": 2,
+   "problems": [],
+   "passed": true
+  },
+  {
+   "round": 3,
+   "problems": [],
+   "passed": true
+  }
+ ],
+ "vllm_log": "~/sweeps/holiday-ha-gpu/server-1/vllm_20261228-124325-1060089.log",
+ "rounds": [
+  {
+   "nothing_fails": {
+    "answers_per_second": 11.2,
+    "slowest_answer_s": 6.8,
+    "clients": {
+     "capped_ok": 33,
+     "capped_refused_by_limit": 565,
+     "ok": 268
+    },
+    "most_capped_at_once": 8
+   },
+   "rolling_update": {
+    "exit_codes": [
+     0,
+     0
+    ],
+    "seconds_for_both": 15.1,
+    "answers_per_second": 11.8,
+    "slowest_answer_s": 6.7,
+    "clients": {
+     "capped_ok": 40,
+     "capped_refused_by_limit": 641,
+     "ok": 320
+    },
+    "most_capped_at_once": 8
+   },
+   "gateway_killed": {
+    "seconds_until_its_slots_are_free": 12.7,
+    "seconds_until_ready_again": 0.9,
+    "answers_per_second": 10.0,
+    "slowest_answer_s": 6.9,
+    "clients": {
+     "capped_cut_off": 4,
+     "capped_ok": 32,
+     "capped_refused_by_limit": 937,
+     "connection_refused_then_retried": 47,
+     "cut_off": 35,
+     "ok": 320
+    },
+    "most_capped_at_once": 8
+   },
+   "database_killed": {
+    "answers_per_second": 12.8,
+    "slowest_answer_s": 6.2,
+    "clients": {
+     "capped_ok": 48,
+     "capped_refused_by_limit": 883,
+     "ok": 384
+    },
+    "most_capped_at_once": 10
+   },
+   "database_restored_from_backup": {
+    "seconds_until_the_database_answers": 1.6,
+    "tokens_counted_before": 599884,
+    "tokens_restored": 599884,
+    "seconds_until_limits_are_shared_again": 1.1,
+    "answers_per_second": 12.0,
+    "slowest_answer_s": 6.1,
+    "clients": {
+     "capped_ok": 40,
+     "capped_refused_by_limit": 643,
+     "ok": 320
+    },
+    "most_capped_at_once": 8
+   }
+  },
+  {
+   "nothing_fails": {
+    "answers_per_second": 11.1,
+    "slowest_answer_s": 6.8,
+    "clients": {
+     "capped_ok": 33,
+     "capped_refused_by_limit": 570,
+     "ok": 267
+    },
+    "most_capped_at_once": 8
+   },
+   "rolling_update": {
+    "exit_codes": [
+     0,
+     0
+    ],
+    "seconds_for_both": 14.1,
+    "answers_per_second": 12.3,
+    "slowest_answer_s": 6.8,
+    "clients": {
+     "capped_ok": 40,
+     "capped_refused_by_limit": 613,
+     "ok": 320
+    },
+    "most_capped_at_once": 8
+   },
+   "gateway_killed": {
+    "seconds_until_its_slots_are_free": 13.8,
+    "seconds_until_ready_again": 0.8,
+    "answers_per_second": 11.6,
+    "slowest_answer_s": 7.1,
+    "clients": {
+     "capped_cut_off": 5,
+     "capped_ok": 36,
+     "capped_refused_by_limit": 978,
+     "connection_refused_then_retried": 41,
+     "cut_off": 36,
+     "ok": 384
+    },
+    "most_capped_at_once": 8
+   },
+   "database_killed": {
+    "answers_per_second": 12.7,
+    "slowest_answer_s": 6.1,
+    "clients": {
+     "capped_ok": 48,
+     "capped_refused_by_limit": 893,
+     "ok": 382
+    },
+    "most_capped_at_once": 9
+   },
+   "database_restored_from_backup": {
+    "seconds_until_the_database_answers": 1.5,
+    "tokens_counted_before": 625943,
+    "tokens_restored": 625943,
+    "seconds_until_limits_are_shared_again": 0.4,
+    "answers_per_second": 12.2,
+    "slowest_answer_s": 6.2,
+    "clients": {
+     "capped_ok": 40,
+     "capped_refused_by_limit": 625,
+     "ok": 318
+    },
+    "most_capped_at_once": 8
+   }
+  },
+  {
+   "nothing_fails": {
+    "answers_per_second": 8.2,
+    "slowest_answer_s": 6.9,
+    "clients": {
+     "capped_ok": 24,
+     "capped_refused_by_limit": 569,
+     "ok": 198
+    },
+    "most_capped_at_once": 8
+   },
+   "rolling_update": {
+    "exit_codes": [
+     0,
+     0
+    ],
+    "seconds_for_both": 14.1,
+    "answers_per_second": 9.8,
+    "slowest_answer_s": 6.9,
+    "clients": {
+     "capped_ok": 32,
+     "capped_refused_by_limit": 613,
+     "ok": 256
+    },
+    "most_capped_at_once": 8
+   },
+   "gateway_killed": {
+    "seconds_until_its_slots_are_free": 13.7,
+    "seconds_until_ready_again": 0.9,
+    "answers_per_second": 10.6,
+    "slowest_answer_s": 6.8,
+    "clients": {
+     "capped_cut_off": 2,
+     "capped_ok": 42,
+     "capped_refused_by_limit": 874,
+     "connection_refused_then_retried": 45,
+     "cut_off": 36,
+     "ok": 350
+    },
+    "most_capped_at_once": 8
+   },
+   "database_killed": {
+    "answers_per_second": 11.6,
+    "slowest_answer_s": 6.1,
+    "clients": {
+     "capped_ok": 40,
+     "capped_refused_by_limit": 897,
+     "ok": 350
+    },
+    "most_capped_at_once": 8
+   },
+   "database_restored_from_backup": {
+    "seconds_until_the_database_answers": 1.4,
+    "tokens_counted_before": 585808,
+    "tokens_restored": 585808,
+    "seconds_until_limits_are_shared_again": 0.9,
+    "answers_per_second": 12.2,
+    "slowest_answer_s": 6.0,
+    "clients": {
+     "capped_ok": 40,
+     "capped_refused_by_limit": 620,
+     "ok": 320
+    },
+    "most_capped_at_once": 9
+   }
+  }
+ ]
+}

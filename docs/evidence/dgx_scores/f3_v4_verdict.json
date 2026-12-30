@@ -1,0 +1,230 @@
+{
+  "verdict": "PASS",
+  "scored": 26,
+  "right": {
+    "f3": 26,
+    "most_requests": 17,
+    "most_tokens": 18
+  },
+  "conditions": {
+    "right": true,
+    "beats_counting": true,
+    "size": true
+  },
+  "rises_within_factor_2": [
+    14,
+    14
+  ],
+  "cases": [
+    {
+      "case": "flood-180",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.9687074242024241
+    },
+    {
+      "case": "flood-240",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9764033738057762
+    },
+    {
+      "case": "flood-320",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.9995294955564256
+    },
+    {
+      "case": "flood-420",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 1.0526822341149629
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "OPS",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.8648435932386175
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "CSE",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.8510732669208038
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "OPS",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.8993208950460213
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "CSE",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.846572143458348
+    },
+    {
+      "case": "slots-300x400",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.969086170346628
+    },
+    {
+      "case": "slots-350x600",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9703743940026813
+    },
+    {
+      "case": "slots-400x500",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.9762715361636268
+    },
+    {
+      "case": "slots-450x300",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.9969965883084959
+    },
+    {
+      "case": "self-200x256",
+      "truth": "SELF",
+      "f3": "SELF",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "self-300x256",
+      "truth": "SELF",
+      "f3": "SELF",
+      "most_requests": "SELF",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "self-40x2500",
+      "truth": "SELF",
+      "f3": "SELF",
+      "most_requests": "OPS",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "self-60x2000",
+      "truth": "SELF",
+      "f3": "SELF",
+      "most_requests": "SELF",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "mixed-80",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "mixed-110",
+      "truth": "UNSURE",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "mixed-140",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.676422262281251
+    },
+    {
+      "case": "mixed-170",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9203022315519229
+    },
+    {
+      "case": "calm-5",
+      "truth": "OK",
+      "f3": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm-10",
+      "truth": "OK",
+      "f3": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm-15",
+      "truth": "OK",
+      "f3": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm-20",
+      "truth": "OK",
+      "f3": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "pause-5",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "pause-10",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "pause-15",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "pause-20",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    }
+  ]
+}

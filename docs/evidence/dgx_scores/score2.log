@@ -1,0 +1,47 @@
+does not count: disturbed-j7-d5050e2 p1024_o448-c603-seed59: memory 173530 to 182304 MiB
+25 cells count, 0 missing: 
+wrote ~/sweeps/scored-cells-j7
+OK: nobody else held GPU memory during the measurements
+F2 v3: FAIL  conditions {'coverage': True, 'no_missed_breaches': True, 'useful': True, 'sharp': False}  covered 25/25  passes 17  missed 0  false alarms 6/23  median upper/actual 1.737
+F2 v4: PASS  {'covered': True, 'no_wrong_pass': True, 'accurate_when_decided': True, 'useful': True}  covered 25/25  accuracy when decided 1.000  wrong PASS 0  borderline 19/100
+Engine simulator, tier F: PASS, median TTFT p95 error 0.0423 (bar 0.1, n=25)
+F1 v2 band, tier F: PASS, 21 of 25 inside (needs 21)
+does not count: j8-5fb5fa3 p256_o64-rate21.8-seed61: memory 173530 to 175270 MiB
+does not count: j8-5fb5fa3 p2048_o512-rate2.57-seed61: memory 173530 to 174302 MiB
+does not count: j8-5fb5fa3 p256_o512-rate7.46-seed61: memory 173530 to 174302 MiB
+does not count: j8-5fb5fa3 p2048_o64-rate4.03-seed61: memory 173530 to 174962 MiB
+does not count: j8-5fb5fa3 p2048_o64-rate3.02-seed61: memory 173530 to 176652 MiB
+does not count: j8-5fb5fa3 p256_o512-rate11.19-seed61: memory 173530 to 175138 MiB
+does not count: j8-5fb5fa3 p2048_o64-rate1.01-seed61: memory 175138 to 175138 MiB
+does not count: j8-5fb5fa3 p256_o512-rate4.97-seed61: memory 175138 to 175138 MiB
+does not count: j8-5fb5fa3 p2048_o512-rate1.93-seed61: memory 175138 to 176198 MiB
+does not count: j8-5fb5fa3 p256_o512-rate2.49-seed61: memory 176184 to 176380 MiB
+does not count: j8-5fb5fa3 p2048_o512-rate0.64-seed61: memory 175138 to 179530 MiB
+30 cells count, 0 missing: 
+wrote ~/sweeps/scored-cells-j8
+OK: nobody else held GPU memory during the measurements
+F1 under random arrivals: FAIL, median TTFT p95 error 1.6366 (bar 0.3, n=20)
+  (256, 64) 5.45/s: predicted 0.98 s, measured 0.09 s
+  (256, 64) 10.9/s: predicted 1.39 s, measured 0.11 s
+  (256, 64) 16.35/s: predicted 3.95 s, measured 0.21 s
+  (256, 64) 21.8/s: predicted 5.43 s, measured 2.78 s
+  (256, 64) 24.53/s: predicted 6.14 s, measured 5.59 s
+  (256, 512) 2.49/s: predicted 1.61 s, measured 0.06 s
+  (256, 512) 4.97/s: predicted 2.79 s, measured 0.12 s
+  (256, 512) 7.46/s: predicted 6.33 s, measured 0.20 s
+  (256, 512) 9.94/s: predicted 7.52 s, measured 87.69 s
+  (256, 512) 11.19/s: predicted 8.41 s, measured 172.44 s
+  (2048, 64) 1.01/s: predicted 1.13 s, measured 0.63 s
+  (2048, 64) 2.02/s: predicted 1.67 s, measured 1.10 s
+  (2048, 64) 3.02/s: predicted 3.38 s, measured 1.41 s
+  (2048, 64) 4.03/s: predicted 6.01 s, measured 2.09 s
+  (2048, 64) 4.54/s: predicted 10.13 s, measured 11.94 s
+  (2048, 512) 0.64/s: predicted 1.73 s, measured 0.53 s
+  (2048, 512) 1.28/s: predicted 2.66 s, measured 0.88 s
+  (2048, 512) 1.93/s: predicted 4.46 s, measured 1.35 s
+  (2048, 512) 2.57/s: predicted 6.77 s, measured 49.77 s
+  (2048, 512) 2.89/s: predicted 9.32 s, measured 65.27 s
+Engine simulator, tier G: PASS, median TTFT p95 error 0.1250 (bar 0.2, n=20)
+F1 v2 band, tier G: PASS, 16 of 20 inside (needs 16)
+F2 v4 random arrivals, tier G: PASS  {'covered': True, 'no_wrong_pass': True, 'accurate_when_decided': True, 'useful': True}  covered 40/40  decided 60/80  accuracy when decided 0.983  wrong PASS 0
+ALL DONE

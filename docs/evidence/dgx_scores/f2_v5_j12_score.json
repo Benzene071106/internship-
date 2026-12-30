@@ -1,0 +1,846 @@
+{
+  "random": {
+    "verdict": "PASS",
+    "conditions": {
+      "covered": true,
+      "no_wrong_pass": true,
+      "asks_the_new_answers": true
+    },
+    "covered": 48,
+    "values": 48,
+    "judgements": 96,
+    "wrong_pass": 0,
+    "wrong_risky": 0,
+    "added": 24,
+    "added_right": 24,
+    "answers": {
+      "PASS": 69,
+      "BORDERLINE": 19,
+      "RISKY": 8
+    },
+    "v4_answers": {
+      "PASS": 45,
+      "BORDERLINE": 43,
+      "RISKY": 8
+    },
+    "v4_wrong_pass": 0,
+    "cells": [
+      {
+        "cell": "p439_o548-rate4.55-seed8309",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.1526479990438588,
+        "upper_s": 0.5269432734356088,
+        "v4_upper_s": 0.8474205915523562,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.1872998969629407
+      },
+      {
+        "cell": "p439_o548-rate4.55-seed8309",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.025041782389637904,
+        "upper_s": 0.08580778796782462,
+        "v4_upper_s": 0.12910171735159068,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.023135236026872445
+      },
+      {
+        "cell": "p1051_o136-rate2.14-seed8311",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.26839125918301304,
+        "upper_s": 0.5912971688375791,
+        "v4_upper_s": 0.9509133560669794,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.4474293510429561
+      },
+      {
+        "cell": "p1051_o136-rate2.14-seed8311",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.023488556614755216,
+        "upper_s": 0.033953601179258275,
+        "v4_upper_s": 0.05108473631970222,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.02834073437239837
+      },
+      {
+        "cell": "p472_o64-rate12.39-seed8310",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.5791270056984058,
+        "upper_s": 3.2649746482406474,
+        "v4_upper_s": 5.250672866125186,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        },
+        "measured_s": 2.612556572072208
+      },
+      {
+        "cell": "p472_o64-rate12.39-seed8310",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.19886619207733316,
+        "upper_s": 1.1091383722222221,
+        "v4_upper_s": 1.6687490963888885,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        },
+        "v4_answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        },
+        "measured_s": 0.9494495518609054
+      },
+      {
+        "cell": "p1163_o143-rate2.22-seed8308",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.3501196059868724,
+        "upper_s": 0.660809831150732,
+        "v4_upper_s": 1.0627023557324042,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.41600352292880416
+      },
+      {
+        "cell": "p1163_o143-rate2.22-seed8308",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.025298129943464392,
+        "upper_s": 0.04350804994366105,
+        "v4_upper_s": 0.06545983877887185,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.029952534848273222
+      },
+      {
+        "cell": "p428_o153-rate7.69-seed8303",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.14957929756783614,
+        "upper_s": 0.356612875120004,
+        "v4_upper_s": 0.5734983418975337,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.19056792557239532
+      },
+      {
+        "cell": "p428_o153-rate7.69-seed8303",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.02424919433815694,
+        "upper_s": 0.03564310512631544,
+        "v4_upper_s": 0.053626671803683676,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.023856605142722594
+      },
+      {
+        "cell": "p537_o127-rate5.6-seed8319",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.21180084264538096,
+        "upper_s": 0.4110791721862342,
+        "v4_upper_s": 0.6610900505431346,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.33172819996252656
+      },
+      {
+        "cell": "p537_o127-rate5.6-seed8319",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.03066547567155619,
+        "upper_s": 0.04591908234920571,
+        "v4_upper_s": 0.06908734662539587,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.03665744900585167
+      },
+      {
+        "cell": "p775_o383-rate2.93-seed8307",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.2495339935459049,
+        "upper_s": 0.5421520984336369,
+        "v4_upper_s": 0.8718791473900941,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.3458569822832942
+      },
+      {
+        "cell": "p775_o383-rate2.93-seed8307",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.02448060966891111,
+        "upper_s": 0.037257968909947106,
+        "v4_upper_s": 0.05605630776905678,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.02784802955672808
+      },
+      {
+        "cell": "p1519_o124-rate3.75-seed8313",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 1.151270496864937,
+        "upper_s": 2.8726180904778293,
+        "v4_upper_s": 4.619692183686618,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 2.1790370419621468
+      },
+      {
+        "cell": "p1519_o124-rate3.75-seed8313",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.11944192995808164,
+        "upper_s": 0.6327758010504074,
+        "v4_upper_s": 0.9520399552167493,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        },
+        "v4_answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        },
+        "measured_s": 0.20033423397765776
+      },
+      {
+        "cell": "p1260_o175-rate3.47-seed8305",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.5878858364998751,
+        "upper_s": 2.358960866016918,
+        "v4_upper_s": 3.7936379745308426,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 1.117178713902831
+      },
+      {
+        "cell": "p1260_o175-rate3.47-seed8305",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.049031515939401756,
+        "upper_s": 0.11761458494942408,
+        "v4_upper_s": 0.17695648917390622,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.09599194250165902
+      },
+      {
+        "cell": "p1689_o67-rate1.89-seed8322",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.491902489083833,
+        "upper_s": 1.4086032393399421,
+        "v4_upper_s": 2.265290118538507,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 1.1980794058181345
+      },
+      {
+        "cell": "p1689_o67-rate1.89-seed8322",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.038671634732606125,
+        "upper_s": 0.0670663779333335,
+        "v4_upper_s": 0.1009044140724245,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.051356881983916865
+      },
+      {
+        "cell": "p1096_o68-rate4.61-seed8323",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.5794638738265201,
+        "upper_s": 1.9379304568483664,
+        "v4_upper_s": 3.116544525604327,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 1.1467643850483
+      },
+      {
+        "cell": "p1096_o68-rate4.61-seed8323",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.06644750867373227,
+        "upper_s": 0.2246761262029853,
+        "v4_upper_s": 0.3380354444235824,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        },
+        "v4_answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.1103943757462635
+      },
+      {
+        "cell": "p1797_o86-rate3.07-seed8300",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 1.0049726636384662,
+        "upper_s": 2.726701065669633,
+        "v4_upper_s": 4.385031077426891,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 2.0174548998475075
+      },
+      {
+        "cell": "p1797_o86-rate3.07-seed8300",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.09708741374014408,
+        "upper_s": 0.2618089785882369,
+        "v4_upper_s": 0.39390350869412005,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        },
+        "v4_answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.14292867402272189
+      },
+      {
+        "cell": "p1182_o145-rate4.43-seed8317",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.8088793977532867,
+        "upper_s": 2.8506524060215215,
+        "v4_upper_s": 4.584367369320065,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 1.0898764748126268
+      },
+      {
+        "cell": "p1182_o145-rate4.43-seed8317",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.0906737593753056,
+        "upper_s": 0.5710654435750009,
+        "v4_upper_s": 0.8591939173787512,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        },
+        "v4_answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.1026584829734121
+      },
+      {
+        "cell": "p1896_o275-rate1.93-seed8320",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.6225271823787267,
+        "upper_s": 2.110286172200125,
+        "v4_upper_s": 3.3937238532927463,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 1.0702642579562962
+      },
+      {
+        "cell": "p1896_o275-rate1.93-seed8320",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.0353475556145108,
+        "upper_s": 0.0594610813138686,
+        "v4_upper_s": 0.08946189961313866,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.049639265661392984
+      },
+      {
+        "cell": "p773_o176-rate3.7-seed8321",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.2594112890971212,
+        "upper_s": 0.5477766194995284,
+        "v4_upper_s": 0.8809243999042413,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.3108716756105423
+      },
+      {
+        "cell": "p773_o176-rate3.7-seed8321",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.026742992291999983,
+        "upper_s": 0.04397095778742849,
+        "v4_upper_s": 0.06615630467108559,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.030929851377648965
+      },
+      {
+        "cell": "p1770_o83-rate2.43-seed8316",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.6552573216710271,
+        "upper_s": 2.218774868102324,
+        "v4_upper_s": 3.5681934015209187,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 1.3813229342922568
+      },
+      {
+        "cell": "p1770_o83-rate2.43-seed8316",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.04401996127404956,
+        "upper_s": 0.12295377814634081,
+        "v4_upper_s": 0.1849895480292673,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.08586567741955017
+      },
+      {
+        "cell": "p1887_o101-rate2.89-seed8306",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.9659603423381146,
+        "upper_s": 2.714578450673807,
+        "v4_upper_s": 4.365535708401786,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 2.038603479973972
+      },
+      {
+        "cell": "p1887_o101-rate2.89-seed8306",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.08908056144428056,
+        "upper_s": 0.2732160521200012,
+        "v4_upper_s": 0.4110659693260018,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        },
+        "v4_answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.1734780842019245
+      },
+      {
+        "cell": "p2027_o362-rate1.94-seed8318",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.7635261909382797,
+        "upper_s": 2.7366366299333738,
+        "v4_upper_s": 4.401009271229216,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 2.272330718114972
+      },
+      {
+        "cell": "p2027_o362-rate1.94-seed8318",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.040486544112543286,
+        "upper_s": 0.11101954476897491,
+        "v4_upper_s": 0.16703395144786679,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.0823620178367829
+      },
+      {
+        "cell": "p788_o568-rate2.57-seed8301",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.2321511015392241,
+        "upper_s": 0.5747723882073075,
+        "v4_upper_s": 0.9243385043079335,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.32557658199220896
+      },
+      {
+        "cell": "p788_o568-rate2.57-seed8301",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.023870380655604973,
+        "upper_s": 0.03464431827301611,
+        "v4_upper_s": 0.052123951583492416,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.029008416582155163
+      },
+      {
+        "cell": "p855_o461-rate3.21-seed8312",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.35173943580138484,
+        "upper_s": 0.7204407166365286,
+        "v4_upper_s": 1.1585996615727445,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.4353075656108558
+      },
+      {
+        "cell": "p855_o461-rate3.21-seed8312",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.03290412483777392,
+        "upper_s": 0.06683220776434742,
+        "v4_upper_s": 0.10055209440908634,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.03921302745179476
+      },
+      {
+        "cell": "p2010_o139-rate2.15-seed8304",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.7158542770235897,
+        "upper_s": 2.786706470846559,
+        "v4_upper_s": 4.481530679025057,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 1.498503833077848
+      },
+      {
+        "cell": "p2010_o139-rate2.15-seed8304",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.044194963594377176,
+        "upper_s": 0.12614966374202902,
+        "v4_upper_s": 0.1897979031755073,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.08950687637485132
+      },
+      {
+        "cell": "p590_o132-rate5.03-seed8302",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.22015045995180343,
+        "upper_s": 0.4746038023646663,
+        "v4_upper_s": 0.7632492058028132,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.3020824850536883
+      },
+      {
+        "cell": "p590_o132-rate5.03-seed8302",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.029306555595724492,
+        "upper_s": 0.04686550006717533,
+        "v4_upper_s": 0.07051127510106833,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.031624774846696214
+      },
+      {
+        "cell": "p1823_o489-rate2.04-seed8314",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.7038601413399244,
+        "upper_s": 2.513726236511513,
+        "v4_upper_s": 4.042528829444424,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        },
+        "measured_s": 1.156611984129995
+      },
+      {
+        "cell": "p1823_o489-rate2.04-seed8314",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.036709618043057356,
+        "upper_s": 0.11207969498360645,
+        "v4_upper_s": 0.16862899563442607,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        },
+        "measured_s": 0.07435072828885779
+      },
+      {
+        "cell": "p1436_o129-rate2.29-seed8315",
+        "group": "random",
+        "metric": "ttft",
+        "lower_s": 0.4395623974221968,
+        "upper_s": 1.0353660241118037,
+        "v4_upper_s": 1.6650568151398004,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "v4_answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        },
+        "measured_s": 0.6802930310368538
+      },
+      {
+        "cell": "p1436_o129-rate2.29-seed8315",
+        "group": "random",
+        "metric": "itl",
+        "lower_s": 0.029788691704187693,
+        "upper_s": 0.047773003746875035,
+        "v4_upper_s": 0.0718766556373438,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        },
+        "v4_answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        },
+        "measured_s": 0.04447131170309149
+      }
+    ]
+  }
+}

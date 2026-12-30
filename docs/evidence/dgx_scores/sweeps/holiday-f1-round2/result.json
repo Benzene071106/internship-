@@ -1,0 +1,269 @@
+{
+  "source": "vLLM",
+  "model": "Qwen/Qwen3-30B-A3B-FP8",
+  "cells": [
+    {
+      "kind": "clients",
+      "prompt": 1494,
+      "output": 191,
+      "level": 587,
+      "requests": 3880,
+      "actual_p95_s": 13.123815973289311,
+      "predicted_p95_s": {
+        "frozen": 13.360059223522793,
+        "short": 15.927260396083925,
+        "j4": 17.543874631473308
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 881,
+      "output": 460,
+      "level": 1079,
+      "requests": 0,
+      "actual_p95_s": null,
+      "predicted_p95_s": {
+        "frozen": 20.282474614223354,
+        "short": 25.607622912078437,
+        "j4": 25.61340373818807
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 689,
+      "output": 240,
+      "level": 777,
+      "requests": 1727,
+      "actual_p95_s": 83.62808313919231,
+      "predicted_p95_s": {
+        "frozen": 5.542000213516587,
+        "short": 7.186808226899637,
+        "j4": 7.016823117347874
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 1494,
+      "output": 191,
+      "level": 15.5,
+      "requests": 0,
+      "actual_p95_s": null,
+      "predicted_p95_s": {
+        "frozen": 0.23579586208539638,
+        "short": 42.993866279133925,
+        "j4": 74.80946500463565
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 810,
+      "output": 94,
+      "level": 1359,
+      "requests": 4357,
+      "actual_p95_s": 156.67540117632598,
+      "predicted_p95_s": {
+        "frozen": 18.476033990612894,
+        "short": 25.12350099181206,
+        "j4": 24.837912846340387
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 810,
+      "output": 94,
+      "level": 25.41,
+      "requests": 0,
+      "actual_p95_s": null,
+      "predicted_p95_s": {
+        "frozen": 0.10254704880632914,
+        "short": 0.12395194930745035,
+        "j4": 0.12605895678469636
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 1140,
+      "output": 99,
+      "level": 1384,
+      "requests": 0,
+      "actual_p95_s": null,
+      "predicted_p95_s": {
+        "frozen": 33.70776808862062,
+        "short": 41.98161512963767,
+        "j4": 44.24687723283586
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 822,
+      "output": 555,
+      "level": 7.16,
+      "requests": 0,
+      "actual_p95_s": null,
+      "predicted_p95_s": {
+        "frozen": 0.06266269152953896,
+        "short": 0.06940346346988235,
+        "j4": 0.07331847660697122
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 1140,
+      "output": 99,
+      "level": 642,
+      "requests": 5647,
+      "actual_p95_s": 11.705391414929181,
+      "predicted_p95_s": {
+        "frozen": 8.01725529138801,
+        "short": 10.316546709435265,
+        "j4": 10.982171772990228
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 1494,
+      "output": 191,
+      "level": 1047,
+      "requests": 3759,
+      "actual_p95_s": 44.95351785514504,
+      "predicted_p95_s": {
+        "frozen": 42.961403744947475,
+        "short": 51.54839108940022,
+        "j4": 56.42752043497315
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 822,
+      "output": 555,
+      "level": 705,
+      "requests": 4230,
+      "actual_p95_s": 7.94914466701448,
+      "predicted_p95_s": {
+        "frozen": 8.829922701292226,
+        "short": 10.604082051942463,
+        "j4": 10.74332251807482
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 881,
+      "output": 460,
+      "level": 494,
+      "requests": 4940,
+      "actual_p95_s": 3.719000128097832,
+      "predicted_p95_s": {
+        "frozen": 4.819324980932118,
+        "short": 5.368852082790971,
+        "j4": 5.5420813084758604
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 881,
+      "output": 460,
+      "level": 14.17,
+      "requests": 3237,
+      "actual_p95_s": 29.61040097149089,
+      "predicted_p95_s": {
+        "frozen": 1.1336468300864624,
+        "short": 70.78785110083294,
+        "j4": 83.59829471593687
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 810,
+      "output": 94,
+      "level": 1199,
+      "requests": 0,
+      "actual_p95_s": null,
+      "predicted_p95_s": {
+        "frozen": 14.546742755913032,
+        "short": 19.93822792926729,
+        "j4": 19.394559874233693
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 689,
+      "output": 240,
+      "level": 27.04,
+      "requests": 0,
+      "actual_p95_s": null,
+      "predicted_p95_s": {
+        "frozen": 25.28400612608425,
+        "short": 95.09363707877989,
+        "j4": 90.17255995375427
+      }
+    },
+    {
+      "kind": "random",
+      "prompt": 1140,
+      "output": 99,
+      "level": 9.7,
+      "requests": 0,
+      "actual_p95_s": null,
+      "predicted_p95_s": {
+        "frozen": 0.07584255480138324,
+        "short": 0.07701477709949245,
+        "j4": 0.07794333090888017
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 822,
+      "output": 555,
+      "level": 1025,
+      "requests": 2044,
+      "actual_p95_s": 89.41402953863144,
+      "predicted_p95_s": {
+        "frozen": 17.212925628728023,
+        "short": 21.81712779503022,
+        "j4": 21.606399440887387
+      }
+    },
+    {
+      "kind": "clients",
+      "prompt": 689,
+      "output": 240,
+      "level": 1919,
+      "requests": 0,
+      "actual_p95_s": null,
+      "predicted_p95_s": {
+        "frozen": 34.861766738662794,
+        "short": 62.97396964364269,
+        "j4": 60.876491811072505
+      }
+    }
+  ],
+  "failed_cells": 9,
+  "frozen": {
+    "median_error": {
+      "clients": 0.8447831675241922,
+      "random": 1.0
+    },
+    "limits": {
+      "clients": 0.1,
+      "random": 0.2
+    },
+    "verdict": "FAIL"
+  },
+  "short": {
+    "median_error": {
+      "clients": 0.7978224990444471,
+      "random": 1.0
+    },
+    "limits": {
+      "clients": 0.15,
+      "random": 0.2
+    },
+    "verdict": "FAIL"
+  },
+  "j4": {
+    "median_error": {
+      "clients": 0.7999122850493308,
+      "random": 1.0
+    }
+  }
+}

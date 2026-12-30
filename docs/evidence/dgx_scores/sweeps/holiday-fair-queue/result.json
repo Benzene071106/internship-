@@ -1,0 +1,659 @@
+{
+ "commit": "66fd76f8d3744be39c79bcb2e01a0b3b656dc388",
+ "rehearsal": false,
+ "verdict": "FAIL",
+ "reasons": [],
+ "checks": [
+  {
+   "check": "requests lost with the queue",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "no burst: seconds added to the quiet team's TTFT p95",
+   "value": -0.0009,
+   "limit": 0.05,
+   "passed": true
+  },
+  {
+   "check": "many chats: quiet team's TTFT p95, on / off",
+   "value": 0.081,
+   "limit": 0.5,
+   "passed": true
+  },
+  {
+   "check": "many chats: time until all is done, on / off",
+   "value": 1.0227,
+   "limit": 2.0,
+   "passed": true
+  },
+  {
+   "check": "long prompts: quiet team's TTFT p95, on / off",
+   "value": 0.5393,
+   "limit": 0.5,
+   "passed": false
+  },
+  {
+   "check": "long prompts: time until all is done, on / off",
+   "value": 1.8135,
+   "limit": 2.0,
+   "passed": true
+  },
+  {
+   "check": "long answers: quiet team's TTFT p95, on / off",
+   "value": 0.995,
+   "limit": 0.5,
+   "passed": false
+  },
+  {
+   "check": "long answers: time until all is done, on / off",
+   "value": 0.9976,
+   "limit": 2.0,
+   "passed": true
+  }
+ ],
+ "vllm_log": "~/sweeps/holiday-fair-queue/server-1/vllm_20261226-095102-813025.log",
+ "trials": [
+  {
+   "burst": "none",
+   "setting": "off",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 0.04908248595893383,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.9033335871063173,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "on",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 0.048140964936465025,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.90129476506263,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "24576",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 0.050394868943840265,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.9112374437972903,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "many chats",
+   "setting": "off",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 15.31524806516245,
+   "burst_ttft_p95_s": 15.706998276989907,
+   "all_done_s": 20.76444536400959,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "on",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 1.2022426440380514,
+   "burst_ttft_p95_s": 13.89860259136185,
+   "all_done_s": 18.830400879029185,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "24576",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 1.6218031831085682,
+   "burst_ttft_p95_s": 15.805386548861861,
+   "all_done_s": 20.84269904345274,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "long prompts",
+   "setting": "off",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 9.364668891765177,
+   "burst_ttft_p95_s": 9.836233322042972,
+   "all_done_s": 14.300134669989347,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "on",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 5.041418864857405,
+   "burst_ttft_p95_s": 21.436264124698937,
+   "all_done_s": 25.915238369256258,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "24576",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 1.6233054236508906,
+   "burst_ttft_p95_s": 9.90983166033402,
+   "all_done_s": 14.151541385333985,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long answers",
+   "setting": "off",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 32.71917109237984,
+   "burst_ttft_p95_s": 32.763259176164865,
+   "all_done_s": 48.66287775989622,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "on",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 32.67970523517579,
+   "burst_ttft_p95_s": 32.69435786968097,
+   "all_done_s": 48.66206483822316,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "24576",
+   "repeat": 0,
+   "quiet_ttft_p95_s": 33.195431674830616,
+   "burst_ttft_p95_s": 33.20855938876048,
+   "all_done_s": 49.24700207775459,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "none",
+   "setting": "on",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 0.04792494000867009,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.913493035826832,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "24576",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 0.047101244796067476,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.918093984015286,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "off",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 0.04928031796589494,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.9175123781897128,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "many chats",
+   "setting": "on",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 4.25368198286742,
+   "burst_ttft_p95_s": 17.472765541169792,
+   "all_done_s": 22.51645770901814,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "24576",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 1.6667346800677478,
+   "burst_ttft_p95_s": 14.036043067928404,
+   "all_done_s": 19.505174390040338,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "off",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 15.530871970113367,
+   "burst_ttft_p95_s": 15.916640342213213,
+   "all_done_s": 20.737204724922776,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "long prompts",
+   "setting": "on",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 5.068748997058719,
+   "burst_ttft_p95_s": 21.54991153208539,
+   "all_done_s": 26.03934293380007,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "24576",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 1.6152452598325908,
+   "burst_ttft_p95_s": 9.912280763033777,
+   "all_done_s": 14.158717319834977,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "off",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 9.395956012420356,
+   "burst_ttft_p95_s": 9.864157103002071,
+   "all_done_s": 14.331292011775076,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long answers",
+   "setting": "on",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 32.84338848805055,
+   "burst_ttft_p95_s": 32.86246506171301,
+   "all_done_s": 48.78304468281567,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "24576",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 32.619634095113724,
+   "burst_ttft_p95_s": 32.627819201909006,
+   "all_done_s": 48.52689780574292,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "off",
+   "repeat": 1,
+   "quiet_ttft_p95_s": 34.223175758030266,
+   "burst_ttft_p95_s": 34.2491557598114,
+   "all_done_s": 50.27669849805534,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "none",
+   "setting": "24576",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 0.04915768513455987,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.9083907338790596,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "off",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 0.04714478272944689,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.9066680087707937,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "on",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 0.0490328180603683,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.914276008028537,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "many chats",
+   "setting": "24576",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 1.6087568020448089,
+   "burst_ttft_p95_s": 15.828746523708105,
+   "all_done_s": 20.871216534171253,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "off",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 14.278457426000386,
+   "burst_ttft_p95_s": 14.666624408215284,
+   "all_done_s": 19.948793056886643,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "on",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 1.2130603548139334,
+   "burst_ttft_p95_s": 13.998385363258421,
+   "all_done_s": 18.922102436888963,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "long prompts",
+   "setting": "24576",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 1.6358576458878815,
+   "burst_ttft_p95_s": 9.917491723317653,
+   "all_done_s": 14.168236818630248,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "off",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 9.39512915769592,
+   "burst_ttft_p95_s": 9.870415702927858,
+   "all_done_s": 14.337600512895733,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "on",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 2.4373447131365538,
+   "burst_ttft_p95_s": 20.193897353950888,
+   "all_done_s": 25.10793920326978,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long answers",
+   "setting": "24576",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 32.91661979164928,
+   "burst_ttft_p95_s": 32.93321913992986,
+   "all_done_s": 48.895739377941936,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "off",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 33.138436754234135,
+   "burst_ttft_p95_s": 33.15238521294668,
+   "all_done_s": 49.16344096837565,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "on",
+   "repeat": 2,
+   "quiet_ttft_p95_s": 33.213488281238824,
+   "burst_ttft_p95_s": 33.22865268494934,
+   "all_done_s": 49.26496047293767,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "none",
+   "setting": "off",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 0.04760371381416917,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.9165644980967045,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "on",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 0.04741366719827056,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.917152461130172,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "24576",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 0.049082033801823854,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.914359002839774,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "many chats",
+   "setting": "off",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 15.490746167954057,
+   "burst_ttft_p95_s": 15.890474344138056,
+   "all_done_s": 20.940815509762615,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "on",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 4.275645434856415,
+   "burst_ttft_p95_s": 17.480089699849486,
+   "all_done_s": 22.53209728328511,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "24576",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 1.6164493071846664,
+   "burst_ttft_p95_s": 15.899229336064309,
+   "all_done_s": 20.943620292004198,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "long prompts",
+   "setting": "off",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 9.382998446002603,
+   "burst_ttft_p95_s": 9.857016738969833,
+   "all_done_s": 14.320680670905858,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "on",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 5.0606103371828794,
+   "burst_ttft_p95_s": 21.4869101671502,
+   "all_done_s": 25.969891054090112,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "24576",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 1.6331965238787234,
+   "burst_ttft_p95_s": 9.942001224961132,
+   "all_done_s": 14.183493389282376,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long answers",
+   "setting": "off",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 32.19295351905748,
+   "burst_ttft_p95_s": 32.201411058194935,
+   "all_done_s": 48.120865397155285,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "on",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 32.971591469831765,
+   "burst_ttft_p95_s": 32.98703091079369,
+   "all_done_s": 49.04547372693196,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "24576",
+   "repeat": 3,
+   "quiet_ttft_p95_s": 33.00274516129866,
+   "burst_ttft_p95_s": 33.019590047653764,
+   "all_done_s": 49.00119000766426,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "none",
+   "setting": "on",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 0.048320598900318146,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.916717644315213,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "24576",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 0.04618483688682318,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.910447532776743,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "none",
+   "setting": "off",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 0.049654783215373755,
+   "burst_ttft_p95_s": null,
+   "all_done_s": 3.9143663831055164,
+   "requests": 40,
+   "ok": 40
+  },
+  {
+   "burst": "many chats",
+   "setting": "on",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 1.2553469268605113,
+   "burst_ttft_p95_s": 16.40234711393714,
+   "all_done_s": 21.235855214763433,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "24576",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 1.6531394668854773,
+   "burst_ttft_p95_s": 14.057825052179396,
+   "all_done_s": 19.531378659885377,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "many chats",
+   "setting": "off",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 15.501072502695024,
+   "burst_ttft_p95_s": 15.8931138291955,
+   "all_done_s": 20.94952135719359,
+   "requests": 640,
+   "ok": 640
+  },
+  {
+   "burst": "long prompts",
+   "setting": "on",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 5.073421888053417,
+   "burst_ttft_p95_s": 21.556119090877473,
+   "all_done_s": 26.04370791791007,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "24576",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 1.6302627036347985,
+   "burst_ttft_p95_s": 9.922255357261747,
+   "all_done_s": 14.168768151663244,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long prompts",
+   "setting": "off",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 9.380088793113828,
+   "burst_ttft_p95_s": 9.85046468442306,
+   "all_done_s": 14.31600555125624,
+   "requests": 100,
+   "ok": 100
+  },
+  {
+   "burst": "long answers",
+   "setting": "on",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 33.21743989223614,
+   "burst_ttft_p95_s": 33.23324930481613,
+   "all_done_s": 49.2666523931548,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "24576",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 32.55894179828465,
+   "burst_ttft_p95_s": 32.56624109391123,
+   "all_done_s": 48.505695552099496,
+   "requests": 740,
+   "ok": 740
+  },
+  {
+   "burst": "long answers",
+   "setting": "off",
+   "repeat": 4,
+   "quiet_ttft_p95_s": 33.18294401699677,
+   "burst_ttft_p95_s": 33.19603514298797,
+   "all_done_s": 49.17885372508317,
+   "requests": 740,
+   "ok": 740
+  }
+ ]
+}

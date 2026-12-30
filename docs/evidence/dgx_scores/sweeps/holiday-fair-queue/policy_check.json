@@ -1,0 +1,53 @@
+{
+  "verdict": "FAIL",
+  "conditions": {
+    "size": true,
+    "choice": false,
+    "time until all is done": true
+  },
+  "waits": 18,
+  "median_error": 0.092,
+  "inside_range": [
+    16,
+    18
+  ],
+  "all_done_median_error": 0.0419,
+  "choices": [
+    {
+      "burst": "many chats",
+      "pick": "on: helps",
+      "good": true,
+      "counts": true
+    },
+    {
+      "burst": "many chats",
+      "pick": "24576: helps",
+      "good": true,
+      "counts": true
+    },
+    {
+      "burst": "long prompts",
+      "pick": "on: helps",
+      "good": false,
+      "counts": true
+    },
+    {
+      "burst": "long prompts",
+      "pick": "24576: helps",
+      "good": true,
+      "counts": true
+    },
+    {
+      "burst": "long answers",
+      "pick": "on: helps",
+      "good": false,
+      "counts": false
+    },
+    {
+      "burst": "long answers",
+      "pick": "24576: does not help",
+      "good": true,
+      "counts": true
+    }
+  ]
+}

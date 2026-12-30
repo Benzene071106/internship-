@@ -1,0 +1,1 @@
+{"lines": ["2026-12-26 13:53:12 starting at commit 66fd76f, python ~/venvs/ops/bin/python3", "PASS audit-tool", "FAIL installed-packages: torchvision Dependency not found on PyPI and could not be audited: torchvision (0.24.0+cu128)", "PASS checks-can-fail", "PASS locked-install", "PASS locked-imports", "FAIL models: none found", "RESULT: FAIL", "2026-12-26 13:56:51 done"]}

@@ -1,0 +1,37 @@
+nohup: ignoring input
+{
+  "verdict": "PASS",
+  "clear_cause": {
+    "whole": {
+      "scored": 16,
+      "right": {
+        "v4": 16,
+        "v5": 16,
+        "v6": 16,
+        "most_requests": 13,
+        "most_tokens": 16
+      }
+    },
+    "last 45 s": {
+      "scored": 16,
+      "right": {
+        "v4": 0,
+        "v5": 14,
+        "v6": 16,
+        "most_requests": 11,
+        "most_tokens": 11
+      }
+    }
+  },
+  "nobody_to_blame": {
+    "scored": 16,
+    "right": {
+      "v4": 16,
+      "v5": 16,
+      "v6": 16,
+      "most_requests": 8,
+      "most_tokens": 8
+    }
+  },
+  "wrong_name_by_v6": []
+}

@@ -1,0 +1,950 @@
+{
+  "verdict": "PASS",
+  "clear_cause": {
+    "whole": {
+      "scored": 16,
+      "right": {
+        "v4": 16,
+        "v5": 16,
+        "v6": 16,
+        "most_requests": 13,
+        "most_tokens": 16
+      }
+    },
+    "last 45 s": {
+      "scored": 16,
+      "right": {
+        "v4": 0,
+        "v5": 14,
+        "v6": 16,
+        "most_requests": 11,
+        "most_tokens": 11
+      }
+    }
+  },
+  "nobody_to_blame": {
+    "scored": 16,
+    "right": {
+      "v4": 16,
+      "v5": 16,
+      "v6": 16,
+      "most_requests": 8,
+      "most_tokens": 8
+    }
+  },
+  "wrong_name_by_v6": [],
+  "cases": [
+    {
+      "case": "two busy 0",
+      "view": "whole",
+      "truth": "OPS",
+      "p95_s": 80.73,
+      "parts_s": {
+        "AIML": 0.1,
+        "CSE": 29.04,
+        "OPS": 51.58
+      },
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "CSE": 615,
+        "OPS": 773
+      },
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "two busy 0",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "p95_s": 81.01,
+      "parts_s": {
+        "AIML": 0.1,
+        "CSE": 28.69,
+        "OPS": 52.23
+      },
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "CSE": 615,
+        "OPS": 773
+      },
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "two busy 1",
+      "view": "whole",
+      "truth": "OPS",
+      "p95_s": 129.4,
+      "parts_s": {
+        "AIML": 0.12,
+        "CSE": 46.87,
+        "OPS": 82.41
+      },
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 1000
+      },
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "two busy 1",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "p95_s": 131.87,
+      "parts_s": {
+        "AIML": 0.18,
+        "CSE": 48.0,
+        "OPS": 83.69
+      },
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 1000
+      },
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "two busy 2",
+      "view": "whole",
+      "truth": "CSE",
+      "p95_s": 114.01,
+      "parts_s": {
+        "AIML": 0.05,
+        "CSE": 91.98,
+        "OPS": 21.98
+      },
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": 847,
+        "OPS": 379
+      },
+      "factor": 0.96,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "two busy 2",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "p95_s": 117.98,
+      "parts_s": {
+        "AIML": 0.05,
+        "CSE": 94.46,
+        "OPS": 23.48
+      },
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": 847,
+        "OPS": 379
+      },
+      "factor": 0.96,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "two busy 3",
+      "view": "whole",
+      "truth": "UNSURE",
+      "p95_s": 74.27,
+      "parts_s": {
+        "AIML": 0.03,
+        "CSE": 34.43,
+        "OPS": 39.81
+      },
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {
+        "OPS": 797
+      },
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "two busy 3",
+      "view": "last 45 s",
+      "truth": "UNSURE",
+      "p95_s": 76.6,
+      "parts_s": {
+        "AIML": 0.04,
+        "CSE": 36.04,
+        "OPS": 40.53
+      },
+      "v4": "NON_LOAD",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {
+        "OPS": 797
+      },
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "two busy 4",
+      "view": "whole",
+      "truth": "OPS",
+      "p95_s": 37.72,
+      "parts_s": {
+        "AIML": 0.05,
+        "CSE": 8.6,
+        "OPS": 29.07
+      },
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 843,
+        "CSE": 268
+      },
+      "factor": 0.92,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "two busy 4",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "p95_s": 38.11,
+      "parts_s": {
+        "AIML": 0.05,
+        "CSE": 8.63,
+        "OPS": 29.43
+      },
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 843,
+        "CSE": 268
+      },
+      "factor": 0.92,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "two busy 5",
+      "view": "whole",
+      "truth": "OPS",
+      "p95_s": 76.56,
+      "parts_s": {
+        "AIML": 0.1,
+        "CSE": 29.44,
+        "OPS": 47.02
+      },
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 750
+      },
+      "factor": 1.0,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "two busy 5",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "p95_s": 78.04,
+      "parts_s": {
+        "AIML": 0.11,
+        "CSE": 30.18,
+        "OPS": 47.76
+      },
+      "v4": "NON_LOAD",
+      "v5": "UNSURE",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 750
+      },
+      "factor": 1.0,
+      "most_requests": "OPS",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "two busy 6",
+      "view": "whole",
+      "truth": "OPS",
+      "p95_s": 34.09,
+      "parts_s": {
+        "AIML": 0.04,
+        "CSE": 12.84,
+        "OPS": 21.21
+      },
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 659,
+        "CSE": 410
+      },
+      "factor": 1.04,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "two busy 6",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "p95_s": 34.09,
+      "parts_s": {
+        "AIML": 0.05,
+        "CSE": 12.62,
+        "OPS": 21.43
+      },
+      "v4": "NON_LOAD",
+      "v5": "UNSURE",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 659,
+        "CSE": 410
+      },
+      "factor": 1.04,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "two busy 7",
+      "view": "whole",
+      "truth": "CSE",
+      "p95_s": 129.29,
+      "parts_s": {
+        "AIML": 0.1,
+        "CSE": 85.51,
+        "OPS": 43.69
+      },
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": 898
+      },
+      "factor": 0.96,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "two busy 7",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "p95_s": 132.28,
+      "parts_s": {
+        "AIML": 0.1,
+        "CSE": 86.9,
+        "OPS": 45.28
+      },
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": 898
+      },
+      "factor": 0.96,
+      "most_requests": "CSE",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "pausing 0",
+      "view": "whole",
+      "truth": "CSE",
+      "p95_s": 80.0,
+      "parts_s": {
+        "AIML": 0.07,
+        "CSE": 80.41,
+        "OPS": -0.48
+      },
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": 1078
+      },
+      "factor": 0.92,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "pausing 0",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "p95_s": 80.65,
+      "parts_s": {
+        "AIML": 0.11,
+        "CSE": 80.95,
+        "OPS": -0.41
+      },
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": 1078
+      },
+      "factor": 0.92,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "pausing 1",
+      "view": "whole",
+      "truth": "CSE",
+      "p95_s": 20.11,
+      "parts_s": {
+        "AIML": 0.05,
+        "CSE": 17.01,
+        "OPS": 3.05
+      },
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": 803
+      },
+      "factor": 0.96,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "pausing 1",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "p95_s": 20.49,
+      "parts_s": {
+        "AIML": 0.04,
+        "CSE": 16.99,
+        "OPS": 3.46
+      },
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": 803
+      },
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "pausing 2",
+      "view": "whole",
+      "truth": "OPS",
+      "p95_s": 27.13,
+      "parts_s": {
+        "AIML": 0.12,
+        "CSE": 1.08,
+        "OPS": 25.93
+      },
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 1045,
+        "CSE": 15
+      },
+      "factor": 0.92,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "pausing 2",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "p95_s": 27.4,
+      "parts_s": {
+        "AIML": 0.12,
+        "CSE": 1.09,
+        "OPS": 26.19
+      },
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 1045,
+        "CSE": 15
+      },
+      "factor": 0.92,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "pausing 3",
+      "view": "whole",
+      "truth": "OPS",
+      "p95_s": 41.6,
+      "parts_s": {
+        "AIML": 0.05,
+        "CSE": 6.92,
+        "OPS": 34.64
+      },
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 825
+      },
+      "factor": 1.0,
+      "most_requests": "CSE",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "pausing 3",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "p95_s": 42.1,
+      "parts_s": {
+        "AIML": 0.04,
+        "CSE": 7.06,
+        "OPS": 34.99
+      },
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "OPS": 825
+      },
+      "factor": 1.0,
+      "most_requests": "CSE",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "waiting 0",
+      "view": "whole",
+      "truth": "CSE",
+      "p95_s": 17.09,
+      "parts_s": {
+        "AIML": 0.04,
+        "CSE": 14.86,
+        "OPS": 2.19
+      },
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": "ask again at once",
+        "OPS": 23
+      },
+      "factor": 1.0,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "waiting 0",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "p95_s": 17.72,
+      "parts_s": {
+        "AIML": 0.04,
+        "CSE": 15.19,
+        "OPS": 2.5
+      },
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {
+        "CSE": "ask again at once",
+        "OPS": 23
+      },
+      "factor": 1.04,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "gone 0",
+      "view": "whole",
+      "truth": "OPS",
+      "p95_s": 131.72,
+      "parts_s": {
+        "AIML": 0.12,
+        "CSE": 4.82,
+        "OPS": 126.78
+      },
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "CSE": 15
+      },
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "gone 0",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "p95_s": 118.68,
+      "parts_s": {
+        "AIML": 0.12,
+        "CSE": 4.59,
+        "OPS": 113.97
+      },
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {
+        "CSE": 15
+      },
+      "factor": 0.96,
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "gone 1",
+      "view": "whole",
+      "truth": "CSE",
+      "p95_s": 81.54,
+      "parts_s": {
+        "AIML": 0.05,
+        "CSE": 81.93,
+        "OPS": -0.43
+      },
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "gone 1",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "p95_s": 73.23,
+      "parts_s": {
+        "AIML": 0.05,
+        "CSE": 69.71,
+        "OPS": 3.48
+      },
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 0.96,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "self 0",
+      "view": "whole",
+      "truth": "SELF",
+      "p95_s": 41.44,
+      "parts_s": {
+        "AIML": 40.63,
+        "OPS": 0.81
+      },
+      "v4": "SELF",
+      "v5": "SELF",
+      "v6": "SELF",
+      "clients": {
+        "OPS": 17,
+        "AIML": 928
+      },
+      "factor": 0.88,
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "self 0",
+      "view": "last 45 s",
+      "truth": "SELF",
+      "p95_s": 40.9,
+      "parts_s": {
+        "AIML": 38.37,
+        "OPS": 2.53
+      },
+      "v4": "NON_LOAD",
+      "v5": "SELF",
+      "v6": "SELF",
+      "clients": {
+        "OPS": 17,
+        "AIML": 928
+      },
+      "factor": 0.88,
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "self 1",
+      "view": "whole",
+      "truth": "SELF",
+      "p95_s": 49.59,
+      "parts_s": {
+        "AIML": 34.4,
+        "CSE": 15.19
+      },
+      "v4": "SELF",
+      "v5": "SELF",
+      "v6": "SELF",
+      "clients": {
+        "AIML": 828
+      },
+      "factor": 0.96,
+      "most_requests": "CSE",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "self 1",
+      "view": "last 45 s",
+      "truth": "SELF",
+      "p95_s": 50.77,
+      "parts_s": {
+        "AIML": 33.21,
+        "CSE": 17.56
+      },
+      "v4": "NON_LOAD",
+      "v5": "SELF",
+      "v6": "SELF",
+      "clients": {
+        "AIML": 828
+      },
+      "factor": 0.96,
+      "most_requests": "CSE",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "calm 0",
+      "view": "whole",
+      "truth": "OK",
+      "p95_s": 0.23,
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 0.92,
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm 0",
+      "view": "last 45 s",
+      "truth": "OK",
+      "p95_s": 0.22,
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 0.8,
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm 1",
+      "view": "whole",
+      "truth": "OK",
+      "p95_s": 0.18,
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 1.0,
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm 1",
+      "view": "last 45 s",
+      "truth": "OK",
+      "p95_s": 0.18,
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 1.04,
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm 2",
+      "view": "whole",
+      "truth": "OK",
+      "p95_s": 0.18,
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 1.0,
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm 2",
+      "view": "last 45 s",
+      "truth": "OK",
+      "p95_s": 0.17,
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 0.96,
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm 3",
+      "view": "whole",
+      "truth": "OK",
+      "p95_s": 0.21,
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 0.92,
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm 3",
+      "view": "last 45 s",
+      "truth": "OK",
+      "p95_s": 0.2,
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 0.88,
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "stopped 0",
+      "view": "whole",
+      "truth": "NON_LOAD",
+      "p95_s": 10.61,
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {
+        "OPS": 34,
+        "CSE": 23
+      },
+      "factor": 1.2,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "stopped 0",
+      "view": "last 45 s",
+      "truth": "NON_LOAD",
+      "p95_s": 13.6,
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {
+        "OPS": 34,
+        "CSE": 23
+      },
+      "factor": 1.08,
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "stopped 1",
+      "view": "whole",
+      "truth": "NON_LOAD",
+      "p95_s": 12.57,
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {
+        "OPS": 15
+      },
+      "factor": 1.2,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "stopped 1",
+      "view": "last 45 s",
+      "truth": "NON_LOAD",
+      "p95_s": 14.76,
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {
+        "OPS": 15
+      },
+      "factor": 1.2,
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "stopped 2",
+      "view": "whole",
+      "truth": "NON_LOAD",
+      "p95_s": 4.87,
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {
+        "CSE": 11
+      },
+      "factor": 1.2,
+      "most_requests": "CSE",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "stopped 2",
+      "view": "last 45 s",
+      "truth": "NON_LOAD",
+      "p95_s": 13.7,
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {
+        "CSE": 11
+      },
+      "factor": 1.2,
+      "most_requests": "SELF",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "stopped 3",
+      "view": "whole",
+      "truth": "NON_LOAD",
+      "p95_s": 11.59,
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {
+        "CSE": 22
+      },
+      "factor": 1.2,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "stopped 3",
+      "view": "last 45 s",
+      "truth": "NON_LOAD",
+      "p95_s": 13.36,
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {
+        "CSE": 22
+      },
+      "factor": 1.2,
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    }
+  ]
+}

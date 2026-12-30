@@ -1,0 +1,19 @@
+does not count: disturbed-j7-d5050e2 p1024_o448-c603-seed59: memory 173530 to 182304 MiB
+25 cells count, 0 missing: 
+wrote ~/sweeps/cells-j7
+INVALID, the GPU processes changed: [('577908',), ('624175',)]: nothing is scored
+does not count: j8-5fb5fa3 p256_o64-rate21.8-seed61: memory 173530 to 175270 MiB
+does not count: j8-5fb5fa3 p2048_o512-rate2.57-seed61: memory 173530 to 174302 MiB
+does not count: j8-5fb5fa3 p256_o512-rate7.46-seed61: memory 173530 to 174302 MiB
+does not count: j8-5fb5fa3 p2048_o64-rate4.03-seed61: memory 173530 to 174962 MiB
+does not count: j8-5fb5fa3 p2048_o64-rate3.02-seed61: memory 173530 to 176652 MiB
+does not count: j8-5fb5fa3 p256_o512-rate11.19-seed61: memory 173530 to 175138 MiB
+does not count: j8-5fb5fa3 p2048_o64-rate1.01-seed61: memory 175138 to 175138 MiB
+does not count: j8-5fb5fa3 p256_o512-rate4.97-seed61: memory 175138 to 175138 MiB
+does not count: j8-5fb5fa3 p2048_o512-rate1.93-seed61: memory 175138 to 176198 MiB
+does not count: j8-5fb5fa3 p256_o512-rate2.49-seed61: memory 176184 to 176380 MiB
+does not count: j8-5fb5fa3 p2048_o512-rate0.64-seed61: memory 175138 to 179530 MiB
+30 cells count, 0 missing: 
+wrote ~/sweeps/cells-j8
+INVALID, the GPU processes changed: [('592643',), ('626140',)]: nothing is scored
+ALL DONE
