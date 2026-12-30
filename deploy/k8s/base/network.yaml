@@ -46,7 +46,7 @@ spec:
   egress:
     - to: [{podSelector: {matchLabels: {app: vllm}}}]
       ports: [{port: 8000}]
-    - to: [{podSelector: {matchLabels: {app: postgres}}}]
+    - to: [{podSelector: {matchExpressions: [{key: app, operator: In, values: [postgres, postgres-standby]}]}}]
       ports: [{port: 5432}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -54,10 +54,21 @@ kind: NetworkPolicy
 metadata:
   name: postgres
 spec:
-  podSelector: {matchLabels: {app: postgres}}
+  podSelector: {matchExpressions: [{key: app, operator: In, values: [postgres, postgres-standby]}]}
   policyTypes: [Ingress]
   ingress:
-    - from: [{podSelector: {matchLabels: {app: gateway}}}, {podSelector: {matchLabels: {app: notifier}}}, {podSelector: {matchLabels: {app: console}}}, {podSelector: {matchLabels: {app: backup}}}]
+    - from: [{podSelector: {matchLabels: {app: gateway}}}, {podSelector: {matchLabels: {app: notifier}}}, {podSelector: {matchLabels: {app: console}}}, {podSelector: {matchLabels: {app: backup}}}, {podSelector: {matchLabels: {app: postgres-standby}}}]
+      ports: [{port: 5432}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-standby-streaming
+spec:
+  podSelector: {matchLabels: {app: postgres-standby}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: postgres}}}]
       ports: [{port: 5432}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -68,7 +79,7 @@ spec:
   podSelector: {matchLabels: {app: backup}}
   policyTypes: [Egress]
   egress:
-    - to: [{podSelector: {matchLabels: {app: postgres}}}]
+    - to: [{podSelector: {matchExpressions: [{key: app, operator: In, values: [postgres, postgres-standby]}]}}]
       ports: [{port: 5432}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -82,7 +93,7 @@ spec:
     - from: [{podSelector: {matchLabels: {app: alertmanager}}}, {podSelector: {matchLabels: {app: prometheus}}}]
       ports: [{port: 8010}]
   egress:
-    - to: [{podSelector: {matchLabels: {app: postgres}}}]
+    - to: [{podSelector: {matchExpressions: [{key: app, operator: In, values: [postgres, postgres-standby]}]}}]
       ports: [{port: 5432}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -98,7 +109,7 @@ spec:
   egress:
     - to: [{podSelector: {matchLabels: {app: prometheus}}}]
       ports: [{port: 9090}]
-    - to: [{podSelector: {matchLabels: {app: postgres}}}]
+    - to: [{podSelector: {matchExpressions: [{key: app, operator: In, values: [postgres, postgres-standby]}]}}]
       ports: [{port: 5432}]
 ---
 apiVersion: networking.k8s.io/v1

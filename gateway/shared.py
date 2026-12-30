@@ -47,7 +47,8 @@ class SharedLimits:
     def __init__(self, url, config, on_loss, registry):
         import asyncpg  # Only a deployment with several Gateways needs the package.
         self.asyncpg, self.url, self.on_loss = asyncpg, url, on_loss
-        self.errors = (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError)
+        self.errors = (asyncpg.PostgresError, asyncpg.InterfaceError, asyncpg.InternalClientError,
+                       OSError, TimeoutError)
         self.limits = (config.daily_token_budget, config.group_limits, config.tokens_per_minute, config.requests_per_minute)
         self.name = f"{socket.gethostname()}-{uuid4().hex[:8]}"  # New at every start: old requests died with the old process.
         self.up, self.pool, self.used = False, None, {}
@@ -64,11 +65,12 @@ class SharedLimits:
         self.task = asyncio.create_task(self.work())
 
     async def connect(self):
-        async def quick(connection):
-            # A crash of the database may then lose the last second of counts. Waiting for the disk would slow every request.
-            await connection.execute("SET synchronous_commit = off")
-        pool = await self.asyncpg.create_pool(self.url, min_size=1, max_size=8, timeout=ADMIT_SECONDS * 4,
-                                              command_timeout=BEAT_SECONDS, init=quick)
+        # Use the original asynchronous WAL commit behavior for shared limit accounting.
+        # Acquire on demand; the initial schema transaction below verifies the connection.
+        # A zero floor prevents background pool refill racing with a database shutdown.
+        pool = await self.asyncpg.create_pool(self.url, min_size=0, max_size=8, timeout=ADMIT_SECONDS * 4,
+                                              command_timeout=BEAT_SECONDS,
+                                              server_settings={"synchronous_commit": "off"})
         try:
             async with pool.acquire() as connection, connection.transaction():
                 await connection.execute("SELECT pg_advisory_xact_lock(7301)")  # Two Gateways may start at once.
@@ -103,12 +105,14 @@ class SharedLimits:
             try:
                 await self.beat()
                 await self.flush()
-                async with asyncio.timeout(BEAT_SECONDS):
-                    while True:
-                        await self.wake.wait()
-                        await self.flush()
-            except TimeoutError:
-                pass  # Time for the next beat. A store that hangs fails that one.
+                clock = asyncio.get_running_loop().time
+                deadline = clock() + BEAT_SECONDS
+                while (remaining := deadline - clock()) > 0:
+                    try:
+                        await asyncio.wait_for(self.wake.wait(), remaining)
+                    except TimeoutError:
+                        break  # Time for the next beat.
+                    await self.flush()
             except self.errors as error:
                 self.lost(error)
                 if self.pool:  # Connect again from the start: the next answer may come from a restored database.
@@ -120,8 +124,12 @@ class SharedLimits:
         self.wake.clear()
         batch = sorted(self.finished, key=lambda item: item[0].tenant)  # One order of row locks in every Gateway.
         if batch:
-            await self.pool.executemany("SELECT gateway_finish($1, $2, $3, $4, $5)", [
-                (lease.id, lease.tenant, used, date, lease.outage) for lease, used, date in batch])
+            # This runs after inference. Keep completed counts durable on the primary
+            # before dropping the batch, without waiting for any replication connection.
+            async with self.pool.acquire() as connection, connection.transaction():
+                await connection.execute("SET LOCAL synchronous_commit = local")
+                await connection.executemany("SELECT gateway_finish($1, $2, $3, $4, $5)", [
+                    (lease.id, lease.tenant, used, date, lease.outage) for lease, used, date in batch])
             del self.finished[:len(batch)]
 
     async def answer(self, query):

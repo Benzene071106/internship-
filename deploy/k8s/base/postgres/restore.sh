@@ -18,5 +18,7 @@ chmod 0700 "$1"
 # The last segment was still being written, so its name ends in .partial.
 printf "restore_command = 'cp \"%s/wal/%%f\" \"%%p\" 2>/dev/null || cp \"%s/wal/%%f.partial\" \"%%p\" 2>/dev/null'\n" "$run" "$run" \
   >> "$1/postgresql.auto.conf"
+# The restored instance starts alone. A new standby needs a fresh base backup.
+printf "\nsynchronous_standby_names = ''\n" >> "$1/postgresql.auto.conf"
 touch "$1/recovery.signal"
 echo "restore: $run"
