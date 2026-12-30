@@ -8,19 +8,24 @@ set -uo pipefail
 {
 cd "$(dirname "$0")/.."
 model=Qwen/Qwen3-32B-FP8 sweeps=$HOME/sweeps need=${QUIET_SAMPLES:-30} pause=${SAMPLE_S:-10}
-end=${END:-1798533000}                # 29 December 2026, 14:00 IST
-night=${NIGHT:-1798381800 1798410600} # the worst case may start from 27 December 20:00 to 28 December 04:00 IST
+end=${END:-1798597800}                # 30 December 2026, 08:00 IST
+night=${NIGHT:-1798468200 1798497000} # the second worst case may start from 28 December 20:00 to 29 December 04:00 IST
 unset FORCE DRY_RUN FUNCTIONAL MODEL
+ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)"  # With 1,024, both F3 tests lost requests on 26 and 27 December.
+export HF_HUB_OFFLINE=1  # The weights are here. On 25 December vLLM asked for a file list, without internet, and died.
 say() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 
-gate() {  # Wait until main carries the approval, then run that version.
+# Wait until main carries the approval, then run that version. Without an answer from GitHub, a version that had the approval
+# before goes on: on 25 December the college had no internet for 18 hours.
+gate() {
   local main tag told=
   while :; do
     [[ ! -e $HOME/holiday.stop ]] || { say "stopped by ~/holiday.stop"; exit 0; }
     (( $(date +%s) < end )) || { say "the time is over"; exit 0; }
     main=$(git ls-remote origin refs/heads/main | cut -f1)
     tag=$(git ls-remote origin refs/tags/holiday-approved 'refs/tags/holiday-approved^{}' | tail -1 | cut -f1)
-    if [[ -n $main && $main == "$tag" ]]; then break; fi
+    if [[ -n $main && $main == "$tag" ]]; then echo "$main" > "$HOME/holiday.approved"; break; fi
+    if [[ -z $main && $(git rev-parse HEAD) == "$(cat "$HOME/holiday.approved" 2>/dev/null)" ]]; then say "no answer from GitHub, going on with the approved version"; return; fi
     [[ -n $told ]] || say "waiting for the tag holiday-approved on the newest main"
     told=1
     sleep "${POLL_S:-60}"
@@ -82,7 +87,7 @@ run() {  # name, max_num_seqs, minutes, command. Leaves result.json in the folde
     args+=(--base "${server[0]}" --model "$model" --pid "${server[2]}" --vllm-log "${server[5]}")
     level=$(memory)
   fi
-  setsid "${command[@]}" "${args[@]}" > "$out/run-$try.log" 2>&1 &
+  APPROVED_COMMIT=$(git rev-parse HEAD) setsid "${command[@]}" "${args[@]}" > "$out/run-$try.log" 2>&1 &
   child=$!
   while kill -0 "$child" 2>/dev/null; do
     if [[ -n $level ]]; then
@@ -115,8 +120,11 @@ while IFS='|' read -r name seqs minutes command <&3; do
   room=$minutes END_BY=@$end
   if (( now < from )); then END_BY=@$((from - 3600)); fi
   if [[ $command == *holiday_sweeps* ]]; then export END_BY; room=65; fi  # It measures only what fits before END_BY.
+  if [[ $command == *long_soak* ]]; then export END_BY; fi  # It ends itself in time.
   if [[ $name == worst* ]]; then (( now >= from && now < until )) || continue
   elif (( now < from && now + (room + 25) * 60 > from )); then continue; fi  # It would run into the worst case.
+  # The security check runs in functional mode, which ends at 17:30 IST.
+  if [[ $name == security* ]] && (( (now + 19800) % 86400 >= 57600 )); then continue; fi
   say "$name: waiting for a quiet GPU"
   quiet || break
   gate

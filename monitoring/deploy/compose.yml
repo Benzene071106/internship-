@@ -16,6 +16,7 @@ services:
     command: ["python", "-m", "gateway", "--config", "${OPS_DEPLOY_GATEWAY_CONFIG:-/repo/monitoring/deploy/gateway.yaml}", "--host", "0.0.0.0"]
     environment:
       OPS_AUDIT_LOG: /var/lib/gateway/audit.jsonl
+      OPS_AUDIT_EVERY:  # 1 records every request in the audit log: docs/authentication.md
       OPS_TRUST_PROXY: "1"  # nginx overwrites X-Real-IP, so the audit log can use it.
       # vLLM's own key. Put it in OPS_DEPLOY_TENANTS_DIR and export OPS_API_KEY_FILE=/run/gateway-keys/<file>.
       OPS_API_KEY_FILE:
@@ -43,6 +44,7 @@ services:
       OPS_CONSOLE_OIDC_CLIENT_SECRET_FILE:
       SSL_CERT_FILE: ${OPS_DEPLOY_CONSOLE_CA:-/etc/ssl/certs/ca-certificates.crt}
       OPS_AUDIT_LOG: /var/lib/console/audit.jsonl
+      OPS_AUDIT_EVERY:  # 1 records every request in the audit log: docs/authentication.md
       OPS_TRUST_PROXY: "1"
       CONSOLE_AUDIT: /var/lib/console/verdicts.sqlite
     volumes:

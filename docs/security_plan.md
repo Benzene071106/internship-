@@ -11,11 +11,11 @@ Checked on 2026-12-24 against `main` and the open pull requests 203 and 210. The
 | 1.3, 1.6, 1.7 Console roles, tenants, CSRF | Built | [`test_console_auth.py`](../tests/test_console_auth.py), [`test_attack_console.py`](../tests/security/test_attack_console.py) | |
 | 1.8, 1.9 Key rotation and revocation | Built | `test_gateway_auth.py`, `test_console_auth.py` | |
 | 1.10 TLS | Built | [`smoke.sh`](../monitoring/deploy/smoke.sh) in CI, `deploy_login_check.py` | A certificate that browsers trust |
-| 1.11 Secrets from files | Built | [`test_secrets_files.py`](../tests/test_secrets_files.py), [secrets](secrets.md) | No secret manager is integrated. `GC_READ_TOKEN`, for one export script, comes only from the environment. |
-| 1.12 Audit log | Built | [`test_audit_log.py`](../tests/test_audit_log.py), [`test_audit_details.py`](../tests/test_audit_details.py) | A key in use is recorded once an hour, not at every request. Nothing copies the files off the host. |
+| 1.11 Secrets from files | Built | [`test_secrets_files.py`](../tests/test_secrets_files.py), [secrets](secrets.md) | No secret manager is integrated. |
+| 1.12 Audit log | Built | [`test_audit_log.py`](../tests/test_audit_log.py), [`test_audit_details.py`](../tests/test_audit_details.py) | A key in use is recorded once an hour; `OPS_AUDIT_EVERY=1` records every request. Nothing copies the files off the host. |
 | 1.13 Containers without root | Built | [`test_deploy_hardening.py`](../tests/test_deploy_hardening.py) | |
 | 1.14 to 1.16 Scanners | Built | [Supply chain](supply_chain.md), CI | Accepted risks expire on 2027-03-15 |
-| 1.17, 1.18 Attack tests | Built | [Results](security_tests.md) | The report is there, not in `docs/evidence/security_phase1.md` |
+| 1.17, 1.18 Attack tests | Built | [Results](security_tests.md), [evidence for each item](evidence/security_phase1.md) | |
 
 ## Readiness document, section 11
 

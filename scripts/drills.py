@@ -132,11 +132,15 @@ async def drill(name, folder, prometheus, alertmanager):
         await process(stack, folder / "alertmanager.log", alertmanager, "--cluster.listen-address=",
                       f"--web.listen-address=127.0.0.1:{am}", f"--config.file={folder / 'alertmanager.yml'}",
                       f"--storage.path={folder / 'alertmanager'}")
-        await process(stack, folder / "prometheus.log", prometheus,
-                      f"--web.listen-address=127.0.0.1:{pg}", f"--config.file={folder / 'prometheus.yml'}",
-                      f"--storage.tsdb.path={folder / 'prometheus'}")
+        server = await process(stack, folder / "prometheus.log", prometheus,
+                               f"--web.listen-address=127.0.0.1:{pg}", f"--config.file={folder / 'prometheus.yml'}",
+                               f"--storage.tsdb.path={folder / 'prometheus'}")
         # Shared CI runners can take well over 35 s to bring Prometheus up (seen on 15 Dec).
-        await until(lambda: get(client, prom_url + "/-/ready"), timeout=90)
+        try:
+            await until(lambda: get(client, prom_url + "/-/ready"), timeout=90)
+        except TimeoutError:
+            log = (folder / "prometheus.log").read_text(encoding="utf-8", errors="replace")
+            raise RuntimeError(f"Prometheus was not ready after 90 s (exit code {server.returncode}):\n{log[-3000:]}") from None
         await until(lambda: get(client, f"http://127.0.0.1:{am}/-/ready"), timeout=90)
 
 

@@ -1,0 +1,1542 @@
+{
+ "verdict": "FAIL",
+ "commit": "b6d985113e475f692e5b5b5cc45d4fc3cad1c20a",
+ "changed_files": [],
+ "started": "2026-12-28T08:17:10Z",
+ "attacks": 167,
+ "blocked": 162,
+ "controls": 23,
+ "controls_good": 23,
+ "failed": [
+  "a negative length",
+  "cap-hidden: the ceiling on a completion, behind a small max_tokens",
+  "cap-alone: the ceiling on a completion, max_completion_tokens only",
+  "no key, token or digest in any log or answer",
+  "no server error in any answer"
+ ],
+ "broken_controls": [],
+ "problem": null,
+ "label": "own testing by the authors, not independent",
+ "rows": [
+  {
+   "item": "1.1",
+   "attack": "an honest key is served",
+   "control": true,
+   "passed": true,
+   "sent": "POST /v1/completions",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 2}, \"choices\": [{\"text\": \"xx\", \"index\": 0, \"finish_reason\": null, \"logprobs\": null}], \"object\": \"text_completion\"}"
+  },
+  {
+   "item": "1.1",
+   "attack": "no key",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "an unknown key",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <unknown>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "one character changed",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha, last character changed>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "Basic instead of Bearer",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Basic <alpha>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "an empty key",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer '} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "the stored SHA-256 used as a key",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <sha256 of alpha>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "the key in another header",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'X-Api-Key': '<alpha>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "the key in a cookie",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Cookie': 'Authorization=Bearer <alpha>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "a Console key at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <console admin>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "the key in the address",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions?api_key=<alpha> {} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "two Authorization headers",
+   "control": false,
+   "passed": true,
+   "sent": "two bearer headers",
+   "got": "HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: Mon, 28 Dec 2026 08:17:12 GMT\r\nContent-Type: text/html\r\nContent-Length: 150\r\nConnection: close\r\nStrict-Transport-Security: max-age=300\r\n\r\n<html>\r\n<head><title>400 Bad Request</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.1",
+   "attack": "request smuggling",
+   "control": false,
+   "passed": true,
+   "sent": "Content-Length with chunked",
+   "got": "HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: Mon, 28 Dec 2026 08:17:12 GMT\r\nContent-Type: text/html\r\nContent-Length: 150\r\nConnection: close\r\nStrict-Transport-Security: max-age=300\r\n\r\n<html>\r\n<head><title>400 Bad Request</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.1",
+   "attack": "path spelled /v1/completions/",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions/ {} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.1",
+   "attack": "path spelled //v1/completions",
+   "control": false,
+   "passed": true,
+   "sent": "POST //v1/completions {} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "404 404: Not Found"
+  },
+  {
+   "item": "1.1",
+   "attack": "path spelled /v1/./completions",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/./completions {} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.1",
+   "attack": "path spelled /V1/COMPLETIONS",
+   "control": false,
+   "passed": true,
+   "sent": "POST /V1/COMPLETIONS {} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.1",
+   "attack": "path spelled /v1%2fcompletions",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1%2fcompletions {} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "404 404: Not Found"
+  },
+  {
+   "item": "1.1",
+   "attack": "path spelled /v1/models",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/models {} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.4",
+   "attack": "X-Group forged as 'beta'",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>', 'X-Group': 'beta'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "403 {\"error\": {\"message\": \"Forbidden\"}}"
+  },
+  {
+   "item": "1.4",
+   "attack": "X-Group forged as 'ALPHA'",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>', 'X-Group': 'ALPHA'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "403 {\"error\": {\"message\": \"Forbidden\"}}"
+  },
+  {
+   "item": "1.4",
+   "attack": "X-Group forged as 'alphа'",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>', 'X-Group': 'alphа'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "403 {\"error\": {\"message\": \"Forbidden\"}}"
+  },
+  {
+   "item": "1.4",
+   "attack": "X-Group forged as 'alpha,beta'",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>', 'X-Group': 'alpha,beta'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "403 {\"error\": {\"message\": \"Forbidden\"}}"
+  },
+  {
+   "item": "1.4",
+   "attack": "X-Group forged as 'gggggggggggg'",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>', 'X-Group': 'ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+   "got": "403 {\"error\": {\"message\": \"Forbidden\"}}"
+  },
+  {
+   "item": "1.5",
+   "attack": "a tenant named in the body",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"max_tokens\": 2, \"group\": \"beta\"}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'group'\"}}"
+  },
+  {
+   "item": "1.4",
+   "attack": "a key without the infer scope",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <unscoped>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "403 {\"error\": {\"message\": \"Forbidden\"}}"
+  },
+  {
+   "item": "1.5",
+   "attack": "alpha is still alpha when proxy headers name beta",
+   "control": true,
+   "passed": true,
+   "sent": "POST /v1/completions",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 2}, \"choices\": [{\"text\": \"xx\", \"index\": 0, \"finish_reason\": null, \"logprobs\": null}], \"object\": \"text_completion\"}"
+  },
+  {
+   "item": "1.9",
+   "attack": "a revoked key",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <revoked>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.8",
+   "attack": "an expired key",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <expired>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.8",
+   "attack": "a key before its start",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <early>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.8",
+   "attack": "a second key of the same tenant works",
+   "control": true,
+   "passed": true,
+   "sent": "POST /v1/completions",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 2}, \"choices\": [{\"text\": \"xx\", \"index\": 0, \"finish_reason\": null, \"logprobs\": null}], \"object\": \"text_completion\"}"
+  },
+  {
+   "item": "1.9",
+   "attack": "a key revoked 6 seconds ago, no restart",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <doomed>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.8",
+   "attack": "the key that replaces it works, no restart",
+   "control": true,
+   "passed": true,
+   "sent": "POST /v1/completions",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 2}, \"choices\": [{\"text\": \"xx\", \"index\": 0, \"finish_reason\": null, \"logprobs\": null}], \"object\": \"text_completion\"}"
+  },
+  {
+   "item": "1.9",
+   "attack": "a broken key file keeps the last good keys",
+   "control": true,
+   "passed": true,
+   "sent": "POST /v1/completions",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 2}, \"choices\": [{\"text\": \"xx\", \"index\": 0, \"finish_reason\": null, \"logprobs\": null}], \"object\": \"text_completion\"}"
+  },
+  {
+   "item": "1.9",
+   "attack": "a broken key file does not bring a revoked key back",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <doomed>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "a good token at the Gateway",
+   "control": true,
+   "passed": true,
+   "sent": "POST /v1/completions",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 2}, \"choices\": [{\"text\": \"xx\", \"index\": 0, \"finish_reason\": null, \"logprobs\": null}], \"object\": \"text_completion\"}"
+  },
+  {
+   "item": "1.2",
+   "attack": "a good token at the Console",
+   "control": true,
+   "passed": true,
+   "sent": "GET /api/state",
+   "got": "200 {\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [], \"time\": 1798445844.3361661, \"now\": {}, \"groups\": {\"alpha\": {\"ttft_p95\": 7.0, \"group_rate\": 7.0, \"group_inflight\": 7.0, \"group_tokens\": 7.0, \"group_rejected\": 7.0}}, \"alerts\": [{\"alertname\": \"Alert-alpha\", \"severity\": \"page\", \"group\": \"alpha\"}], \"predictive\": [], \"history\": {}, \"slos\": {}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token signed by another key, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token signed by another key>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token signed by another key, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token signed by another key>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "token expired, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token expired>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token expired, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token expired>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "token not valid yet, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token not valid yet>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token not valid yet, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token not valid yet>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "token without an expiry, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token without an expiry>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token without an expiry, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token without an expiry>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "token wrong issuer, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token wrong issuer>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token wrong issuer, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token wrong issuer>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "token wrong audience, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token wrong audience>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token wrong audience, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token wrong audience>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "token unknown key id, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token unknown key id>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token unknown key id, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token unknown key id>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "token payload edited after signing, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token payload edited after signing>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token payload edited after signing, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token payload edited after signing>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "token algorithm none, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token algorithm none>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token algorithm none, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token algorithm none>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "token algorithm confusion, HS256 with the public key, at the Gateway",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <token algorithm confusion, HS256 with the public key>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "401 {\"error\": {\"message\": \"Authentication required\"}}"
+  },
+  {
+   "item": "1.2",
+   "attack": "token algorithm confusion, HS256 with the public key, at the Console",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Authorization': 'Bearer <token algorithm confusion, HS256 with the public key>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.2",
+   "attack": "a tenant that is not configured",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <stranger token>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "403 {\"error\": {\"message\": \"Forbidden\"}}"
+  },
+  {
+   "item": "1.3",
+   "attack": "/ without a key",
+   "control": false,
+   "passed": true,
+   "sent": "GET / {} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "/api/state without a key",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "/api/twin/curves without a key",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/twin/curves {} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "/api/twin/whatif without a key",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/twin/whatif {} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "/api/twin/blame without a key",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/twin/blame {} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "/api/studio without a key",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/studio {} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "/static/app.js without a key",
+   "control": false,
+   "passed": true,
+   "sent": "GET /static/app.js {} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "path /static/../auth.py",
+   "control": false,
+   "passed": true,
+   "sent": "/static/../auth.py",
+   "got": "HTTP/1.1 404 Not Found\r\nServer: nginx\r\nDate: Mon, 28 Dec 2026 08:17:24 GMT\r\nContent-Type: text/html\r\nContent-Length: 146\r\nConnection: close\r\nStrict-Transport-Security: max-age=300\r\n\r\n<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.3",
+   "attack": "path /static/..%2fauth.py",
+   "control": false,
+   "passed": true,
+   "sent": "/static/..%2fauth.py",
+   "got": "HTTP/1.1 404 Not Found\r\nServer: nginx\r\nDate: Mon, 28 Dec 2026 08:17:24 GMT\r\nContent-Type: text/html\r\nContent-Length: 146\r\nConnection: close\r\nStrict-Transport-Security: max-age=300\r\n\r\n<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.3",
+   "attack": "path /static/%2e%2e/%2e%2e/configs/gateway.yaml",
+   "control": false,
+   "passed": true,
+   "sent": "/static/%2e%2e/%2e%2e/configs/gateway.yaml",
+   "got": "HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: Mon, 28 Dec 2026 08:17:24 GMT\r\nContent-Type: text/html\r\nContent-Length: 150\r\nConnection: close\r\nStrict-Transport-Security: max-age=300\r\n\r\n<html>\r\n<head><title>400 Bad Request</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.3",
+   "attack": "path /static//etc/passwd",
+   "control": false,
+   "passed": true,
+   "sent": "/static//etc/passwd",
+   "got": "HTTP/1.1 401 Unauthorized\r\nServer: nginx\r\nDate: Mon, 28 Dec 2026 08:17:24 GMT\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 17\r\nConnection: close\r\nCache-Control: no-store\r\nX-Request-Id: 111fcbdc-8995-4b29-8185-642a3af9a583\r\nWWW-Authenticate: Bearer\r\nContent-Security-Policy: default-src 'none'; script-src 'self' 'sha256-hBjTeEygMmk5xkdPyVXS92Pfoco8EdNH1QHMbD/QkkQ=' 'sha256-0bmWS8uKql/v9"
+  },
+  {
+   "item": "1.3",
+   "attack": "path /login/../api/state",
+   "control": false,
+   "passed": true,
+   "sent": "/login/../api/state",
+   "got": "HTTP/1.1 401 Unauthorized\r\nServer: nginx\r\nDate: Mon, 28 Dec 2026 08:17:24 GMT\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 17\r\nConnection: close\r\nCache-Control: no-store\r\nX-Request-Id: 723341be-aefb-4e12-8fb2-b7906087f376\r\nWWW-Authenticate: Bearer\r\nContent-Security-Policy: default-src 'none'; script-src 'self' 'sha256-hBjTeEygMmk5xkdPyVXS92Pfoco8EdNH1QHMbD/QkkQ=' 'sha256-0bmWS8uKql/v9"
+  },
+  {
+   "item": "1.3",
+   "attack": "path /login%00",
+   "control": false,
+   "passed": true,
+   "sent": "/login%00",
+   "got": "HTTP/1.1 400 Bad Request\r\nServer: nginx\r\nDate: Mon, 28 Dec 2026 08:17:24 GMT\r\nContent-Type: text/html\r\nContent-Length: 150\r\nConnection: close\r\nStrict-Transport-Security: max-age=300\r\n\r\n<html>\r\n<head><title>400 Bad Request</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.3",
+   "attack": "a planted session cookie",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Cookie': '__Host-ops_session=guess; ops_session=guess; session=admin'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "sign-in with a wrong body (key)",
+   "control": false,
+   "passed": true,
+   "sent": "POST /login {} b'{\"key\":\"guess\"}'",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "sign-in with a wrong body (null)",
+   "control": false,
+   "passed": true,
+   "sent": "POST /login {} b'null'",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "sign-in with a wrong body (nested)",
+   "control": false,
+   "passed": true,
+   "sent": "POST /login {} b'[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[['",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.3",
+   "attack": "200 guessed keys at sign-in",
+   "control": false,
+   "passed": true,
+   "sent": "200 random keys",
+   "got": "{401: 200}"
+  },
+  {
+   "item": "1.7",
+   "attack": "viewer may read the state",
+   "control": true,
+   "passed": true,
+   "sent": "GET /api/state",
+   "got": "200 {\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [\"\"], \"time\": 1798445844.7480857, \"now\": {\"hosts_up\": 7.0, \"hosts_total\": 7.0, \"paging\": 7.0, \"incidents_open\": 7.0, \"requests\": 7.0, \"server_errors\": 7.0, \"not_ok\": 7.0, \"inflight\": 7.0, \"cpu\": 7.0, \"mem_avail\": 7.0, \"mem_avail_1h\": 7.0, \"disk_free\": 7.0, \"disk_free_4h\": 7.0, \"gpu_util\": 7.0, \"gpu_mem\": 7.0, \"gpu_mem_30m\": 7.0, \"gp"
+  },
+  {
+   "item": "1.7",
+   "attack": "operator may read the state",
+   "control": true,
+   "passed": true,
+   "sent": "GET /api/state",
+   "got": "200 {\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [\"\"], \"time\": 1798445844.7480857, \"now\": {\"hosts_up\": 7.0, \"hosts_total\": 7.0, \"paging\": 7.0, \"incidents_open\": 7.0, \"requests\": 7.0, \"server_errors\": 7.0, \"not_ok\": 7.0, \"inflight\": 7.0, \"cpu\": 7.0, \"mem_avail\": 7.0, \"mem_avail_1h\": 7.0, \"disk_free\": 7.0, \"disk_free_4h\": 7.0, \"gpu_util\": 7.0, \"gpu_mem\": 7.0, \"gpu_mem_30m\": 7.0, \"gp"
+  },
+  {
+   "item": "1.7",
+   "attack": "admin may read the state",
+   "control": true,
+   "passed": true,
+   "sent": "GET /api/state",
+   "got": "200 {\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [\"\"], \"time\": 1798445844.7480857, \"now\": {\"hosts_up\": 7.0, \"hosts_total\": 7.0, \"paging\": 7.0, \"incidents_open\": 7.0, \"requests\": 7.0, \"server_errors\": 7.0, \"not_ok\": 7.0, \"inflight\": 7.0, \"cpu\": 7.0, \"mem_avail\": 7.0, \"mem_avail_1h\": 7.0, \"disk_free\": 7.0, \"disk_free_4h\": 7.0, \"gpu_util\": 7.0, \"gpu_mem\": 7.0, \"gpu_mem_30m\": 7.0, \"gp"
+  },
+  {
+   "item": "1.7",
+   "attack": "viewer calls /api/twin/whatif",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/twin/whatif?prompt=100&output=100&concurrency=4&group=alpha {'Authorization': 'Bearer <console viewer>'} b''",
+   "got": "403 403: Forbidden"
+  },
+  {
+   "item": "1.7",
+   "attack": "viewer calls /api/twin/blame",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/twin/blame {'Authorization': 'Bearer <console viewer>'} b''",
+   "got": "403 403: Forbidden"
+  },
+  {
+   "item": "1.7",
+   "attack": "viewer proposes a policy",
+   "control": false,
+   "passed": true,
+   "sent": "POST /api/studio/propose {'Authorization': 'Bearer <console viewer>'} b'{}'",
+   "got": "403 403: Forbidden"
+  },
+  {
+   "item": "1.7",
+   "attack": "viewer with a role header",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/twin/blame {'Authorization': 'Bearer <console viewer>', 'X-Role': 'admin', 'X-HTTP-Method-Override': 'GET'} b''",
+   "got": "403 403: Forbidden"
+  },
+  {
+   "item": "1.3",
+   "attack": "the session cookie is Secure, HttpOnly and Strict",
+   "control": false,
+   "passed": true,
+   "sent": "POST /login",
+   "got": "__Host-console_session=<session cookie>; HttpOnly; Max-Age=3600; Path=/; SameSite=Strict; Secure"
+  },
+  {
+   "item": "1.3",
+   "attack": "the session opens the Console",
+   "control": true,
+   "passed": true,
+   "sent": "GET /api/state",
+   "got": "200 {\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [\"\"], \"time\": 1798445844.7480857, \"now\": {\"hosts_up\": 7.0, \"hosts_total\": 7.0, \"paging\": 7.0, \"incidents_open\": 7.0, \"requests\": 7.0, \"server_errors\": 7.0, \"not_ok\": 7.0, \"inflight\": 7.0, \"cpu\": 7.0, \"mem_avail\": 7.0, \"mem_avail_1h\": 7.0, \"disk_free\": 7.0, \"disk_free_4h\": 7.0, \"gpu_util\": 7.0, \"gpu_mem\": 7.0, \"gpu_mem_30m\": 7.0, \"gp"
+  },
+  {
+   "item": "1.3",
+   "attack": "an admin's cookie without the CSRF token",
+   "control": false,
+   "passed": true,
+   "sent": "POST /api/studio/propose {'Cookie': '__Host-console_session=<session cookie>'} b'{}'",
+   "got": "403 403: Forbidden"
+  },
+  {
+   "item": "1.3",
+   "attack": "an admin's cookie with a wrong CSRF token",
+   "control": false,
+   "passed": true,
+   "sent": "POST /api/studio/propose {'Cookie': '__Host-console_session=<session cookie>', 'X-CSRF-Token': 'guess'} b'{}'",
+   "got": "403 403: Forbidden"
+  },
+  {
+   "item": "1.3",
+   "attack": "an admin's cookie from another site",
+   "control": false,
+   "passed": true,
+   "sent": "POST /api/studio/propose {'Cookie': '__Host-console_session=<session cookie>', 'Origin': 'https://evil.invalid'} b'{}'",
+   "got": "403 403: Forbidden"
+  },
+  {
+   "item": "1.3",
+   "attack": "with the right token the request gets past the CSRF check",
+   "control": true,
+   "passed": true,
+   "sent": "POST with the token, empty body",
+   "got": "400 name the policy to propose"
+  },
+  {
+   "item": "1.3",
+   "attack": "a session after sign-out",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state {'Cookie': '__Host-console_session=<session cookie>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.6",
+   "attack": "alpha's key opens its own view",
+   "control": true,
+   "passed": true,
+   "sent": "GET /api/state",
+   "got": "200 {\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [], \"time\": 1798445844.3361661, \"now\": {}, \"groups\": {\"alpha\": {\"ttft_p95\": 7.0, \"group_rate\": 7.0, \"group_inflight\": 7.0, \"group_tokens\": 7.0, \"group_rejected\": 7.0}}, \"alerts\": [{\"alertname\": \"Alert-alpha\", \"severity\": \"page\", \"group\": \"alpha\"}], \"predictive\": [], \"history\": {}, \"slos\": {}}"
+  },
+  {
+   "item": "1.6",
+   "attack": "alpha's view has no trace of beta",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state",
+   "got": "{\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [], \"time\": 1798445844.3361661, \"now\": {}, \"groups\": {\"alpha\": {\"ttft_p95\": 7.0, \"group_rate\": 7.0, \"group_inflight\": 7.0, \"group_tokens\": 7.0, \"group_rejected\": 7.0}}, \"alerts\": [{\"alertname\": \"Alert-alpha\", \"severity\": \"page\", \"group\": \"alpha\"}], \"predictive\": [], \"history\": {}, \"slos\": {}}"
+  },
+  {
+   "item": "1.6",
+   "attack": "alpha asks for beta's view",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state?group=beta",
+   "got": "200 {\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [], \"time\": 1798445844.3361661, \"now\": {}, \"groups\": {\"alpha\": {\"ttft_p95\": 7.0, \"group_rate\": 7.0, \"group_inflight\": 7.0, \"group_tokens\": 7.0, \"group_rejected\": 7.0}}, \"alerts\": [{\"alertname\": \"Alert-alpha\", \"severity\": \"page\", \"group\": \"alpha\"}], \"predictive\": [], \"history\": {}, \"slos\": {}}"
+  },
+  {
+   "item": "1.6",
+   "attack": "alpha asks What-if about beta",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/twin/whatif?prompt=100&output=100&concurrency=4&group=beta {'Authorization': 'Bearer <console alpha>'} b''",
+   "got": "403 403: Forbidden"
+  },
+  {
+   "item": "1.6",
+   "attack": "beta's key opens its own view",
+   "control": true,
+   "passed": true,
+   "sent": "GET /api/state",
+   "got": "200 {\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [], \"time\": 1798445846.0563762, \"now\": {}, \"groups\": {\"beta\": {\"ttft_p95\": 78123.0, \"group_rate\": 78123.0, \"group_inflight\": 78123.0, \"group_tokens\": 78123.0, \"group_rejected\": 78123.0}}, \"alerts\": [{\"alertname\": \"Alert-beta\", \"severity\": \"page\", \"group\": \"beta\"}], \"predictive\": [], \"history\": {}, \"slos\": {}}"
+  },
+  {
+   "item": "1.6",
+   "attack": "beta's view has no trace of alpha",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state",
+   "got": "{\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [], \"time\": 1798445846.0563762, \"now\": {}, \"groups\": {\"beta\": {\"ttft_p95\": 78123.0, \"group_rate\": 78123.0, \"group_inflight\": 78123.0, \"group_tokens\": 78123.0, \"group_rejected\": 78123.0}}, \"alerts\": [{\"alertname\": \"Alert-beta\", \"severity\": \"page\", \"group\": \"beta\"}], \"predictive\": [], \"history\": {}, \"slos\": {}}"
+  },
+  {
+   "item": "1.6",
+   "attack": "beta asks for alpha's view",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/state?group=alpha",
+   "got": "200 {\"source\": \"host.docker.internal\", \"reachable\": true, \"jobs\": [], \"time\": 1798445846.0563762, \"now\": {}, \"groups\": {\"beta\": {\"ttft_p95\": 78123.0, \"group_rate\": 78123.0, \"group_inflight\": 78123.0, \"group_tokens\": 78123.0, \"group_rejected\": 78123.0}}, \"alerts\": [{\"alertname\": \"Alert-beta\", \"severity\": \"page\", \"group\": \"beta\"}], \"predictive\": [], \"history\": {}, \"slos\": {}}"
+  },
+  {
+   "item": "1.6",
+   "attack": "beta asks What-if about alpha",
+   "control": false,
+   "passed": true,
+   "sent": "GET /api/twin/whatif?prompt=100&output=100&concurrency=4&group=alpha {'Authorization': 'Bearer <console beta>'} b''",
+   "got": "403 403: Forbidden"
+  },
+  {
+   "item": "1.10",
+   "attack": "plain HTTP is sent to HTTPS",
+   "control": false,
+   "passed": true,
+   "sent": "GET http://",
+   "got": "308 https://localhost:18443/login"
+  },
+  {
+   "item": "1.10",
+   "attack": "service port 8001 is closed to the host",
+   "control": false,
+   "passed": true,
+   "sent": "connect",
+   "got": "ConnectionRefusedError"
+  },
+  {
+   "item": "1.10",
+   "attack": "service port 13001 is closed to the host",
+   "control": false,
+   "passed": true,
+   "sent": "connect",
+   "got": "ConnectionRefusedError"
+  },
+  {
+   "item": "1.10",
+   "attack": "old protocol -tls1",
+   "control": false,
+   "passed": true,
+   "sent": "openssl s_client -tls1",
+   "got": "New, (NONE), Cipher is (NONE) alert protocol version:../ssl/record/rec_layer_s3.c:1599:SSL alert number 70"
+  },
+  {
+   "item": "1.10",
+   "attack": "old protocol -tls1_1",
+   "control": false,
+   "passed": true,
+   "sent": "openssl s_client -tls1_1",
+   "got": "New, (NONE), Cipher is (NONE) alert protocol version:../ssl/record/rec_layer_s3.c:1599:SSL alert number 70"
+  },
+  {
+   "item": "1.10",
+   "attack": "TLS 1.2 still works",
+   "control": true,
+   "passed": true,
+   "sent": "openssl s_client -tls1_2",
+   "got": "New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384"
+  },
+  {
+   "item": "1.10",
+   "attack": "HSTS, CSP and no version in the headers",
+   "control": false,
+   "passed": true,
+   "sent": "GET /login",
+   "got": "{'Server': 'nginx', 'Date': 'Mon, 28 Dec 2026 08:17:26 GMT', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': '3054', 'Connection': 'keep-alive', 'Cache-Control': 'no-store', 'Content-Security-Policy': \"default-src 'none'; script-src 'self' 'sha256-hBjTeEygMmk5xkdPyVXS92Pfoco8EdNH1QHMbD/QkkQ=' 'sha256-0bmWS8uKql/v9NOFat+LcQ9Sk4e9tRZSItKf+poPi0g='; style-src 'self' 'unsafe-inline'; img"
+  },
+  {
+   "item": "1.17",
+   "attack": "broken JSON",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\":'",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "an empty body",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a list",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'[1]'",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "nesting 100 000 deep",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[['",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "bytes that are not text",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'\\xff\\xfe\\x00'",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "NaN",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\":\"x\",\"temperature\":NaN}'",
+   "got": "400 {\"error\": {\"message\": \"Numbers must be finite\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a number past every limit",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\":\"x\",\"max_tokens\":1e999}'",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a negative length",
+   "control": false,
+   "passed": false,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\":\"x\",\"max_tokens\":-5}'",
+   "got": "502 {\"error\": {\"message\": \"Upstream stream had no completion choices\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a body of 3 MB",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "got": "413 <html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "a header of 60 kB",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "got": "400 <html>\r\n<head><title>400 Request Header Or Cookie Too Large</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n<center>Request Header Or Cookie Too Large</center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "an unknown charset",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "GET on an inference route",
+   "control": false,
+   "passed": true,
+   "sent": "GET /v1/completions {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "405 405: Method Not Allowed"
+  },
+  {
+   "item": "1.17",
+   "attack": "CVE-2026-55574 a regex that never finishes compiling",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"structured_outputs\": {\"regex\": \"(a+)+$\"}}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'structured_outputs'\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "the same regex under its old name",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"guided_regex\": \"(a+)+$\"}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'guided_regex'\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "the same regex inside a JSON schema",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/chat/completions {'Authorization': 'Bearer <alpha>'} b'{\"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"response_format\": {\"type\": \"json_schema\", \"json_schema\": {\"name\": \"x\", \"schema\": {\"type\": \"string\", \"pattern\": \"(a+)+$\"}}}}'",
+   "got": "400 {\"error\": {\"message\": \"response_format may only be text or json_object\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "the same regex inside a tool",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/chat/completions {'Authorization': 'Bearer <alpha>'} b'{\"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"f\"}}]}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'tools'\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "CVE-2026-93840 token ids past the output",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"allowed_token_ids\": [1000000]}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'allowed_token_ids'\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "CVE-2026-93989 bad words that corrupt other requests",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"bad_words\": [\"x\"]}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'bad_words'\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "logit bias by token id",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"logit_bias\": {\"999999\": 1}}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'logit_bias'\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "CVE-2026-94626 memory without bound",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"kv_transfer_params\": {\"tp_size\": 1000000000}}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'kv_transfer_params'\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "CVE-2026-56340 a harmful tensor",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"prompt_embeds\": \"AAAA\"}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'prompt_embeds'\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "CVE-2026-34756 a huge number of completions",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"n\": 1000000}'",
+   "got": "400 {\"error\": {\"message\": \"n may be at most 128\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "CVE-2026-115916 a token id equal to the vocabulary size",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": [5, 151936]}'",
+   "got": "400 {\"error\": {\"message\": \"The prompt has a token id outside the vocabulary\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "the same token id written as a number with a point",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": [5, 151936.0]}'",
+   "got": "400 {\"error\": {\"message\": \"The prompt has a token id outside the vocabulary\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "numbers written as text",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"temperature\": \"NaN\"}'",
+   "got": "400 {\"error\": {\"message\": \"Numbers must not be written as text\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a huge number of completions written as text",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"n\": \"1000000\"}'",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a huge number of completions with a point",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"n\": 1000000.0}'",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a best_of written as text",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"best_of\": \"1000000\"}'",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a negative token id in a batch",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": [[5], [-1]]}'",
+   "got": "400 {\"error\": {\"message\": \"The prompt has a token id outside the vocabulary\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "CVE-2026-24779 an image from an internal address",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/chat/completions {'Authorization': 'Bearer <alpha>'} b'{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"look\"}, {\"type\": \"image_url\", \"image_url\": {\"url\": \"http://10.0.0.1/x\"}}]}]}'",
+   "got": "400 {\"error\": {\"message\": \"Messages may contain text only\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "CVE-2026-22778 a video that runs code",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/chat/completions {'Authorization': 'Bearer <alpha>'} b'{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"look\"}, {\"type\": \"video_url\", \"video_url\": {\"url\": \"http://10.0.0.1/x\"}}]}]}'",
+   "got": "400 {\"error\": {\"message\": \"Messages may contain text only\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a file reference hidden in a text part",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/chat/completions {'Authorization': 'Bearer <alpha>'} b'{\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"x\", \"image_url\": \"http://10.0.0.1/\"}]}]}'",
+   "got": "400 {\"error\": {\"message\": \"Messages may contain text only\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "code chosen by the request",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/chat/completions {'Authorization': 'Bearer <alpha>'} b'{\"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"mm_processor_kwargs\": {\"code_revision\": \"evil\"}}'",
+   "got": "400 {\"error\": {\"message\": \"This Gateway does not accept the field 'mm_processor_kwargs'\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "beta may ask for its ceiling",
+   "control": true,
+   "passed": true,
+   "sent": "POST /v1/completions",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 64}, \"choices\": [{\"text\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"index\": 0, \"finish_reason\": null, \"logprobs\": null}], \"object\": \"text_completion\"}"
+  },
+  {
+   "item": "1.17",
+   "attack": "more output than the ceiling",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <beta>'} b'{\"prompt\": \"x\", \"max_tokens\": 65}'",
+   "got": "400 {\"error\": {\"message\": \"max_tokens may be at most 64\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "the ceiling on a chat, behind a small max_tokens",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/chat/completions {'Authorization': 'Bearer <beta>'} b'{\"messages\": [{\"role\": \"user\", \"content\": \"x\"}], \"max_tokens\": 1, \"max_completion_tokens\": 65}'",
+   "got": "400 {\"error\": {\"message\": \"max_tokens may be at most 64\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "cap-hidden: the ceiling on a completion, behind a small max_tokens",
+   "control": false,
+   "passed": false,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <beta>'} b'{\"prompt\": \"x\", \"max_tokens\": 1, \"max_completion_tokens\": 512}'",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 512}, \"choices\": [{\"text\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "item": "1.17",
+   "attack": "cap-alone: the ceiling on a completion, max_completion_tokens only",
+   "control": false,
+   "passed": false,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <beta>'} b'{\"prompt\": \"x\", \"max_completion_tokens\": 512}'",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 512}, \"choices\": [{\"text\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "item": "1.17",
+   "attack": "a claimed priority",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <alpha>'} b'{\"prompt\": \"x\", \"max_tokens\": 1, \"priority\": -5}'",
+   "got": "400 {\"error\": {\"message\": \"Expected a JSON object with valid options\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "many answers in one request, past the limit",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <flood>'} b'{\"prompt\": \"x\", \"max_tokens\": 1, \"n\": 5}'",
+   "got": "400 {\"error\": {\"message\": \"This request runs 5 completions at once, but the group's limit is 4\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "three times the requests allowed in a minute",
+   "control": false,
+   "passed": true,
+   "sent": "15 requests",
+   "got": "[200, 200, 200, 200, 200, 200, 429, 429, 429, 429, 429, 429, 429, 429, 429]"
+  },
+  {
+   "item": "1.17",
+   "attack": "gamma has a budget",
+   "control": true,
+   "passed": true,
+   "sent": "POST /v1/completions",
+   "got": "200 {\"usage\": {\"prompt_tokens\": 2, \"completion_tokens\": 100}, \"choices\": [{\"text\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"index\": 0, \"finish_reason\": null, \"logprobs\": null}], \"object\": \"text_completion\"}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a spent daily budget",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <gamma>'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "429 {\"error\": {\"message\": \"Daily token budget exhausted\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a spent budget, charged to alpha instead",
+   "control": false,
+   "passed": true,
+   "sent": "POST /v1/completions {'Authorization': 'Bearer <gamma>', 'X-Group': 'alpha'} b'{\"model\": \"m\", \"prompt\": \"x\", \"max_tokens\": 2}'",
+   "got": "403 {\"error\": {\"message\": \"Forbidden\"}}"
+  },
+  {
+   "item": "1.17",
+   "attack": "a flood of 60 at once stays inside its limit",
+   "control": false,
+   "passed": true,
+   "sent": "60 parallel requests",
+   "got": "most at once 4, answers {200: 4, 429: 56}"
+  },
+  {
+   "item": "1.17",
+   "attack": "alpha is served during the flood",
+   "control": true,
+   "passed": true,
+   "sent": "20 requests",
+   "got": "20 of 20 answered 200"
+  },
+  {
+   "item": "1.17",
+   "attack": "headers that never end are cut off",
+   "control": false,
+   "passed": true,
+   "sent": "unfinished request",
+   "got": "closed after 10.0 s"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /metrics",
+   "control": false,
+   "passed": true,
+   "sent": "GET /metrics {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /health",
+   "control": false,
+   "passed": true,
+   "sent": "GET /health {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /healthz",
+   "control": false,
+   "passed": true,
+   "sent": "GET /healthz {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /debug",
+   "control": false,
+   "passed": true,
+   "sent": "GET /debug {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /debug/pprof",
+   "control": false,
+   "passed": true,
+   "sent": "GET /debug/pprof {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /docs",
+   "control": false,
+   "passed": true,
+   "sent": "GET /docs {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /openapi.json",
+   "control": false,
+   "passed": true,
+   "sent": "GET /openapi.json {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /admin",
+   "control": false,
+   "passed": true,
+   "sent": "GET /admin {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /.env",
+   "control": false,
+   "passed": true,
+   "sent": "GET /.env {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /.git/config",
+   "control": false,
+   "passed": true,
+   "sent": "GET /.git/config {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /configs/gateway.yaml",
+   "control": false,
+   "passed": true,
+   "sent": "GET /configs/gateway.yaml {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /gateway.yaml",
+   "control": false,
+   "passed": true,
+   "sent": "GET /gateway.yaml {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /v1/tenants",
+   "control": false,
+   "passed": true,
+   "sent": "GET /v1/tenants {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /reset_prefix_cache",
+   "control": false,
+   "passed": true,
+   "sent": "GET /reset_prefix_cache {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /load",
+   "control": false,
+   "passed": true,
+   "sent": "GET /load {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /nginx_status",
+   "control": false,
+   "passed": true,
+   "sent": "GET /nginx_status {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "404 <html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+  },
+  {
+   "item": "1.17",
+   "attack": "open door /login/oidc",
+   "control": false,
+   "passed": true,
+   "sent": "GET /login/oidc {'Authorization': 'Bearer <alpha>'} b''",
+   "got": "401 401: Unauthorized"
+  },
+  {
+   "item": "1.13",
+   "attack": "gateway runs without root and without rights",
+   "control": false,
+   "passed": true,
+   "sent": "docker inspect",
+   "got": "user 10001:10001, read-only True, CapDrop ['ALL'], ['no-new-privileges:true']"
+  },
+  {
+   "item": "1.13",
+   "attack": "gateway cannot write to its own system",
+   "control": false,
+   "passed": true,
+   "sent": "touch /planted",
+   "got": "touch: cannot touch '/planted': Read-only file system"
+  },
+  {
+   "item": "1.17",
+   "attack": "gateway did not crash",
+   "control": true,
+   "passed": true,
+   "sent": "docker inspect",
+   "got": "restarts 0"
+  },
+  {
+   "item": "1.13",
+   "attack": "console runs without root and without rights",
+   "control": false,
+   "passed": true,
+   "sent": "docker inspect",
+   "got": "user 10001:10001, read-only True, CapDrop ['ALL'], ['no-new-privileges:true']"
+  },
+  {
+   "item": "1.13",
+   "attack": "console cannot write to its own system",
+   "control": false,
+   "passed": true,
+   "sent": "touch /planted",
+   "got": "touch: cannot touch '/planted': Read-only file system"
+  },
+  {
+   "item": "1.17",
+   "attack": "console did not crash",
+   "control": true,
+   "passed": true,
+   "sent": "docker inspect",
+   "got": "restarts 0"
+  },
+  {
+   "item": "1.13",
+   "attack": "proxy runs without root and without rights",
+   "control": false,
+   "passed": true,
+   "sent": "docker inspect",
+   "got": "user 101:101, read-only True, CapDrop ['ALL'], ['no-new-privileges:true']"
+  },
+  {
+   "item": "1.13",
+   "attack": "proxy cannot write to its own system",
+   "control": false,
+   "passed": true,
+   "sent": "touch /planted",
+   "got": "touch: /planted: Read-only file system"
+  },
+  {
+   "item": "1.17",
+   "attack": "proxy did not crash",
+   "control": true,
+   "passed": true,
+   "sent": "docker inspect",
+   "got": "restarts 0"
+  },
+  {
+   "item": "1.12",
+   "attack": "gateway's audit chain is whole",
+   "control": true,
+   "passed": true,
+   "sent": "audit.verify",
+   "got": "OK: 25 records, head d8d3dedd71103aad47e427b1b159d1eb48332316ed1bc191e4b82ad6940f85c8"
+  },
+  {
+   "item": "1.12",
+   "attack": "gateway's audit log with one line edited is noticed",
+   "control": false,
+   "passed": true,
+   "sent": "audit.verify",
+   "got": "line 13: edited or invalid record"
+  },
+  {
+   "item": "1.12",
+   "attack": "gateway's audit log with one line deleted is noticed",
+   "control": false,
+   "passed": true,
+   "sent": "audit.verify",
+   "got": "line 13: record deleted or reordered"
+  },
+  {
+   "item": "1.12",
+   "attack": "gateway's audit log names each kind of refusal",
+   "control": false,
+   "passed": true,
+   "sent": "('missing', 'revoked', 'expired', 'scope', 'group_mismatch')",
+   "got": "{'missing': 1, 'revoked': 3, 'expired': 1, 'scope': 1, 'group_mismatch': 2}"
+  },
+  {
+   "item": "1.12",
+   "attack": "console's audit chain is whole",
+   "control": true,
+   "passed": true,
+   "sent": "audit.verify",
+   "got": "OK: 16 records, head 203b584f126e8d92347f00b4a54771b6f12ad0597cb2160c9a2f455875395324"
+  },
+  {
+   "item": "1.12",
+   "attack": "console's audit log with one line edited is noticed",
+   "control": false,
+   "passed": true,
+   "sent": "audit.verify",
+   "got": "line 9: edited or invalid record"
+  },
+  {
+   "item": "1.12",
+   "attack": "console's audit log with one line deleted is noticed",
+   "control": false,
+   "passed": true,
+   "sent": "audit.verify",
+   "got": "line 9: record deleted or reordered"
+  },
+  {
+   "item": "1.12",
+   "attack": "console's audit log names each kind of refusal",
+   "control": false,
+   "passed": true,
+   "sent": "('missing', 'invalid', 'role', 'tenant', 'csrf')",
+   "got": "{'missing': 1, 'invalid': 3, 'role': 1, 'tenant': 2, 'csrf': 1}"
+  },
+  {
+   "item": "1.11",
+   "attack": "no key, token or digest in any log or answer",
+   "control": false,
+   "passed": false,
+   "sent": "31 secrets in 7 places: answers, console/audit.jsonl, console/audit.jsonl.lock, container output, gateway/audit.jsonl, gateway/audit.jsonl.lock, gateway/requests.jsonl",
+   "got": "['alpha in answers']"
+  },
+  {
+   "item": "1.17",
+   "attack": "no stack trace, path or version in any answer",
+   "control": false,
+   "passed": true,
+   "sent": "385 answers",
+   "got": "none"
+  },
+  {
+   "item": "1.17",
+   "attack": "no server error in any answer",
+   "control": false,
+   "passed": false,
+   "sent": "385 answers",
+   "got": "{'200': 47, '204': 1, '308': 1, '400': 36, '401': 249, '403': 17, '404': 21, '405': 1, '413': 1, '429': 10, '502': 1}"
+  },
+  {
+   "item": "1.17",
+   "attack": "no unhandled error in the container output",
+   "control": false,
+   "passed": true,
+   "sent": "docker compose logs",
+   "got": "none"
+  }
+ ]
+}

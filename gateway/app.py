@@ -364,7 +364,9 @@ class Gateway:
         self.quotas.restore(self.config.log_path, time(), authenticated_only=self.config.auth == "required")
         async with aiohttp.ClientSession(
             headers=headers, timeout=aiohttp.ClientTimeout(total=self.config.timeout_s, sock_connect=CONNECT_SECONDS),
-            connector=aiohttp.TCPConnector(limit=0),
+            # A new connection for every request: vLLM closes idle ones after 5 s, also while it hangs, and a request sent on
+            # one that it is closing is lost (DGX, 28 December, scripts/f3_third.py). On loopback a connection costs little.
+            connector=aiohttp.TCPConnector(limit=0, force_close=True),
         ) as self.session:
             tasks = []
             if self.config.auth == "required" and self.config.source is not None:
@@ -602,6 +604,9 @@ class Gateway:
                     self.config.debug_log.write(trace, group, body)
                 parallel, each = sequences(body)
                 most = cap_of(body, request.path.endswith("/chat/completions"))
+                if not request.path.endswith("/chat/completions"):
+                    # Not a field of this route, but vLLM 0.11.1 keeps unknown fields and lets this one overrule max_tokens.
+                    body.pop("max_completion_tokens", None)
                 if self.config.auth == "required":
                     if body.get("priority") not in (None, 0):
                         raise ValueError

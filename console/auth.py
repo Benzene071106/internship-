@@ -291,6 +291,8 @@ class ConsoleAuth:
 
     @web.middleware
     async def middleware(self, request, handler):
+        if "\x00" in request.raw_path or "%00" in request.raw_path.lower():
+            raise web.HTTPBadRequest(text="null byte in path")
         REQUEST.set(request)
         route = request.match_info.route.name
         if (request.method, route) in {("GET", "healthz"), ("GET", "sign_in"), ("POST", "login"),
