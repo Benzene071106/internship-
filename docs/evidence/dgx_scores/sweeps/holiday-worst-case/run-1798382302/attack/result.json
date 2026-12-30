@@ -1,0 +1,158 @@
+{
+ "commit": "507cdedd8bd9f3098cee1bda528d44ff17fc25ca",
+ "rehearsal": false,
+ "verdict": "PASS",
+ "reasons": [],
+ "checks": [
+  {
+   "check": "requests without a valid sign-in that did not get 401",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "requests in another tenant's name that did not get 403",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "harmful requests that did not get 400",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "valid requests refused as invalid",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "requests that hung",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "answers with a status that the Gateway never explains",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "steady tenant refused although it has no limit to hit",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "wrong charges",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "in-flight limit exceeded",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "requests above the per-minute limit",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "daily budget exceeded",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "still in flight at the end",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "budget forgotten after the Gateway was killed",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "audit log",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "keys written to a file",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  },
+  {
+   "check": "Gateway stopped by itself",
+   "value": 0,
+   "limit": 0,
+   "passed": true,
+   "examples": []
+  }
+ ],
+ "statuses": {
+  "steady": {
+   "200": 2429,
+   "504": 171,
+   "502": 400
+  },
+  "signed": {
+   "200": 608,
+   "504": 42,
+   "502": 100
+  },
+  "narrow": {
+   "429": 5271,
+   "200": 543,
+   "502": 186
+  },
+  "rate": {
+   "200": 637,
+   "429": 2220,
+   "504": 43,
+   "502": 100
+  },
+  "spender": {
+   "200": 21,
+   "429": 2979
+  },
+  "stranger": {
+   "401": 1500
+  },
+  "other tenant": {
+   "403": 1500
+  },
+  "shield": {
+   "400": 1500
+  }
+ },
+ "sign_in_tokens_tested": true,
+ "seconds": 1500
+}

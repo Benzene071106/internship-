@@ -1,0 +1,405 @@
+{
+ "result": {
+  "faults": 4,
+  "detected": 4,
+  "recall": 1.0,
+  "true_pages": 6,
+  "false_pages": 0,
+  "precision": 1.0,
+  "pages_per_incident": 1.5,
+  "seconds_to_page": [
+   89.2,
+   94.3,
+   156.5,
+   179.2
+  ],
+  "passed": {
+   "recall": true,
+   "precision": true,
+   "pages_per_incident": true
+  },
+  "verdict": "PASS",
+  "valid": true,
+  "scale": 1.0,
+  "functional": false,
+  "rehearsal": false,
+  "unhealthy_before": []
+ },
+ "commit": "66fd76f8d3744be39c79bcb2e01a0b3b656dc388",
+ "gpu_before": {
+  "memory_used_mib": 15324,
+  "utilization_percent": 0
+ },
+ "kv_tokens": 477504,
+ "health_before": {
+  "quiet": {
+   "requests": 113,
+   "ok": 113
+  },
+  "tenant-over-cap": {
+   "requests": 120,
+   "ok": 120
+  },
+  "clients-give-up": {
+   "requests": 122,
+   "ok": 122
+  },
+  "traffic-triples": {
+   "requests": 131,
+   "ok": 131
+  },
+  "gateway-crash": {
+   "requests": 125,
+   "ok": 125
+  },
+  "gpu-exporter-dies": {
+   "requests": 122,
+   "ok": 122
+  },
+  "tenant-floods-the-gpu": {
+   "requests": 123,
+   "ok": 123
+  },
+  "engine-hangs": {
+   "requests": 119,
+   "ok": 119
+  },
+  "vllm-crash": {
+   "requests": 128,
+   "ok": 128
+  }
+ },
+ "events": [
+  {
+   "name": "quiet",
+   "tier": "none",
+   "start": 1798287664.9432695,
+   "seconds": 240,
+   "end": 1798287904.9434388,
+   "lane": 1,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "tenant-over-cap",
+   "tier": "none",
+   "start": 1798288104.9440465,
+   "seconds": 240,
+   "end": 1798288345.5781808,
+   "lane": 1,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "clients-give-up",
+   "tier": "none",
+   "start": 1798288545.579622,
+   "seconds": 240,
+   "end": 1798288785.580867,
+   "lane": 1,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "traffic-triples",
+   "tier": "none",
+   "start": 1798288985.5816364,
+   "seconds": 240,
+   "end": 1798289225.5831788,
+   "lane": 1,
+   "opened": [],
+   "pages": 0,
+   "tickets": 0,
+   "detected": null,
+   "seconds_to_notify": null
+  },
+  {
+   "name": "gateway-crash",
+   "tier": "page",
+   "start": 1798289425.5841415,
+   "seconds": 300,
+   "end": 1798289725.5871506,
+   "lane": 1,
+   "opened": [
+    {
+     "at": 1798289519.8518093,
+     "alert": "GatewayDown",
+     "group": "-",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 94.3
+  },
+  {
+   "name": "gpu-exporter-dies",
+   "tier": "ticket",
+   "start": 1798290085.587837,
+   "seconds": 480,
+   "end": 1798290565.5899255,
+   "lane": 1,
+   "opened": [
+    {
+     "at": 1798290404.8500452,
+     "alert": "ScrapeTargetDown",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 319.3
+  },
+  {
+   "name": "tenant-floods-the-gpu",
+   "tier": "page",
+   "start": 1798290765.5902946,
+   "seconds": 600,
+   "end": 1798291365.613659,
+   "lane": 1,
+   "opened": [
+    {
+     "at": 1798290922.0645761,
+     "alert": "KVCacheWillSaturateIn10m",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1798291289.8497176,
+     "alert": "SyntheticProbeFailing",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1798291379.213337,
+     "alert": "GatewayITLSlow",
+     "group": "ChatGPT-API log",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798291379.2150295,
+     "alert": "GatewayTTFTSlow",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    }
+   ],
+   "pages": 3,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 156.5
+  },
+  {
+   "name": "engine-hangs",
+   "tier": "page",
+   "start": 1798291725.6144238,
+   "seconds": 300,
+   "end": 1798292025.619449,
+   "lane": 1,
+   "opened": [
+    {
+     "at": 1798291904.8503478,
+     "alert": "GatewayStalled",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    }
+   ],
+   "pages": 1,
+   "tickets": 0,
+   "detected": true,
+   "seconds_to_notify": 179.2
+  },
+  {
+   "name": "vllm-crash",
+   "tier": "page",
+   "start": 1798292385.6206264,
+   "seconds": 300,
+   "end": 1798292685.6238627,
+   "lane": 1,
+   "opened": [
+    {
+     "at": 1798292429.896207,
+     "alert": "GatewayErrorsOverBudget",
+     "group": "ChatGPT-API log",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798292459.8487546,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798292474.8498936,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1798292714.8481646,
+     "alert": "ScrapeTargetDown",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 1,
+   "tickets": 3,
+   "detected": true,
+   "seconds_to_notify": 89.2
+  }
+ ],
+ "outside_events": [],
+ "lanes": [
+  {
+   "seed": 1,
+   "events": [
+    {
+     "name": "quiet",
+     "tier": "none",
+     "start": 1798287664.9432695,
+     "seconds": 240,
+     "end": 1798287904.9434388
+    },
+    {
+     "name": "tenant-over-cap",
+     "tier": "none",
+     "start": 1798288104.9440465,
+     "seconds": 240,
+     "end": 1798288345.5781808
+    },
+    {
+     "name": "clients-give-up",
+     "tier": "none",
+     "start": 1798288545.579622,
+     "seconds": 240,
+     "end": 1798288785.580867
+    },
+    {
+     "name": "traffic-triples",
+     "tier": "none",
+     "start": 1798288985.5816364,
+     "seconds": 240,
+     "end": 1798289225.5831788
+    },
+    {
+     "name": "gateway-crash",
+     "tier": "page",
+     "start": 1798289425.5841415,
+     "seconds": 300,
+     "end": 1798289725.5871506
+    },
+    {
+     "name": "gpu-exporter-dies",
+     "tier": "ticket",
+     "start": 1798290085.587837,
+     "seconds": 480,
+     "end": 1798290565.5899255
+    },
+    {
+     "name": "tenant-floods-the-gpu",
+     "tier": "page",
+     "start": 1798290765.5902946,
+     "seconds": 600,
+     "end": 1798291365.613659
+    },
+    {
+     "name": "engine-hangs",
+     "tier": "page",
+     "start": 1798291725.6144238,
+     "seconds": 300,
+     "end": 1798292025.619449
+    },
+    {
+     "name": "vllm-crash",
+     "tier": "page",
+     "start": 1798292385.6206264,
+     "seconds": 300,
+     "end": 1798292685.6238627
+    }
+   ],
+   "opened": [
+    {
+     "at": 1798289519.8518093,
+     "alert": "GatewayDown",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1798290404.8500452,
+     "alert": "ScrapeTargetDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798290922.0645761,
+     "alert": "KVCacheWillSaturateIn10m",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1798291289.8497176,
+     "alert": "SyntheticProbeFailing",
+     "group": "-",
+     "severity": "page"
+    },
+    {
+     "at": 1798291379.213337,
+     "alert": "GatewayITLSlow",
+     "group": "ChatGPT-API log",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798291379.2150295,
+     "alert": "GatewayTTFTSlow",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1798291904.8503478,
+     "alert": "GatewayStalled",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1798292429.896207,
+     "alert": "GatewayErrorsOverBudget",
+     "group": "ChatGPT-API log",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798292459.8487546,
+     "alert": "GatewayReplicaDown",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798292474.8498936,
+     "alert": "GatewayServerErrors",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1798292714.8481646,
+     "alert": "ScrapeTargetDown",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "warm_up": {
+    "requests": 585,
+    "ok": 585
+   }
+  }
+ ]
+}

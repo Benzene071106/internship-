@@ -1,0 +1,62 @@
+{
+ "v3": {
+  "warns before a slow rise breaks the target": "PASS",
+  "stays quiet when calm": "PASS",
+  "warnings": {
+   "calm": [
+    0,
+    0,
+    0
+   ],
+   "slow rise": [
+    1
+   ],
+   "flood": [
+    1
+   ],
+   "stall": [
+    0
+   ]
+  }
+ },
+ "v5": {
+  "warns before a slow rise breaks the target": "PASS",
+  "stays quiet when calm": "PASS",
+  "warnings": {
+   "calm": [
+    0,
+    0,
+    0
+   ],
+   "slow rise": [
+    1
+   ],
+   "flood": [
+    1
+   ],
+   "stall": [
+    0
+   ]
+  }
+ },
+ "v6": {
+  "warns before a slow rise breaks the target": "PASS",
+  "stays quiet when calm": "PASS",
+  "warnings": {
+   "calm": [
+    0,
+    0,
+    0
+   ],
+   "slow rise": [
+    1
+   ],
+   "flood": [
+    1
+   ],
+   "stall": [
+    0
+   ]
+  }
+ }
+}

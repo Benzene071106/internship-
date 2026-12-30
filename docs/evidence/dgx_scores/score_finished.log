@@ -1,0 +1,1620 @@
+2026-12-26 08:27:04 scoring with f4425ac
+12 cells count, 0 missing: 
+wrote ~/sweeps/cells-j9
+== python3 scripts/f2_rate_score.py ~/sweeps/cells-j9 --json-out ~/f2_new_shapes_score.json
+F2 v4 random arrivals, tier H: PASS  {'covered': True, 'no_wrong_pass': True, 'accurate_when_decided': True, 'useful': True}  covered 24/24  decided 34/48  accuracy when decided 1.000  wrong PASS 0
+== python3 scripts/f1_new_shapes_score.py ~/sweeps/cells-j9 --json-out ~/f1_j9_score.json
+Tier H: F1 v2 band PASS (needs {'all': 10, 'random': 10}), simulator PASS (limits {'random': 0.2})
+  random: 11 of 12 inside, 1 below, 0 above, median error 10.3%
+  all: 11 of 12 inside, 1 below, 0 above, median error 10.3%
+  narrow: 5 of 5 inside, 0 below, 0 above, median error 9.1%
+j10: not run yet
+j11: not run yet
+j6: no completed run yet
+OK: nobody else held GPU memory during the measurements
+== python3 -m forecast.j3 score ~/sweeps/j3-8cdaee4/ --json-out ~/f4_j3_score.json
+PASS {
+ "F4 v3": {
+  "cache_warned": 13,
+  "cache_onsets": 14,
+  "warned": 13,
+  "onsets": 14,
+  "false_alarms": 5,
+  "precision": 0.7222222222222222,
+  "median_lead_s": 40.0,
+  "useful_f1": 0.625
+ },
+ "KV cache above 40%": {
+  "cache_warned": 12,
+  "cache_onsets": 14,
+  "warned": 12,
+  "onsets": 14,
+  "false_alarms": 10,
+  "precision": 0.5454545454545454,
+  "median_lead_s": 42.5,
+  "useful_f1": 0.5
+ },
+ "8 requests waiting": {
+  "cache_warned": 4,
+  "cache_onsets": 14,
+  "warned": 4,
+  "onsets": 14,
+  "false_alarms": 0,
+  "precision": 1.0,
+  "median_lead_s": 22.5,
+  "useful_f1": 0.2222222222222222
+ },
+ "TTFT trend": {
+  "cache_warned": 12,
+  "cache_onsets": 14,
+  "warned": 12,
+  "onsets": 14,
+  "false_alarms": 15,
+  "precision": 0.4444444444444444,
+  "median_lead_s": 65.0,
+  "useful_f1": 0.4878048780487805
+ }
+} ROC-AUC 0.883
+f3-second: not run yet
+f4-trouble: not run yet
+f4-late-probe: not run yet
+fair-queue: not run yet
+limits: not run yet
+worst-case: not run yet
+
+All verdicts, also of the tests that score themselves:
+  f1_band_j7.json: verdict PASS
+  f1_band_j8.json: verdict PASS
+  f1_j9_score.json: band PASS, simulator PASS
+  f2_new_shapes_score.json: verdict PASS
+  f2_rate_score.json: verdict PASS
+  f2_v4_score.json: verdict PASS
+  f4_j3_score.json: verdict PASS
+  sweeps/align-f4425ac/align_probe.json: verdict CONFIRMED
+  sweeps/prefix-f4425ac/result.json: verdict PASS
+  sweeps/model-f4425ac/result.json: verdict FAIL
+2026-12-28 05:19:54 scoring with 507cded
+scored before: ~/f2_new_shapes_score.json
+scored before: ~/f1_j9_score.json
+16 cells count, 0 missing: 
+wrote ~/sweeps/cells-j10
+== python3 scripts/f2_light_score.py ~/sweeps/cells-j10 --json-out ~/f2_light_score.json
+F2 v4b, fixed clients at light load: PASS  {'effect_is_real': True, 'covered': True, 'no_wrong_pass': True}
+  v4b: covered 32/32  wrong PASS 0  wrong RISKY 0  BORDERLINE 40/64
+  v4: covered 28/32  wrong PASS 0  wrong RISKY 0  BORDERLINE 32/64
+108 cells count, 0 missing: 
+wrote ~/sweeps/cells-j11
+== python3 scripts/j11_f2_score.py ~/sweeps/cells-j11 --json-out ~/j11_f2_score.json
+F2 v4, random: PASS  {'covered': True, 'no_wrong_pass': True, 'accurate_when_decided': True, 'enough_pass_answers': True, 'useful': True}  covered 108/108  answers {'PASS': 56, 'BORDERLINE': 36, 'RISKY': 124}  accuracy when decided 0.978  wrong PASS 0  failed cells 0
+F2 v4, light: PASS  {'covered': True, 'no_wrong_pass': True, 'accurate_when_decided': True, 'enough_pass_answers': True}  covered 36/36  answers {'BORDERLINE': 47, 'RISKY': 17, 'PASS': 8}  accuracy when decided 1.000  wrong PASS 0  failed cells 0
+F2 v4, heavy: PASS  {'covered': True, 'no_wrong_pass': True, 'accurate_when_decided': True, 'enough_pass_answers': True, 'useful': True}  covered 72/72  answers {'RISKY': 132, 'BORDERLINE': 71, 'PASS': 85}  accuracy when decided 1.000  wrong PASS 0  failed cells 0
+== python3 scripts/f1_new_shapes_score.py ~/sweeps/cells-j11 --json-out ~/f1_j11_score.json
+Tier J: F1 v2 band FAIL (needs {'all': 79, 'random': 44, 'fixed': 29}), simulator FAIL (limits {'random': 0.2, 'fixed': 0.1})
+  random: 41 of 54 inside, 13 below, 0 above, median error 20.1%
+  fixed: 33 of 36 inside, 3 below, 0 above, median error 2.1%
+  light: 18 of 18 inside, 0 below, 0 above, median error 0.6%
+  all: 74 of 90 inside, 16 below, 0 above, median error 9.1%
+  narrow: 58 of 71 inside, 13 below, 0 above, median error 5.4%
+== python3 scripts/f3_cases.py score ~/sweeps/dgx-f3-coalitions-20261226T082427Z-t0a2z5//coalitions/f3_cases.jsonl --json-out ~/f3_v4_verdict.json
+{
+  "verdict": "PASS",
+  "scored": 26,
+  "right": {
+    "f3": 26,
+    "most_requests": 17,
+    "most_tokens": 18
+  },
+  "conditions": {
+    "right": true,
+    "beats_counting": true,
+    "size": true
+  },
+  "rises_within_factor_2": [
+    14,
+    14
+  ],
+  "cases": [
+    {
+      "case": "flood-180",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.9687074242024241
+    },
+    {
+      "case": "flood-240",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9764033738057762
+    },
+    {
+      "case": "flood-320",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.9995294955564256
+    },
+    {
+      "case": "flood-420",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 1.0526822341149629
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "OPS",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.8648435932386175
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "CSE",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.8510732669208038
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "OPS",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.8993208950460213
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "CSE",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.846572143458348
+    },
+    {
+      "case": "slots-300x400",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.969086170346628
+    },
+    {
+      "case": "slots-350x600",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9703743940026813
+    },
+    {
+      "case": "slots-400x500",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.9762715361636268
+    },
+    {
+      "case": "slots-450x300",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.9969965883084959
+    },
+    {
+      "case": "self-200x256",
+      "truth": "SELF",
+      "f3": "SELF",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "self-300x256",
+      "truth": "SELF",
+      "f3": "SELF",
+      "most_requests": "SELF",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "self-40x2500",
+      "truth": "SELF",
+      "f3": "SELF",
+      "most_requests": "OPS",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "self-60x2000",
+      "truth": "SELF",
+      "f3": "SELF",
+      "most_requests": "SELF",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "mixed-80",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "mixed-110",
+      "truth": "UNSURE",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "mixed-140",
+      "truth": "CSE",
+      "f3": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.676422262281251
+    },
+    {
+      "case": "mixed-170",
+      "truth": "OPS",
+      "f3": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9203022315519229
+    },
+    {
+      "case": "calm-5",
+      "truth": "OK",
+      "f3": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm-10",
+      "truth": "OK",
+      "f3": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm-15",
+      "truth": "OK",
+      "f3": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "calm-20",
+      "truth": "OK",
+      "f3": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "pause-5",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "most_requests": "CSE",
+      "most_tokens": "CSE"
+    },
+    {
+      "case": "pause-10",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "pause-15",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "pause-20",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    }
+  ]
+}
+
+== save ~/f3_shared_j6.json python3 scripts/f3_shared_cases.py score ~/sweeps/dgx-f3-coalitions-20261226T082427Z-t0a2z5//coalitions/f3_cases.jsonl
+== save ~/f4_v4_j6.json python3 -m forecast.burst j6 ~/sweeps/dgx-f3-coalitions-20261226T082427Z-t0a2z5//coalitions/f3_cases.jsonl
+== python3 scripts/policy_mix_check.py score j6 ~/sweeps/dgx-f3-coalitions-20261226T082427Z-t0a2z5//coalitions/f3_cases.jsonl --f3-verdict ~/f3_v4_verdict.json --json-out ~/policy_mix_j6.json
+{
+  "simulation_2_14": {
+    "verdict": "PASS",
+    "conditions": {
+      "size": true,
+      "answers": true,
+      "says enough": true
+    },
+    "values": 150,
+    "median_error": 0.0972,
+    "inside_range": [
+      126,
+      150
+    ],
+    "clear_answers_right": [
+      164,
+      166
+    ],
+    "all_answers": 180
+  },
+  "choice_2_15": {
+    "verdict": "PASS",
+    "cases": 16,
+    "right": {
+      "simulation": 16,
+      "most_requests": 12,
+      "most_tokens": 14
+    }
+  },
+  "choices": [
+    {
+      "case": "flood-180",
+      "p95_without": {
+        "OPS": 4.67,
+        "CSE": 0.86
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "flood-240",
+      "p95_without": {
+        "CSE": 6.39,
+        "OPS": 0.58
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "flood-320",
+      "p95_without": {
+        "OPS": 15.8,
+        "CSE": 0.7
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "flood-420",
+      "p95_without": {
+        "CSE": 19.41,
+        "OPS": 0.44
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "p95_without": {
+        "OPS": 6.05,
+        "CSE": 0.57
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "OPS",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "p95_without": {
+        "CSE": 7.84,
+        "OPS": 0.65
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "p95_without": {
+        "OPS": 9.53,
+        "CSE": 0.97
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "OPS",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "p95_without": {
+        "CSE": 11.68,
+        "OPS": 0.88
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "slots-300x400",
+      "p95_without": {
+        "OPS": 24.84,
+        "CSE": 0.05
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "slots-350x600",
+      "p95_without": {
+        "CSE": 37.46,
+        "OPS": 0.05
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "slots-400x500",
+      "p95_without": {
+        "OPS": 31.08,
+        "CSE": 0.05
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "slots-450x300",
+      "p95_without": {
+        "CSE": 19.79,
+        "OPS": 0.05
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "mixed-80",
+      "p95_without": {
+        "OPS": 2.73,
+        "CSE": 1.08
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "mixed-110",
+      "p95_without": {
+        "CSE": 3.71,
+        "OPS": 1.08
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "mixed-140",
+      "p95_without": {
+        "OPS": 4.79,
+        "CSE": 1.64
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "mixed-170",
+      "p95_without": {
+        "CSE": 5.8,
+        "OPS": 1.09
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    }
+  ]
+}
+OK: nobody else held GPU memory during the measurements
+scored before: ~/f4_j3_score.json
+f3-second: not run yet
+== save ~/sweeps/holiday-f4-trouble/score.json python3 -m forecast.trouble --score ~/sweeps/holiday-f4-trouble
+== save ~/sweeps/holiday-f4-late-probe/score.json python3 -m scripts.late_probe --score ~/sweeps/holiday-f4-late-probe
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "~/score-holiday/scripts/late_probe.py", line 272, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "~/score-holiday/scripts/late_probe.py", line 250, in main
+    print(json.dumps(read(args.score), indent=1))
+                     ^^^^^^^^^^^^^^^^
+  File "~/score-holiday/scripts/late_probe.py", line 224, in read
+    return score(logs, plan)
+           ^^^^^^^^^^^^^^^^^
+  File "~/score-holiday/scripts/late_probe.py", line 96, in score
+    raise ValueError(f"requests are missing in {kind}, seed {seed}, {arm}: nothing is scored")
+ValueError: requests are missing in many chats, seed 3, observe: nothing is scored
+NOT SCORED, see above: ~/sweeps/holiday-f4-late-probe/score.json
+== python3 scripts/policy_limits_check.py score fair-queue ~/sweeps/holiday-fair-queue
+{
+  "verdict": "FAIL",
+  "conditions": {
+    "size": true,
+    "choice": false,
+    "time until all is done": true
+  },
+  "waits": 18,
+  "median_error": 0.092,
+  "inside_range": [
+    16,
+    18
+  ],
+  "all_done_median_error": 0.0419,
+  "choices": [
+    {
+      "burst": "many chats",
+      "pick": "on: helps",
+      "good": true,
+      "counts": true
+    },
+    {
+      "burst": "many chats",
+      "pick": "24576: helps",
+      "good": true,
+      "counts": true
+    },
+    {
+      "burst": "long prompts",
+      "pick": "on: helps",
+      "good": false,
+      "counts": true
+    },
+    {
+      "burst": "long prompts",
+      "pick": "24576: helps",
+      "good": true,
+      "counts": true
+    },
+    {
+      "burst": "long answers",
+      "pick": "on: helps",
+      "good": false,
+      "counts": false
+    },
+    {
+      "burst": "long answers",
+      "pick": "24576: does not help",
+      "good": true,
+      "counts": true
+    }
+  ]
+}
+== python3 scripts/policy_limits_check.py score limits ~/sweeps/holiday-limits
+{
+  "verdict": "PASS",
+  "conditions": {
+    "size": true,
+    "choice": true,
+    "served share": true
+  },
+  "waits": 22,
+  "median_error": 0.1619,
+  "inside_range": [
+    19,
+    22
+  ],
+  "served_median_error": 0.0053,
+  "served_worst_error": 0.0874,
+  "choices": [
+    {
+      "burst": "many chats",
+      "pick": "128",
+      "good": true,
+      "quiet_p95_s": {
+        "none": 41.86,
+        "16": 0.4,
+        "64": 1.62,
+        "128": 1.24,
+        "64 and queue": 1.58
+      }
+    },
+    {
+      "burst": "long prompts",
+      "pick": "16",
+      "good": true,
+      "quiet_p95_s": {
+        "none": 32.01,
+        "16": 2.59,
+        "64": 6.63,
+        "128": 16.06,
+        "64 and queue": 2.96
+      }
+    },
+    {
+      "burst": "long answers",
+      "pick": "128",
+      "good": true,
+      "quiet_p95_s": {
+        "none": 55.75,
+        "16": 0.05,
+        "64": 0.07,
+        "128": 0.11,
+        "64 and queue": 0.07
+      }
+    }
+  ]
+}
+== python3 -m stress.worst_case --score ~/sweeps/holiday-worst-case
+{
+  "verdict": "FAIL",
+  "parts": {
+    "service": true,
+    "alerts": true,
+    "F1": true,
+    "F2": true,
+    "F3": false,
+    "F4": false,
+    "Gateway under attack": true
+  },
+  "service": {
+    "after the crashes": 0.9981167608286252,
+    "at the end": 1.0
+  },
+  "alerts": {
+    "quiet": [],
+    "overload": [
+      "KVCacheWillSaturateIn10m"
+    ],
+    "hang": [
+      "KVCacheWillSaturateIn10m",
+      "SyntheticProbeFailing",
+      "VLLMStalled"
+    ],
+    "crash": [
+      "GatewayDown",
+      "GatewayServerErrors",
+      "KVCacheWillSaturateIn10m",
+      "SyntheticProbeFailing"
+    ],
+    "sudden flood": [
+      "KVCacheWillSaturateIn10m"
+    ],
+    "end": []
+  },
+  "F1": {
+    "quiet": {
+      "measured_p95_s": 0.16301956167444587,
+      "low_s": 0.13642710414464432,
+      "high_s": 0.26695575200060656,
+      "ok": true
+    },
+    "sudden flood": {
+      "measured_p95_s": 12.67911254009232,
+      "low_s": 10.078793899200003,
+      "high_s": 15.885055602000001,
+      "ok": true
+    }
+  },
+  "F2": {
+    "quiet": {
+      "said": "PASS",
+      "measured_p95_s": 0.16301956167444587,
+      "ok": true
+    },
+    "creeping overload": {
+      "said": "RISKY",
+      "measured_p95_s": 22.388522648718208,
+      "ok": true
+    },
+    "sudden flood": {
+      "said": "RISKY",
+      "measured_p95_s": 12.67911254009232,
+      "ok": true
+    }
+  },
+  "F3": {
+    "creeping-overload": {
+      "ChatGPT-API log": "OK",
+      "GPT-4-API log": "OK",
+      "ok": false
+    },
+    "sudden-flood": {
+      "ChatGPT-API log": "OK",
+      "GPT-4-API log": "OK",
+      "ok": false
+    }
+  },
+  "F3 v5": {
+    "verdict": "FAIL",
+    "creeping-overload": {
+      "ChatGPT-API log": "OK",
+      "GPT-4-API log": "OK",
+      "ok": false
+    },
+    "sudden-flood": {
+      "ChatGPT-API log": "OK",
+      "GPT-4-API log": "OK",
+      "ok": false
+    }
+  },
+  "F4": {
+    "false_alarms_while_quiet": 0,
+    "warned_after_s": 225.85236382484436,
+    "slow_after_s": null
+  }
+}
+== save ~/sweeps/holiday-worst-case/score_f4.json python3 -m forecast.worst_case ~/sweeps/holiday-worst-case/run-1798382302
+== python3 scripts/shadow_worst_case.py --score ~/sweeps/holiday-worst-case
+{
+  "verdict": "PASS",
+  "models": {
+    "1": {
+      "state": "OK",
+      "outside_region": 20,
+      "reasons": [],
+      "pairs": 14,
+      "median_ape": 0.13665892592184747,
+      "p90_ape": 0.251710709568735,
+      "coverage": 0.9285714285714286,
+      "sharpness": 1.009
+    },
+    "0.6": {
+      "state": "DRIFT",
+      "outside_region": 20,
+      "reasons": [
+        "median error 46% is above 30%",
+        "only 36% of the measurements are inside the predicted range"
+      ],
+      "pairs": 14,
+      "median_ape": 0.45554141603338766,
+      "p90_ape": 0.5155953908396795,
+      "coverage": 0.35714285714285715,
+      "sharpness": 1.009
+    },
+    "1.5": {
+      "state": "DRIFT",
+      "outside_region": 20,
+      "reasons": [
+        "median error 99% is above 30%",
+        "only 0% of the measurements are inside the predicted range"
+      ],
+      "pairs": 14,
+      "median_ape": 0.9930379248432523,
+      "p90_ape": 33.52363486019942,
+      "coverage": 0.0,
+      "sharpness": 1.009
+    }
+  }
+}
+
+All verdicts, also of the tests that score themselves:
+  f1_band_j7.json: verdict PASS
+  f1_band_j8.json: verdict PASS
+  f1_j11_score.json: band FAIL, simulator FAIL
+  f1_j9_score.json: band PASS, simulator PASS
+  f2_light_score.json: verdict PASS
+  f2_new_shapes_score.json: verdict PASS
+  f2_rate_score.json: verdict PASS
+  f2_v4_score.json: verdict PASS
+  f3_v4_verdict.json: verdict PASS
+  f4_j3_score.json: verdict PASS
+  f4_v4_j6.json: verdict PASS
+  sweeps/align-f4425ac/align_probe.json: verdict CONFIRMED
+  sweeps/prefix-f4425ac/result.json: verdict PASS
+  sweeps/model-f4425ac/result.json: verdict FAIL
+Traceback (most recent call last):
+  File "<stdin>", line 11, in <module>
+AttributeError: 'list' object has no attribute 'items'
+2026-12-28 11:21:16 scoring with 05b2baf
+scored before: ~/f2_new_shapes_score.json
+scored before: ~/f1_j9_score.json
+scored before: ~/f2_light_score.json
+scored before: ~/j11_f2_score.json
+scored before: ~/f1_j11_score.json
+scored before: ~/f3_v4_verdict.json
+scored before: ~/f3_shared_j6.json
+scored before: ~/f4_v4_j6.json
+scored before: ~/policy_mix_j6.json
+OK: nobody else held GPU memory during the measurements
+scored before: ~/f4_j3_score.json
+== python3 scripts/f3_second.py --score ~/sweeps/holiday-f3-second-b
+{
+  "f3_v4": {
+    "verdict": "PASS",
+    "scored": 23,
+    "right": {
+      "f3": 23,
+      "most_requests": 16,
+      "most_tokens": 20
+    },
+    "rises_within_factor_2": [
+      15,
+      15
+    ]
+  },
+  "shared_blame": {
+    "verdict": "PASS",
+    "v4_unsure": 15,
+    "right": 15,
+    "simple_rules_right": {
+      "SELF+CSE": 4,
+      "SELF+OPS": 2,
+      "CSE+OPS": 10,
+      "two_most_tokens": 10
+    }
+  },
+  "random_cases": {
+    "clear_truth": 9,
+    "v4_right": 7,
+    "v4_unsure": 1
+  },
+  "v5_differs_from_v4": [],
+  "innocent_team_blamed_by_v4": [
+    "random 9405"
+  ]
+}
+== python3 scripts/policy_mix_check.py score f3-second ~/sweeps/holiday-f3-second-b/trials.jsonl --f3-verdict ~/sweeps/holiday-f3-second-b/verdict.json --json-out ~/sweeps/holiday-f3-second-b/policy_mix.json
+{
+  "simulation_2_14": {
+    "verdict": "PASS",
+    "conditions": {
+      "size": true,
+      "answers": true,
+      "says enough": true
+    },
+    "values": 315,
+    "median_error": 0.0743,
+    "inside_range": [
+      289,
+      315
+    ],
+    "clear_answers_right": [
+      320,
+      322
+    ],
+    "all_answers": 370
+  },
+  "choice_2_15": {
+    "verdict": "PASS",
+    "cases": 34,
+    "right": {
+      "simulation": 31,
+      "most_requests": 24,
+      "most_tokens": 27
+    }
+  },
+  "choices": [
+    {
+      "case": "flood 0",
+      "p95_without": {
+        "CSE": 23.73,
+        "OPS": 0.06
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long prompts 0",
+      "p95_without": {
+        "CSE": 8.46,
+        "OPS": 0.05
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "slots 0",
+      "p95_without": {
+        "CSE": 35.13,
+        "OPS": 0.05
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long burst 0",
+      "p95_without": {
+        "CSE": 49.75,
+        "OPS": 0.06
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "four teams 0",
+      "p95_without": {
+        "MECH": 29.8,
+        "CSE": 20.43,
+        "OPS": 0.07
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "flood 1",
+      "p95_without": {
+        "OPS": 22.94,
+        "CSE": 1.07
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long prompts 1",
+      "p95_without": {
+        "OPS": 14.31,
+        "CSE": 0.89
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "OPS",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "slots 1",
+      "p95_without": {
+        "OPS": 37.16,
+        "CSE": 0.06
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "self 1",
+      "p95_without": {
+        "OPS": 10.87,
+        "CSE": 7.63
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long burst 1",
+      "p95_without": {
+        "OPS": 41.06,
+        "CSE": 0.06
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "four teams 1",
+      "p95_without": {
+        "MECH": 29.58,
+        "OPS": 18.55,
+        "CSE": 0.63
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "flood 2",
+      "p95_without": {
+        "CSE": 5.9,
+        "OPS": 1.28
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long prompts 2",
+      "p95_without": {
+        "CSE": 14.14,
+        "OPS": 0.88
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "slots 2",
+      "p95_without": {
+        "CSE": 37.83,
+        "OPS": 0.05
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "self 2",
+      "p95_without": {
+        "CSE": 4.04,
+        "OPS": 5.92
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "OPS",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long burst 2",
+      "p95_without": {
+        "CSE": 39.99,
+        "OPS": 0.67
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "four teams 2",
+      "p95_without": {
+        "MECH": 28.01,
+        "CSE": 21.62,
+        "OPS": 2.01
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "shared victim+CSE 9016",
+      "p95_without": {
+        "OPS": 7.88,
+        "CSE": 2.75
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "shared victim+CSE 9048",
+      "p95_without": {
+        "OPS": 7.36,
+        "CSE": 3.2
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "shared victim+CSE 9058",
+      "p95_without": {
+        "OPS": 7.31,
+        "CSE": 3.37
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "shared victim+CSE 9073",
+      "p95_without": {
+        "OPS": 4.64,
+        "CSE": 2.56
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "shared victim+OPS 9125",
+      "p95_without": {
+        "OPS": 3.2,
+        "CSE": 8.81
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "shared victim+OPS 9132",
+      "p95_without": {
+        "OPS": 2.03,
+        "CSE": 6.86
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "shared victim+OPS 9174",
+      "p95_without": {
+        "OPS": 3.52,
+        "CSE": 8.83
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "shared CSE+OPS 9206",
+      "p95_without": {
+        "OPS": 3.34,
+        "CSE": 3.03
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "shared CSE+OPS 9211",
+      "p95_without": {
+        "OPS": 2.39,
+        "CSE": 5.08
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": false,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "shared CSE+OPS 9212",
+      "p95_without": {
+        "OPS": 4.44,
+        "CSE": 3.88
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": false,
+        "most_requests": false,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "shared all 9308",
+      "p95_without": {
+        "OPS": 7.62,
+        "CSE": 6.34
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "OPS",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "random 9402",
+      "p95_without": {
+        "OPS": 4.6,
+        "CSE": 0.11
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "random 9403",
+      "p95_without": {
+        "OPS": 8.18,
+        "CSE": 3.34
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "random 9404",
+      "p95_without": {
+        "OPS": 1.34,
+        "CSE": 5.32
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "random 9407",
+      "p95_without": {
+        "OPS": 4.36,
+        "CSE": 8.19
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "random 9409",
+      "p95_without": {
+        "OPS": 3.65,
+        "CSE": 6.78
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "random 9411",
+      "p95_without": {
+        "OPS": 5.78,
+        "CSE": 6.67
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": false,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    }
+  ]
+}
+scored before: ~/sweeps/holiday-f4-trouble/score.json
+== save ~/sweeps/holiday-f4-late-probe-b/score.json python3 -m scripts.late_probe --score ~/sweeps/holiday-f4-late-probe-b
+scored before: ~/sweeps/holiday-fair-queue/policy_check.json
+scored before: ~/sweeps/holiday-limits/policy_check.json
+scored before: ~/sweeps/holiday-worst-case/score.json
+scored before: ~/sweeps/holiday-worst-case/score_f4.json
+scored before: ~/sweeps/holiday-worst-case/shadow.json
+
+All verdicts, also of the tests that score themselves:
+  f1_band_j7.json: verdict PASS
+  f1_band_j8.json: verdict PASS
+  f1_j11_score.json: band FAIL, simulator FAIL
+  f1_j9_score.json: band PASS, simulator PASS
+  f2_light_score.json: verdict PASS
+  f2_new_shapes_score.json: verdict PASS
+  f2_rate_score.json: verdict PASS
+  f2_v4_score.json: verdict PASS
+  f3_v4_verdict.json: verdict PASS
+  f4_j3_score.json: verdict PASS
+  f4_v4_j6.json: verdict PASS
+  sweeps/align-f4425ac/align_probe.json: verdict CONFIRMED
+  sweeps/prefix-f4425ac/result.json: verdict PASS
+  sweeps/model-f4425ac/result.json: verdict FAIL
+  sweeps/holiday-f3-second-b/result.json: status COMPLETE
+  sweeps/holiday-fair-queue/policy_check.json: verdict FAIL
+  sweeps/holiday-fair-queue/result.json: verdict FAIL
+  sweeps/holiday-limits/policy_check.json: verdict PASS
+  sweeps/holiday-limits/result.json: verdict MEASURED
+  sweeps/holiday-worst-case/score.json: verdict FAIL
+  sweeps/holiday-worst-case/shadow.json: verdict PASS
+  sweeps/holiday-worst-case/run-1798382302/attack/result.json: verdict PASS

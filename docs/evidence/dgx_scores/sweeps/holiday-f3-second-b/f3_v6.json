@@ -1,0 +1,470 @@
+{
+  "verdict": "PASS",
+  "scored": 23,
+  "right": {
+    "v4": 23,
+    "v5": 23,
+    "v6": 23
+  },
+  "cases": [
+    {
+      "case": "flood 0",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.08
+    },
+    {
+      "case": "long prompts 0",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.08
+    },
+    {
+      "case": "slots 0",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.12
+    },
+    {
+      "case": "self 0",
+      "truth": "SELF",
+      "v4": "SELF",
+      "v5": "SELF",
+      "v6": "SELF",
+      "clients": {},
+      "factor": 1.12
+    },
+    {
+      "case": "long burst 0",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "four teams 0",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "calm 0",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 0.96
+    },
+    {
+      "case": "pause 0",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {},
+      "factor": 1.12
+    },
+    {
+      "case": "flood 1",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 0.88
+    },
+    {
+      "case": "long prompts 1",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 1.12
+    },
+    {
+      "case": "slots 1",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "self 1",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 0.92
+    },
+    {
+      "case": "long burst 1",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 0.92
+    },
+    {
+      "case": "four teams 1",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 1.0
+    },
+    {
+      "case": "calm 1",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 0.8
+    },
+    {
+      "case": "pause 1",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {},
+      "factor": 1.2
+    },
+    {
+      "case": "flood 2",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.2
+    },
+    {
+      "case": "long prompts 2",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.08
+    },
+    {
+      "case": "slots 2",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "self 2",
+      "truth": "SELF",
+      "v4": "SELF",
+      "v5": "SELF",
+      "v6": "SELF",
+      "clients": {},
+      "factor": 1.0
+    },
+    {
+      "case": "long burst 2",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.0
+    },
+    {
+      "case": "four teams 2",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 0.96
+    },
+    {
+      "case": "calm 2",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 0.8
+    },
+    {
+      "case": "pause 2",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "clients": {},
+      "factor": 1.2
+    },
+    {
+      "case": "shared victim+CSE 9016",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 1.08
+    },
+    {
+      "case": "shared victim+CSE 9048",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "shared victim+CSE 9058",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "shared victim+CSE 9073",
+      "truth": "CSE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "SELF",
+      "clients": {},
+      "factor": 1.16
+    },
+    {
+      "case": "shared victim+OPS 9125",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "shared victim+OPS 9132",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 0.96
+    },
+    {
+      "case": "shared victim+OPS 9174",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.08
+    },
+    {
+      "case": "shared CSE+OPS 9203",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "shared CSE+OPS 9206",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "shared CSE+OPS 9211",
+      "truth": "OPS",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.0
+    },
+    {
+      "case": "shared CSE+OPS 9212",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.0
+    },
+    {
+      "case": "shared all 9301",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "shared all 9302",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "shared all 9306",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 0.96
+    },
+    {
+      "case": "shared all 9308",
+      "truth": "CSE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.0
+    },
+    {
+      "case": "random 9400",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "random 9401",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "random 9402",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 0.96
+    },
+    {
+      "case": "random 9403",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "random 9404",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 0.88
+    },
+    {
+      "case": "random 9405",
+      "truth": "OK",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "clients": {},
+      "factor": 1.12
+    },
+    {
+      "case": "random 9406",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "random 9407",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "random 9408",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "clients": {},
+      "factor": 1.04
+    },
+    {
+      "case": "random 9409",
+      "truth": "OPS",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "OPS",
+      "clients": {},
+      "factor": 1.0
+    },
+    {
+      "case": "random 9410",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.0
+    },
+    {
+      "case": "random 9411",
+      "truth": "UNSURE",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "UNSURE",
+      "clients": {},
+      "factor": 1.04
+    }
+  ]
+}

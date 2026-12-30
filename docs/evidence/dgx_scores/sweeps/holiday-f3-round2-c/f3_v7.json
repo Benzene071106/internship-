@@ -1,0 +1,678 @@
+{
+  "status": "no mark, v6 has the verdict",
+  "scored": 48,
+  "right": {
+    "v4": 32,
+    "v5": 46,
+    "v6": 48,
+    "v7": 48
+  },
+  "wrong_name_by_v7": [],
+  "v7_differs_from_v6": [],
+  "cases": [
+    {
+      "case": "two busy 0",
+      "view": "whole",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "CSE": 615,
+        "OPS": 771
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "two busy 0",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "CSE": 615,
+        "OPS": 771
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "two busy 1",
+      "view": "whole",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 1000
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "two busy 1",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 1000
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "two busy 2",
+      "view": "whole",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 847,
+        "OPS": 379
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "two busy 2",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 847,
+        "OPS": 379
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "two busy 3",
+      "view": "whole",
+      "truth": "UNSURE",
+      "v4": "UNSURE",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "v7": "UNSURE",
+      "clients": {
+        "OPS": 797
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "two busy 3",
+      "view": "last 45 s",
+      "truth": "UNSURE",
+      "v4": "NON_LOAD",
+      "v5": "UNSURE",
+      "v6": "UNSURE",
+      "v7": "UNSURE",
+      "clients": {
+        "OPS": 797
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "two busy 4",
+      "view": "whole",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 843,
+        "CSE": 268
+      },
+      "factor": 0.92
+    },
+    {
+      "case": "two busy 4",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 843,
+        "CSE": 268
+      },
+      "factor": 0.92
+    },
+    {
+      "case": "two busy 5",
+      "view": "whole",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 750
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "two busy 5",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "v4": "NON_LOAD",
+      "v5": "UNSURE",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 750
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "two busy 6",
+      "view": "whole",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 659,
+        "CSE": 410
+      },
+      "factor": 1.04
+    },
+    {
+      "case": "two busy 6",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "v4": "NON_LOAD",
+      "v5": "UNSURE",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 659,
+        "CSE": 410
+      },
+      "factor": 1.04
+    },
+    {
+      "case": "two busy 7",
+      "view": "whole",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 898
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "two busy 7",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 898
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "pausing 0",
+      "view": "whole",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 1078,
+        "AIML": 273
+      },
+      "factor": 0.92
+    },
+    {
+      "case": "pausing 0",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 1078,
+        "AIML": 273
+      },
+      "factor": 0.92
+    },
+    {
+      "case": "pausing 1",
+      "view": "whole",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 781
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "pausing 1",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 781
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "pausing 2",
+      "view": "whole",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 1045,
+        "CSE": 16
+      },
+      "factor": 0.92
+    },
+    {
+      "case": "pausing 2",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 1045,
+        "CSE": 16
+      },
+      "factor": 0.92
+    },
+    {
+      "case": "pausing 3",
+      "view": "whole",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 825
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "pausing 3",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "OPS": 825
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "waiting 0",
+      "view": "whole",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 526,
+        "OPS": 25
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "waiting 0",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {
+        "CSE": 526,
+        "OPS": 25
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "gone 0",
+      "view": "whole",
+      "truth": "OPS",
+      "v4": "OPS",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "CSE": 15
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "gone 0",
+      "view": "last 45 s",
+      "truth": "OPS",
+      "v4": "NON_LOAD",
+      "v5": "OPS",
+      "v6": "OPS",
+      "v7": "OPS",
+      "clients": {
+        "CSE": 15
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "gone 1",
+      "view": "whole",
+      "truth": "CSE",
+      "v4": "CSE",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {},
+      "factor": 0.96
+    },
+    {
+      "case": "gone 1",
+      "view": "last 45 s",
+      "truth": "CSE",
+      "v4": "NON_LOAD",
+      "v5": "CSE",
+      "v6": "CSE",
+      "v7": "CSE",
+      "clients": {},
+      "factor": 0.96
+    },
+    {
+      "case": "self 0",
+      "view": "whole",
+      "truth": "SELF",
+      "v4": "SELF",
+      "v5": "SELF",
+      "v6": "SELF",
+      "v7": "SELF",
+      "clients": {
+        "OPS": 18,
+        "AIML": 925
+      },
+      "factor": 0.88
+    },
+    {
+      "case": "self 0",
+      "view": "last 45 s",
+      "truth": "SELF",
+      "v4": "NON_LOAD",
+      "v5": "SELF",
+      "v6": "SELF",
+      "v7": "SELF",
+      "clients": {
+        "OPS": 18,
+        "AIML": 925
+      },
+      "factor": 0.88
+    },
+    {
+      "case": "self 1",
+      "view": "whole",
+      "truth": "SELF",
+      "v4": "SELF",
+      "v5": "SELF",
+      "v6": "SELF",
+      "v7": "SELF",
+      "clients": {
+        "AIML": 828
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "self 1",
+      "view": "last 45 s",
+      "truth": "SELF",
+      "v4": "NON_LOAD",
+      "v5": "SELF",
+      "v6": "SELF",
+      "v7": "SELF",
+      "clients": {
+        "AIML": 828
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "calm 0",
+      "view": "whole",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "v7": "OK",
+      "clients": {
+        "CSE": 23
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "calm 0",
+      "view": "last 45 s",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "v7": "OK",
+      "clients": {
+        "CSE": 23
+      },
+      "factor": 0.88
+    },
+    {
+      "case": "calm 1",
+      "view": "whole",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "v7": "OK",
+      "clients": {
+        "OPS": 7
+      },
+      "factor": 0.92
+    },
+    {
+      "case": "calm 1",
+      "view": "last 45 s",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "v7": "OK",
+      "clients": {
+        "OPS": 7
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "calm 2",
+      "view": "whole",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "v7": "OK",
+      "clients": {
+        "CSE": 23
+      },
+      "factor": 1.0
+    },
+    {
+      "case": "calm 2",
+      "view": "last 45 s",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "v7": "OK",
+      "clients": {
+        "CSE": 23
+      },
+      "factor": 0.96
+    },
+    {
+      "case": "calm 3",
+      "view": "whole",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "v7": "OK",
+      "clients": {
+        "CSE": 18
+      },
+      "factor": 0.92
+    },
+    {
+      "case": "calm 3",
+      "view": "last 45 s",
+      "truth": "OK",
+      "v4": "OK",
+      "v5": "OK",
+      "v6": "OK",
+      "v7": "OK",
+      "clients": {
+        "CSE": 18
+      },
+      "factor": 0.88
+    },
+    {
+      "case": "stopped 0",
+      "view": "whole",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "v7": "NON_LOAD",
+      "clients": {
+        "OPS": 35,
+        "CSE": 23
+      },
+      "factor": 1.2
+    },
+    {
+      "case": "stopped 0",
+      "view": "last 45 s",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "v7": "NON_LOAD",
+      "clients": {
+        "OPS": 35,
+        "CSE": 23
+      },
+      "factor": 1.2
+    },
+    {
+      "case": "stopped 1",
+      "view": "whole",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "v7": "NON_LOAD",
+      "clients": {
+        "OPS": 15
+      },
+      "factor": 1.2
+    },
+    {
+      "case": "stopped 1",
+      "view": "last 45 s",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "v7": "NON_LOAD",
+      "clients": {
+        "OPS": 15
+      },
+      "factor": 1.2
+    },
+    {
+      "case": "stopped 2",
+      "view": "whole",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "v7": "NON_LOAD",
+      "clients": {
+        "CSE": 12
+      },
+      "factor": 1.16
+    },
+    {
+      "case": "stopped 2",
+      "view": "last 45 s",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "v7": "NON_LOAD",
+      "clients": {
+        "CSE": 12
+      },
+      "factor": 1.16
+    },
+    {
+      "case": "stopped 3",
+      "view": "whole",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "v7": "NON_LOAD",
+      "clients": {
+        "CSE": 20
+      },
+      "factor": 1.16
+    },
+    {
+      "case": "stopped 3",
+      "view": "last 45 s",
+      "truth": "NON_LOAD",
+      "v4": "NON_LOAD",
+      "v5": "NON_LOAD",
+      "v6": "NON_LOAD",
+      "v7": "NON_LOAD",
+      "clients": {
+        "CSE": 20
+      },
+      "factor": 1.16
+    }
+  ]
+}

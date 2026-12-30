@@ -1,0 +1,999 @@
+{
+  "verdict": "PASS",
+  "conditions": {
+    "effect_is_real": true,
+    "covered": true,
+    "no_wrong_pass": true
+  },
+  "slowdown_with_one_more_token": {
+    "p704_o544": 1.3122847039378664,
+    "p1088_o512": 4.02480157972412,
+    "p448_o96": 1.9543321932528084,
+    "p704_o192": 2.246086681025022,
+    "p1216_o96": 1.8487899475360248,
+    "p1280_o544": 1.5843115132443273,
+    "p1600_o576": 1.9603170976801438
+  },
+  "rules": {
+    "v4b": {
+      "covered": 32,
+      "values": 32,
+      "wrong_pass": 0,
+      "wrong_risky": 0,
+      "borderline": 40,
+      "judgements": 64,
+      "cells": [
+        {
+          "shape": [
+            704,
+            544
+          ],
+          "clients": 26,
+          "metric": "ttft",
+          "measured_s": 2.833413129672408,
+          "lower_s": 0.6378312312000001,
+          "upper_s": 6.566157182220018,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            704,
+            544
+          ],
+          "clients": 26,
+          "metric": "itl",
+          "measured_s": 0.021484244644854555,
+          "lower_s": 0.016090617494799352,
+          "upper_s": 0.03798378814419899,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            705,
+            544
+          ],
+          "clients": 26,
+          "metric": "ttft",
+          "measured_s": 3.71824471000582,
+          "lower_s": 0.6378312312000001,
+          "upper_s": 6.566157182220018,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            705,
+            544
+          ],
+          "clients": 26,
+          "metric": "itl",
+          "measured_s": 0.02039165625993581,
+          "lower_s": 0.016090617494799352,
+          "upper_s": 0.03798378814419899,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            1088,
+            512
+          ],
+          "clients": 18,
+          "metric": "ttft",
+          "measured_s": 0.910583633929491,
+          "lower_s": 0.6627502784000103,
+          "upper_s": 6.450249754859998,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1088,
+            512
+          ],
+          "clients": 18,
+          "metric": "itl",
+          "measured_s": 0.0191643080253103,
+          "lower_s": 0.01659590338531504,
+          "upper_s": 0.0383642066532681,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            1089,
+            512
+          ],
+          "clients": 18,
+          "metric": "ttft",
+          "measured_s": 3.6649184483103454,
+          "lower_s": 0.6627502784000103,
+          "upper_s": 6.450249754859998,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1089,
+            512
+          ],
+          "clients": 18,
+          "metric": "itl",
+          "measured_s": 0.021662116140936393,
+          "lower_s": 0.01659590338531504,
+          "upper_s": 0.0383642066532681,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            448,
+            96
+          ],
+          "clients": 238,
+          "metric": "ttft",
+          "measured_s": 2.8459498030133545,
+          "lower_s": 1.8641087872000006,
+          "upper_s": 6.908318011339994,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            448,
+            96
+          ],
+          "clients": 238,
+          "metric": "itl",
+          "measured_s": 0.1170121267437935,
+          "lower_s": 0.1156760393667789,
+          "upper_s": 0.41945440577852694,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "RISKY"
+          }
+        },
+        {
+          "shape": [
+            449,
+            96
+          ],
+          "clients": 238,
+          "metric": "ttft",
+          "measured_s": 3.869641662109643,
+          "lower_s": 1.8641087872000006,
+          "upper_s": 6.908318011339994,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            449,
+            96
+          ],
+          "clients": 238,
+          "metric": "itl",
+          "measured_s": 0.22868056629637354,
+          "lower_s": 0.1156760393667789,
+          "upper_s": 0.41945440577852694,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "RISKY"
+          }
+        },
+        {
+          "shape": [
+            704,
+            192
+          ],
+          "clients": 166,
+          "metric": "ttft",
+          "measured_s": 2.4072483140043914,
+          "lower_s": 1.8291663127999984,
+          "upper_s": 8.35380166386,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            704,
+            192
+          ],
+          "clients": 166,
+          "metric": "itl",
+          "measured_s": 0.07025386994772868,
+          "lower_s": 0.068657352540733,
+          "upper_s": 0.2765632525115178,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            705,
+            192
+          ],
+          "clients": 166,
+          "metric": "ttft",
+          "measured_s": 3.9172432208433747,
+          "lower_s": 1.8291663127999984,
+          "upper_s": 8.35380166386,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            705,
+            192
+          ],
+          "clients": 166,
+          "metric": "itl",
+          "measured_s": 0.15779628158005746,
+          "lower_s": 0.068657352540733,
+          "upper_s": 0.2765632525115178,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1216,
+            96
+          ],
+          "clients": 84,
+          "metric": "ttft",
+          "measured_s": 2.8230094453319907,
+          "lower_s": 1.851846080800001,
+          "upper_s": 6.9164656007800005,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1216,
+            96
+          ],
+          "clients": 84,
+          "metric": "itl",
+          "measured_s": 0.12192010022209664,
+          "lower_s": 0.1154796056612208,
+          "upper_s": 0.39886533326252516,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "RISKY"
+          }
+        },
+        {
+          "shape": [
+            1217,
+            96
+          ],
+          "clients": 84,
+          "metric": "ttft",
+          "measured_s": 3.6568206190131605,
+          "lower_s": 1.851846080800001,
+          "upper_s": 6.9164656007800005,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1217,
+            96
+          ],
+          "clients": 84,
+          "metric": "itl",
+          "measured_s": 0.22540465569319693,
+          "lower_s": 0.1154796056612208,
+          "upper_s": 0.39886533326252516,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "RISKY"
+          }
+        },
+        {
+          "shape": [
+            1280,
+            544
+          ],
+          "clients": 76,
+          "metric": "ttft",
+          "measured_s": 2.7993308138102293,
+          "lower_s": 1.9335348783999962,
+          "upper_s": 7.711556272079999,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1280,
+            544
+          ],
+          "clients": 76,
+          "metric": "itl",
+          "measured_s": 0.037506448822764896,
+          "lower_s": 0.0338990684750204,
+          "upper_s": 0.108221568194807,
+          "answers": {
+            "0.05": "BORDERLINE",
+            "0.1": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1281,
+            544
+          ],
+          "clients": 76,
+          "metric": "ttft",
+          "measured_s": 3.8615596191957593,
+          "lower_s": 1.9335348783999962,
+          "upper_s": 7.711556272079999,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1281,
+            544
+          ],
+          "clients": 76,
+          "metric": "itl",
+          "measured_s": 0.05942189869081557,
+          "lower_s": 0.0338990684750204,
+          "upper_s": 0.108221568194807,
+          "answers": {
+            "0.05": "BORDERLINE",
+            "0.1": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1600,
+            576
+          ],
+          "clients": 82,
+          "metric": "ttft",
+          "measured_s": 3.620188870932907,
+          "lower_s": 2.2383372256,
+          "upper_s": 11.00544814104,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1600,
+            576
+          ],
+          "clients": 82,
+          "metric": "itl",
+          "measured_s": 0.03964150161927809,
+          "lower_s": 0.03683366016570435,
+          "upper_s": 0.13330229575339134,
+          "answers": {
+            "0.05": "BORDERLINE",
+            "0.1": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1601,
+            576
+          ],
+          "clients": 82,
+          "metric": "ttft",
+          "measured_s": 5.648581895045936,
+          "lower_s": 2.2383372256,
+          "upper_s": 11.00544814104,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1601,
+            576
+          ],
+          "clients": 82,
+          "metric": "itl",
+          "measured_s": 0.07770991340198595,
+          "lower_s": 0.03683366016570435,
+          "upper_s": 0.13330229575339134,
+          "answers": {
+            "0.05": "BORDERLINE",
+            "0.1": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            832,
+            544
+          ],
+          "clients": 12,
+          "metric": "ttft",
+          "measured_s": 1.9059098940342665,
+          "lower_s": 1.4651221328000044,
+          "upper_s": 3.8380787249600017,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "PASS"
+          }
+        },
+        {
+          "shape": [
+            832,
+            544
+          ],
+          "clients": 12,
+          "metric": "itl",
+          "measured_s": 0.0195089071563704,
+          "lower_s": 0.016772101319108362,
+          "upper_s": 0.0296370915325968,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            833,
+            544
+          ],
+          "clients": 12,
+          "metric": "ttft",
+          "measured_s": 2.0490159359760582,
+          "lower_s": 1.4651221328000044,
+          "upper_s": 3.8380787249600017,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "PASS"
+          }
+        },
+        {
+          "shape": [
+            833,
+            544
+          ],
+          "clients": 12,
+          "metric": "itl",
+          "measured_s": 0.019606258277652673,
+          "lower_s": 0.016772101319108362,
+          "upper_s": 0.0296370915325968,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        }
+      ]
+    },
+    "v4": {
+      "covered": 28,
+      "values": 32,
+      "wrong_pass": 0,
+      "wrong_risky": 0,
+      "borderline": 32,
+      "judgements": 64,
+      "cells": [
+        {
+          "shape": [
+            704,
+            544
+          ],
+          "clients": 26,
+          "metric": "ttft",
+          "measured_s": 2.833413129672408,
+          "lower_s": 0.6378312312000001,
+          "upper_s": 3.931756261480046,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "PASS"
+          }
+        },
+        {
+          "shape": [
+            704,
+            544
+          ],
+          "clients": 26,
+          "metric": "itl",
+          "measured_s": 0.021484244644854555,
+          "lower_s": 0.016090617494799352,
+          "upper_s": 0.03343360746316766,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            705,
+            544
+          ],
+          "clients": 26,
+          "metric": "ttft",
+          "measured_s": 3.71824471000582,
+          "lower_s": 0.6378312312000001,
+          "upper_s": 3.931756261480046,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "PASS"
+          }
+        },
+        {
+          "shape": [
+            705,
+            544
+          ],
+          "clients": 26,
+          "metric": "itl",
+          "measured_s": 0.02039165625993581,
+          "lower_s": 0.016090617494799352,
+          "upper_s": 0.03343360746316766,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            1088,
+            512
+          ],
+          "clients": 18,
+          "metric": "ttft",
+          "measured_s": 0.910583633929491,
+          "lower_s": 0.6627502784000103,
+          "upper_s": 3.870219261400005,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "PASS"
+          }
+        },
+        {
+          "shape": [
+            1088,
+            512
+          ],
+          "clients": 18,
+          "metric": "itl",
+          "measured_s": 0.0191643080253103,
+          "lower_s": 0.01659590338531504,
+          "upper_s": 0.03363078453953035,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            1089,
+            512
+          ],
+          "clients": 18,
+          "metric": "ttft",
+          "measured_s": 3.6649184483103454,
+          "lower_s": 0.6627502784000103,
+          "upper_s": 3.870219261400005,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "PASS"
+          }
+        },
+        {
+          "shape": [
+            1089,
+            512
+          ],
+          "clients": 18,
+          "metric": "itl",
+          "measured_s": 0.021662116140936393,
+          "lower_s": 0.01659590338531504,
+          "upper_s": 0.03363078453953035,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            448,
+            96
+          ],
+          "clients": 238,
+          "metric": "ttft",
+          "measured_s": 2.8459498030133545,
+          "lower_s": 1.8641087872000006,
+          "upper_s": 6.633229630960033,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            448,
+            96
+          ],
+          "clients": 238,
+          "metric": "itl",
+          "measured_s": 0.1170121267437935,
+          "lower_s": 0.1156760393667789,
+          "upper_s": 0.20746555570568426,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "RISKY"
+          }
+        },
+        {
+          "shape": [
+            449,
+            96
+          ],
+          "clients": 238,
+          "metric": "ttft",
+          "measured_s": 3.869641662109643,
+          "lower_s": 1.8641087872000006,
+          "upper_s": 6.633229630960033,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            449,
+            96
+          ],
+          "clients": 238,
+          "metric": "itl",
+          "measured_s": 0.22868056629637354,
+          "lower_s": 0.1156760393667789,
+          "upper_s": 0.20746555570568426,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "RISKY"
+          }
+        },
+        {
+          "shape": [
+            704,
+            192
+          ],
+          "clients": 166,
+          "metric": "ttft",
+          "measured_s": 2.4072483140043914,
+          "lower_s": 1.8291663127999984,
+          "upper_s": 5.89419888808,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            704,
+            192
+          ],
+          "clients": 166,
+          "metric": "itl",
+          "measured_s": 0.07025386994772868,
+          "lower_s": 0.068657352540733,
+          "upper_s": 0.12300674280670093,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            705,
+            192
+          ],
+          "clients": 166,
+          "metric": "ttft",
+          "measured_s": 3.9172432208433747,
+          "lower_s": 1.8291663127999984,
+          "upper_s": 5.89419888808,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            705,
+            192
+          ],
+          "clients": 166,
+          "metric": "itl",
+          "measured_s": 0.15779628158005746,
+          "lower_s": 0.068657352540733,
+          "upper_s": 0.12300674280670093,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1216,
+            96
+          ],
+          "clients": 84,
+          "metric": "ttft",
+          "measured_s": 2.8230094453319907,
+          "lower_s": 1.851846080800001,
+          "upper_s": 5.139648637440011,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1216,
+            96
+          ],
+          "clients": 84,
+          "metric": "itl",
+          "measured_s": 0.12192010022209664,
+          "lower_s": 0.1154796056612208,
+          "upper_s": 0.21506189212042115,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "RISKY"
+          }
+        },
+        {
+          "shape": [
+            1217,
+            96
+          ],
+          "clients": 84,
+          "metric": "ttft",
+          "measured_s": 3.6568206190131605,
+          "lower_s": 1.851846080800001,
+          "upper_s": 5.139648637440011,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1217,
+            96
+          ],
+          "clients": 84,
+          "metric": "itl",
+          "measured_s": 0.22540465569319693,
+          "lower_s": 0.1154796056612208,
+          "upper_s": 0.21506189212042115,
+          "answers": {
+            "0.05": "RISKY",
+            "0.1": "RISKY"
+          }
+        },
+        {
+          "shape": [
+            1280,
+            544
+          ],
+          "clients": 76,
+          "metric": "ttft",
+          "measured_s": 2.7993308138102293,
+          "lower_s": 1.9335348783999962,
+          "upper_s": 5.940226817500001,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1280,
+            544
+          ],
+          "clients": 76,
+          "metric": "itl",
+          "measured_s": 0.037506448822764896,
+          "lower_s": 0.0338990684750204,
+          "upper_s": 0.06424898923583792,
+          "answers": {
+            "0.05": "BORDERLINE",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            1281,
+            544
+          ],
+          "clients": 76,
+          "metric": "ttft",
+          "measured_s": 3.8615596191957593,
+          "lower_s": 1.9335348783999962,
+          "upper_s": 5.940226817500001,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1281,
+            544
+          ],
+          "clients": 76,
+          "metric": "itl",
+          "measured_s": 0.05942189869081557,
+          "lower_s": 0.0338990684750204,
+          "upper_s": 0.06424898923583792,
+          "answers": {
+            "0.05": "BORDERLINE",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            1600,
+            576
+          ],
+          "clients": 82,
+          "metric": "ttft",
+          "measured_s": 3.620188870932907,
+          "lower_s": 2.2383372256,
+          "upper_s": 9.10083529198,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1600,
+            576
+          ],
+          "clients": 82,
+          "metric": "itl",
+          "measured_s": 0.03964150161927809,
+          "lower_s": 0.03683366016570435,
+          "upper_s": 0.07007826729335653,
+          "answers": {
+            "0.05": "BORDERLINE",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            1601,
+            576
+          ],
+          "clients": 82,
+          "metric": "ttft",
+          "measured_s": 5.648581895045936,
+          "lower_s": 2.2383372256,
+          "upper_s": 9.10083529198,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "BORDERLINE"
+          }
+        },
+        {
+          "shape": [
+            1601,
+            576
+          ],
+          "clients": 82,
+          "metric": "itl",
+          "measured_s": 0.07770991340198595,
+          "lower_s": 0.03683366016570435,
+          "upper_s": 0.07007826729335653,
+          "answers": {
+            "0.05": "BORDERLINE",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            832,
+            544
+          ],
+          "clients": 12,
+          "metric": "ttft",
+          "measured_s": 1.9059098940342665,
+          "lower_s": 1.4651221328000044,
+          "upper_s": 3.8335565241200396,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "PASS"
+          }
+        },
+        {
+          "shape": [
+            832,
+            544
+          ],
+          "clients": 12,
+          "metric": "itl",
+          "measured_s": 0.0195089071563704,
+          "lower_s": 0.016772101319108362,
+          "upper_s": 0.02962835687539612,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        },
+        {
+          "shape": [
+            833,
+            544
+          ],
+          "clients": 12,
+          "metric": "ttft",
+          "measured_s": 2.0490159359760582,
+          "lower_s": 1.4651221328000044,
+          "upper_s": 3.8335565241200396,
+          "answers": {
+            "3.0": "BORDERLINE",
+            "5.0": "PASS"
+          }
+        },
+        {
+          "shape": [
+            833,
+            544
+          ],
+          "clients": 12,
+          "metric": "itl",
+          "measured_s": 0.019606258277652673,
+          "lower_s": 0.016772101319108362,
+          "upper_s": 0.02962835687539612,
+          "answers": {
+            "0.05": "PASS",
+            "0.1": "PASS"
+          }
+        }
+      ]
+    }
+  }
+}

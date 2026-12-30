@@ -1,0 +1,162 @@
+{
+ "commit": "8a94e7ca4e088b9479eaa9589b481d7bdf2894b6",
+ "rehearsal": false,
+ "reasons": [],
+ "verdict": "PASS",
+ "requests": 219099,
+ "failed": 0,
+ "checks": [
+  {
+   "check": "failed requests, share of all",
+   "value": 0.0,
+   "limit": 0.0001,
+   "passed": true
+  },
+  {
+   "check": "log rows: differs",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "log rows: lost",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "log rows: missing numbers",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "log rows: twice or unknown",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "requests left over in a Gateway that has nothing to do",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "memory of the Gateway, MiB per hour",
+   "value": 0.305,
+   "limit": 1.0,
+   "passed": true
+  },
+  {
+   "check": "open files, rise",
+   "value": 7,
+   "limit": 20,
+   "passed": true
+  }
+ ],
+ "hours": 5.919,
+ "report": {
+  "attempt": "attempt-1798502903954588008",
+  "rehearsal": false,
+  "minutes": 355.14,
+  "ended": "stopped",
+  "outcomes": {
+   "refused": 32244,
+   "ok": 180436,
+   "hung_up": 6419
+  },
+  "rows": {
+   "lost": 0,
+   "differs": 0,
+   "twice or unknown": 0,
+   "missing numbers": 0
+  },
+  "examples": [],
+  "left_over": null,
+  "memory_mib_per_hour": 0.305,
+  "files_rise": 7,
+  "memory_mib": [
+   44.8,
+   46.7,
+   47.2,
+   47.2,
+   47.2,
+   47.2,
+   47.7,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.9,
+   47.7,
+   47.8,
+   47.8,
+   47.8,
+   47.8,
+   47.8,
+   47.8,
+   47.8,
+   48.6,
+   48.6,
+   48.6,
+   48.6,
+   48.3,
+   48.3,
+   48.5,
+   48.5,
+   48.6,
+   48.7,
+   48.7,
+   48.7,
+   48.7,
+   48.7,
+   48.7,
+   48.7,
+   48.7,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9,
+   48.9
+  ],
+  "last_sample": {
+   "at_s": 21301.69012910314,
+   "rss_mib": 48.94140625,
+   "fds": 231,
+   "metric_lines": 657,
+   "asking": 105,
+   "vllm_rss_mib": 3927.4375
+  },
+  "chat_ttft_p95_s_by_hour": [
+   0.575,
+   0.56,
+   0.555,
+   0.583,
+   0.567,
+   0.574
+  ],
+  "client_late_s": 0.23,
+  "vllm_log": "~/sweeps/holiday-gateway-soak/server-1/vllm_20261229-000722-1134193.log"
+ }
+}

@@ -1,0 +1,166 @@
+{
+ "v3": {
+  "rise": {
+   "right": 14,
+   "false": 0,
+   "open": 0
+  },
+  "stall": {
+   "right": 6,
+   "false": 0,
+   "open": 0
+  },
+  "calm": {
+   "right": 0,
+   "false": 0,
+   "open": 0
+  },
+  "public breach": {
+   "right": 9,
+   "false": 0,
+   "open": 0
+  },
+  "rise that ends": {
+   "right": 0,
+   "false": 3,
+   "open": 0
+  },
+  "public near miss": {
+   "right": 0,
+   "false": 0,
+   "open": 0
+  }
+ },
+ "v5": {
+  "rise": {
+   "right": 14,
+   "false": 0,
+   "open": 0
+  },
+  "stall": {
+   "right": 5,
+   "false": 0,
+   "open": 0
+  },
+  "calm": {
+   "right": 0,
+   "false": 0,
+   "open": 0
+  },
+  "public breach": {
+   "right": 9,
+   "false": 0,
+   "open": 0
+  },
+  "rise that ends": {
+   "right": 0,
+   "false": 3,
+   "open": 0
+  },
+  "public near miss": {
+   "right": 0,
+   "false": 0,
+   "open": 0
+  }
+ },
+ "v6": {
+  "rise": {
+   "right": 14,
+   "false": 0,
+   "open": 0
+  },
+  "stall": {
+   "right": 5,
+   "false": 0,
+   "open": 0
+  },
+  "calm": {
+   "right": 0,
+   "false": 0,
+   "open": 0
+  },
+  "public breach": {
+   "right": 9,
+   "false": 0,
+   "open": 0
+  },
+  "rise that ends": {
+   "right": 0,
+   "false": 3,
+   "open": 0
+  },
+  "public near miss": {
+   "right": 0,
+   "false": 0,
+   "open": 0
+  }
+ }
+}
+{
+ "v3": {
+  "rise": {
+   "right": 6,
+   "false": 0,
+   "open": 0
+  },
+  "rise that ends": {
+   "right": 0,
+   "false": 1,
+   "open": 0
+  },
+  "calm": {
+   "right": 0,
+   "false": 0,
+   "open": 0
+  },
+  "stall": {
+   "right": 1,
+   "false": 0,
+   "open": 2
+  }
+ },
+ "v5": {
+  "rise": {
+   "right": 6,
+   "false": 0,
+   "open": 0
+  },
+  "rise that ends": {
+   "right": 0,
+   "false": 1,
+   "open": 0
+  },
+  "calm": {
+   "right": 0,
+   "false": 0,
+   "open": 0
+  },
+  "stall": {
+   "right": 2,
+   "false": 0,
+   "open": 1
+  }
+ },
+ "v6": {
+  "rise": {
+   "right": 6,
+   "false": 0,
+   "open": 0
+  },
+  "rise that ends": {
+   "right": 0,
+   "false": 1,
+   "open": 0
+  },
+  "calm": {
+   "right": 0,
+   "false": 0,
+   "open": 0
+  },
+  "stall": {
+   "right": 2,
+   "false": 0,
+   "open": 1
+  }
+ }
+}

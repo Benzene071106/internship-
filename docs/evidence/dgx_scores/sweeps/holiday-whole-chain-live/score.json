@@ -1,0 +1,477 @@
+{
+ "verdict": "PASS",
+ "approval": "TEST identity in an unattended test. No person has looked at this.",
+ "floods passed": "7 of 8",
+ "wrong team limited": [],
+ "changed without a culprit": [],
+ "by step": {
+  "right team named": 8,
+  "limit applied": 8,
+  "F2 judged both loads right": 8,
+  "others recovered": 8,
+  "slow again after the rollback": 8,
+  "settings restored": 8,
+  "in use at once": 8,
+  "nobody cut off": 7
+ },
+ "only reported: floods where F3 v4 had named the right team by then": 8,
+ "only reported: measured inside the twin's range": "16 of 16",
+ "episodes": {
+  "1 flood": {
+   "passed": true,
+   "marks": {
+    "right team named": true,
+    "limit applied": true,
+    "F2 judged both loads right": true,
+    "others recovered": true,
+    "slow again after the rollback": true,
+    "settings restored": true,
+    "in use at once": true,
+    "nobody cut off": true
+   },
+   "named": "Maths",
+   "v4 named by then": "Maths",
+   "wrong team limited": false,
+   "chosen": "limit 16",
+   "seconds": {
+    "flood to named": 95.75426578521729,
+    "flood to limit": 104.92690062522888
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Physics": 0.11057734489440918,
+     "Biology": 0.06399035453796387
+    },
+    "limited": {
+     "Physics": 2.7042088508605957,
+     "Biology": 2.1939282417297363
+    },
+    "after rollback": {
+     "Physics": 51.78382682800293,
+     "Biology": 52.960458755493164
+    }
+   },
+   "twin": {
+    "Physics": {
+     "lower": 1.3348832159081405,
+     "upper": 4.499944455543663,
+     "measured": 2.7042088508605957
+    },
+    "Biology": {
+     "lower": 1.3300362206544003,
+     "upper": 4.211120373546696,
+     "measured": 2.1939282417297363
+    }
+   },
+   "served": {
+    "measured": 0.2740899357601713,
+    "predicted": 0.29581258070466704
+   },
+   "restart_s": [
+    3.6,
+    4.1
+   ],
+   "lost while restarting": 1,
+   "broke": null
+  },
+  "2 flood": {
+   "passed": true,
+   "marks": {
+    "right team named": true,
+    "limit applied": true,
+    "F2 judged both loads right": true,
+    "others recovered": true,
+    "slow again after the rollback": true,
+    "settings restored": true,
+    "in use at once": true,
+    "nobody cut off": true
+   },
+   "named": "Physics",
+   "v4 named by then": "Physics",
+   "wrong team limited": false,
+   "chosen": "limit 32",
+   "seconds": {
+    "flood to named": 133.9961941242218,
+    "flood to limit": 144.96167373657227
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": 0.09586548805236816,
+     "Biology": 0.15471673011779785
+    },
+    "limited": {
+     "Maths": 1.5467216968536377,
+     "Biology": 1.5836498737335205
+    },
+    "after rollback": {
+     "Maths": 66.78478503227234,
+     "Biology": 66.66619229316711
+    }
+   },
+   "twin": {
+    "Maths": {
+     "lower": 0.6735561204455399,
+     "upper": 4.119762798216745,
+     "measured": 1.5467216968536377
+    },
+    "Biology": {
+     "lower": 0.8024851938972828,
+     "upper": 3.9143379611290956,
+     "measured": 1.5836498737335205
+    }
+   },
+   "served": {
+    "measured": 0.2701458173445894,
+    "predicted": 0.2736368374883993
+   },
+   "restart_s": [
+    3.6,
+    4.0
+   ],
+   "lost while restarting": 0,
+   "broke": null
+  },
+  "3 flood": {
+   "passed": true,
+   "marks": {
+    "right team named": true,
+    "limit applied": true,
+    "F2 judged both loads right": true,
+    "others recovered": true,
+    "slow again after the rollback": true,
+    "settings restored": true,
+    "in use at once": true,
+    "nobody cut off": true
+   },
+   "named": "Biology",
+   "v4 named by then": "Biology",
+   "wrong team limited": false,
+   "chosen": "limit 64",
+   "seconds": {
+    "flood to named": 155.84287333488464,
+    "flood to limit": 164.96257162094116
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": 0.09975314140319824,
+     "Physics": 0.11743688583374023
+    },
+    "limited": {
+     "Maths": 2.1862950325012207,
+     "Physics": 2.164815664291382
+    },
+    "after rollback": {
+     "Maths": 44.57388877868652,
+     "Physics": 44.737866163253784
+    }
+   },
+   "twin": {
+    "Maths": {
+     "lower": 1.0199833614478098,
+     "upper": 4.482241346495129,
+     "measured": 2.1862950325012207
+    },
+    "Physics": {
+     "lower": 1.2773102080312015,
+     "upper": 4.150131550107644,
+     "measured": 2.164815664291382
+    }
+   },
+   "served": {
+    "measured": 0.5065710872162486,
+    "predicted": 0.4838471108426695
+   },
+   "restart_s": [
+    2.5,
+    4.0
+   ],
+   "lost while restarting": 0,
+   "broke": null
+  },
+  "4 flood": {
+   "passed": true,
+   "marks": {
+    "right team named": true,
+    "limit applied": true,
+    "F2 judged both loads right": true,
+    "others recovered": true,
+    "slow again after the rollback": true,
+    "settings restored": true,
+    "in use at once": true,
+    "nobody cut off": true
+   },
+   "named": "Maths",
+   "v4 named by then": "Maths",
+   "wrong team limited": false,
+   "chosen": "limit 64",
+   "seconds": {
+    "flood to named": 211.1000156402588,
+    "flood to limit": 220.03647708892822
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Physics": 0.04549741744995117,
+     "Biology": 0.15144801139831543
+    },
+    "limited": {
+     "Physics": 2.1790173053741455,
+     "Biology": 2.369245767593384
+    },
+    "after rollback": {
+     "Physics": 52.426889419555664,
+     "Biology": 50.0199236869812
+    }
+   },
+   "twin": {
+    "Physics": {
+     "lower": 0.9231512674766075,
+     "upper": 4.231738744357564,
+     "measured": 2.1790173053741455
+    },
+    "Biology": {
+     "lower": 0.9448833110402163,
+     "upper": 3.8051473395322417,
+     "measured": 2.369245767593384
+    }
+   },
+   "served": {
+    "measured": 0.4849699398797595,
+    "predicted": 0.44592795775982075
+   },
+   "restart_s": [
+    1.9,
+    3.9
+   ],
+   "lost while restarting": 0,
+   "broke": null
+  },
+  "5 flood": {
+   "passed": true,
+   "marks": {
+    "right team named": true,
+    "limit applied": true,
+    "F2 judged both loads right": true,
+    "others recovered": true,
+    "slow again after the rollback": true,
+    "settings restored": true,
+    "in use at once": true,
+    "nobody cut off": true
+   },
+   "named": "Physics",
+   "v4 named by then": "Physics",
+   "wrong team limited": false,
+   "chosen": "limit 32",
+   "seconds": {
+    "flood to named": 167.0173420906067,
+    "flood to limit": 174.95699095726013
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": 0.21696996688842773,
+     "Biology": 0.10408663749694824
+    },
+    "limited": {
+     "Maths": 1.019099473953247,
+     "Biology": 1.2129111289978027
+    },
+    "after rollback": {
+     "Maths": 63.1877543926239,
+     "Biology": 61.729896783828735
+    }
+   },
+   "twin": {
+    "Maths": {
+     "lower": 0.8934036668218823,
+     "upper": 4.082951042813705,
+     "measured": 1.019099473953247
+    },
+    "Biology": {
+     "lower": 0.921711468545827,
+     "upper": 4.040433506501186,
+     "measured": 1.2129111289978027
+    }
+   },
+   "served": {
+    "measured": 0.3446808510638298,
+    "predicted": 0.3638952575868464
+   },
+   "restart_s": [
+    1.3,
+    4.0
+   ],
+   "lost while restarting": 0,
+   "broke": null
+  },
+  "6 flood": {
+   "passed": true,
+   "marks": {
+    "right team named": true,
+    "limit applied": true,
+    "F2 judged both loads right": true,
+    "others recovered": true,
+    "slow again after the rollback": true,
+    "settings restored": true,
+    "in use at once": true,
+    "nobody cut off": true
+   },
+   "named": "Biology",
+   "v4 named by then": "Biology",
+   "wrong team limited": false,
+   "chosen": "limit 16",
+   "seconds": {
+    "flood to named": 104.27426815032959,
+    "flood to limit": 109.99188256263733
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": 0.05868053436279297,
+     "Physics": 0.22637248039245605
+    },
+    "limited": {
+     "Maths": 2.6205999851226807,
+     "Physics": 2.360903024673462
+    },
+    "after rollback": {
+     "Maths": 76.83178210258484,
+     "Physics": 76.07058811187744
+    }
+   },
+   "twin": {
+    "Maths": {
+     "lower": 1.3871319319985178,
+     "upper": 4.257352490281339,
+     "measured": 2.6205999851226807
+    },
+    "Physics": {
+     "lower": 1.4920409674751807,
+     "upper": 4.467592924987662,
+     "measured": 2.360903024673462
+    }
+   },
+   "served": {
+    "measured": 0.2825757575757576,
+    "predicted": 0.3480069145982692
+   },
+   "restart_s": [
+    0.8,
+    4.0
+   ],
+   "lost while restarting": 0,
+   "broke": null
+  },
+  "7 flood": {
+   "passed": false,
+   "marks": {
+    "right team named": true,
+    "limit applied": true,
+    "F2 judged both loads right": true,
+    "others recovered": true,
+    "slow again after the rollback": true,
+    "settings restored": true,
+    "in use at once": true,
+    "nobody cut off": false
+   },
+   "named": "Maths",
+   "v4 named by then": "Maths",
+   "wrong team limited": false,
+   "chosen": "limit 32",
+   "seconds": {
+    "flood to named": 135.17401885986328,
+    "flood to limit": 144.98727464675903
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Physics": 0.10873699188232422,
+     "Biology": 0.11350178718566895
+    },
+    "limited": {
+     "Physics": 1.306288719177246,
+     "Biology": 1.3820536136627197
+    },
+    "after rollback": {
+     "Physics": 79.80105233192444,
+     "Biology": 79.42460203170776
+    }
+   },
+   "twin": {
+    "Physics": {
+     "lower": 0.9540438148294674,
+     "upper": 4.401169273589286,
+     "measured": 1.306288719177246
+    },
+    "Biology": {
+     "lower": 1.2397127705863809,
+     "upper": 4.094185736530517,
+     "measured": 1.3820536136627197
+    }
+   },
+   "served": {
+    "measured": 0.26963906581740976,
+    "predicted": 0.2280273370423793
+   },
+   "restart_s": [
+    3.1,
+    4.0
+   ],
+   "lost while restarting": 4,
+   "broke": null
+  },
+  "8 flood": {
+   "passed": true,
+   "marks": {
+    "right team named": true,
+    "limit applied": true,
+    "F2 judged both loads right": true,
+    "others recovered": true,
+    "slow again after the rollback": true,
+    "settings restored": true,
+    "in use at once": true,
+    "nobody cut off": true
+   },
+   "named": "Physics",
+   "v4 named by then": "Physics",
+   "wrong team limited": false,
+   "chosen": "limit 128",
+   "seconds": {
+    "flood to named": 179.52646207809448,
+    "flood to limit": 190.02694272994995
+   },
+   "ttft_p95_s": {
+    "calm": {
+     "Maths": 0.10784387588500977,
+     "Biology": 0.139481782913208
+    },
+    "limited": {
+     "Maths": 2.3310351371765137,
+     "Biology": 2.399807929992676
+    },
+    "after rollback": {
+     "Maths": 60.511157274246216,
+     "Biology": 65.4522454738617
+    }
+   },
+   "twin": {
+    "Maths": {
+     "lower": 1.4682608347593158,
+     "upper": 4.754512231121663,
+     "measured": 2.3310351371765137
+    },
+    "Biology": {
+     "lower": 1.4782776298395037,
+     "upper": 4.67406450330012,
+     "measured": 2.399807929992676
+    }
+   },
+   "served": {
+    "measured": 0.4292185730464326,
+    "predicted": 0.45299766673812475
+   },
+   "restart_s": [
+    4.1,
+    3.9
+   ],
+   "lost while restarting": 0,
+   "broke": null
+  }
+ }
+}

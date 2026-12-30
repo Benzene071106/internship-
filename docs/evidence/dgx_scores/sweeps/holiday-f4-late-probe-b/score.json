@@ -1,0 +1,100 @@
+{
+ "warning": "PASS",
+ "refusing": "PASS",
+ "flags": {
+  "requests": 4824,
+  "slow": 1909,
+  "flagged": 1930,
+  "hit": 1840,
+  "bursts": 12,
+  "caught": 11,
+  "false_warnings": 0,
+  "right": 0.9533678756476683,
+  "found": 0.963855421686747
+ },
+ "in_time": {
+  "observe": 3065,
+  "refuse": 3596
+ },
+ "count_not_given_back": [],
+ "failed": 2,
+ "requests": 11660,
+ "estimated_to_real_prompt_tokens": null,
+ "table": [
+  {
+   "kind": "many chats",
+   "requests": 2168,
+   "slow": 1116,
+   "flagged": 1174,
+   "hit": 1116,
+   "bursts": 3,
+   "caught": 3,
+   "false_warnings": 0,
+   "right": 0.9505962521294719,
+   "found": 1.0,
+   "refused": 869,
+   "in_time_observe": 997,
+   "in_time_refuse": 1226
+  },
+  {
+   "kind": "long prompts",
+   "requests": 578,
+   "slow": 184,
+   "flagged": 184,
+   "hit": 182,
+   "bursts": 3,
+   "caught": 3,
+   "false_warnings": 0,
+   "right": 0.9891304347826086,
+   "found": 0.9891304347826086,
+   "refused": 129,
+   "in_time_observe": 319,
+   "in_time_refuse": 430
+  },
+  {
+   "kind": "mixed sizes",
+   "requests": 1148,
+   "slow": 465,
+   "flagged": 472,
+   "hit": 443,
+   "bursts": 3,
+   "caught": 3,
+   "false_warnings": 0,
+   "right": 0.9385593220338984,
+   "found": 0.9526881720430107,
+   "refused": 300,
+   "in_time_observe": 625,
+   "in_time_refuse": 716
+  },
+  {
+   "kind": "just too many",
+   "requests": 1268,
+   "slow": 144,
+   "flagged": 100,
+   "hit": 99,
+   "bursts": 3,
+   "caught": 2,
+   "false_warnings": 0,
+   "right": 0.99,
+   "found": 0.6875,
+   "refused": 14,
+   "in_time_observe": 1124,
+   "in_time_refuse": 1224
+  },
+  {
+   "kind": "small burst",
+   "requests": 668,
+   "slow": 0,
+   "flagged": 0,
+   "hit": 0,
+   "bursts": 0,
+   "caught": 0,
+   "false_warnings": 0,
+   "right": null,
+   "found": null,
+   "refused": 0,
+   "in_time_observe": 667,
+   "in_time_refuse": 668
+  }
+ ]
+}

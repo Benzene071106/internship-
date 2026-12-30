@@ -35,5 +35,5 @@ Checked on 2026-12-24 against `main` and the open pull requests 203 and 210. The
 | Who | What |
 |---|---|
 | The owner | [Protect `main`](branch_protection.md) and turn on secret scanning. Upgrade vLLM. Get a trusted certificate. Set a vLLM key on the DGX. |
-| A run on the DGX | [`stress/security_gpu.py`](../stress/security_gpu.py) and the supply chain check |
+| A run on the DGX | The supply chain check. [`stress/security_gpu.py`](../stress/security_gpu.py) passed [17 of 17](evidence/security_dgx_rerun.json) on 30 December |
 | Someone else | A review and a penetration test. A legal check, if real people's data is involved. |

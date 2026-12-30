@@ -1,0 +1,402 @@
+{
+  "tier": "H",
+  "verdict": "PASS",
+  "conditions": {
+    "covered": true,
+    "no_wrong_pass": true,
+    "accurate_when_decided": true,
+    "useful": true
+  },
+  "covered": 24,
+  "values": 24,
+  "decided": 34,
+  "judgements": 48,
+  "accuracy_when_decided": 1.0,
+  "wrong_pass": 0,
+  "cells": [
+    {
+      "shape": [
+        704,
+        96
+      ],
+      "rate_per_s": 4.39,
+      "metric": "ttft",
+      "measured_s": 0.370374774094671,
+      "lower_s": 0.24939473840010976,
+      "point_s": 0.36111980040463365,
+      "upper_s": 0.8819974011091123,
+      "answers": {
+        "3.0": "PASS",
+        "5.0": "PASS"
+      }
+    },
+    {
+      "shape": [
+        704,
+        96
+      ],
+      "rate_per_s": 4.39,
+      "metric": "itl",
+      "measured_s": 0.038273526272295334,
+      "lower_s": 0.03029862034522028,
+      "point_s": 0.034221232105263094,
+      "upper_s": 0.06889946039578962,
+      "answers": {
+        "0.05": "BORDERLINE",
+        "0.1": "PASS"
+      }
+    },
+    {
+      "shape": [
+        704,
+        96
+      ],
+      "rate_per_s": 7.31,
+      "metric": "ttft",
+      "measured_s": 1.5817231549881399,
+      "lower_s": 0.5445537744923399,
+      "point_s": 1.158834863576942,
+      "upper_s": 17.684633841396824,
+      "answers": {
+        "3.0": "BORDERLINE",
+        "5.0": "BORDERLINE"
+      }
+    },
+    {
+      "shape": [
+        704,
+        96
+      ],
+      "rate_per_s": 7.31,
+      "metric": "itl",
+      "measured_s": 0.18000687890637077,
+      "lower_s": 0.09310431867018923,
+      "point_s": 0.24245875724210403,
+      "upper_s": 1.3749677677926295,
+      "answers": {
+        "0.05": "RISKY",
+        "0.1": "BORDERLINE"
+      }
+    },
+    {
+      "shape": [
+        704,
+        96
+      ],
+      "rate_per_s": 10.23,
+      "metric": "ttft",
+      "measured_s": 34.07796135498211,
+      "lower_s": 14.277089377117571,
+      "point_s": 34.68621377512564,
+      "upper_s": 102.26972042809273,
+      "answers": {
+        "3.0": "RISKY",
+        "5.0": "RISKY"
+      }
+    },
+    {
+      "shape": [
+        704,
+        96
+      ],
+      "rate_per_s": 10.23,
+      "metric": "itl",
+      "measured_s": 0.7496791325362497,
+      "lower_s": 0.6844601019913253,
+      "point_s": 0.7639073801052629,
+      "upper_s": 1.3390933211237896,
+      "answers": {
+        "0.05": "RISKY",
+        "0.1": "RISKY"
+      }
+    },
+    {
+      "shape": [
+        704,
+        96
+      ],
+      "rate_per_s": 13.16,
+      "metric": "ttft",
+      "measured_s": 10.76143583189696,
+      "lower_s": 13.458753037159171,
+      "point_s": 33.61458739398948,
+      "upper_s": 98.04486575963172,
+      "answers": {
+        "3.0": "RISKY",
+        "5.0": "RISKY"
+      }
+    },
+    {
+      "shape": [
+        704,
+        96
+      ],
+      "rate_per_s": 13.16,
+      "metric": "itl",
+      "measured_s": 0.5295899643905853,
+      "lower_s": 0.5466629588350738,
+      "point_s": 0.6019903683789474,
+      "upper_s": 1.1096522184290527,
+      "answers": {
+        "0.05": "RISKY",
+        "0.1": "RISKY"
+      }
+    },
+    {
+      "shape": [
+        1088,
+        576
+      ],
+      "rate_per_s": 1.4,
+      "metric": "ttft",
+      "measured_s": 0.3554283380508423,
+      "lower_s": 0.2650217881566999,
+      "point_s": 0.3632070116185897,
+      "upper_s": 0.9891520474654416,
+      "answers": {
+        "3.0": "PASS",
+        "5.0": "PASS"
+      }
+    },
+    {
+      "shape": [
+        1088,
+        576
+      ],
+      "rate_per_s": 1.4,
+      "metric": "itl",
+      "measured_s": 0.023687916462836058,
+      "lower_s": 0.01872193775068519,
+      "point_s": 0.021215671763478258,
+      "upper_s": 0.039666539942469554,
+      "answers": {
+        "0.05": "PASS",
+        "0.1": "PASS"
+      }
+    },
+    {
+      "shape": [
+        1088,
+        576
+      ],
+      "rate_per_s": 2.33,
+      "metric": "ttft",
+      "measured_s": 0.5304920729249716,
+      "lower_s": 0.3760801924441626,
+      "point_s": 0.537311436820783,
+      "upper_s": 1.2123840870580722,
+      "answers": {
+        "3.0": "PASS",
+        "5.0": "PASS"
+      }
+    },
+    {
+      "shape": [
+        1088,
+        576
+      ],
+      "rate_per_s": 2.33,
+      "metric": "itl",
+      "measured_s": 0.034806642364710566,
+      "lower_s": 0.028675374560145486,
+      "point_s": 0.032774335885217123,
+      "upper_s": 0.06229509260625996,
+      "answers": {
+        "0.05": "BORDERLINE",
+        "0.1": "PASS"
+      }
+    },
+    {
+      "shape": [
+        1088,
+        576
+      ],
+      "rate_per_s": 3.25,
+      "metric": "ttft",
+      "measured_s": 1.1329511431977153,
+      "lower_s": 0.7431200330738318,
+      "point_s": 12.700055269398604,
+      "upper_s": 116.2033036645351,
+      "answers": {
+        "3.0": "BORDERLINE",
+        "5.0": "BORDERLINE"
+      }
+    },
+    {
+      "shape": [
+        1088,
+        576
+      ],
+      "rate_per_s": 3.25,
+      "metric": "itl",
+      "measured_s": 0.10867112019058803,
+      "lower_s": 0.08178110721862258,
+      "point_s": 0.2109045991478259,
+      "upper_s": 0.4309355985074425,
+      "answers": {
+        "0.05": "RISKY",
+        "0.1": "BORDERLINE"
+      }
+    },
+    {
+      "shape": [
+        1088,
+        576
+      ],
+      "rate_per_s": 4.19,
+      "metric": "ttft",
+      "measured_s": 82.19615261163563,
+      "lower_s": 58.85517425597708,
+      "point_s": 100.79990880419226,
+      "upper_s": 198.9673745512691,
+      "answers": {
+        "3.0": "RISKY",
+        "5.0": "RISKY"
+      }
+    },
+    {
+      "shape": [
+        1088,
+        576
+      ],
+      "rate_per_s": 4.19,
+      "metric": "itl",
+      "measured_s": 0.22312353551954678,
+      "lower_s": 0.22193886033195154,
+      "point_s": 0.2340309574260866,
+      "upper_s": 0.43035555822911337,
+      "answers": {
+        "0.05": "RISKY",
+        "0.1": "RISKY"
+      }
+    },
+    {
+      "shape": [
+        1920,
+        128
+      ],
+      "rate_per_s": 1.59,
+      "metric": "ttft",
+      "measured_s": 0.8055368522182107,
+      "lower_s": 0.5419649490192364,
+      "point_s": 0.8162439660191154,
+      "upper_s": 3.0093314275289975,
+      "answers": {
+        "3.0": "BORDERLINE",
+        "5.0": "PASS"
+      }
+    },
+    {
+      "shape": [
+        1920,
+        128
+      ],
+      "rate_per_s": 1.59,
+      "metric": "itl",
+      "measured_s": 0.04532342666290759,
+      "lower_s": 0.02985979845943306,
+      "point_s": 0.03636008231496027,
+      "upper_s": 0.07666436462771643,
+      "answers": {
+        "0.05": "BORDERLINE",
+        "0.1": "PASS"
+      }
+    },
+    {
+      "shape": [
+        1920,
+        128
+      ],
+      "rate_per_s": 2.65,
+      "metric": "ttft",
+      "measured_s": 2.142229618038982,
+      "lower_s": 0.8860952667718027,
+      "point_s": 1.8329470633325968,
+      "upper_s": 4.225594233505931,
+      "answers": {
+        "3.0": "BORDERLINE",
+        "5.0": "PASS"
+      }
+    },
+    {
+      "shape": [
+        1920,
+        128
+      ],
+      "rate_per_s": 2.65,
+      "metric": "itl",
+      "measured_s": 0.11389933443283588,
+      "lower_s": 0.07113038672258269,
+      "point_s": 0.09546752485039323,
+      "upper_s": 0.34817341363590454,
+      "answers": {
+        "0.05": "RISKY",
+        "0.1": "BORDERLINE"
+      }
+    },
+    {
+      "shape": [
+        1920,
+        128
+      ],
+      "rate_per_s": 3.7,
+      "metric": "ttft",
+      "measured_s": 4.786138402298093,
+      "lower_s": 1.8346844932973931,
+      "point_s": 5.778599176671932,
+      "upper_s": 60.80292055835557,
+      "answers": {
+        "3.0": "BORDERLINE",
+        "5.0": "BORDERLINE"
+      }
+    },
+    {
+      "shape": [
+        1920,
+        128
+      ],
+      "rate_per_s": 3.7,
+      "metric": "itl",
+      "measured_s": 0.4926780504431194,
+      "lower_s": 0.38139431760670905,
+      "point_s": 0.5051502909921263,
+      "upper_s": 0.9031851885429926,
+      "answers": {
+        "0.05": "RISKY",
+        "0.1": "RISKY"
+      }
+    },
+    {
+      "shape": [
+        1920,
+        128
+      ],
+      "rate_per_s": 4.76,
+      "metric": "ttft",
+      "measured_s": 19.632373470347375,
+      "lower_s": 12.039506049671171,
+      "point_s": 33.469960283332355,
+      "upper_s": 119.06170470067642,
+      "answers": {
+        "3.0": "RISKY",
+        "5.0": "RISKY"
+      }
+    },
+    {
+      "shape": [
+        1920,
+        128
+      ],
+      "rate_per_s": 4.76,
+      "metric": "itl",
+      "measured_s": 0.42527861780245,
+      "lower_s": 0.42213660450274,
+      "point_s": 0.4629253214645669,
+      "upper_s": 0.8841037383343301,
+      "answers": {
+        "0.05": "RISKY",
+        "0.1": "RISKY"
+      }
+    }
+  ]
+}
