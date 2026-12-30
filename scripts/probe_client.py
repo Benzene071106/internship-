@@ -11,7 +11,7 @@ from uuid import uuid4
 import aiohttp
 from aiohttp import web
 
-from b200.loadtest import poisson_schedule, read_completion_stream
+from b200.loadtest import poisson_schedule
 from enginesim import Engine
 from stress.mock_vllm import serve
 
@@ -24,12 +24,24 @@ def tokens(rng, count):
 
 
 def session():
-    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600), connector=aiohttp.TCPConnector(limit=0))
+    """A new connection for each request. vLLM closes a connection that was idle for 5 s, and a request sent on it at that moment fails."""
+    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600), connector=aiohttp.TCPConnector(limit=0, force_close=True))
 
 
-async def only_token(content, start):
-    """TTFT of an answer of one token. Its text may be empty: half a character, or a special token."""
-    first = None
+async def together(coroutines):
+    """asyncio.gather, but when one fails the others are stopped before the error goes on, so they do not load the next cell."""
+    tasks = [asyncio.create_task(coroutine) for coroutine in coroutines]
+    try:
+        return await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def read_answer(content, start, output):
+    """Returns (TTFT, mean time between tokens or None). A token counts even if its text is empty: half a character, or a special token."""
+    first = last = count = None
     async for line in content:
         data = line.removeprefix(b"data:").strip()
         if not line.startswith(b"data:"):
@@ -39,11 +51,15 @@ async def only_token(content, start):
         event = json.loads(data)
         if "error" in event:
             raise RuntimeError(f"vLLM sent an error: {event['error']}")
-        if first is None and event.get("choices"):
-            first = perf_counter() - start
+        if event.get("choices"):
+            last = perf_counter()
+            first = first or last
+        count = (event.get("usage") or {}).get("completion_tokens", count)
     if first is None:
         raise RuntimeError("the answer held no token")
-    return first
+    if count != output:
+        raise RuntimeError(f"the answer held {count} tokens, not {output}")
+    return first - start, (last - first) / (output - 1) if output > 1 else None
 
 
 async def ask(http, base, model, prompt, output, salt, start=None):
@@ -53,10 +69,7 @@ async def ask(http, base, model, prompt, output, salt, start=None):
     async with http.post(base + "/v1/completions", json=body) as response:
         response.raise_for_status()
         start = perf_counter() if start is None else start
-        if output == 1:
-            return await only_token(response.content, start), None
-        _, ttft, itl, _ = await read_completion_stream(response.content, start)
-    return ttft, itl
+        return await read_answer(response.content, start, output)
 
 
 def arrivals(rate, duration, seed):
@@ -70,7 +83,7 @@ async def open_loop(http, base, model, times, prompts, output, salt):
     async def one(offset, prompt):
         await asyncio.sleep(max(0, zero + offset - perf_counter()))
         return (await ask(http, base, model, prompt, output, salt, zero + offset))[0]
-    return await asyncio.gather(*(one(*pair) for pair in zip(times, prompts, strict=True)))
+    return await together(one(*pair) for pair in zip(times, prompts, strict=True))
 
 
 async def closed_loop(http, base, model, clients, prompt_tokens, output, duration, seed):
@@ -83,7 +96,7 @@ async def closed_loop(http, base, model, clients, prompt_tokens, output, duratio
         while perf_counter() < stop:
             # A new first token makes every cached block of the prompt useless.
             ttfts.append((await ask(http, base, model, [rng.randint(LO, HI)] + rng.choice(pool)[1:], output, salt))[0])
-    await asyncio.gather(*(client() for _ in range(clients)))
+    await together(client() for _ in range(clients))
     return ttfts
 
 
