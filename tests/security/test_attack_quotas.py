@@ -48,7 +48,7 @@ def test_the_whole_possible_output_is_reserved(gateway, tmp_path, path, body):
 
 
 @pytest.mark.parametrize("field", ["max_tokens", "max_completion_tokens", "n", "best_of"])
-@pytest.mark.parametrize("value", ["100", 100.0, True, [1], 10 ** 400, 2 ** 31])
+@pytest.mark.parametrize("value", ["100", 100.0, True, [1], 10 ** 400, 2 ** 31, -1])
 def test_unreadable_or_huge_counts_are_refused(gateway, tmp_path, field, value):
     """Quota: counts that vLLM would convert but the Gateway would not count, and counts that overflow a float."""
     async def run():
@@ -83,6 +83,17 @@ def test_a_tenant_cannot_ask_for_longer_answers_than_its_ceiling(gateway, tmp_pa
                 assert (await post(client, url, bearer(keys["alpha"]), body, path))[0] == 200
             assert [body.get("max_tokens") for body in upstream.bodies] == [100, 100, 100, 100, None]
             assert (await post(client, url, bearer(keys["beta"]), {"max_tokens": 5000}, CHAT))[0] == 200
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("caps, kept", [({"max_tokens": 1}, 1), ({}, None), ({"max_tokens": None}, 100)])
+def test_a_chats_cap_does_not_lift_the_ceiling_of_a_completion(gateway, tmp_path, caps, kept):
+    """Quota: max_completion_tokens on /v1/completions. It is not a field of that route, yet vLLM 0.11.1 lets it overrule max_tokens."""
+    async def run():
+        async with gateway(**policy(tmp_path, "max_output_tokens: {alpha: 100}")) as (client, url, keys, upstream, _):
+            body = {"prompt": "x", "max_completion_tokens": 5000, **caps}
+            assert (await post(client, url, bearer(keys["alpha"]), body))[0] == 200
+            assert "max_completion_tokens" not in upstream.bodies[0] and upstream.bodies[0].get("max_tokens") == kept
     asyncio.run(run())
 
 

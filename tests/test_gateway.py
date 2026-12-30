@@ -433,3 +433,21 @@ def test_config_digest_follows_the_files_and_not_the_tenant_keys(tmp_path):
             async with session.get(url + "/metrics") as reply:
                 return await reply.text()
     assert f'gateway_config_info{{digest="{second.digest}"}} 1.0' in asyncio.run(run())
+
+
+def test_every_request_to_vllm_gets_a_new_connection(tmp_path):
+    """vLLM closes idle connections after 5 s, also while it hangs; a request sent on one of them was lost (28 December)."""
+    async def run():
+        seen = []
+        upstream_app = mock_app(delay=False)
+        upstream_app.middlewares.append(web.middleware(lambda request, handler: (seen.append(id(request.transport)), handler(request))[1]))
+        async with serve(upstream_app) as upstream:
+            config = replace(load_config(CONFIG), upstream_url=upstream, log_path=tmp_path / "requests.jsonl")
+            async with serve(create_app(config)) as gateway, aiohttp.ClientSession() as client:
+                for _ in range(3):
+                    async with client.post(gateway + "/v1/completions", json={"stream": True}) as response:
+                        assert response.status == 200
+                        await response.read()
+        return seen
+    seen = asyncio.run(run())
+    assert len(seen) == 3 and len(set(seen)) == 3

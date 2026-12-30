@@ -211,3 +211,24 @@ def test_old_audit_files_stay_valid_and_unknown_fields_do_not(tmp_path):
         append(tmp_path / "log", **event, prompt="secret")
     with pytest.raises(ValueError):
         append(tmp_path / "log", **event, key_id=5)
+
+
+def test_every_request_can_be_recorded(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from prometheus_client import CollectorRegistry
+
+    from audit.trail import AuditTrail
+    request = SimpleNamespace(remote="127.0.0.1", headers={}, match_info=SimpleNamespace(route=SimpleNamespace(resource=None)))
+
+    async def actions(name):
+        monkeypatch.setenv("OPS_AUDIT_LOG", str(tmp_path / name))
+        trail = AuditTrail("gateway", ("revoked",), CollectorRegistry())
+        trail.configure()
+        for _ in range(3):
+            await trail.used("alpha", "alpha/k", request)
+            await trail.record("anonymous", "auth_rejected", "revoked")
+        return [row["action"] for row in rows(tmp_path / name)]
+    assert asyncio.run(actions("default")) == ["key_used", "auth_rejected"]
+    monkeypatch.setenv("OPS_AUDIT_EVERY", "1")
+    assert asyncio.run(actions("every")) == ["key_used", "auth_rejected"] * 3

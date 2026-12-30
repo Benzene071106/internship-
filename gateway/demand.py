@@ -9,7 +9,7 @@ COMPLETIONS_DEFAULT = 16  # What vLLM uses when /v1/completions has no max_token
 def count(body, name):
     """Return a whole number or None. vLLM would also convert "5", 5.0 and true, which the limits would then miss."""
     value = body.get(name)
-    if value is not None and (type(value) is not int or value > MAX_COUNT):
+    if value is not None and (type(value) is not int or not 0 <= value <= MAX_COUNT):
         raise ValueError(f"{name} must be a whole number")
     return value
 
