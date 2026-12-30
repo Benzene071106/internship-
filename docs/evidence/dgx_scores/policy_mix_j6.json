@@ -1,0 +1,1746 @@
+{
+  "simulation_2_14": {
+    "verdict": "PASS",
+    "conditions": {
+      "size": true,
+      "answers": true,
+      "says enough": true
+    },
+    "values": 150,
+    "median_error": 0.0972,
+    "inside_range": [
+      126,
+      150
+    ],
+    "clear_answers_right": [
+      164,
+      166
+    ],
+    "all_answers": 180
+  },
+  "choice_2_15": {
+    "verdict": "PASS",
+    "cases": 16,
+    "right": {
+      "simulation": 16,
+      "most_requests": 12,
+      "most_tokens": 14
+    }
+  },
+  "choices": [
+    {
+      "case": "flood-180",
+      "p95_without": {
+        "OPS": 4.67,
+        "CSE": 0.86
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "flood-240",
+      "p95_without": {
+        "CSE": 6.39,
+        "OPS": 0.58
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "flood-320",
+      "p95_without": {
+        "OPS": 15.8,
+        "CSE": 0.7
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "flood-420",
+      "p95_without": {
+        "CSE": 19.41,
+        "OPS": 0.44
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "p95_without": {
+        "OPS": 6.05,
+        "CSE": 0.57
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "OPS",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "p95_without": {
+        "CSE": 7.84,
+        "OPS": 0.65
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "p95_without": {
+        "OPS": 9.53,
+        "CSE": 0.97
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "OPS",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "p95_without": {
+        "CSE": 11.68,
+        "OPS": 0.88
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": false,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "slots-300x400",
+      "p95_without": {
+        "OPS": 24.84,
+        "CSE": 0.05
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "slots-350x600",
+      "p95_without": {
+        "CSE": 37.46,
+        "OPS": 0.05
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "slots-400x500",
+      "p95_without": {
+        "OPS": 31.08,
+        "CSE": 0.05
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "slots-450x300",
+      "p95_without": {
+        "CSE": 19.79,
+        "OPS": 0.05
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": false
+      }
+    },
+    {
+      "case": "mixed-80",
+      "p95_without": {
+        "OPS": 2.73,
+        "CSE": 1.08
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "mixed-110",
+      "p95_without": {
+        "CSE": 3.71,
+        "OPS": 1.08
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "mixed-140",
+      "p95_without": {
+        "OPS": 4.79,
+        "CSE": 1.64
+      },
+      "picks": {
+        "simulation": "CSE",
+        "most_requests": "CSE",
+        "most_tokens": "CSE"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    },
+    {
+      "case": "mixed-170",
+      "p95_without": {
+        "CSE": 5.8,
+        "OPS": 1.09
+      },
+      "picks": {
+        "simulation": "OPS",
+        "most_requests": "OPS",
+        "most_tokens": "OPS"
+      },
+      "right": {
+        "simulation": true,
+        "most_requests": true,
+        "most_tokens": true
+      }
+    }
+  ],
+  "all_values": [
+    {
+      "case": "flood-180",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0542,
+      "measured": 0.05442856205627322,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-180",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 4.1278,
+      "measured": 4.666784805711359,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-180",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 4.3589,
+      "measured": 4.7737681097351015,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-180",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 0.6,
+      "measured": 0.8575761299580336,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-180",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 0.5989,
+      "measured": 0.9018604848533869,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-180",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 4.5429,
+      "measured": 4.468461610842496,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-180",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 4.5766,
+      "measured": 6.248911465983838,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-180",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 4.5427,
+      "measured": 4.418475744314492,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-240",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0539,
+      "measured": 0.05217320704832673,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-240",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 6.3564,
+      "measured": 6.385200913064182,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-240",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 6.4001,
+      "measured": 7.486555935814977,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-240",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 0.599,
+      "measured": 0.5833871490322053,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-240",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 0.5995,
+      "measured": 0.5831654239445925,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-240",
+      "mix": "AIML+OPS+CSE",
+      "team": "AIML",
+      "predicted": 6.5515,
+      "measured": 6.477596508339047,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-240",
+      "mix": "AIML+OPS+CSE",
+      "team": "OPS",
+      "predicted": 12.6952,
+      "measured": 13.116819785907865,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-240",
+      "mix": "AIML+OPS+CSE",
+      "team": "CSE",
+      "predicted": 6.5517,
+      "measured": 6.477401116862893,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-320",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0541,
+      "measured": 0.0516221160069108,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-320",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 15.5636,
+      "measured": 15.797842192929238,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-320",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 15.9898,
+      "measured": 15.86294763488695,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-320",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 0.5993,
+      "measured": 0.7029478992335498,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-320",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 0.5985,
+      "measured": 0.6531618558801711,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-320",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 15.5672,
+      "measured": 15.895870125852525,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-320",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 15.9896,
+      "measured": 16.332982620224357,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-320",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 15.6136,
+      "measured": 15.895682768896222,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-420",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0537,
+      "measured": 0.052872332744300365,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-420",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 20.5446,
+      "measured": 19.408029940910637,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-420",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 20.9927,
+      "measured": 19.457935784943402,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-420",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 0.5994,
+      "measured": 0.4383791498839855,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-420",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 0.5989,
+      "measured": 0.4283305648714304,
+      "said": "PASS"
+    },
+    {
+      "case": "flood-420",
+      "mix": "AIML+OPS+CSE",
+      "team": "AIML",
+      "predicted": 21.0639,
+      "measured": 19.463230927940458,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-420",
+      "mix": "AIML+OPS+CSE",
+      "team": "OPS",
+      "predicted": 21.4694,
+      "measured": 19.896902301814407,
+      "said": "RISKY"
+    },
+    {
+      "case": "flood-420",
+      "mix": "AIML+OPS+CSE",
+      "team": "CSE",
+      "predicted": 20.6153,
+      "measured": 19.22437714599073,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0539,
+      "measured": 0.05353488028049469,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 5.1859,
+      "measured": 6.04793283296749,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 6.7489,
+      "measured": 7.680398948024958,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 1.0265,
+      "measured": 0.5716326800175011,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 1.05,
+      "measured": 0.5727775641717017,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 5.8937,
+      "measured": 6.769800146110356,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 5.947,
+      "measured": 7.212627756409347,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-20x3000",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 5.9464,
+      "measured": 7.193200130946934,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0537,
+      "measured": 0.05206918716430664,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 6.9014,
+      "measured": 7.835260013118386,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 6.9507,
+      "measured": 7.8597127590328455,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 0.8721,
+      "measured": 0.6476282239891589,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 0.9029,
+      "measured": 0.6776952762156725,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "mix": "AIML+OPS+CSE",
+      "team": "AIML",
+      "predicted": 7.429,
+      "measured": 8.496658618096262,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "mix": "AIML+OPS+CSE",
+      "team": "OPS",
+      "predicted": 7.4855,
+      "measured": 8.545927960891277,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x2500",
+      "mix": "AIML+OPS+CSE",
+      "team": "CSE",
+      "predicted": 7.4739,
+      "measured": 8.542258633766323,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0538,
+      "measured": 0.054116213228553534,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 8.7862,
+      "measured": 9.531092888209969,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 8.822,
+      "measured": 9.541604274883866,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 1.0239,
+      "measured": 0.9688088148832321,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 1.0628,
+      "measured": 0.9689954030327499,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 9.2788,
+      "measured": 10.236178363207728,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 9.4064,
+      "measured": 10.291369200218469,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-45x2000",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 9.3813,
+      "measured": 10.26537595083937,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0538,
+      "measured": 0.05298543395474553,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 10.0829,
+      "measured": 11.683731983415782,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 10.1359,
+      "measured": 11.70009451592341,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 1.0151,
+      "measured": 0.8816993557848036,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 1.0252,
+      "measured": 0.8814859469421208,
+      "said": "PASS"
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "mix": "AIML+OPS+CSE",
+      "team": "AIML",
+      "predicted": 10.6625,
+      "measured": 12.53344721486792,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "mix": "AIML+OPS+CSE",
+      "team": "OPS",
+      "predicted": 11.0901,
+      "measured": 13.005411148071289,
+      "said": "RISKY"
+    },
+    {
+      "case": "long-prompts-30x3400",
+      "mix": "AIML+OPS+CSE",
+      "team": "CSE",
+      "predicted": 11.0977,
+      "measured": 13.024074689019471,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-300x400",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0545,
+      "measured": 0.05155890807509422,
+      "said": "PASS"
+    },
+    {
+      "case": "slots-300x400",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 24.0621,
+      "measured": 24.836821682285517,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-300x400",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 24.1242,
+      "measured": 24.919208995997906,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-300x400",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 0.0541,
+      "measured": 0.051419703755527735,
+      "said": "PASS"
+    },
+    {
+      "case": "slots-300x400",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 18.6097,
+      "measured": 21.048857344314456,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-300x400",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 23.5425,
+      "measured": 24.60094981221482,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-300x400",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 23.5615,
+      "measured": 24.73062263475731,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-300x400",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 42.013,
+      "measured": 46.85189967928454,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-350x600",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0544,
+      "measured": 0.05134656699374318,
+      "said": "PASS"
+    },
+    {
+      "case": "slots-350x600",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 36.1352,
+      "measured": 37.463291752152145,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-350x600",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 36.1924,
+      "measured": 37.50876795081422,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-350x600",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 0.0545,
+      "measured": 0.053275694604963064,
+      "said": "PASS"
+    },
+    {
+      "case": "slots-350x600",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 18.6101,
+      "measured": 21.026671248022467,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-350x600",
+      "mix": "AIML+OPS+CSE",
+      "team": "AIML",
+      "predicted": 37.7733,
+      "measured": 37.30523678800091,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-350x600",
+      "mix": "AIML+OPS+CSE",
+      "team": "OPS",
+      "predicted": 37.8713,
+      "measured": 37.31871778098866,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-350x600",
+      "mix": "AIML+OPS+CSE",
+      "team": "CSE",
+      "predicted": 56.5051,
+      "measured": 60.3663281397894,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-400x500",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0538,
+      "measured": 0.05329865776002407,
+      "said": "PASS"
+    },
+    {
+      "case": "slots-400x500",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 30.5204,
+      "measured": 31.08225156692788,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-400x500",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 30.5982,
+      "measured": 31.098459765780717,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-400x500",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 0.054,
+      "measured": 0.05426867166534066,
+      "said": "PASS"
+    },
+    {
+      "case": "slots-400x500",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 18.6094,
+      "measured": 21.054111785721034,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-400x500",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 30.2996,
+      "measured": 31.153160797897726,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-400x500",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 30.3471,
+      "measured": 31.182951917871833,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-400x500",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 49.4336,
+      "measured": 55.396434946451336,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-450x300",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.054,
+      "measured": 0.05197069002315402,
+      "said": "PASS"
+    },
+    {
+      "case": "slots-450x300",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 20.8469,
+      "measured": 19.789809044916183,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-450x300",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 20.8742,
+      "measured": 20.065249529201537,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-450x300",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 0.0543,
+      "measured": 0.05387608194723725,
+      "said": "PASS"
+    },
+    {
+      "case": "slots-450x300",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 18.6099,
+      "measured": 21.044329229276627,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-450x300",
+      "mix": "AIML+OPS+CSE",
+      "team": "AIML",
+      "predicted": 20.2737,
+      "measured": 19.879831613972783,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-450x300",
+      "mix": "AIML+OPS+CSE",
+      "team": "OPS",
+      "predicted": 20.2948,
+      "measured": 20.067513609305024,
+      "said": "RISKY"
+    },
+    {
+      "case": "slots-450x300",
+      "mix": "AIML+OPS+CSE",
+      "team": "CSE",
+      "predicted": 39.8463,
+      "measured": 46.22414446994662,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-200x256",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 4.3546,
+      "measured": 4.423643460962921,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-200x256",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 4.5736,
+      "measured": 5.164682938251644,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-200x256",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 4.5424,
+      "measured": 4.857737496029586,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-200x256",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 4.8381,
+      "measured": 5.455182731151581,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-200x256",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 4.8313,
+      "measured": 5.4400756559334695,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-200x256",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 6.7047,
+      "measured": 6.538224614690989,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-200x256",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 5.0287,
+      "measured": 5.452124594245106,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-200x256",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 6.7041,
+      "measured": 5.471985219977796,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-300x256",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 14.3947,
+      "measured": 14.375834648963064,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-300x256",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 14.9002,
+      "measured": 14.452736486215144,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-300x256",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 14.4837,
+      "measured": 13.9634675020352,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-300x256",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 14.3943,
+      "measured": 15.68674383778125,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-300x256",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 34.4129,
+      "measured": 38.6935872239992,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-300x256",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 14.9007,
+      "measured": 14.797878886107355,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-300x256",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 14.4825,
+      "measured": 14.31241115136072,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-300x256",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 34.6443,
+      "measured": 38.394474546890706,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-40x2500",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 9.35,
+      "measured": 10.320079321041703,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-40x2500",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 9.4773,
+      "measured": 10.2012605140917,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-40x2500",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 9.3811,
+      "measured": 9.680739331059158,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-40x2500",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 9.8947,
+      "measured": 11.131493349093944,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-40x2500",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 9.889,
+      "measured": 11.116653427947313,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-40x2500",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 10.3567,
+      "measured": 11.678430349100381,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-40x2500",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 9.5357,
+      "measured": 10.689218281768262,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-40x2500",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 10.3505,
+      "measured": 11.67204544506967,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-60x2000",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 11.9387,
+      "measured": 12.699174894951284,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-60x2000",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 12.0344,
+      "measured": 12.880126502830535,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-60x2000",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 11.522,
+      "measured": 12.351418774109334,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-60x2000",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 11.9405,
+      "measured": 12.68168529914692,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-60x2000",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 37.141,
+      "measured": 39.23735329695046,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-60x2000",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 12.3649,
+      "measured": 12.862006204202771,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-60x2000",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 11.8871,
+      "measured": 12.337620766833425,
+      "said": "RISKY"
+    },
+    {
+      "case": "self-60x2000",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 38.2378,
+      "measured": 40.27987423911691,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-80",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.981,
+      "measured": 2.3283692528493702,
+      "said": "PASS"
+    },
+    {
+      "case": "mixed-80",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 5.0956,
+      "measured": 2.729885138105601,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-80",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 5.1035,
+      "measured": 2.705384836997837,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-80",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 2.4054,
+      "measured": 1.0826030420139432,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-80",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 2.3736,
+      "measured": 1.0298487320542336,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-80",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 2.679,
+      "measured": 4.6369899129495025,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-80",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 2.6896,
+      "measured": 4.645812713075429,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-80",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 2.5288,
+      "measured": 3.0894316979683936,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-110",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.9818,
+      "measured": 2.329297535121441,
+      "said": "PASS"
+    },
+    {
+      "case": "mixed-110",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 4.7379,
+      "measured": 3.7078234390355647,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-110",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 4.733,
+      "measured": 3.710697981994599,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-110",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 2.4057,
+      "measured": 1.082078549079597,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-110",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 2.3748,
+      "measured": 1.096675009932369,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-110",
+      "mix": "AIML+OPS+CSE",
+      "team": "AIML",
+      "predicted": 3.6229,
+      "measured": 3.9551626099273562,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-110",
+      "mix": "AIML+OPS+CSE",
+      "team": "OPS",
+      "predicted": 3.6169,
+      "measured": 3.966391617897898,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-110",
+      "mix": "AIML+OPS+CSE",
+      "team": "CSE",
+      "predicted": 3.5727,
+      "measured": 3.695872663985938,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-140",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.9808,
+      "measured": 2.0762060792185366,
+      "said": "PASS"
+    },
+    {
+      "case": "mixed-140",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 4.3469,
+      "measured": 4.785323596093804,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-140",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 4.3613,
+      "measured": 4.792092178016901,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-140",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 2.4061,
+      "measured": 1.644573416095227,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-140",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 2.3739,
+      "measured": 1.6447619521059096,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-140",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 4.5759,
+      "measured": 7.702547923661768,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-140",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 4.571,
+      "measured": 7.714149800129235,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-140",
+      "mix": "AIML+CSE+OPS",
+      "team": "OPS",
+      "predicted": 4.5433,
+      "measured": 5.958708179648966,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-170",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 1.0262,
+      "measured": 2.066010138951242,
+      "said": "PASS"
+    },
+    {
+      "case": "mixed-170",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 5.3585,
+      "measured": 5.802636306732893,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-170",
+      "mix": "AIML+OPS",
+      "team": "OPS",
+      "predicted": 5.3684,
+      "measured": 5.819589133374393,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-170",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 2.4054,
+      "measured": 1.0855803098529577,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-170",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 2.3729,
+      "measured": 1.0353537509217858,
+      "said": "BORDERLINE"
+    },
+    {
+      "case": "mixed-170",
+      "mix": "AIML+OPS+CSE",
+      "team": "AIML",
+      "predicted": 5.5523,
+      "measured": 5.793267003260553,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-170",
+      "mix": "AIML+OPS+CSE",
+      "team": "OPS",
+      "predicted": 5.7988,
+      "measured": 5.790941394865513,
+      "said": "RISKY"
+    },
+    {
+      "case": "mixed-170",
+      "mix": "AIML+OPS+CSE",
+      "team": "CSE",
+      "predicted": 5.5348,
+      "measured": 5.448817143216729,
+      "said": "RISKY"
+    },
+    {
+      "case": "calm-5",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 0.1166,
+      "measured": 0.12094318214803934,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-5",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 0.1442,
+      "measured": 0.1416885000653565,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-10",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0491,
+      "measured": 0.047387145925313234,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-10",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 0.1242,
+      "measured": 0.12750909570604563,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-10",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 0.1244,
+      "measured": 0.12786898715421557,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-10",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 0.0542,
+      "measured": 0.05198740493506193,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-10",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 0.3529,
+      "measured": 0.21835017995908856,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-10",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 0.3542,
+      "measured": 0.21816229401156306,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-15",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0522,
+      "measured": 0.04950561188161373,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-15",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 0.3475,
+      "measured": 0.25981329707428813,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-15",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 0.3176,
+      "measured": 0.21991104586049914,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-15",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 0.0685,
+      "measured": 0.05281049804762006,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-15",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 0.6653,
+      "measured": 0.46776413591578603,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-15",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 0.6664,
+      "measured": 0.4060063329525292,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-20",
+      "mix": "AIML",
+      "team": "AIML",
+      "predicted": 0.0541,
+      "measured": 0.05354384984821081,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-20",
+      "mix": "AIML+CSE",
+      "team": "AIML",
+      "predicted": 0.6,
+      "measured": 0.780732112005353,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-20",
+      "mix": "AIML+CSE",
+      "team": "CSE",
+      "predicted": 0.5994,
+      "measured": 0.7335872128605843,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-20",
+      "mix": "AIML+OPS",
+      "team": "AIML",
+      "predicted": 0.0686,
+      "measured": 0.061080168932676315,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-20",
+      "mix": "AIML+CSE+OPS",
+      "team": "AIML",
+      "predicted": 0.9156,
+      "measured": 0.6943182987160981,
+      "said": "PASS"
+    },
+    {
+      "case": "calm-20",
+      "mix": "AIML+CSE+OPS",
+      "team": "CSE",
+      "predicted": 0.9017,
+      "measured": 0.6696677757427096,
+      "said": "PASS"
+    }
+  ]
+}

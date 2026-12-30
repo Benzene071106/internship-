@@ -1,0 +1,208 @@
+{
+ "slow rise": "FAIL",
+ "calm": "PASS",
+ "stall": "FAIL",
+ "burst flag in a stall": "PASS",
+ "rises_with_breach": 6,
+ "warned_in_time": 4,
+ "benefit_over_never_warning": 3,
+ "false_warnings": {
+  "rise": 0,
+  "rise that ends": 1,
+  "calm": 0,
+  "stall": 2
+ },
+ "flagged_in_stalls": 477,
+ "right_in_stalls": 477,
+ "late_in_stalls": 921,
+ "episodes": [
+  {
+   "kind": "rise",
+   "peak_kv": 0.9999639249639249,
+   "breach_s": 265.0068414057605,
+   "warnings_s": [
+    220.0053057167679
+   ],
+   "lead_s": 45.00153568899259,
+   "false": 0,
+   "v4": {
+    "late": 317,
+    "flagged": 186,
+    "right": 186
+   }
+  },
+  {
+   "kind": "rise",
+   "peak_kv": 0.9997113997113997,
+   "breach_s": 285.0059691015631,
+   "warnings_s": [
+    260.0069827097468
+   ],
+   "lead_s": 24.99898639181629,
+   "false": 0,
+   "v4": {
+    "late": 123,
+    "flagged": 42,
+    "right": 42
+   }
+  },
+  {
+   "kind": "rise",
+   "peak_kv": 0.9999278499278499,
+   "breach_s": 210.00680460967124,
+   "warnings_s": [
+    175.00532722473145
+   ],
+   "lead_s": 35.00147738493979,
+   "false": 0,
+   "v4": {
+    "late": 702,
+    "flagged": 623,
+    "right": 623
+   }
+  },
+  {
+   "kind": "rise",
+   "peak_kv": 0.9999278499278499,
+   "breach_s": 260.00714543741196,
+   "warnings_s": [
+    215.00542997056618
+   ],
+   "lead_s": 45.00171546684578,
+   "false": 0,
+   "v4": {
+    "late": 381,
+    "flagged": 157,
+    "right": 157
+   }
+  },
+  {
+   "kind": "rise",
+   "peak_kv": 0.9979076479076479,
+   "breach_s": 220.00848677707836,
+   "warnings_s": [
+    195.0053511057049
+   ],
+   "lead_s": 25.003135671373457,
+   "false": 0,
+   "v4": {
+    "late": 453,
+    "flagged": 408,
+    "right": 408
+   }
+  },
+  {
+   "kind": "rise",
+   "peak_kv": 0.9986652236652237,
+   "breach_s": 245.0051003987901,
+   "warnings_s": [
+    205.00489768153057
+   ],
+   "lead_s": 40.000202717259526,
+   "false": 0,
+   "v4": {
+    "late": 347,
+    "flagged": 279,
+    "right": 279
+   }
+  },
+  {
+   "kind": "rise that ends",
+   "peak_kv": 0.6771645021645022,
+   "breach_s": null,
+   "warnings_s": [],
+   "lead_s": null,
+   "false": 0,
+   "v4": {
+    "late": 0,
+    "flagged": 0,
+    "right": 0
+   }
+  },
+  {
+   "kind": "rise that ends",
+   "peak_kv": 0.684054834054834,
+   "breach_s": null,
+   "warnings_s": [
+    175.00508902641013
+   ],
+   "lead_s": null,
+   "false": 1,
+   "v4": {
+    "late": 6,
+    "flagged": 0,
+    "right": 0
+   }
+  },
+  {
+   "kind": "calm",
+   "peak_kv": 0.005808080808080818,
+   "breach_s": null,
+   "warnings_s": [],
+   "lead_s": null,
+   "false": 0,
+   "v4": {
+    "late": 0,
+    "flagged": 0,
+    "right": 0
+   }
+  },
+  {
+   "kind": "calm",
+   "peak_kv": 0.23950216450216455,
+   "breach_s": null,
+   "warnings_s": [],
+   "lead_s": null,
+   "false": 0,
+   "v4": {
+    "late": 0,
+    "flagged": 0,
+    "right": 0
+   }
+  },
+  {
+   "kind": "stall",
+   "peak_kv": 0.15310245310245307,
+   "breach_s": 125.00495536858216,
+   "warnings_s": [],
+   "lead_s": null,
+   "false": 0,
+   "v4": {
+    "late": 171,
+    "flagged": 0,
+    "right": 0
+   }
+  },
+  {
+   "kind": "stall",
+   "peak_kv": 0.83502886002886,
+   "breach_s": 125.00571783585474,
+   "warnings_s": [
+    225.00598402461037,
+    275.00644036382437
+   ],
+   "lead_s": null,
+   "false": 2,
+   "v4": {
+    "late": 343,
+    "flagged": 187,
+    "right": 187
+   }
+  },
+  {
+   "kind": "stall",
+   "peak_kv": 0.9998196248196248,
+   "breach_s": 125.00559674575925,
+   "warnings_s": [
+    225.00556207774207
+   ],
+   "lead_s": null,
+   "false": 0,
+   "v4": {
+    "late": 407,
+    "flagged": 290,
+    "right": 290
+   }
+  }
+ ]
+}

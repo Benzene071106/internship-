@@ -1,0 +1,13 @@
+{
+ "verdict": "PASS",
+ "requests": 79881,
+ "slow": 38272,
+ "flagged": 28879,
+ "hit": 28825,
+ "bursts": 157,
+ "caught": 142,
+ "false_warnings": 0,
+ "right": 0.998130129159597,
+ "found": 0.7531615802675585,
+ "found_by_counting_requests": 0.35652696488294316
+}

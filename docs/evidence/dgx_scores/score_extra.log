@@ -1,0 +1,158 @@
+== forecast.v5 --trouble ~/sweeps/holiday-f4-trouble
+{
+ "v3": {
+  "slow rise": "FAIL",
+  "calm": "PASS",
+  "stall": "FAIL",
+  "rises_with_breach": 6,
+  "warned_in_time": 4,
+  "false_warnings": {
+   "rise": 0,
+   "rise that ends": 1,
+   "calm": 0,
+   "stall": 2
+  },
+  "median_lead_s": 37.50084005109966
+ },
+ "v5": {
+  "slow rise": "FAIL",
+  "calm": "PASS",
+  "stall": "FAIL",
+  "rises_with_breach": 6,
+  "warned_in_time": 4,
+  "false_warnings": {
+   "rise": 0,
+   "rise that ends": 1,
+   "calm": 0,
+   "stall": 1
+  },
+  "median_lead_s": 37.50084005109966
+ },
+ "v6": {
+  "slow rise": "PASS",
+  "calm": "PASS",
+  "stall": "FAIL",
+  "rises_with_breach": 6,
+  "warned_in_time": 5,
+  "false_warnings": {
+   "rise": 0,
+   "rise that ends": 1,
+   "calm": 0,
+   "stall": 1
+  },
+  "median_lead_s": 47.501853697700426
+ },
+ "v6 repairs v3": "PASS",
+ "stuck readings without a stall": {
+  "0": 0,
+  "1": 0,
+  "2": 0,
+  "3": 0,
+  "4": 0,
+  "5": 0,
+  "6": 0,
+  "7": 0,
+  "8": 2,
+  "9": 0
+ },
+ "v5 is better": true
+}
+== forecast.v5 --worst-case ~/sweeps/holiday-worst-case/run-1.log
+~/sweeps/holiday-worst-case/run-1798382302
+usage: v5.py [-h]
+             (--plan | --episodes SEED COUNT | --j3 DIR | --trouble DIR | --worst-case DIR)
+v5.py: error: unrecognized arguments: ~/sweeps/holiday-worst-case/run-1798382302
+== scripts.late_learned --score ~/sweeps/holiday-f4-late-probe
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "~/at-0984d0f/scripts/late_learned.py", line 121, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "~/at-0984d0f/scripts/late_learned.py", line 102, in main
+    late_probe.read(args.score)  # refuses a run that is not complete
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/at-0984d0f/scripts/late_probe.py", line 224, in read
+    return score(logs, plan)
+           ^^^^^^^^^^^^^^^^^
+  File "~/at-0984d0f/scripts/late_probe.py", line 96, in score
+    raise ValueError(f"requests are missing in {kind}, seed {seed}, {arm}: nothing is scored")
+ValueError: requests are missing in many chats, seed 3, observe: nothing is scored
+== forecast.round2 --score ~/sweeps/holiday-f4-round2
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "~/at-0984d0f/forecast/round2.py", line 192, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "~/at-0984d0f/forecast/round2.py", line 173, in main
+    print(json.dumps(judge(cases, trouble.measured(args.score, cases)), indent=1))
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/at-0984d0f/forecast/trouble.py", line 305, in measured
+    worlds = load(out, cases)
+             ^^^^^^^^^^^^^^^^
+  File "~/at-0984d0f/forecast/trouble.py", line 288, in load
+    raise ValueError(f"INVALID: {failed} of {len(everything)} requests failed")
+ValueError: INVALID: 20866 of 92680 requests failed
+2026-12-28 05:23:06 scoring with 3ace49a
+scored before: ~/f2_new_shapes_score.json
+scored before: ~/f1_j9_score.json
+scored before: ~/f2_light_score.json
+scored before: ~/j11_f2_score.json
+== python3 scripts/f2_v5_score.py J ~/sweeps/cells-j11 --json-out ~/f2_v5_j11_score.json
+F2 v5, tier J, random: PASS  {'covered': True, 'no_wrong_pass': True}  covered 108/108  wrong PASS 0  new answers 7, right 7  answers {'PASS': 63, 'BORDERLINE': 29, 'RISKY': 124}, v4 {'PASS': 56, 'BORDERLINE': 36, 'RISKY': 124}
+F2 v5, tier J, heavy: PASS  {'covered': True, 'no_wrong_pass': True}  covered 36/36  wrong PASS 0  new answers 5, right 5  answers {'RISKY': 69, 'BORDERLINE': 29, 'PASS': 46}, v4 {'RISKY': 69, 'BORDERLINE': 34, 'PASS': 41}
+scored before: ~/f1_j11_score.json
+24 cells count, 0 missing: 
+wrote ~/sweeps/cells-j12
+== python3 scripts/f2_v5_score.py K ~/sweeps/cells-j12 --json-out ~/f2_v5_j12_score.json
+F2 v5, tier K, random: PASS  {'covered': True, 'no_wrong_pass': True, 'asks_the_new_answers': True}  covered 48/48  wrong PASS 0  new answers 24, right 24  answers {'PASS': 69, 'BORDERLINE': 19, 'RISKY': 8}, v4 {'PASS': 45, 'BORDERLINE': 43, 'RISKY': 8}
+scored before: ~/f3_v4_verdict.json
+scored before: ~/f3_shared_j6.json
+scored before: ~/f4_v4_j6.json
+scored before: ~/policy_mix_j6.json
+OK: nobody else held GPU memory during the measurements
+scored before: ~/f4_j3_score.json
+f3-second: not run yet
+scored before: ~/sweeps/holiday-f4-trouble/score.json
+== save ~/sweeps/holiday-f4-late-probe/score.json python3 -m scripts.late_probe --score ~/sweeps/holiday-f4-late-probe
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "~/at-3ace49a/scripts/late_probe.py", line 272, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "~/at-3ace49a/scripts/late_probe.py", line 250, in main
+    print(json.dumps(read(args.score), indent=1))
+                     ^^^^^^^^^^^^^^^^
+  File "~/at-3ace49a/scripts/late_probe.py", line 224, in read
+    return score(logs, plan)
+           ^^^^^^^^^^^^^^^^^
+  File "~/at-3ace49a/scripts/late_probe.py", line 96, in score
+    raise ValueError(f"requests are missing in {kind}, seed {seed}, {arm}: nothing is scored")
+ValueError: requests are missing in many chats, seed 3, observe: nothing is scored
+NOT SCORED, see above: ~/sweeps/holiday-f4-late-probe/score.json
+scored before: ~/sweeps/holiday-fair-queue/policy_check.json
+scored before: ~/sweeps/holiday-limits/policy_check.json
+scored before: ~/sweeps/holiday-worst-case/score.json
+scored before: ~/sweeps/holiday-worst-case/score_f4.json
+scored before: ~/sweeps/holiday-worst-case/shadow.json
+
+All verdicts, also of the tests that score themselves:
+  f1_band_j7.json: verdict PASS
+  f1_band_j8.json: verdict PASS
+  f1_j11_score.json: band FAIL, simulator FAIL
+  f1_j9_score.json: band PASS, simulator PASS
+  f2_light_score.json: verdict PASS
+  f2_new_shapes_score.json: verdict PASS
+  f2_rate_score.json: verdict PASS
+  f2_v4_score.json: verdict PASS
+  f3_v4_verdict.json: verdict PASS
+  f4_j3_score.json: verdict PASS
+  f4_v4_j6.json: verdict PASS
+  sweeps/align-f4425ac/align_probe.json: verdict CONFIRMED
+  sweeps/prefix-f4425ac/result.json: verdict PASS
+  sweeps/model-f4425ac/result.json: verdict FAIL
+Traceback (most recent call last):
+  File "<stdin>", line 11, in <module>
+AttributeError: 'list' object has no attribute 'items'

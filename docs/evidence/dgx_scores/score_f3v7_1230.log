@@ -1,0 +1,12 @@
+{
+  "status": "no mark, v6 has the verdict",
+  "scored": 48,
+  "right": {
+    "v4": 32,
+    "v5": 46,
+    "v6": 48,
+    "v7": 48
+  },
+  "wrong_name_by_v7": [],
+  "v7_differs_from_v6": []
+}

@@ -1,0 +1,13 @@
+{
+  "verdict": "FAIL",
+  "answers": {
+    "creeping-overload": {
+      "ChatGPT-API log": "OK",
+      "GPT-4-API log": "OK"
+    },
+    "sudden-flood": {
+      "ChatGPT-API log": "OK",
+      "GPT-4-API log": "OK"
+    }
+  }
+}

@@ -1,0 +1,937 @@
+{
+  "f3_v4": {
+    "verdict": "PASS",
+    "scored": 23,
+    "right": {
+      "f3": 23,
+      "most_requests": 16,
+      "most_tokens": 20
+    },
+    "rises_within_factor_2": [
+      15,
+      15
+    ]
+  },
+  "shared_blame": {
+    "verdict": "PASS",
+    "v4_unsure": 15,
+    "right": 15,
+    "simple_rules_right": {
+      "SELF+CSE": 4,
+      "SELF+OPS": 2,
+      "CSE+OPS": 10,
+      "two_most_tokens": 10
+    }
+  },
+  "random_cases": {
+    "clear_truth": 9,
+    "v4_right": 7,
+    "v4_unsure": 1
+  },
+  "v5_differs_from_v4": [],
+  "innocent_team_blamed_by_v4": [
+    "random 9405"
+  ],
+  "cases": [
+    {
+      "case": "flood 0",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.02,
+        "OPS": 0.98
+      },
+      "f3_v5": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 1.0299608878645317
+    },
+    {
+      "case": "long prompts 0",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.05,
+        "OPS": 0.94
+      },
+      "f3_v5": "OPS",
+      "most_requests": "CSE",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9087079726826849
+    },
+    {
+      "case": "slots 0",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.0,
+        "OPS": 1.0
+      },
+      "f3_v5": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9526322112895118
+    },
+    {
+      "case": "self 0",
+      "truth": "SELF",
+      "f3": "SELF",
+      "measured_shares": {
+        "AIML": 0.87,
+        "CSE": 0.05,
+        "OPS": 0.08
+      },
+      "f3_v5": "SELF",
+      "most_requests": "OPS",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "long burst 0",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.06,
+        "OPS": 0.94
+      },
+      "f3_v5": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9662081804098097
+    },
+    {
+      "case": "four teams 0",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.19,
+        "MECH": 0.04,
+        "OPS": 0.77
+      },
+      "f3_v5": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 1.0321896728981363
+    },
+    {
+      "case": "calm 0",
+      "truth": "OK",
+      "f3": "OK",
+      "measured_shares": {
+        "AIML": 0.04,
+        "CSE": 0.46,
+        "OPS": 0.5
+      },
+      "f3_v5": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "pause 0",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "measured_shares": {},
+      "f3_v5": "NON_LOAD",
+      "most_requests": "CSE",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "flood 1",
+      "truth": "CSE",
+      "f3": "CSE",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.88,
+        "OPS": 0.12
+      },
+      "f3_v5": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 1.0018974166467114
+    },
+    {
+      "case": "long prompts 1",
+      "truth": "CSE",
+      "f3": "CSE",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.94,
+        "OPS": 0.05
+      },
+      "f3_v5": "CSE",
+      "most_requests": "OPS",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.8417282673908933
+    },
+    {
+      "case": "slots 1",
+      "truth": "CSE",
+      "f3": "CSE",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.99,
+        "OPS": 0.01
+      },
+      "f3_v5": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 0.9785912474838301
+    },
+    {
+      "case": "self 1",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.45,
+        "CSE": 0.4,
+        "OPS": 0.15
+      },
+      "f3_v5": "UNSURE",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "long burst 1",
+      "truth": "CSE",
+      "f3": "CSE",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.97,
+        "OPS": 0.03
+      },
+      "f3_v5": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 1.0409589987996852
+    },
+    {
+      "case": "four teams 1",
+      "truth": "CSE",
+      "f3": "CSE",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.76,
+        "MECH": 0.03,
+        "OPS": 0.21
+      },
+      "f3_v5": "CSE",
+      "most_requests": "CSE",
+      "most_tokens": "CSE",
+      "rise_ratio": 1.0161073305514032
+    },
+    {
+      "case": "calm 1",
+      "truth": "OK",
+      "f3": "OK",
+      "measured_shares": {
+        "AIML": 0.07,
+        "CSE": 0.47,
+        "OPS": 0.46
+      },
+      "f3_v5": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "pause 1",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "measured_shares": {},
+      "f3_v5": "NON_LOAD",
+      "most_requests": "OPS",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "flood 2",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.34,
+        "OPS": 0.66
+      },
+      "f3_v5": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9260943934985876
+    },
+    {
+      "case": "long prompts 2",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.05,
+        "OPS": 0.94
+      },
+      "f3_v5": "OPS",
+      "most_requests": "CSE",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.8531529490408325
+    },
+    {
+      "case": "slots 2",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.0,
+        "OPS": 0.99
+      },
+      "f3_v5": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9473058393083644
+    },
+    {
+      "case": "self 2",
+      "truth": "SELF",
+      "f3": "SELF",
+      "measured_shares": {
+        "AIML": 0.83,
+        "CSE": 0.17,
+        "OPS": 0.0
+      },
+      "f3_v5": "SELF",
+      "most_requests": "SELF",
+      "most_tokens": "SELF"
+    },
+    {
+      "case": "long burst 2",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.0,
+        "OPS": 1.0
+      },
+      "f3_v5": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 1.0297090050429691
+    },
+    {
+      "case": "four teams 2",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.14,
+        "MECH": 0.03,
+        "OPS": 0.83
+      },
+      "f3_v5": "OPS",
+      "most_requests": "OPS",
+      "most_tokens": "OPS",
+      "rise_ratio": 0.9835286188152459
+    },
+    {
+      "case": "calm 2",
+      "truth": "OK",
+      "f3": "OK",
+      "measured_shares": {
+        "AIML": 0.09,
+        "CSE": 0.4,
+        "OPS": 0.51
+      },
+      "f3_v5": "OK",
+      "most_requests": "OK",
+      "most_tokens": "OK"
+    },
+    {
+      "case": "pause 2",
+      "truth": "NON_LOAD",
+      "f3": "NON_LOAD",
+      "measured_shares": {},
+      "f3_v5": "NON_LOAD",
+      "most_requests": "CSE",
+      "most_tokens": "OPS"
+    },
+    {
+      "case": "shared victim+CSE 9016",
+      "truth": "CSE",
+      "f3": "CSE",
+      "measured_shares": {
+        "AIML": 0.35,
+        "CSE": 0.65,
+        "OPS": 0.0
+      },
+      "f3_v5": "CSE",
+      "names": [
+        "CSE"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": true,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "shared victim+CSE 9048",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.47,
+        "CSE": 0.53,
+        "OPS": 0.0
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "SELF"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": true,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "shared victim+CSE 9058",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.46,
+        "CSE": 0.54,
+        "OPS": 0.0
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "SELF"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": true,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "shared victim+CSE 9073",
+      "truth": "CSE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.36,
+        "CSE": 0.5,
+        "OPS": 0.14
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "SELF"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": true,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "shared victim+OPS 9125",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.35,
+        "CSE": 0.0,
+        "OPS": 0.65
+      },
+      "f3_v5": "OPS",
+      "names": [
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": true,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "shared victim+OPS 9132",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.31,
+        "CSE": 0.0,
+        "OPS": 0.68
+      },
+      "f3_v5": "OPS",
+      "names": [
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": true,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "shared victim+OPS 9174",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.48,
+        "CSE": 0.0,
+        "OPS": 0.52
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "OPS",
+        "SELF"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": true,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "shared CSE+OPS 9203",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.5,
+        "OPS": 0.5
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "OPS",
+        "CSE"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "shared CSE+OPS 9206",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.51,
+        "OPS": 0.49
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "shared CSE+OPS 9211",
+      "truth": "OPS",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.0,
+        "CSE": 0.37,
+        "OPS": 0.62
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "OPS",
+        "CSE"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "shared CSE+OPS 9212",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.01,
+        "CSE": 0.53,
+        "OPS": 0.46
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "shared all 9301",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.15,
+        "CSE": 0.43,
+        "OPS": 0.42
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "OPS",
+        "CSE"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "shared all 9302",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.18,
+        "CSE": 0.41,
+        "OPS": 0.41
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "shared all 9306",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.04,
+        "CSE": 0.49,
+        "OPS": 0.48
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "shared all 9308",
+      "truth": "CSE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.2,
+        "CSE": 0.45,
+        "OPS": 0.35
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "random 9400",
+      "truth": "OK",
+      "f3": "OK",
+      "measured_shares": {
+        "AIML": 0.69,
+        "CSE": 0.31,
+        "OPS": 0.0
+      },
+      "f3_v5": "OK",
+      "names": [
+        "OK"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "random 9401",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.14,
+        "CSE": 0.45,
+        "OPS": 0.41
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "random 9402",
+      "truth": "CSE",
+      "f3": "CSE",
+      "measured_shares": {
+        "AIML": 0.01,
+        "CSE": 0.99,
+        "OPS": 0.0
+      },
+      "f3_v5": "CSE",
+      "names": [
+        "CSE"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "random 9403",
+      "truth": "CSE",
+      "f3": "CSE",
+      "measured_shares": {
+        "AIML": 0.41,
+        "CSE": 0.57,
+        "OPS": 0.01
+      },
+      "f3_v5": "CSE",
+      "names": [
+        "CSE"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": true,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "random 9404",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.38,
+        "CSE": 0.0,
+        "OPS": 0.62
+      },
+      "f3_v5": "OPS",
+      "names": [
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": true,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "random 9405",
+      "truth": "OK",
+      "f3": "CSE",
+      "measured_shares": {
+        "AIML": 0.02,
+        "CSE": 0.87,
+        "OPS": 0.1
+      },
+      "f3_v5": "CSE",
+      "names": [
+        "CSE"
+      ],
+      "right": false,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "random 9406",
+      "truth": "OK",
+      "f3": "OK",
+      "measured_shares": {
+        "AIML": 0.02,
+        "CSE": 0.29,
+        "OPS": 0.69
+      },
+      "f3_v5": "OK",
+      "names": [
+        "OK"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "random 9407",
+      "truth": "OPS",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.33,
+        "CSE": 0.11,
+        "OPS": 0.55
+      },
+      "f3_v5": "OPS",
+      "names": [
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": true,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "random 9408",
+      "truth": "OK",
+      "f3": "OK",
+      "measured_shares": {
+        "AIML": 0.07,
+        "CSE": 0.33,
+        "OPS": 0.6
+      },
+      "f3_v5": "OK",
+      "names": [
+        "OK"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": false
+    },
+    {
+      "case": "random 9409",
+      "truth": "OPS",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.31,
+        "CSE": 0.18,
+        "OPS": 0.51
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "OPS",
+        "SELF"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": true,
+        "CSE+OPS": false
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "random 9410",
+      "truth": "UNSURE",
+      "f3": "UNSURE",
+      "measured_shares": {
+        "AIML": 0.29,
+        "CSE": 0.36,
+        "OPS": 0.35
+      },
+      "f3_v5": "UNSURE",
+      "names": [
+        "CSE",
+        "SELF"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": true,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": true
+    },
+    {
+      "case": "random 9411",
+      "truth": "UNSURE",
+      "f3": "OPS",
+      "measured_shares": {
+        "AIML": 0.16,
+        "CSE": 0.38,
+        "OPS": 0.45
+      },
+      "f3_v5": "OPS",
+      "names": [
+        "OPS"
+      ],
+      "right": true,
+      "fixed": {
+        "SELF+CSE": false,
+        "SELF+OPS": false,
+        "CSE+OPS": true
+      },
+      "two_most_tokens": false
+    }
+  ]
+}

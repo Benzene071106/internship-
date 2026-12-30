@@ -1,0 +1,54 @@
+{
+  "verdict": "PASS",
+  "conditions": {
+    "size": true,
+    "choice": true,
+    "served share": true
+  },
+  "waits": 22,
+  "median_error": 0.1619,
+  "inside_range": [
+    19,
+    22
+  ],
+  "served_median_error": 0.0053,
+  "served_worst_error": 0.0874,
+  "choices": [
+    {
+      "burst": "many chats",
+      "pick": "128",
+      "good": true,
+      "quiet_p95_s": {
+        "none": 41.86,
+        "16": 0.4,
+        "64": 1.62,
+        "128": 1.24,
+        "64 and queue": 1.58
+      }
+    },
+    {
+      "burst": "long prompts",
+      "pick": "16",
+      "good": true,
+      "quiet_p95_s": {
+        "none": 32.01,
+        "16": 2.59,
+        "64": 6.63,
+        "128": 16.06,
+        "64 and queue": 2.96
+      }
+    },
+    {
+      "burst": "long answers",
+      "pick": "128",
+      "good": true,
+      "quiet_p95_s": {
+        "none": 55.75,
+        "16": 0.05,
+        "64": 0.07,
+        "128": 0.11,
+        "64 and queue": 0.07
+      }
+    }
+  ]
+}

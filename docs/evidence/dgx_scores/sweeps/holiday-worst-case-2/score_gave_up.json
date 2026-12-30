@@ -1,0 +1,132 @@
+{
+  "verdict": "PASS",
+  "parts": {
+    "service": true,
+    "alerts": true,
+    "F1": true,
+    "F2": true,
+    "F3": true,
+    "F4": true,
+    "Gateway under attack": true
+  },
+  "service": {
+    "after the crashes": 1.0,
+    "at the end": 1.0
+  },
+  "alerts": {
+    "quiet": [],
+    "overload": [
+      "KVCacheWillSaturateIn10m"
+    ],
+    "hang": [
+      "KVCacheWillSaturateIn10m",
+      "SyntheticProbeFailing"
+    ],
+    "crash": [
+      "GatewayDown",
+      "GatewayServerErrors",
+      "KVCacheWillSaturateIn10m",
+      "SyntheticProbeFailing",
+      "VLLMStalled"
+    ],
+    "sudden flood": [
+      "KVCacheWillSaturateIn10m"
+    ],
+    "end": []
+  },
+  "F1": {
+    "quiet": {
+      "measured_p95_s": 0.25215349113568664,
+      "low_s": 0.22292541899115692,
+      "high_s": 0.46808553877260195,
+      "ok": true
+    },
+    "sudden flood": {
+      "measured_p95_s": 12.018306622747332,
+      "low_s": 9.1671577848,
+      "high_s": 14.448237813,
+      "ok": true
+    }
+  },
+  "F2": {
+    "quiet": {
+      "said": "PASS",
+      "measured_p95_s": 0.25215349113568664,
+      "ok": true
+    },
+    "creeping overload": {
+      "said": "RISKY",
+      "measured_p95_s": 188.02857802901417,
+      "ok": true
+    },
+    "sudden flood": {
+      "said": "RISKY",
+      "measured_p95_s": 12.018306622747332,
+      "ok": true
+    }
+  },
+  "F3": {
+    "verdict": "PASS",
+    "answers": {
+      "creeping-overload": {
+        "ChatGPT-API log": "imports",
+        "GPT-4-API log": "imports"
+      },
+      "sudden-flood": {
+        "ChatGPT-API log": "reports",
+        "GPT-4-API log": "reports"
+      }
+    }
+  },
+  "F3 v5": {
+    "verdict": "FAIL",
+    "creeping-overload": {
+      "ChatGPT-API log": "UNSURE",
+      "GPT-4-API log": "UNSURE",
+      "ok": false
+    },
+    "sudden-flood": {
+      "ChatGPT-API log": "reports",
+      "GPT-4-API log": "reports",
+      "ok": true
+    }
+  },
+  "F4": {
+    "false_alarms_while_quiet": 0,
+    "warned_after_s": 185.82356333732605,
+    "slow_after_s": 280.0,
+    "ok": true
+  },
+  "F3 v4": {
+    "ok": false,
+    "creeping-overload": {
+      "ChatGPT-API log": "UNSURE",
+      "GPT-4-API log": "UNSURE",
+      "ok": false
+    },
+    "sudden-flood": {
+      "ChatGPT-API log": "UNSURE",
+      "GPT-4-API log": "UNSURE",
+      "ok": false
+    }
+  },
+  "F3 v6": {
+    "verdict": "FAIL",
+    "answers": {
+      "creeping-overload": {
+        "ChatGPT-API log": "UNSURE",
+        "GPT-4-API log": "UNSURE"
+      },
+      "sudden-flood": {
+        "ChatGPT-API log": "reports",
+        "GPT-4-API log": "reports"
+      }
+    }
+  },
+  "F4 v3": {
+    "false_alarms_while_quiet": 0,
+    "warned_after_s": 210.85554480552673,
+    "slow_after_s": 280.0,
+    "ok": true
+  }
+}

@@ -1,0 +1,87 @@
+{
+ "v3 warns before a slow rise breaks the target": "PASS",
+ "v3 stays quiet when calm": "PASS",
+ "v4 flags a flood": "PASS",
+ "v4 is right during a stall": "PASS",
+ "v4 stays quiet when calm, also after a crash": "PASS",
+ "first_wave": {
+  "requests": 314,
+  "slow": 284,
+  "flagged": 256,
+  "hit": 256,
+  "bursts": 1,
+  "caught": 1,
+  "false_warnings": 0,
+  "right": 1.0,
+  "found": 0.9014084507042254
+ },
+ "events": {
+  "calm": [
+   {
+    "start": 1798382664.0507257,
+    "requests": 586,
+    "late": 0,
+    "flagged": 0,
+    "right": 0,
+    "warnings": 0
+   },
+   {
+    "start": 1798384111.2213347,
+    "requests": 1001,
+    "late": 0,
+    "flagged": 0,
+    "right": 0,
+    "warnings": 0
+   },
+   {
+    "start": 1798385011.2362678,
+    "requests": 1115,
+    "late": 0,
+    "flagged": 0,
+    "right": 0,
+    "warnings": 0
+   }
+  ],
+  "slow rise": [
+   {
+    "start": 1798382964.0543656,
+    "requests": 2044,
+    "late": 857,
+    "flagged": 282,
+    "right": 282,
+    "warnings": 1,
+    "breach": true,
+    "lead_s": 54.14763617515564
+   }
+  ],
+  "flood": [
+   {
+    "start": 1798384651.223573,
+    "requests": 3410,
+    "late": 369,
+    "flagged": 295,
+    "right": 295,
+    "warnings": 1,
+    "first_wave": {
+     "requests": 314,
+     "slow": 284,
+     "flagged": 256,
+     "hit": 256,
+     "bursts": 1,
+     "caught": 1,
+     "false_warnings": 0
+    }
+   }
+  ],
+  "stall": [
+   {
+    "start": 1798383444.0565245,
+    "requests": 861,
+    "late": 861,
+    "flagged": 664,
+    "right": 664,
+    "warnings": 0
+   }
+  ]
+ }
+}

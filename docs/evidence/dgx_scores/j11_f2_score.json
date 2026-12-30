@@ -1,0 +1,2590 @@
+{
+  "random": {
+    "verdict": "PASS",
+    "conditions": {
+      "covered": true,
+      "no_wrong_pass": true,
+      "accurate_when_decided": true,
+      "enough_pass_answers": true,
+      "useful": true
+    },
+    "covered": 108,
+    "values": 108,
+    "judgements": 216,
+    "answers": {
+      "PASS": 56,
+      "BORDERLINE": 36,
+      "RISKY": 124
+    },
+    "wrong_pass": 0,
+    "accuracy_when_decided": 0.9777777777777777,
+    "failed_cells": 0,
+    "cells": [
+      {
+        "cell": "p1128_o628-rate2.59-seed79",
+        "metric": "ttft",
+        "measured_s": 0.5630528731271625,
+        "lower_s": 0.4745901999847848,
+        "upper_s": 2.0145897197441984,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1128_o628-rate2.59-seed79",
+        "metric": "itl",
+        "measured_s": 0.046883860754481914,
+        "lower_s": 0.03614417837458348,
+        "upper_s": 0.13804700787834046,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p419_o147-rate7.07-seed79",
+        "metric": "ttft",
+        "measured_s": 0.16174530796706676,
+        "lower_s": 0.12880982867038768,
+        "upper_s": 0.4892157467259438,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p419_o147-rate7.07-seed79",
+        "metric": "itl",
+        "measured_s": 0.022038892495177993,
+        "lower_s": 0.021193989511205606,
+        "upper_s": 0.04447140987150762,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p471_o613-rate5.6-seed79",
+        "metric": "ttft",
+        "measured_s": 1.3557222178205848,
+        "lower_s": 52.709158656531436,
+        "upper_s": 183.31874210974541,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p471_o613-rate5.6-seed79",
+        "metric": "itl",
+        "measured_s": 0.24396007990820662,
+        "lower_s": 0.2784895650944509,
+        "upper_s": 0.5594314570901628,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p711_o113-rate14.32-seed79",
+        "metric": "ttft",
+        "measured_s": 43.765114211943,
+        "lower_s": 27.161940191048107,
+        "upper_s": 127.94872228511554,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p711_o113-rate14.32-seed79",
+        "metric": "itl",
+        "measured_s": 0.5011935423577337,
+        "lower_s": 0.43631334766775004,
+        "upper_s": 0.9098955696921426,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p931_o551-rate4.1-seed79",
+        "metric": "ttft",
+        "measured_s": 45.60032215388492,
+        "lower_s": 33.176345577244454,
+        "upper_s": 193.89197318244726,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p931_o551-rate4.1-seed79",
+        "metric": "itl",
+        "measured_s": 0.2459442249685526,
+        "lower_s": 0.2382423655877235,
+        "upper_s": 0.45872059594763515,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p570_o82-rate7.11-seed79",
+        "metric": "ttft",
+        "measured_s": 0.4546665041707456,
+        "lower_s": 0.2916140036734021,
+        "upper_s": 1.0137040077555648,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p570_o82-rate7.11-seed79",
+        "metric": "itl",
+        "measured_s": 0.0534322537527776,
+        "lower_s": 0.04557815702775288,
+        "upper_s": 0.15024591093135817,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1128_o628-rate1.44-seed79",
+        "metric": "ttft",
+        "measured_s": 0.3563644369132817,
+        "lower_s": 0.2678265086821807,
+        "upper_s": 0.9897977932434324,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1128_o628-rate1.44-seed79",
+        "metric": "itl",
+        "measured_s": 0.02305231910077127,
+        "lower_s": 0.019893180506270865,
+        "upper_s": 0.04022925327690595,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p515_o69-rate8.08-seed79",
+        "metric": "ttft",
+        "measured_s": 0.3935396131128073,
+        "lower_s": 0.29193561434393134,
+        "upper_s": 0.9900149161466264,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p515_o69-rate8.08-seed79",
+        "metric": "itl",
+        "measured_s": 0.05345471414929146,
+        "lower_s": 0.05282743905105892,
+        "upper_s": 0.14260370292647118,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p913_o67-rate4.7-seed79",
+        "metric": "ttft",
+        "measured_s": 0.5868430519476533,
+        "lower_s": 0.42370690296347563,
+        "upper_s": 1.6437250690812981,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p913_o67-rate4.7-seed79",
+        "metric": "itl",
+        "measured_s": 0.062136865968844206,
+        "lower_s": 0.05277014674018228,
+        "upper_s": 0.15245330570515114,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p534_o427-rate2.78-seed79",
+        "metric": "ttft",
+        "measured_s": 0.18848608480766416,
+        "lower_s": 0.1483068459638696,
+        "upper_s": 0.48549673236938595,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p534_o427-rate2.78-seed79",
+        "metric": "itl",
+        "measured_s": 0.021301032122696788,
+        "lower_s": 0.01932403483463844,
+        "upper_s": 0.03933119846455417,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p913_o67-rate10.19-seed79",
+        "metric": "ttft",
+        "measured_s": 64.62114332197234,
+        "lower_s": 12.717068139737805,
+        "upper_s": 150.49543604309017,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p913_o67-rate10.19-seed79",
+        "metric": "itl",
+        "measured_s": 0.9667419598324958,
+        "lower_s": 0.7225468796436976,
+        "upper_s": 1.6750046712733337,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p711_o113-rate9.47-seed79",
+        "metric": "ttft",
+        "measured_s": 46.00628946814686,
+        "lower_s": 10.204773210610359,
+        "upper_s": 99.74622360753796,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p711_o113-rate9.47-seed79",
+        "metric": "itl",
+        "measured_s": 0.6835192453124493,
+        "lower_s": 0.6088408458647498,
+        "upper_s": 1.2806849568083911,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p515_o69-rate21.04-seed79",
+        "metric": "ttft",
+        "measured_s": 75.91161087807268,
+        "lower_s": 21.730899539031014,
+        "upper_s": 174.2688245212202,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p515_o69-rate21.04-seed79",
+        "metric": "itl",
+        "measured_s": 0.7753330846111673,
+        "lower_s": 0.5874185795594119,
+        "upper_s": 1.4518693619541179,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p624_o389-rate7.7-seed79",
+        "metric": "ttft",
+        "measured_s": 160.5331509206444,
+        "lower_s": 80.85634868291,
+        "upper_s": 313.97481997615057,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p624_o389-rate7.7-seed79",
+        "metric": "itl",
+        "measured_s": 0.35561772756225707,
+        "lower_s": 0.34896713282531966,
+        "upper_s": 0.7015672710378356,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p1962_o198-rate1.5-seed79",
+        "metric": "ttft",
+        "measured_s": 0.893318968359381,
+        "lower_s": 0.4899870114534167,
+        "upper_s": 1.7512886197131239,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1962_o198-rate1.5-seed79",
+        "metric": "itl",
+        "measured_s": 0.04046830607029765,
+        "lower_s": 0.025754021708487406,
+        "upper_s": 0.06615508101492427,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p1128_o628-rate3.58-seed79",
+        "metric": "ttft",
+        "measured_s": 56.4802670488134,
+        "lower_s": 34.9866932153949,
+        "upper_s": 182.04818961072243,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p1128_o628-rate3.58-seed79",
+        "metric": "itl",
+        "measured_s": 0.22085672706897344,
+        "lower_s": 0.21046753524118014,
+        "upper_s": 0.38630560664596597,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p1256_o130-rate4.87-seed79",
+        "metric": "ttft",
+        "measured_s": 2.858794562984258,
+        "lower_s": 1.666804634875905,
+        "upper_s": 63.06175196480286,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1256_o130-rate4.87-seed79",
+        "metric": "itl",
+        "measured_s": 0.5135521206954249,
+        "lower_s": 0.42615993213972064,
+        "upper_s": 1.0866750885330227,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p1256_o130-rate3.8-seed79",
+        "metric": "ttft",
+        "measured_s": 0.9817500892095268,
+        "lower_s": 0.6886939029625921,
+        "upper_s": 3.757630175989638,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1256_o130-rate3.8-seed79",
+        "metric": "itl",
+        "measured_s": 0.06860537172201299,
+        "lower_s": 0.06106396887820173,
+        "upper_s": 0.22051176816046356,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p490_o143-rate4.22-seed79",
+        "metric": "ttft",
+        "measured_s": 0.16241086088120937,
+        "lower_s": 0.12585585693644702,
+        "upper_s": 0.3663595976528657,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p490_o143-rate4.22-seed79",
+        "metric": "itl",
+        "measured_s": 0.018852712120860815,
+        "lower_s": 0.017079685772366095,
+        "upper_s": 0.03291196910971906,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p1256_o130-rate7.22-seed79",
+        "metric": "ttft",
+        "measured_s": 47.082405797205865,
+        "lower_s": 24.249703331104346,
+        "upper_s": 159.71241748439658,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p1256_o130-rate7.22-seed79",
+        "metric": "itl",
+        "measured_s": 0.46353113048803785,
+        "lower_s": 0.4529240786499224,
+        "upper_s": 0.9761073294531789,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p419_o147-rate12.19-seed79",
+        "metric": "ttft",
+        "measured_s": 22.32304384279996,
+        "lower_s": 27.869833522551644,
+        "upper_s": 108.33867221791478,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p419_o147-rate12.19-seed79",
+        "metric": "itl",
+        "measured_s": 0.6151167922270523,
+        "lower_s": 0.6191794585562465,
+        "upper_s": 1.2291830026969863,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p931_o551-rate6.12-seed79",
+        "metric": "ttft",
+        "measured_s": 133.95600210269913,
+        "lower_s": 108.5738690385994,
+        "upper_s": 314.06110270365485,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p931_o551-rate6.12-seed79",
+        "metric": "itl",
+        "measured_s": 0.235538011463359,
+        "lower_s": 0.2531621784201741,
+        "upper_s": 0.47699184337090944,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p853_o271-rate3.28-seed79",
+        "metric": "ttft",
+        "measured_s": 0.41283853398635983,
+        "lower_s": 0.30080668365359886,
+        "upper_s": 1.0873031533762454,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p853_o271-rate3.28-seed79",
+        "metric": "itl",
+        "measured_s": 0.03120469507692313,
+        "lower_s": 0.027157232530400015,
+        "upper_s": 0.07020475539222212,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p606_o540-rate7.6-seed79",
+        "metric": "ttft",
+        "measured_s": 218.20254100486636,
+        "lower_s": 119.92400143929686,
+        "upper_s": 416.3027192025427,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p606_o540-rate7.6-seed79",
+        "metric": "itl",
+        "measured_s": 0.3360829089097817,
+        "lower_s": 0.3342380983751166,
+        "upper_s": 0.6639293668702787,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p1651_o124-rate6.4-seed79",
+        "metric": "ttft",
+        "measured_s": 53.988354140892625,
+        "lower_s": 23.942630742640088,
+        "upper_s": 230.4191165607606,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p1651_o124-rate6.4-seed79",
+        "metric": "itl",
+        "measured_s": 0.4494674771463847,
+        "lower_s": 0.39455125860107326,
+        "upper_s": 0.9263990521112199,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p490_o143-rate9.24-seed79",
+        "metric": "ttft",
+        "measured_s": 1.1978637990541756,
+        "lower_s": 0.5881079292808383,
+        "upper_s": 81.48963820847007,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p490_o143-rate9.24-seed79",
+        "metric": "itl",
+        "measured_s": 0.4343469348591818,
+        "lower_s": 0.17705482554594415,
+        "upper_s": 1.2454710670105658,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p1651_o124-rate4.08-seed79",
+        "metric": "ttft",
+        "measured_s": 3.780296661891043,
+        "lower_s": 1.500431799858265,
+        "upper_s": 84.44574993306834,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1651_o124-rate4.08-seed79",
+        "metric": "itl",
+        "measured_s": 0.5104091322026784,
+        "lower_s": 0.21264744910107267,
+        "upper_s": 1.1621004135334962,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p570_o82-rate11.92-seed79",
+        "metric": "ttft",
+        "measured_s": 26.98521415097639,
+        "lower_s": 5.287173188646132,
+        "upper_s": 53.46608482218712,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p570_o82-rate11.92-seed79",
+        "metric": "itl",
+        "measured_s": 0.8734621183118887,
+        "lower_s": 0.7717862020182225,
+        "upper_s": 1.5238756707308645,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p624_o389-rate4.21-seed79",
+        "metric": "ttft",
+        "measured_s": 0.3133162818849087,
+        "lower_s": 0.27854428974292544,
+        "upper_s": 0.9137501583741123,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p624_o389-rate4.21-seed79",
+        "metric": "itl",
+        "measured_s": 0.033319182561940906,
+        "lower_s": 0.03139119760743298,
+        "upper_s": 0.08033440581484591,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p913_o67-rate7.52-seed79",
+        "metric": "ttft",
+        "measured_s": 2.521853799931705,
+        "lower_s": 1.4269120330304623,
+        "upper_s": 46.93470518024822,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p913_o67-rate7.52-seed79",
+        "metric": "itl",
+        "measured_s": 0.8525556373325262,
+        "lower_s": 0.49871727748224115,
+        "upper_s": 1.7729211086257568,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p490_o143-rate15.93-seed79",
+        "metric": "ttft",
+        "measured_s": 35.70235307235271,
+        "lower_s": 35.61062503216392,
+        "upper_s": 135.5596729362182,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p490_o143-rate15.93-seed79",
+        "metric": "itl",
+        "measured_s": 0.48528670293646275,
+        "lower_s": 0.43282334980904186,
+        "upper_s": 0.912934297972817,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p931_o551-rate1.96-seed79",
+        "metric": "ttft",
+        "measured_s": 0.41623878199607134,
+        "lower_s": 0.2626173783861077,
+        "upper_s": 0.8556618434902942,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p931_o551-rate1.96-seed79",
+        "metric": "itl",
+        "measured_s": 0.025247558514502916,
+        "lower_s": 0.02148719988576,
+        "upper_s": 0.044444052895127296,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p570_o82-rate18.72-seed79",
+        "metric": "ttft",
+        "measured_s": 64.01803264115006,
+        "lower_s": 16.524551313686654,
+        "upper_s": 110.20740240579579,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p570_o82-rate18.72-seed79",
+        "metric": "itl",
+        "measured_s": 0.6466018500461899,
+        "lower_s": 0.522247579146914,
+        "upper_s": 1.08663374135679,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p1651_o124-rate3.19-seed79",
+        "metric": "ttft",
+        "measured_s": 1.7365975142456591,
+        "lower_s": 1.0436081652432199,
+        "upper_s": 3.7269182104170895,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1651_o124-rate3.19-seed79",
+        "metric": "itl",
+        "measured_s": 0.10800743046996554,
+        "lower_s": 0.07070778286133336,
+        "upper_s": 0.32344905501886156,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p593_o512-rate2.04-seed79",
+        "metric": "ttft",
+        "measured_s": 0.16235186904668808,
+        "lower_s": 0.15453451032923426,
+        "upper_s": 0.5145874974691375,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p593_o512-rate2.04-seed79",
+        "metric": "itl",
+        "measured_s": 0.020783345935840723,
+        "lower_s": 0.018121191476000584,
+        "upper_s": 0.03555088509530341,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p1962_o198-rate3.05-seed79",
+        "metric": "ttft",
+        "measured_s": 5.564620068762451,
+        "lower_s": 1.6307659242504724,
+        "upper_s": 27.563723492252727,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1962_o198-rate3.05-seed79",
+        "metric": "itl",
+        "measured_s": 0.4055359151833667,
+        "lower_s": 0.1453505338109639,
+        "upper_s": 0.6823282758820282,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p471_o613-rate1.73-seed79",
+        "metric": "ttft",
+        "measured_s": 0.05985207622870803,
+        "lower_s": 0.05885099597363933,
+        "upper_s": 0.3092168200950417,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p471_o613-rate1.73-seed79",
+        "metric": "itl",
+        "measured_s": 0.017203323171760133,
+        "lower_s": 0.01506000710410442,
+        "upper_s": 0.027674623338856157,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p853_o271-rate5.83-seed79",
+        "metric": "ttft",
+        "measured_s": 51.80466888286173,
+        "lower_s": 26.711182049972507,
+        "upper_s": 131.0504965856584,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p853_o271-rate5.83-seed79",
+        "metric": "itl",
+        "measured_s": 0.3931745366262341,
+        "lower_s": 0.3591798970719559,
+        "upper_s": 0.7246330699050381,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p593_o512-rate6.86-seed79",
+        "metric": "ttft",
+        "measured_s": 153.46437553595752,
+        "lower_s": 105.8143032677423,
+        "upper_s": 283.4242446690607,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p593_o512-rate6.86-seed79",
+        "metric": "itl",
+        "measured_s": 0.32008205931506134,
+        "lower_s": 0.30957831447435613,
+        "upper_s": 0.6535655115170641,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p711_o113-rate6.1-seed79",
+        "metric": "ttft",
+        "measured_s": 0.6399894100613892,
+        "lower_s": 0.3706917948527871,
+        "upper_s": 1.8033182852772751,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p711_o113-rate6.1-seed79",
+        "metric": "itl",
+        "measured_s": 0.05810776079306379,
+        "lower_s": 0.049745701346499416,
+        "upper_s": 0.19494115366214337,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p624_o389-rate5.31-seed79",
+        "metric": "ttft",
+        "measured_s": 0.6507115848362446,
+        "lower_s": 0.44474084193904984,
+        "upper_s": 95.3620288923432,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p624_o389-rate5.31-seed79",
+        "metric": "itl",
+        "measured_s": 0.08140647076502365,
+        "lower_s": 0.08274240736617543,
+        "upper_s": 0.6415159874538644,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p534_o427-rate5.42-seed79",
+        "metric": "ttft",
+        "measured_s": 0.42911524092778563,
+        "lower_s": 0.3706970207660538,
+        "upper_s": 90.28161658248595,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p534_o427-rate5.42-seed79",
+        "metric": "itl",
+        "measured_s": 0.06385109055472511,
+        "lower_s": 0.07018874574133287,
+        "upper_s": 0.5977783753295296,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p534_o427-rate9.39-seed79",
+        "metric": "ttft",
+        "measured_s": 207.90886688092723,
+        "lower_s": 139.80069803206226,
+        "upper_s": 373.6598191753003,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p534_o427-rate9.39-seed79",
+        "metric": "itl",
+        "measured_s": 0.38612297637291915,
+        "lower_s": 0.3813969189309688,
+        "upper_s": 0.738491637624179,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p593_o512-rate7.94-seed79",
+        "metric": "ttft",
+        "measured_s": 217.21817506896332,
+        "lower_s": 118.37692613232774,
+        "upper_s": 418.6826403804102,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p593_o512-rate7.94-seed79",
+        "metric": "itl",
+        "measured_s": 0.3397209669733074,
+        "lower_s": 0.34482851736093134,
+        "upper_s": 0.668131237549276,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p515_o69-rate13.17-seed79",
+        "metric": "ttft",
+        "measured_s": 16.184678786899894,
+        "lower_s": 2.310781905774971,
+        "upper_s": 32.28153503711969,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p515_o69-rate13.17-seed79",
+        "metric": "itl",
+        "measured_s": 1.0091866458533332,
+        "lower_s": 0.8562329096917646,
+        "upper_s": 1.7102453680823546,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p1962_o198-rate5.06-seed79",
+        "metric": "ttft",
+        "measured_s": 47.66813599830493,
+        "lower_s": 26.458760268457503,
+        "upper_s": 156.71357329171846,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p1962_o198-rate5.06-seed79",
+        "metric": "itl",
+        "measured_s": 0.28199337578383343,
+        "lower_s": 0.26233714936345187,
+        "upper_s": 0.6002529249210157,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p425_o80-rate12.66-seed79",
+        "metric": "ttft",
+        "measured_s": 2.4399057142436504,
+        "lower_s": 0.38916886839576875,
+        "upper_s": 30.91614410631963,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p425_o80-rate12.66-seed79",
+        "metric": "itl",
+        "measured_s": 0.8876037629368373,
+        "lower_s": 0.11627488372916563,
+        "upper_s": 1.6656505213027866,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p853_o271-rate6.57-seed79",
+        "metric": "ttft",
+        "measured_s": 77.95249772304669,
+        "lower_s": 40.756934176365185,
+        "upper_s": 155.03453906790824,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p853_o271-rate6.57-seed79",
+        "metric": "itl",
+        "measured_s": 0.3791938632743916,
+        "lower_s": 0.33530876249339214,
+        "upper_s": 0.7109394180266666,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p606_o540-rate5-seed79",
+        "metric": "ttft",
+        "measured_s": 0.7846110579557717,
+        "lower_s": 23.264587923811042,
+        "upper_s": 135.88465102334897,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p606_o540-rate5-seed79",
+        "metric": "itl",
+        "measured_s": 0.12378678613226578,
+        "lower_s": 0.24715437506529842,
+        "upper_s": 0.5402149638097231,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p606_o540-rate3.83-seed79",
+        "metric": "ttft",
+        "measured_s": 0.29179893294349313,
+        "lower_s": 0.2672902300475982,
+        "upper_s": 0.9537101284020865,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p606_o540-rate3.83-seed79",
+        "metric": "itl",
+        "measured_s": 0.032078250211962464,
+        "lower_s": 0.03255322401288323,
+        "upper_s": 0.09711466928218977,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p425_o80-rate19.77-seed79",
+        "metric": "ttft",
+        "measured_s": 27.905272708740085,
+        "lower_s": 7.008430911060849,
+        "upper_s": 79.16221123735043,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p425_o80-rate19.77-seed79",
+        "metric": "itl",
+        "measured_s": 0.7796638965064401,
+        "lower_s": 0.6297479250046585,
+        "upper_s": 1.4166865814531642,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p471_o613-rate7.88-seed79",
+        "metric": "ttft",
+        "measured_s": 199.45740829315037,
+        "lower_s": 150.16643169867365,
+        "upper_s": 516.5011873941245,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p471_o613-rate7.88-seed79",
+        "metric": "itl",
+        "measured_s": 0.37445417299617106,
+        "lower_s": 0.3493313925122095,
+        "upper_s": 0.6974232700486278,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p419_o147-rate20.34-seed79",
+        "metric": "ttft",
+        "measured_s": 105.22222871985286,
+        "lower_s": 44.74802014004162,
+        "upper_s": 172.37250190258558,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p419_o147-rate20.34-seed79",
+        "metric": "itl",
+        "measured_s": 0.5083687501570389,
+        "lower_s": 0.4246345879098624,
+        "upper_s": 0.8658792360742465,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p425_o80-rate5.65-seed79",
+        "metric": "ttft",
+        "measured_s": 0.14218748966231942,
+        "lower_s": 0.11709789853735288,
+        "upper_s": 0.3305514703741306,
+        "answers": {
+          "3.0": "PASS",
+          "5.0": "PASS"
+        }
+      },
+      {
+        "cell": "p425_o80-rate5.65-seed79",
+        "metric": "itl",
+        "measured_s": 0.018970383301707385,
+        "lower_s": 0.018563560320252734,
+        "upper_s": 0.03580739229367095,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      }
+    ]
+  },
+  "light": {
+    "verdict": "PASS",
+    "conditions": {
+      "covered": true,
+      "no_wrong_pass": true,
+      "accurate_when_decided": true,
+      "enough_pass_answers": true
+    },
+    "covered": 36,
+    "values": 36,
+    "judgements": 72,
+    "answers": {
+      "BORDERLINE": 47,
+      "RISKY": 17,
+      "PASS": 8
+    },
+    "wrong_pass": 0,
+    "accuracy_when_decided": 1.0,
+    "failed_cells": 0,
+    "cells": [
+      {
+        "cell": "p570_o82-c304-seed79",
+        "metric": "ttft",
+        "measured_s": 2.951529927086085,
+        "lower_s": 1.935399629600005,
+        "upper_s": 12.41142294756,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p570_o82-c304-seed79",
+        "metric": "itl",
+        "measured_s": 0.20817871747055539,
+        "lower_s": 0.19035463032859268,
+        "upper_s": 0.5857298393985186,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p1128_o628-c109-seed79",
+        "metric": "ttft",
+        "measured_s": 4.402422945015132,
+        "lower_s": 2.877146136,
+        "upper_s": 9.86882990724,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1128_o628-c109-seed79",
+        "metric": "itl",
+        "measured_s": 0.06678126089161995,
+        "lower_s": 0.04138812183105581,
+        "upper_s": 0.11703727472216896,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p931_o551-c77-seed79",
+        "metric": "ttft",
+        "measured_s": 3.690253006760031,
+        "lower_s": 2.795991892000006,
+        "upper_s": 6.542524262099984,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p931_o551-c77-seed79",
+        "metric": "itl",
+        "measured_s": 0.04621846935796467,
+        "lower_s": 0.04327430539615264,
+        "upper_s": 0.0807962126792726,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p853_o271-c133-seed79",
+        "metric": "ttft",
+        "measured_s": 2.7864742390811443,
+        "lower_s": 2.103829172800009,
+        "upper_s": 8.3894847997,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p853_o271-c133-seed79",
+        "metric": "itl",
+        "measured_s": 0.05570349365265833,
+        "lower_s": 0.055374359856459235,
+        "upper_s": 0.19410180174829597,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p593_o512-c139-seed79",
+        "metric": "ttft",
+        "measured_s": 3.8622026620432734,
+        "lower_s": 2.9390082056000004,
+        "upper_s": 6.888912647420015,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p593_o512-c139-seed79",
+        "metric": "itl",
+        "measured_s": 0.055464626963336,
+        "lower_s": 0.05403303961791781,
+        "upper_s": 0.0967014330945988,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p1256_o130-c85-seed79",
+        "metric": "ttft",
+        "measured_s": 3.766011842060834,
+        "lower_s": 2.8451791224000043,
+        "upper_s": 6.709899718439999,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1256_o130-c85-seed79",
+        "metric": "itl",
+        "measured_s": 0.19608707666079433,
+        "lower_s": 0.1803047846489309,
+        "upper_s": 0.35145706087906803,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p515_o69-c83-seed79",
+        "metric": "ttft",
+        "measured_s": 3.760118158068508,
+        "lower_s": 2.8411713688000124,
+        "upper_s": 6.62439535110001,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p515_o69-c83-seed79",
+        "metric": "itl",
+        "measured_s": 0.13667651882176013,
+        "lower_s": 0.12844901914064716,
+        "upper_s": 0.2343484917297059,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p471_o613-c86-seed79",
+        "metric": "ttft",
+        "measured_s": 3.8862252179533243,
+        "lower_s": 2.9570842127999977,
+        "upper_s": 6.910120657720021,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p471_o613-c86-seed79",
+        "metric": "itl",
+        "measured_s": 0.029778372058857937,
+        "lower_s": 0.029612407656908545,
+        "upper_s": 0.05647996221320258,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p624_o389-c48-seed79",
+        "metric": "ttft",
+        "measured_s": 3.907303469721228,
+        "lower_s": 1.7808744535999994,
+        "upper_s": 6.885344114479999,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p624_o389-c48-seed79",
+        "metric": "itl",
+        "measured_s": 0.028214037138728675,
+        "lower_s": 0.02290525450297948,
+        "upper_s": 0.04612765826201037,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p425_o80-c121-seed79",
+        "metric": "ttft",
+        "measured_s": 3.939970826730132,
+        "lower_s": 1.809396584800001,
+        "upper_s": 6.957704599540002,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p425_o80-c121-seed79",
+        "metric": "itl",
+        "measured_s": 0.1484639241678428,
+        "lower_s": 0.06481566020025312,
+        "upper_s": 0.24977502903722623,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p419_o147-c94-seed79",
+        "metric": "ttft",
+        "measured_s": 3.8595759919844568,
+        "lower_s": 2.0506092608000084,
+        "upper_s": 6.825009645220005,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p419_o147-c94-seed79",
+        "metric": "itl",
+        "measured_s": 0.06035115385798048,
+        "lower_s": 0.04233859420747971,
+        "upper_s": 0.12368442548794555,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1962_o198-c40-seed79",
+        "metric": "ttft",
+        "measured_s": 2.9053511819802225,
+        "lower_s": 2.1553989727999943,
+        "upper_s": 6.800541014120006,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1962_o198-c40-seed79",
+        "metric": "itl",
+        "measured_s": 0.050823317909244506,
+        "lower_s": 0.04587390270229442,
+        "upper_s": 0.17807678884243658,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p711_o113-c183-seed79",
+        "metric": "ttft",
+        "measured_s": 4.00196274695918,
+        "lower_s": 3.0068263952000005,
+        "upper_s": 9.960741026500001,
+        "answers": {
+          "3.0": "RISKY",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p711_o113-c183-seed79",
+        "metric": "itl",
+        "measured_s": 0.27900363865774125,
+        "lower_s": 0.2580359653585001,
+        "upper_s": 0.4957451540271428,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p606_o540-c44-seed79",
+        "metric": "ttft",
+        "measured_s": 2.2933343001641333,
+        "lower_s": 1.729770928800005,
+        "upper_s": 6.6876530221000206,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p606_o540-c44-seed79",
+        "metric": "itl",
+        "measured_s": 0.022481470368802547,
+        "lower_s": 0.0208335414324156,
+        "upper_s": 0.040554673279703204,
+        "answers": {
+          "0.05": "PASS",
+          "0.1": "PASS"
+        }
+      },
+      {
+        "cell": "p913_o67-c189-seed79",
+        "metric": "ttft",
+        "measured_s": 4.465257652103901,
+        "lower_s": 2.27834244,
+        "upper_s": 12.489949918959999,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p913_o67-c189-seed79",
+        "metric": "itl",
+        "measured_s": 0.41680209739415935,
+        "lower_s": 0.2559380071572122,
+        "upper_s": 0.7484754932666663,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p490_o143-c78-seed79",
+        "metric": "ttft",
+        "measured_s": 3.797129637096077,
+        "lower_s": 2.874159670400005,
+        "upper_s": 6.71069658218001,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p490_o143-c78-seed79",
+        "metric": "itl",
+        "measured_s": 0.05843178131027331,
+        "lower_s": 0.06157011863859166,
+        "upper_s": 0.12144474577492971,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1651_o124-c43-seed79",
+        "metric": "ttft",
+        "measured_s": 3.2769382069818676,
+        "lower_s": 2.4623010327999943,
+        "upper_s": 5.750303722540028,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1651_o124-c43-seed79",
+        "metric": "itl",
+        "measured_s": 0.14070126116730092,
+        "lower_s": 0.1316732838363572,
+        "upper_s": 0.24708211784536607,
+        "answers": {
+          "0.05": "RISKY",
+          "0.1": "RISKY"
+        }
+      },
+      {
+        "cell": "p534_o427-c68-seed79",
+        "metric": "ttft",
+        "measured_s": 1.026497296988964,
+        "lower_s": 0.7512659280000059,
+        "upper_s": 6.855094603660007,
+        "answers": {
+          "3.0": "BORDERLINE",
+          "5.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p534_o427-c68-seed79",
+        "metric": "itl",
+        "measured_s": 0.022559517701571816,
+        "lower_s": 0.02248882376165263,
+        "upper_s": 0.05486537157014089,
+        "answers": {
+          "0.05": "BORDERLINE",
+          "0.1": "PASS"
+        }
+      }
+    ]
+  },
+  "heavy": {
+    "verdict": "PASS",
+    "conditions": {
+      "covered": true,
+      "no_wrong_pass": true,
+      "accurate_when_decided": true,
+      "enough_pass_answers": true,
+      "useful": true
+    },
+    "covered": 72,
+    "values": 72,
+    "judgements": 288,
+    "answers": {
+      "RISKY": 132,
+      "BORDERLINE": 71,
+      "PASS": 85
+    },
+    "wrong_pass": 0,
+    "accuracy_when_decided": 1.0,
+    "failed_cells": 0,
+    "cells": [
+      {
+        "cell": "p1651_o124-c265-seed79",
+        "metric": "ttft",
+        "measured_s": 20.152559739071876,
+        "lower_s": 16.50446439384,
+        "upper_s": 32.39678487474,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "BORDERLINE",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1651_o124-c265-seed79",
+        "metric": "itl",
+        "measured_s": 0.3348879556482037,
+        "lower_s": 0.31843582402048826,
+        "upper_s": 0.5756280791091062,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p593_o512-c292-seed79",
+        "metric": "ttft",
+        "measured_s": 6.629320045001805,
+        "lower_s": 5.645943116340001,
+        "upper_s": 10.90544464152,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p593_o512-c292-seed79",
+        "metric": "itl",
+        "measured_s": 0.09670337809818394,
+        "lower_s": 0.07143134657430124,
+        "upper_s": 0.172111371212172,
+        "answers": {
+          "0.1": "BORDERLINE",
+          "0.2": "PASS",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p711_o113-c828-seed79",
+        "metric": "ttft",
+        "measured_s": 42.07906786818057,
+        "lower_s": 37.61379495834798,
+        "upper_s": 64.150886237724,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p711_o113-c828-seed79",
+        "metric": "itl",
+        "measured_s": 0.4017369565553963,
+        "lower_s": 0.4086910679942495,
+        "upper_s": 0.7093886229541063,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "RISKY",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p534_o427-c444-seed79",
+        "metric": "ttft",
+        "measured_s": 10.114461513236165,
+        "lower_s": 8.793292536160001,
+        "upper_s": 16.20522786168,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p534_o427-c444-seed79",
+        "metric": "itl",
+        "measured_s": 0.12773257918752065,
+        "lower_s": 0.12028782740550258,
+        "upper_s": 0.25769977761652574,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "BORDERLINE",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p515_o69-c1470-seed79",
+        "metric": "ttft",
+        "measured_s": 50.60248143738136,
+        "lower_s": 43.78836100280402,
+        "upper_s": 76.03760146039203,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p515_o69-c1470-seed79",
+        "metric": "itl",
+        "measured_s": 0.5960412969990798,
+        "lower_s": 0.5949206298580589,
+        "upper_s": 1.0143208864129412,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "RISKY",
+          "0.8": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p570_o82-c946-seed79",
+        "metric": "ttft",
+        "measured_s": 28.149031518027186,
+        "lower_s": 24.54536845112,
+        "upper_s": 52.718867193564,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p570_o82-c946-seed79",
+        "metric": "itl",
+        "measured_s": 0.4965959582822742,
+        "lower_s": 0.5213586586475562,
+        "upper_s": 0.8868547210730876,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "RISKY",
+          "0.8": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p931_o551-c341-seed79",
+        "metric": "ttft",
+        "measured_s": 15.573327652644366,
+        "lower_s": 12.738342298379997,
+        "upper_s": 24.270531919919993,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "BORDERLINE",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p931_o551-c341-seed79",
+        "metric": "itl",
+        "measured_s": 0.12367215509272435,
+        "lower_s": 0.10484861474130877,
+        "upper_s": 0.2400983914799277,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "BORDERLINE",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p1128_o628-c346-seed79",
+        "metric": "ttft",
+        "measured_s": 28.972856879234314,
+        "lower_s": 21.439452617100006,
+        "upper_s": 78.719991236172,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1128_o628-c346-seed79",
+        "metric": "itl",
+        "measured_s": 0.15169854535672225,
+        "lower_s": 0.13973389282073356,
+        "upper_s": 0.3334246129990108,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "BORDERLINE",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p624_o389-c816-seed79",
+        "metric": "ttft",
+        "measured_s": 102.37642912985757,
+        "lower_s": 99.60976437139983,
+        "upper_s": 150.60453413662776,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p624_o389-c816-seed79",
+        "metric": "itl",
+        "measured_s": 0.3160627792762189,
+        "lower_s": 0.329074440728412,
+        "upper_s": 0.6132750682898965,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p913_o67-c793-seed79",
+        "metric": "ttft",
+        "measured_s": 43.53868401283398,
+        "lower_s": 38.641197611148016,
+        "upper_s": 67.35998771330401,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p913_o67-c793-seed79",
+        "metric": "itl",
+        "measured_s": 0.7123864900574766,
+        "lower_s": 0.7025515185911527,
+        "upper_s": 1.195039485996368,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "RISKY",
+          "0.8": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1651_o124-c150-seed79",
+        "metric": "ttft",
+        "measured_s": 8.078813951928169,
+        "lower_s": 6.21773592754,
+        "upper_s": 15.013315874699998,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1651_o124-c150-seed79",
+        "metric": "itl",
+        "measured_s": 0.2632157838698931,
+        "lower_s": 0.22559290600022777,
+        "upper_s": 0.4623506469001627,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p471_o613-c294-seed79",
+        "metric": "ttft",
+        "measured_s": 5.164490927010775,
+        "lower_s": 4.31431756346,
+        "upper_s": 8.34637546314,
+        "answers": {
+          "5.0": "BORDERLINE",
+          "10.0": "PASS",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p471_o613-c294-seed79",
+        "metric": "itl",
+        "measured_s": 0.06550793634770206,
+        "lower_s": 0.06506835905445105,
+        "upper_s": 0.1191720253814377,
+        "answers": {
+          "0.1": "BORDERLINE",
+          "0.2": "PASS",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p534_o427-c579-seed79",
+        "metric": "ttft",
+        "measured_s": 16.693444272968918,
+        "lower_s": 14.25959741222,
+        "upper_s": 32.554146071304174,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "BORDERLINE",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p534_o427-c579-seed79",
+        "metric": "itl",
+        "measured_s": 0.23003924932623798,
+        "lower_s": 0.21852861439956822,
+        "upper_s": 0.4562757818725352,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p593_o512-c433-seed79",
+        "metric": "ttft",
+        "measured_s": 11.108261272776872,
+        "lower_s": 10.226199545620002,
+        "upper_s": 18.31667030622,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p593_o512-c433-seed79",
+        "metric": "itl",
+        "measured_s": 0.1051083348633142,
+        "lower_s": 0.10483959836405458,
+        "upper_s": 0.22956415947397257,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "BORDERLINE",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p624_o389-c376-seed79",
+        "metric": "ttft",
+        "measured_s": 9.503922386094928,
+        "lower_s": 8.27933538174,
+        "upper_s": 15.446745222479999,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p624_o389-c376-seed79",
+        "metric": "itl",
+        "measured_s": 0.12897249831117152,
+        "lower_s": 0.122301359162825,
+        "upper_s": 0.2544152599325259,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "BORDERLINE",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p853_o271-c289-seed79",
+        "metric": "ttft",
+        "measured_s": 8.16001660330221,
+        "lower_s": 7.90154073542,
+        "upper_s": 16.242623937539996,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p853_o271-c289-seed79",
+        "metric": "itl",
+        "measured_s": 0.11240920585890611,
+        "lower_s": 0.1107015967751557,
+        "upper_s": 0.30638487417874066,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "BORDERLINE",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p570_o82-c342-seed79",
+        "metric": "ttft",
+        "measured_s": 5.721920218784362,
+        "lower_s": 4.369643229460001,
+        "upper_s": 10.90094531526,
+        "answers": {
+          "5.0": "BORDERLINE",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p570_o82-c342-seed79",
+        "metric": "itl",
+        "measured_s": 0.36277051329796695,
+        "lower_s": 0.34149285780538374,
+        "upper_s": 0.6614237281009885,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p606_o540-c626-seed79",
+        "metric": "ttft",
+        "measured_s": 74.47655869694427,
+        "lower_s": 60.76175370181986,
+        "upper_s": 135.53433208458017,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p606_o540-c626-seed79",
+        "metric": "itl",
+        "measured_s": 0.2863886591767571,
+        "lower_s": 0.27608565322441525,
+        "upper_s": 0.5700140568648613,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p490_o143-c473-seed79",
+        "metric": "ttft",
+        "measured_s": 7.5024304818362,
+        "lower_s": 6.464989277540001,
+        "upper_s": 14.09433864696,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p490_o143-c473-seed79",
+        "metric": "itl",
+        "measured_s": 0.23676853254765376,
+        "lower_s": 0.2329314648064208,
+        "upper_s": 0.4574030654490139,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p419_o147-c1152-seed79",
+        "metric": "ttft",
+        "measured_s": 40.75660442886874,
+        "lower_s": 37.15781321575197,
+        "upper_s": 70.412131713924,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p419_o147-c1152-seed79",
+        "metric": "itl",
+        "measured_s": 0.4343331736697471,
+        "lower_s": 0.42573924440657407,
+        "upper_s": 0.7873008419061638,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "RISKY",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p913_o67-c446-seed79",
+        "metric": "ttft",
+        "measured_s": 20.286092143971473,
+        "lower_s": 16.420310148480006,
+        "upper_s": 29.818040735340013,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "BORDERLINE",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p913_o67-c446-seed79",
+        "metric": "itl",
+        "measured_s": 1.129392843665273,
+        "lower_s": 0.6605636515371511,
+        "upper_s": 1.9247858958293917,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "RISKY",
+          "0.8": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p515_o69-c459-seed79",
+        "metric": "ttft",
+        "measured_s": 9.844656868372113,
+        "lower_s": 8.32451443542,
+        "upper_s": 16.20280019358,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p515_o69-c459-seed79",
+        "metric": "itl",
+        "measured_s": 0.9112039135892273,
+        "lower_s": 0.8384762710791767,
+        "upper_s": 1.6041645488117655,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "RISKY",
+          "0.8": "RISKY"
+        }
+      },
+      {
+        "cell": "p853_o271-c677-seed79",
+        "metric": "ttft",
+        "measured_s": 62.02367173973471,
+        "lower_s": 60.094667716016026,
+        "upper_s": 89.952824852748,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "RISKY"
+        }
+      },
+      {
+        "cell": "p853_o271-c677-seed79",
+        "metric": "itl",
+        "measured_s": 0.26506763285853796,
+        "lower_s": 0.2673686212223702,
+        "upper_s": 0.5086991411022965,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p606_o540-c355-seed79",
+        "metric": "ttft",
+        "measured_s": 8.590256683062762,
+        "lower_s": 7.872796769380001,
+        "upper_s": 14.168925496439998,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p606_o540-c355-seed79",
+        "metric": "itl",
+        "measured_s": 0.08242672314549448,
+        "lower_s": 0.08305046529272726,
+        "upper_s": 0.23237650061258433,
+        "answers": {
+          "0.1": "BORDERLINE",
+          "0.2": "BORDERLINE",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p425_o80-c1288-seed79",
+        "metric": "ttft",
+        "measured_s": 36.46696193283424,
+        "lower_s": 25.786607394919997,
+        "upper_s": 56.24989416446399,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p425_o80-c1288-seed79",
+        "metric": "itl",
+        "measured_s": 0.5271276857503513,
+        "lower_s": 0.5313834095512423,
+        "upper_s": 0.9097416667919009,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "RISKY",
+          "0.8": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1128_o628-c181-seed79",
+        "metric": "ttft",
+        "measured_s": 8.667324476875365,
+        "lower_s": 7.379274827960001,
+        "upper_s": 12.784340548980001,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1128_o628-c181-seed79",
+        "metric": "itl",
+        "measured_s": 0.10521193627309666,
+        "lower_s": 0.060890752316121205,
+        "upper_s": 0.1780386893841786,
+        "answers": {
+          "0.1": "BORDERLINE",
+          "0.2": "PASS",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p1256_o130-c481-seed79",
+        "metric": "ttft",
+        "measured_s": 39.03627070598304,
+        "lower_s": 34.54139153217203,
+        "upper_s": 59.96674498557603,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1256_o130-c481-seed79",
+        "metric": "itl",
+        "measured_s": 0.3290937800328572,
+        "lower_s": 0.3361035418785125,
+        "upper_s": 0.5717638037393813,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p1962_o198-c187-seed79",
+        "metric": "ttft",
+        "measured_s": 18.696776400785893,
+        "lower_s": 14.94045277962,
+        "upper_s": 25.98649743689999,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "BORDERLINE",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1962_o198-c187-seed79",
+        "metric": "itl",
+        "measured_s": 0.39715007833928473,
+        "lower_s": 0.19515548127457882,
+        "upper_s": 0.6591863840995935,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "BORDERLINE",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p419_o147-c612-seed79",
+        "metric": "ttft",
+        "measured_s": 10.59758856613189,
+        "lower_s": 9.695408781140001,
+        "upper_s": 17.549047701899998,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p419_o147-c612-seed79",
+        "metric": "itl",
+        "measured_s": 0.39186916555507645,
+        "lower_s": 0.37081860728739785,
+        "upper_s": 0.839917877253699,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p490_o143-c841-seed79",
+        "metric": "ttft",
+        "measured_s": 21.15774521511048,
+        "lower_s": 17.46093720918001,
+        "upper_s": 37.845996800039984,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "BORDERLINE",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p490_o143-c841-seed79",
+        "metric": "itl",
+        "measured_s": 0.3866664604710179,
+        "lower_s": 0.39011096845433746,
+        "upper_s": 0.74633730388,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p1962_o198-c284-seed79",
+        "metric": "ttft",
+        "measured_s": 29.85079124569893,
+        "lower_s": 25.25828866227999,
+        "upper_s": 58.77271977548398,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "RISKY",
+          "50.0": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p1962_o198-c284-seed79",
+        "metric": "itl",
+        "measured_s": 0.22765096293781237,
+        "lower_s": 0.23100124031983715,
+        "upper_s": 0.39308900768974536,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p471_o613-c503-seed79",
+        "metric": "ttft",
+        "measured_s": 10.977756780106574,
+        "lower_s": 9.69344747634,
+        "upper_s": 17.54182477476,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p471_o613-c503-seed79",
+        "metric": "itl",
+        "measured_s": 0.132399256745189,
+        "lower_s": 0.11291329468263388,
+        "upper_s": 0.30425960007169955,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "BORDERLINE",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p711_o113-c396-seed79",
+        "metric": "ttft",
+        "measured_s": 9.666326492093503,
+        "lower_s": 8.8104049577,
+        "upper_s": 17.619075045000002,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p711_o113-c396-seed79",
+        "metric": "itl",
+        "measured_s": 0.3039164360005608,
+        "lower_s": 0.28692717074999957,
+        "upper_s": 1.0726004296710723,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p425_o80-c746-seed79",
+        "metric": "ttft",
+        "measured_s": 13.376542280893773,
+        "lower_s": 9.69439789908,
+        "upper_s": 22.675900618800004,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "BORDERLINE",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p425_o80-c746-seed79",
+        "metric": "itl",
+        "measured_s": 0.564649725621684,
+        "lower_s": 0.3972258442982791,
+        "upper_s": 1.3666972311192418,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "BORDERLINE"
+        }
+      },
+      {
+        "cell": "p931_o551-c230-seed79",
+        "metric": "ttft",
+        "measured_s": 8.248328693211079,
+        "lower_s": 7.006278225100001,
+        "upper_s": 13.549608509579999,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "BORDERLINE",
+          "20.0": "PASS",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p931_o551-c230-seed79",
+        "metric": "itl",
+        "measured_s": 0.07331631810912355,
+        "lower_s": 0.0725817498008145,
+        "upper_s": 0.13382004509043663,
+        "answers": {
+          "0.1": "BORDERLINE",
+          "0.2": "PASS",
+          "0.4": "PASS",
+          "0.8": "PASS"
+        }
+      },
+      {
+        "cell": "p1256_o130-c290-seed79",
+        "metric": "ttft",
+        "measured_s": 16.18951295968145,
+        "lower_s": 12.158298480780003,
+        "upper_s": 24.93128595672001,
+        "answers": {
+          "5.0": "RISKY",
+          "10.0": "RISKY",
+          "20.0": "BORDERLINE",
+          "50.0": "PASS"
+        }
+      },
+      {
+        "cell": "p1256_o130-c290-seed79",
+        "metric": "itl",
+        "measured_s": 0.4225116481232031,
+        "lower_s": 0.2744050661839072,
+        "upper_s": 0.7058635251237223,
+        "answers": {
+          "0.1": "RISKY",
+          "0.2": "RISKY",
+          "0.4": "BORDERLINE",
+          "0.8": "PASS"
+        }
+      }
+    ]
+  }
+}
