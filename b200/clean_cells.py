@@ -5,8 +5,8 @@
 
 Only GPU samples and run records are read here, never a latency.
 
-Tiers I and J (docs/evidence/j11_prereg.md) may take several nights, so a cell that was cut off by a stop is measured again.
-In tier J a cell that failed by itself is kept as failed, is never measured again, and counts as a miss in every score.
+Tiers I, J and K (docs/evidence/j11_prereg.md) may take several nights, so a cell that was cut off by a stop is measured again.
+In tiers J and K a cell that failed by itself is kept as failed, is never measured again, and counts as a miss in every score.
 """
 import argparse
 import json
@@ -41,9 +41,9 @@ def cut_off(cell):
 
 
 def failed(manifest, key):
-    """A tier J cell that failed by itself."""
+    """A cell of tier J or K that failed by itself."""
     cell = manifest["cells"][key]
-    return manifest["settings"]["tier"] == "J" and cell["status"] not in ("complete", "pending") and not cut_off(cell)
+    return manifest["settings"]["tier"] in ("J", "K") and cell["status"] not in ("complete", "pending") and not cut_off(cell)
 
 
 def of_cell(manifest, samples, key):
@@ -89,7 +89,7 @@ def choose(runs):
             if key in chosen or key in bad or cell["status"] == "pending":
                 continue
             tier = manifest["settings"]["tier"]
-            if tier in ("I", "J") and cut_off(cell):
+            if tier in ("I", "J", "K") and cut_off(cell):
                 rejected[run, key] = "the run was stopped during it"
                 continue
             if cell["status"] != "complete" and not failed(manifest, key):  # Dropping it would be a choice by result.

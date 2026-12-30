@@ -33,13 +33,13 @@ def estimate(cell, config, kv_tokens):
     return v4.predict(*cell.shape, level, config, kv_tokens, random_arrivals=bool(cell.rate))
 
 
-def load(sweep):
+def load(sweep, tier="J"):
     """{cell key: {metric: measured}}, KV tokens"""
     manifest = json.loads((sweep / "f1_grid_manifest.json").read_text(encoding="utf-8"))
-    if (manifest["status"] != "COMPLETE" or "reason" in manifest or manifest["settings"]["tier"] != "J"
-            or set(manifest["cells"]) != {c.key for c in schedule(manifest["kv_cache_tokens"], "J")}
+    if (manifest["status"] != "COMPLETE" or "reason" in manifest or manifest["settings"]["tier"] != tier
+            or set(manifest["cells"]) != {c.key for c in schedule(manifest["kv_cache_tokens"], tier)}
             or any(c["status"] not in ("complete", "incomplete", "invalid") for c in manifest["cells"].values())):
-        raise ValueError("needs the COMPLETE tier J folder of b200.clean_cells: nothing is scored")
+        raise ValueError(f"needs the COMPLETE tier {tier} folder of b200.clean_cells: nothing is scored")
     require_alone(sweep)
     measured = {}
     for key, cell in manifest["cells"].items():

@@ -51,6 +51,8 @@ PAIRS = {(704, 544): 26, (1088, 512): 18, (448, 96): 238, (704, 192): 166, (1216
 I_SEED = 71
 # Tier J (docs/evidence/j11_prereg.md): 18 new shapes, half of the cells with random arrivals. scripts/j11_draw.py drew the file.
 CELLS_J = ROOT / "configs/j11_cells.json"
+# Tier K (docs/evidence/f2_v5_prereg.md): 24 new shapes, each with its own random arrivals. scripts/j12_draw.py drew the file.
+CELLS_K = ROOT / "configs/j12_cells.json"
 MIN_OPEN_LOOP_REQUESTS = 100  # The slowest tier G cell gets only 160 arrivals; a closed-loop cell needs 200.
 RATIOS = tuple(map(Fraction, ("0.5", "0.75", "1.0", "1.5", "2.0")))
 SHARED_BAND_MIB = 400
@@ -84,11 +86,11 @@ class Cell:
 def schedule(tokens, tier):
     if type(tokens) is not int or tokens <= 0:
         raise ValueError("startup KV token count must be a positive integer")
-    if tier not in ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J"):
+    if tier not in ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"):
         raise ValueError("unknown tier")
-    if tier == "J":
-        drawn = json.loads(CELLS_J.read_text(encoding="utf-8"))
-        cells = [Cell(tuple(c["shape"]), drawn["seed"], c["ratio"], c["clients"] or 1, tokens / sum(c["shape"]), c["rate"]) for c in drawn["cells"]]
+    if tier in ("J", "K"):
+        drawn = json.loads((CELLS_J if tier == "J" else CELLS_K).read_text(encoding="utf-8"))
+        cells = [Cell(tuple(c["shape"]), c.get("seed", drawn["seed"]), c["ratio"], c["clients"] or 1, tokens / sum(c["shape"]), c["rate"]) for c in drawn["cells"]]
         random.Random(drawn["seed"]).shuffle(cells)
         return cells
     if tier == "I":
@@ -474,8 +476,8 @@ def collect(args):
                 collect_cell(manifest, manager, server, cell)
             except ValueError:
                 # Tier D probes conditions outside the validated region: one invalid cell must not discard the rest.
-                # In tier J every scorer counts a failed cell as a miss (docs/evidence/j11_prereg.md).
-                if args.tier not in ("D", "J"):
+                # In tiers J and K every scorer counts a failed cell as a miss (docs/evidence/j11_prereg.md).
+                if args.tier not in ("D", "J", "K"):
                     raise
         if args.mech:
             mech_phases(manifest, manager, server)
@@ -496,7 +498,7 @@ def collect(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F", "G", "H", "I", "J"), default="A")
+    parser.add_argument("--tier", choices=("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"), default="A")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--kv-cache-tokens", type=int)
     parser.add_argument("--max-seqs", type=int)

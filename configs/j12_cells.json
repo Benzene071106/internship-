@@ -1,0 +1,29 @@
+{
+  "seed": 83,
+  "cells": [
+    {"shape": [1797, 86], "ratio": 0.495, "rate": 3.07, "clients": null, "seed": 8300},
+    {"shape": [788, 568], "ratio": 0.418, "rate": 2.57, "clients": null, "seed": 8301},
+    {"shape": [590, 132], "ratio": 0.327, "rate": 5.03, "clients": null, "seed": 8302},
+    {"shape": [428, 153], "ratio": 0.453, "rate": 7.69, "clients": null, "seed": 8303},
+    {"shape": [2010, 139], "ratio": 0.382, "rate": 2.15, "clients": null, "seed": 8304},
+    {"shape": [1260, 175], "ratio": 0.426, "rate": 3.47, "clients": null, "seed": 8305},
+    {"shape": [1887, 101], "ratio": 0.46, "rate": 2.89, "clients": null, "seed": 8306},
+    {"shape": [775, 383], "ratio": 0.407, "rate": 2.93, "clients": null, "seed": 8307},
+    {"shape": [1163, 143], "ratio": 0.241, "rate": 2.22, "clients": null, "seed": 8308},
+    {"shape": [439, 548], "ratio": 0.463, "rate": 4.55, "clients": null, "seed": 8309},
+    {"shape": [472, 64], "ratio": 0.516, "rate": 12.39, "clients": null, "seed": 8310},
+    {"shape": [1051, 136], "ratio": 0.217, "rate": 2.14, "clients": null, "seed": 8311},
+    {"shape": [855, 461], "ratio": 0.506, "rate": 3.21, "clients": null, "seed": 8312},
+    {"shape": [1519, 124], "ratio": 0.504, "rate": 3.75, "clients": null, "seed": 8313},
+    {"shape": [1823, 489], "ratio": 0.51, "rate": 2.04, "clients": null, "seed": 8314},
+    {"shape": [1436, 129], "ratio": 0.301, "rate": 2.29, "clients": null, "seed": 8315},
+    {"shape": [1770, 83], "ratio": 0.37, "rate": 2.43, "clients": null, "seed": 8316},
+    {"shape": [1182, 145], "ratio": 0.505, "rate": 4.43, "clients": null, "seed": 8317},
+    {"shape": [2027, 362], "ratio": 0.455, "rate": 1.94, "clients": null, "seed": 8318},
+    {"shape": [537, 127], "ratio": 0.303, "rate": 5.6, "clients": null, "seed": 8319},
+    {"shape": [1896, 275], "ratio": 0.395, "rate": 1.93, "clients": null, "seed": 8320},
+    {"shape": [773, 176], "ratio": 0.292, "rate": 3.7, "clients": null, "seed": 8321},
+    {"shape": [1689, 67], "ratio": 0.272, "rate": 1.89, "clients": null, "seed": 8322},
+    {"shape": [1096, 68], "ratio": 0.419, "rate": 4.61, "clients": null, "seed": 8323}
+  ]
+}

@@ -63,5 +63,10 @@ def test_a_visited_j9_measures_only_what_is_missing(dgx):
     assert code == 3 and "--fill sweeps/j9-8cdaee4" in calls[1]
 
 
+def test_j12_is_measured_only_with_its_option(dgx):
+    code, calls = dgx[1]("--j12")
+    assert code == 3 and len(calls) == 1 and "--tier K" in calls[0] and "sweeps/j12-" in calls[0]
+
+
 def test_without_the_option_j11_comes_first(dgx):
     assert "--tier J" in dgx[1]()[1][0]
