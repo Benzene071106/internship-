@@ -51,7 +51,7 @@ The images were built from the locked packages of `monitoring/demo/Dockerfile`, 
 ## Not part of the 97%
 
 - An outside review or penetration test. There is none.
-- Attacks by a second person. None were run: only our own scripts attacked it.
+- Attacks by an independent person. There are none. On 30 December the project's owner ran a [prepared list by hand](security_hand_session.md): 14 attacks were stopped, 2 gave no result. All commands came from us.
 - vLLM, Prometheus and the identity provider were stand-ins in the attack runs. The DGX test used real vLLM, and a stand-in for the identity provider.
 - The brief's exit rule, "no unresolved critical security finding", is not settled for vLLM 0.11.1 itself. The Gateway refuses the requests that reach the known flaws. Only an upgrade removes them.
 
