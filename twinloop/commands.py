@@ -7,17 +7,24 @@ import getpass
 import json
 from pathlib import Path
 import sys
+from time import time
+import urllib.error
+import urllib.request
+
+import yaml
 
 from enginesim import Engine
 from audit.secrets import read_secret
 from twinloop.audit import AuditFilter, SQLiteAuditStore, TABLES
 from twinloop.drift import load_drift_config
+from twinloop.incident import WINDOW_S as INCIDENT_S, advise, explain
 from twinloop.mechanism import Mechanism
 from twinloop.models import Models, refit
 from twinloop.policy_changes import Changes, read_settings
 from twinloop.policy_sim import Policy
-from twinloop.shadow import MIN_REQUESTS, WINDOW_S, read_served
+from twinloop.shadow import MIN_REQUESTS, WINDOW_S, answered
 from twinloop.studio import compare_policies, load_scenario, watch
+from twinloop.telemetry import doubts, read_log
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEWED = ROOT / "configs/serving_b200.json"
@@ -84,9 +91,46 @@ def do_change(args, store, models):
               + (" Restart the Gateway to use the new settings." if args.action in ("apply", "rollback") else ""))
 
 
+def do_advise(args, store, models):
+    """Propose a limit for the team that overloads the server and, with --incident, ask the notifier for an approval."""
+    changes = Changes(store, models.mechanism.mechanism_id, args.gateway)
+    targets = {name: float(target["ttft_p95_s"]) for name, target in
+               yaml.safe_load(args.slos.read_text(encoding="utf-8"))["targets"].items() if "ttft_p95_s" in target}
+    rows, holes = read_log([args.log])
+    if doubt := doubts(rows, holes, args.window, time() if args.incident else None):
+        raise ValueError(f"no advice from this log: {doubt}")
+    found = advise(models, args.live, rows, changes.current(), targets, args.window)
+    text, chosen = explain(found), found["chosen"]
+    print(text)
+    if not chosen:
+        return 0
+    report = {"verdict": chosen["verdict"], "reason": text, "policy": {"name": chosen["policy"].name, **chosen["policy"].settings()},
+              "teams": {}, "scenario": {}}
+    number = changes.propose(chosen["policy"], report, args.by)
+    print(f"Proposed as change {number}. Someone else must approve it.")
+    if args.incident:
+        ask(args, {"name": args.remedy, "params": {"change": str(number)}, "note": text})
+        print("The notifier has asked the people on call.")
+
+
+def ask(args, body):
+    request = urllib.request.Request(
+        f"{args.url.rstrip('/')}/incidents/{args.incident}/remedies", json.dumps(body).encode(), {
+            "Content-Type": "application/json", "Authorization": f"Bearer {args.key_file.read_text(encoding='utf-8').strip()}"})
+    try:
+        with urllib.request.urlopen(request, timeout=10):
+            pass
+    except urllib.error.HTTPError as error:
+        raise ValueError(f"the notifier refused ({error.code}): {error.read(500).decode('utf-8', 'replace')}") from None
+
+
 def do_shadow(args, store, models):
-    status = watch(models, read_served(args.logs), args.by, args.out, live_config=args.live, window_s=args.window,
-                   min_requests=args.min_requests, policy=queue_of(args))
+    rows, holes = read_log(args.logs)
+    if holes:
+        print(f"the log is not complete in {len(holes)} places, the first at {holes[0].start:.0f} ({holes[0].why}). "
+              "The windows there are not judged.", file=sys.stderr)
+    status = watch(models, answered(rows), args.by, args.out, live_config=args.live, window_s=args.window,
+                   min_requests=args.min_requests, policy=queue_of(args), holes=holes)
     print(json.dumps(status, indent=2))
     return DRIFTED if status["state"] == "DRIFT" else 0
 
@@ -109,8 +153,9 @@ def do_model(args, store, models):
     elif args.action == "rollback":
         print(f"{models.roll_back(args.by, args.reason)} is in use again.")
     else:
-        found = refit(models, read_served(args.logs), load_drift_config(), args.by, window_s=args.window,
-                      min_requests=args.min_requests, policy=queue_of(args))
+        rows, holes = read_log(args.logs)
+        found = refit(models, answered(rows), load_drift_config(), args.by, window_s=args.window,
+                      min_requests=args.min_requests, policy=queue_of(args), holes=holes)
         print(f"Registered version {found['version']} : steps take {found['scale']:.2f} times as long. Median error on later traffic "
               f"{found['old']['median_ape']:.1%} before, {found['new']['median_ape']:.1%} after. "
               + ("It may be activated." if found["better"] else "Not better: it cannot be activated."))
@@ -158,6 +203,15 @@ def parser() -> argparse.ArgumentParser:
     add(change, "propose", do_change, scenario, gateway, by).add_argument("policy", help="its name in the scenario")
     for name in ("approve", "reject", "apply", "rollback"):
         add(change, name, do_change, gateway, by, reason).add_argument("number", type=int)
+    advice = add(commands, "advise", do_advise, by)
+    advice.add_argument("log", type=Path, help="the Gateway's request log")
+    advice.add_argument("--gateway", type=Path, required=True, help="the Gateway's gateway.yaml")
+    advice.add_argument("--slos", type=Path, default=ROOT / "configs/slos.yaml")
+    advice.add_argument("--window", type=float, default=INCIDENT_S, help="seconds at the end of the log")
+    advice.add_argument("--incident", help="ID of the open incident, to ask for an approval there")
+    advice.add_argument("--remedy", default="limit-tenant", help="its name in the remedy catalog")
+    advice.add_argument("--url", default="http://127.0.0.1:8010", help="the notifier")
+    advice.add_argument("--key-file", type=Path, help="your notifier key; --by must be the name of this key")
     add(commands, "shadow", do_shadow, logs, gateway, by).add_argument("--out", type=Path, default=ROOT / "out/twin")
     model = commands.add_parser("model").add_subparsers(dest="action", required=True)
     add(model, "list", do_model)
@@ -175,6 +229,8 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv=None) -> int:
     args = parser().parse_args(argv)
+    if args.command == "advise" and args.incident and not args.key_file:
+        parser().error("--incident needs --key-file")
     try:
         args.live = json.loads(args.serving.read_text(encoding="utf-8"))
         if args.database:

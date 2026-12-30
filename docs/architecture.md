@@ -32,7 +32,8 @@ The Gateway, the rules and the notifier never call the twin, and a test checks t
 
 1. Prometheus reads every part's metrics every few seconds and evaluates [the rules](alerts.md).
 2. Alertmanager groups what fires, and holds back an alert that another one explains.
-3. The notifier opens one incident, stores it in SQLite, and sends the message. It calls the second person if nobody acknowledges a page.
+3. The notifier opens one incident, stores it in SQLite, and sends the message. It calls the next person on the [schedule](on_call.md) if nobody acknowledges a page.
+4. If there is a [repair](remediation.md) for it, the message asks for an approval. A separate program, the runner, carries it out. The notifier runs no commands.
 
 ## What happens when a part dies
 
@@ -53,6 +54,8 @@ The Gateway, the rules and the notifier never call the twin, and a test checks t
 | Prometheus | Nothing | With [two](high_availability.md): the other one, a ticket. With one: **nobody**, unless the outside [heartbeat](paging.md#3-an-alarm-for-when-the-monitoring-dies) is set up. It has not been proven yet. | From the design |
 | Alertmanager | Nothing | As for Prometheus, and the other one sends the message | From the design |
 | Notifier | Nothing | Nobody while it is down. `ScrapeTargetDown` needs the notifier too. Alertmanager tries again, so the page comes late. | By hand: open 42 s after the notifier came back |
+| Slack, Jira or a phone service | Nothing | The other channels. `NotifierPageUndelivered` after 3 minutes. The message is tried again until it arrives. | [Drill](evidence/incident_drill.md) |
+| Runner | Nothing | Nobody until a repair is approved; then it is reported as lost | Test |
 | Notifier's disk | Nothing | `IncidentStoreFailing`, a ticket. Alerts still go out from memory. | Test |
 | Console, twin | Nothing. You lose advice and one screen. | Nobody | Test that nothing else imports the twin |
 | The whole host | Everything stops | **Nobody**, unless the outside heartbeat is set up. For the DGX, `DGXHostDown` in Grafana Cloud pages too. | From the design |

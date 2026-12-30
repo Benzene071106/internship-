@@ -76,7 +76,7 @@ except ValueError as exc:
     trap 'code=$?; if ((code)); then for service in "${started[@]}"; do stop_one "$service"; done; fi' EXIT
     launch nvml "$python" "$here/../exporter/nvml_exporter.py"
     launch alertmanager "$bin/alertmanager" --config.file="$run/alertmanager.yml" --storage.path="$data/alertmanager" --web.listen-address=127.0.0.1:9093 --cluster.listen-address=
-    launch prometheus "$bin/prometheus" --config.file="$run/prometheus.yml" --storage.tsdb.path="$data/prometheus" --storage.tsdb.retention.time=7d --web.listen-address=127.0.0.1:9090
+    launch prometheus "$bin/prometheus" --config.file="$run/prometheus.yml" --storage.tsdb.path="$data/prometheus" --storage.tsdb.retention.time="${OPS_METRICS_KEEP:-7d}" --web.listen-address=127.0.0.1:9090
     for endpoint in 'nvml 9400/metrics' 'alertmanager 9093/-/ready' 'prometheus 9090/-/ready'; do
       read -r service url <<< "$endpoint"
       for ((i=0; i<60; i++)); do

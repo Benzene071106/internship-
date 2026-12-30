@@ -37,6 +37,7 @@ class Rule:
     direction: str
     threshold: float
     hold: int
+    ceiling: float = float("inf")  # above it the metric itself is wrong
 
 
 def load_rules(path):
@@ -46,12 +47,12 @@ def load_rules(path):
             expr = " ".join(row["expr"].split())
             if "predict_linear(" not in expr:
                 continue
-            pattern = (rf"\({SELECTOR}(?: / {SELECTOR})? ([<>]) ([\d.]+)\) and "
+            pattern = (rf"\({SELECTOR}(?: / {SELECTOR})? ([<>]) ([\d.]+)(?: <= ([\d.]+))?\) and "
                        rf"predict_linear\({SELECTOR}\[(\d+[smh])\], ([\d *]+)\) ([<>]) ([\d.]+)")
             match = re.fullmatch(pattern, expr)
             if not match:
                 raise ValueError(f"unsupported predict_linear rule: {row['alert']}")
-            metric, selector, divisor, divisor_selector, op, limit, target, target_selector, window, horizon, direction, threshold = match.groups()
+            metric, selector, divisor, divisor_selector, op, limit, ceiling, target, target_selector, window, horizon, direction, threshold = match.groups()
             exclusions = re.fullmatch(r'fstype!~"([^"]+)"', selector) if selector else None
             if metric != target or selector != target_selector or (divisor and selector != divisor_selector) or (selector and not exclusions):
                 raise ValueError(f"unsupported label matching in {row['alert']}")
@@ -61,7 +62,7 @@ def load_rules(path):
                 duration *= int(factor)
             rules.append(Rule(row["alert"], metric, tuple(exclusions[1].split("|")) if exclusions else (),
                               divisor, op, float(limit), seconds(window), duration,
-                              direction, float(threshold), seconds(row["for"])))
+                              direction, float(threshold), seconds(row["for"]), float(ceiling or "inf")))
     return rules
 
 
@@ -113,6 +114,7 @@ def replay(data, step, rules):
                 eligible += step
                 slope, intercept = linear_regression([t - ts for t in window], [values[t] for t in window])
                 breach = (COMPARISONS[rule.guard](values[ts] / denom, rule.limit)
+                          and values[ts] / denom <= rule.ceiling
                           and COMPARISONS[rule.direction](intercept + slope * rule.horizon, rule.threshold))
                 if not breach:
                     pending, active = None, False

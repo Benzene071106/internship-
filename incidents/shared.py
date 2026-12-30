@@ -31,6 +31,7 @@ class SharedIncidentStore:
         self.asyncpg, self.url = asyncpg, url
         self.errors = (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError)
         self.active, self.unsaved, self.old, self.wake = False, {}, {}, asyncio.Event()
+        self.connected, self.written = False, asyncio.Event()
         self.failures = Counter("incident_store_failures_total", "Failed reads or writes of the incident store", registry=registry)
         Gauge("incident_notifier_active", "1 for the notifier that sends messages, 0 for one that waits to take over",
               registry=registry).set_function(lambda: float(self.active))
@@ -44,7 +45,17 @@ class SharedIncidentStore:
 
     def save(self, rows):
         self.unsaved.update((row["id"], row) for row in rows)
+        self.written.clear()
         self.wake.set()
+
+    async def flush(self, seconds=2):
+        """Wait until the database has every row, so that Alertmanager hears "accepted" only for what survives a crash.
+        Without a database there is nothing to wait for."""
+        if self.connected and self.unsaved:
+            try:
+                await asyncio.wait_for(self.written.wait(), seconds)
+            except asyncio.TimeoutError:
+                pass
 
     def delete(self, before, keep):
         self.old = {"before": before, "keep": list(keep)}
@@ -63,6 +74,8 @@ class SharedIncidentStore:
         self.unsaved = {key: row for key, row in self.unsaved.items() if rows.get(key) is not row}
         if self.old is old:
             self.old = {}
+        if not self.unsaved:
+            self.written.set()
 
     async def run(self, activate):
         """Wait for the lock, call activate with the stored rows, and then write changes. Raise Replaced when another took over."""
@@ -81,7 +94,7 @@ class SharedIncidentStore:
                 await database.execute(SCHEMA)
                 rows = await database.fetch("SELECT data FROM incidents ORDER BY opened_at, id")
                 activate([json.loads(row["data"]) for row in rows])
-                self.active = True
+                self.active = self.connected = True
                 while True:
                     await self.write(database)
                     try:
@@ -96,5 +109,6 @@ class SharedIncidentStore:
                     self.active = True
                 await asyncio.sleep(CHECK_SECONDS)
             finally:
+                self.connected = False
                 if database:
                     database.terminate()

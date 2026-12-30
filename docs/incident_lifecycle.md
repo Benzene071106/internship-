@@ -2,13 +2,46 @@
 
 The notifier stores every incident in a SQLite file: `state` in its YAML, default `out/incidents.sqlite`. After a restart it reloads open incidents with their IDs, acknowledgements, assignees and timelines. It also remembers an incident that someone resolved while its alert was still firing, so the next webhook does not open a second one. Set `state: null` to keep incidents in memory only.
 
-The store never blocks alerts. If a write fails, the notifier carries on from memory, counts the failure in `incident_store_failures_total` and writes the row again with the next change. If the file cannot be read at start-up, it is renamed to `<name>.unreadable-<time>` and the notifier starts empty. Run one notifier per file. [Backup and restore](data.md#backup-and-restore). A crash between storing an incident and sending its message loses that message, and the reminder or the acknowledgement deadline then covers it.
+The store never blocks alerts. If a write fails, the notifier carries on from memory, counts the failure in `incident_store_failures_total` and writes the row again with the next change. If the file cannot be read at start-up, it is renamed to `<name>.unreadable-<time>` and the notifier starts empty. Run one notifier per file. [Backup and restore](data.md#backup-and-restore). An alert is stored before Alertmanager gets its answer, so a crash cannot lose one.
 
 Configure `escalate_after_s` (default 300) and `postmortems` (default `out/postmortems`) in the notifier YAML. Scrape its `/metrics` for acknowledgement time, resolution time, and open incidents.
 
 ## One fault, one incident
 
 A fault usually hits every tenant at once. When the same alert fires for another tenant within 10 minutes of the first (`join_minutes` in the YAML, 0 to turn it off), the tenant joins the open incident: it is listed in the message, in `groups` and in the timeline, and nobody is paged again. The incident resolves when all of its tenants have recovered. A tenant whose trouble starts later opens its own incident, so a second fault cannot hide behind the first. Within those 10 minutes it can, which is the price of fewer pages.
+
+### Different alerts, one cause
+
+With `link_causes: true` the notifier also links *different* alerts. If `GatewayDown` is open and `GatewayServerErrors` fires, the second one gets its own incident, but its message is held back and says which incident probably explains it. The table of causes is `CAUSES` in [`notify.py`](../incidents/notify.py). It is off by default, because holding back a page is a risk:
+
+- Only an alert that starts within 15 minutes of its cause is held back.
+- It waits as long as the cause is open, so whoever has the cause has to look at both. If it is still firing 2 minutes after the cause was resolved, it pages.
+- `GET /incidents` always shows it, with `cause`.
+
+## Messages that do not get through
+
+Each channel is tried on its own, so a dead Slack does not delay a phone. What fails is tried again every minute (`retry_seconds`), also after a restart, until the channel has the last message about every incident. A channel that was away gets the present state, not a pile of old messages. `NotifierPageUndelivered` pages if this takes 3 minutes ([runbook](runbooks/NotifierUndelivered.md)). A crash in the moment between sending a message and noting it can still send that one twice.
+
+## Jira
+
+One issue for each incident, with a comment at each step. Everything is off until you add the channel.
+
+```yaml
+channels:
+  - {type: jira, site: https://example.atlassian.net, project: OPS, user_env: OPS_JIRA_USER, token_env: OPS_JIRA_TOKEN, done_transition: Done}
+```
+
+Leave out `user_env` for Jira Data Center, which takes a personal access token. The issue has the label `ops-<incident id>`. The notifier searches for it before it creates one, so a retry does not make a second. Without `done_transition` the issue stays open for a person to close. `--test` never creates an issue. **Tried on a stand-in only, never on a real Jira.**
+
+## Reports
+
+```bash
+python -m incidents.report --config configs/notify.yaml --days 28
+```
+
+It lists pages and tickets, times to acknowledge and to resolve, alerts that repeat, pages for each person and outside the agreed hours, repairs, and postmortems that are overdue. A page that is resolved gets a postmortem draft. Send `{"note": "<link>"}` to the incident's `review` endpoint once a person has written it.
+
+[Repairs that wait for a yes](remediation.md) are a page of their own.
 
 ## What changed just before
 
@@ -31,7 +64,7 @@ python -m incidents.auth new asha --file /etc/ops/notifier-keys                 
 python -m incidents.auth new alertmanager --scope alerts --file /etc/ops/notifier-keys   # Alertmanager
 ```
 
-Each command prints a key once and stores only its digest. An `alerts` key can post alerts and nothing else. An `operator` key can read and act on incidents, and its name goes into the timeline, whatever the request says in `who`. Removing a line revokes that key at the next request. If the changed file is invalid, the previous keys stay in force.
+Each command prints a key once and stores only its digest. An `alerts` key can post alerts and nothing else. An `operator` key can read and act on incidents, and its name goes into the timeline, whatever the request says in `who`. A `runner` key can only fetch and report [approved repairs](remediation.md). Removing a line revokes that key at the next request. If the changed file is invalid, the previous keys stay in force.
 
 Give Alertmanager its key in a file:
 

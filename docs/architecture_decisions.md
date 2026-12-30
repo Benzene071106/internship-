@@ -49,3 +49,9 @@ Short records of choices that shape the system. Change one by adding a new entry
 **Decision.** With `shared_limits`, the Gateways count team limits together in PostgreSQL. Two notifiers keep incidents there, and two Consoles sign-ins and history. It extends decision 6, which stands for everything on one host.
 **Why.** Two Gateways need one count. One durable store with backups is less to run than Redis for counts and a database for the rest. If it is away, each Gateway enforces its share, so it is never needed to answer a request. Tiwari approved PostgreSQL and `asyncpg` on 25 December 2026.
 **Cost.** A server and a backup to look after, and one database call for each request of a team with limits. See [When a server dies](high_availability.md).
+
+## 9. A person approves a repair, and a separate program runs it
+
+**Decision.** The notifier keeps proposals and approvals but runs nothing. `incidents.runner` runs only what its own copy of the catalog has, after an approval by someone other than the proposer. The twin proposes from the command line and is never called by the notifier, as decision 1 asks.
+**Why.** The notifier is reachable over the network and must stay up. It should not also hold the right to restart things. Two copies of the catalog mean that taking over the notifier is not enough to run a new command.
+**Cost.** One more program, and a file to keep the same in two places. A repair waits for a person, also at night. See [Repairs that wait for a yes](remediation.md).

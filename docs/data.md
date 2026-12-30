@@ -6,7 +6,7 @@ No prompt or completion text is stored anywhere in this list. Tenant names are. 
 |---|---|---|---|
 | Request log | Per request: tenant, trace ID, model, token counts, timings, status | `log_path` in the Gateway configuration | For ever, unless `log_keep_days` is set. The deployment files in this repository set 30 days. |
 | Audit log | Sign-ins, first use of a key in each hour, rejected requests, key changes, incident actions, silences, the configuration at each start. With names and IP addresses | `OPS_AUDIT_LOG`, for the Gateway, the Console and the notifier | Six files of 64 MiB, then the oldest is lost ([settings](authentication.md#authentication-audit-and-file-backed-secrets)) |
-| Incidents | Alerts, timelines, who acted | `state` of the notifier, SQLite | For ever, unless `keep_days` is set in the notifier YAML |
+| Incidents | Alerts, timelines, who acted, and what [repairs](remediation.md) printed | `state` of the notifier, SQLite | For ever, unless `keep_days` is set in the notifier YAML |
 | Postmortems | The timeline and a person's notes | `postmortems` of the notifier | The same `keep_days` |
 | Pre-flight verdicts | Proposed changes and what F2 said | The SQLite file given to `scripts/f2_gate.py` | For ever |
 | Debug log | The shape of requests, never their text | `debug_log`, off by default | 24 hours at most |
@@ -56,7 +56,7 @@ The request log is the only record of today's token use. If you lose it and rest
 3. Metrics and traces expire by themselves. Wait for the periods above.
 4. The audit log is a hash chain, so a record cannot be removed without breaking it. Records leave when their file is rotated out.
 5. Pre-flight verdicts and the Console's What-if history are append-only. Delete the whole file if it names the tenant.
-6. Backups and copies that you sent elsewhere, such as cost reports and incident messages, are outside this command.
+6. Backups and copies that you sent elsewhere, such as cost reports, incident messages and Jira issues, are outside this command.
 
 ## The debug log
 

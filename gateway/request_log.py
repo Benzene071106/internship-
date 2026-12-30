@@ -17,6 +17,7 @@ class RequestLog:
     def __init__(self, path, keep_days, registry):
         self.path, self.keep_days = path, keep_days
         self.file, self.day, self.torn, self.failing = None, None, False, False
+        self.seq = 0  # Counts lost rows too, so that a reader of the file sees the hole. Starts again with the process.
         self.failures = Counter("gateway_request_log_failures_total", "Request log rows or files that could not be written",
                                 registry=registry)
 
@@ -50,6 +51,7 @@ class RequestLog:
             self.failed("rotation", error)
 
     def write(self, record, now):
+        self.seq += 1
         try:
             if self.keep_days and utc_date(now) > self.day:
                 finished, self.day = self.day, utc_date(now)
@@ -58,7 +60,7 @@ class RequestLog:
                 self.file = self.path.open("ab", buffering=0)
             elif self.file.closed:  # Opening it failed earlier.
                 self.file = self.path.open("ab", buffering=0)
-            data = b"\n" * self.torn + json.dumps(record).encode() + b"\n"
+            data = b"\n" * self.torn + json.dumps({**record, "seq": self.seq}).encode() + b"\n"
             written = self.file.write(data)
             self.torn = written != len(data)  # The next row then starts on a new line.
             if self.torn:

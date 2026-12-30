@@ -1,0 +1,164 @@
+{
+ "commit": "",
+ "rehearsal": true,
+ "reasons": [],
+ "verdict": "NOT JUDGED",
+ "requests": 74440,
+ "failed": 0,
+ "checks": [
+  {
+   "check": "failed requests, share of all",
+   "value": 0.0,
+   "limit": 0.0001,
+   "passed": true
+  },
+  {
+   "check": "log rows: differs",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "log rows: lost",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "log rows: missing numbers",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "log rows: twice or unknown",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "requests left over in a Gateway that has nothing to do",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "memory of the Gateway, MiB per hour",
+   "value": 0.148,
+   "limit": 1.0,
+   "passed": true
+  },
+  {
+   "check": "open files, rise",
+   "value": -1.5,
+   "limit": 20,
+   "passed": true
+  }
+ ],
+ "hours": 1.0036666666666667,
+ "report": {
+  "attempt": "attempt-1798277622796898913",
+  "rehearsal": true,
+  "minutes": 60.22,
+  "ended": "time",
+  "outcomes": {
+   "refused": 12348,
+   "ok": 59946,
+   "hung_up": 2146
+  },
+  "rows": {
+   "lost": 0,
+   "differs": 0,
+   "twice or unknown": 0,
+   "missing numbers": 0
+  },
+  "examples": [],
+  "left_over": 0.0,
+  "memory_mib_per_hour": 0.148,
+  "files_rise": -1.5,
+  "memory_mib": [
+   52.7,
+   55.6,
+   55.8,
+   55.8,
+   56.4,
+   56.5,
+   56.5,
+   56.5,
+   56.5,
+   56.5,
+   56.6,
+   57.0,
+   57.0,
+   57.9,
+   58.0,
+   58.0,
+   58.0,
+   58.0,
+   58.0,
+   58.0,
+   58.0,
+   58.0,
+   58.0,
+   58.0,
+   58.0,
+   58.1,
+   58.1,
+   58.1,
+   58.1,
+   58.1,
+   58.1,
+   58.1,
+   58.1,
+   58.1,
+   58.8,
+   58.8,
+   58.8,
+   58.8,
+   58.8,
+   58.2,
+   58.2,
+   58.2,
+   58.2,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5,
+   58.5
+  ],
+  "last_sample": {
+   "at_s": 3598.688117479,
+   "rss_mib": 58.52734375,
+   "fds": 156,
+   "metric_lines": 657,
+   "asking": 60
+  },
+  "chat_ttft_p95_s_by_hour": [
+   1.131,
+   1.949,
+   1.655,
+   2.012,
+   1.185,
+   1.178,
+   0.552
+  ],
+  "client_late_s": 0.03,
+  "vllm_log": null
+ },
+ "rehearsed_verdict": "PASS"
+}

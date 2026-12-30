@@ -27,6 +27,8 @@ The config file only names environment variables; `load_config` refuses a
 config containing `password`, `url` or `token`. Keep your real config at
 `configs/notify.yaml` (gitignored); start from `configs/notify.example.yaml`.
 
+A real Slack and Jira, step by step: [setup and drill](connect_slack_jira.md).
+
 ## Run
 
 ```sh

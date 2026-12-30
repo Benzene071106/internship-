@@ -41,7 +41,16 @@ The public ntfy server sees the alert names, tenant names and summaries. If that
 | `page` | Pages only. Tickets do not ring the phone. |
 | `unacknowledged` | Only pages that nobody acknowledged within `escalate_after_s` (5 minutes by default) |
 
-Give the second person a topic of their own with `when: unacknowledged`. Tickets have their own message limit, so many of them cannot hold back a page.
+For two people who take turns, use a schedule. Copy [`oncall.example.yaml`](../configs/oncall.example.yaml), and give each person a channel:
+
+```yaml
+oncall: configs/oncall.yaml
+channels:
+  - {type: webhook, style: ntfy, url_env: OPS_PHONE_A_URL, person: person-a}
+  - {type: webhook, style: ntfy, url_env: OPS_PHONE_B_URL, person: person-b}
+```
+
+A person's channel rings only for a page, and only when it is that person's turn. A name without a channel is refused at the start. Without a schedule, give the second person a topic of their own with `when: unacknowledged`. Tickets have their own message limit, so many of them cannot hold back a page.
 
 ## 3. An alarm for when the monitoring dies
 
