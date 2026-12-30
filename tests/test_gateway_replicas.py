@@ -160,16 +160,12 @@ def test_a_request_that_reached_a_replica_is_never_repeated(tmp_path, mode, stat
     asyncio.run(run())
 
 
-def test_an_idle_connection_is_dropped_before_vllm_closes_it(tmp_path, monkeypatch):
-    # vLLM's web server closes a connection after 5 s without a request. One that is reused at that moment gives a 502.
-    assert gateway.replicas.KEEPALIVE_SECONDS <= 4
-    monkeypatch.setattr(gateway.app, "KEEPALIVE_SECONDS", 0.2)
-
+def test_no_idle_connection_to_vllm_is_reused(tmp_path):
+    # vLLM's web server closes a connection after 5 s without a request, also while it hangs. One that is reused at that
+    # moment gives a 502 or loses the request (DGX, 28 December). So every request gets a connection of its own.
     async def run():
         async with running(tmp_path, 1) as (post, _, (replica,), *_):
-            assert [await post(), await post()] == [200, 200] and len(replica.connections) == 1
-            await asyncio.sleep(0.5)
-            assert await post() == 200 and len(replica.connections) == 2
+            assert [await post(), await post(), await post()] == [200, 200, 200] and len(replica.connections) == 3
     asyncio.run(run())
 
 
