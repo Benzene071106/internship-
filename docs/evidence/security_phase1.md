@@ -1,14 +1,16 @@
 # Phase 1 security: evidence for the 18 items
 
-2026-12-28. The rules were written before the first run: [plan](security_phase1_prereg.md). **This is our own testing.** Nobody outside the team has checked it, and it is not a penetration test.
+2026-12-28, updated 2026-12-30. The rules were written before the first run: [plan](security_phase1_prereg.md). **This is our own testing.** Nobody outside the team has checked it, and it is not a penetration test.
 
-**Result: 89% by the plan's count** (14 items yes, 4 partly, 0 no: 16 of 18). It becomes 97% (17.5 of 18) when this branch is on main, because the evidence for 1.11, 1.12 and 1.17 needs code that is not there yet. The earlier 78% was an estimate, so the two numbers cannot be compared.
+**Result: 97% by the plan's count** (17 items yes, 1 partly, 0 no: 17.5 of 18). It was 89% until 30 December, when the code behind 1.11, 1.12 and 1.17 reached main (`c897866`). The earlier 78% was an estimate, so the two numbers cannot be compared.
 
 ## The gap that this work found
 
 A tenant could get longer answers than its limit. On `/v1/completions`, `max_tokens: 1` with `max_completion_tokens: 512` passed the Gateway as a 1-token request, but vLLM 0.11.1 let the second field win. A tenant limited to 64 tokens got 512 from a stand-in that reads the caps like vLLM. The request was still charged at its end. No other tenant's data was reachable.
 
-The DGX security test pointed to it: 16 of 17 checks passed, and "a completion with a chat's cap" made 1 token where 12 were expected. The Gateway now removes the field on that route. The rehearsal of the DGX test gives 16 of 17 with the old Gateway and 17 of 17 with the new one. **The repair has not run on the DGX.**
+The DGX security test pointed to it: 16 of 17 checks passed, and "a completion with a chat's cap" made 1 token where 12 were expected. The Gateway now removes the field on that route. The rehearsal of the DGX test gives 16 of 17 with the old Gateway and 17 of 17 with the new one.
+
+**The repair works on the DGX.** On 30 December the same test ran once more on real vLLM, at `c897866`: [17 of 17](security_dgx_rerun.json), and that check now makes the 12 expected tokens. Another user's job was on the GPU at the start (20,630 MiB, 21% use), which this test allows, because it judges behaviour and not speed. The first result, 16 of 17, stands for the Gateway before the repair.
 
 ## Attack runs against the TLS deployment
 
@@ -37,20 +39,20 @@ The images were built from the locked packages of `monitoring/demo/Dockerfile`, 
 | 1.8 Key rotation | Runs 3 and 4: a new key without a restart | Yes |
 | 1.9 Key revocation | Runs 3 and 4: works within 6 seconds, also with a broken key file | Yes |
 | 1.10 TLS | Runs 3 and 4: redirect, closed ports, old protocols refused. The certificate is self-signed, as the brief asks. | Yes |
-| 1.11 Secrets from files | Runs 3 to 5: no secret in any log or answer. `GC_READ_TOKEN`, the last one without a file, now has one ([test](../../tests/test_gc_metrics.py)). **Not on main yet.** | Partly |
-| 1.12 Audit log | Runs 3 to 5: edits and deletions are noticed. Run 5: 12 accepted and 12 refused requests left 12 and 12 lines, with `OPS_AUDIT_EVERY=1`. The switch is off by default: then a key in use is recorded once an hour, and a repeated refusal once a second. **Not on main yet.** | Partly |
+| 1.11 Secrets from files | Runs 3 to 5: no secret in any log or answer. `GC_READ_TOKEN`, the last one without a file, now has one ([test](../../tests/test_gc_metrics.py)). | Yes |
+| 1.12 Audit log | Runs 3 to 5: edits and deletions are noticed. Run 5: 12 accepted and 12 refused requests left 12 and 12 lines, with `OPS_AUDIT_EVERY=1`. The switch is off by default: then a key in use is recorded once an hour, and a repeated refusal once a second. | Yes |
 | 1.13 Containers without root | Runs 3 and 4 for the deployment, [smoke test](../../.github/workflows/smoke.yml) in CI for the demo | Yes |
 | 1.14 Package audit | [CI on main, `05b2baf`](https://github.com/Benzene071106/internship-/actions/runs/52242359526): clean, and the planted bad package is caught. **Missing:** the brief asks for all extras, and the `bench` extra (vLLM 0.11.1, [65 known vulnerabilities](../vllm_vulnerabilities.md)) is not audited. | Partly |
 | 1.15 Image scan | The same CI run, planted image caught | Yes |
 | 1.16 Secret scan | The same CI run: 785 commits, no leak, planted keys caught | Yes |
-| 1.17 Attack tests | [228 passed](security_phase1_pytest.txt), and runs 4 and 5. **Not on main yet.** | Partly |
+| 1.17 Attack tests | [228 passed](security_phase1_pytest.txt), runs 4 to 6, and [CI on main, `c897866`](https://github.com/Benzene071106/internship-/actions/runs/52664153316) | Yes |
 | 1.18 Report | This page, with the raw output of every run | Yes |
 
-## Not part of the 89%
+## Not part of the 97%
 
 - An outside review or penetration test. There is none.
-- The attacks of our teammate on the demo. No record has arrived.
-- vLLM, Prometheus and the identity provider were stand-ins here. The DGX test ran on the Gateway before the repair.
+- Attacks by an independent person. There are none. On 30 December the project's owner ran a [prepared list by hand](security_hand_session.md): 14 attacks were stopped, 2 gave no result. All commands came from us.
+- vLLM, Prometheus and the identity provider were stand-ins in the attack runs. The DGX test used real vLLM, and a stand-in for the identity provider.
 - The brief's exit rule, "no unresolved critical security finding", is not settled for vLLM 0.11.1 itself. The Gateway refuses the requests that reach the known flaws. Only an upgrade removes them.
 
 ## Every attack
