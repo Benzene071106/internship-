@@ -26,12 +26,12 @@ from forecast.trouble import TARGET_S, USEFUL_S, warning_starts
 MIN_SLOW, WRONG_WHEN_CALM = 100, 0.01
 
 
-def judge(events: list[dict], rows: list[dict], kv: list[dict]) -> dict:
+def judge(events: list[dict], rows: list[dict], kv: list[dict], rule=core.Watcher) -> dict:
     if any(row.get("expected_wait_s") is None for row in rows):
         raise ValueError("the Gateway ran without late_warning: nothing is scored")
     if any(row.get("refused_late") for row in rows):
         raise ValueError("the Gateway refused requests: nothing is scored")
-    starts = warning_starts((row["t"], row["kv"]) for row in kv)
+    starts = warning_starts(((row["t"], row["kv"]) for row in kv), rule)
     seen = {kind: [] for kind in ("calm", "slow rise", "flood", "stall")}
     for event in events:
         if event["kind"] not in seen:

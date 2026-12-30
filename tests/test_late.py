@@ -44,7 +44,8 @@ def test_two_servers_read_twice_as_fast():
 def test_settings(tmp_path):
     assert load_config(CONFIG).late_warning is None
     assert late.parse_late_warning({}) == late.LateWarning(3.0, 5e-5, False)
-    for bad in ([], {"limit": 1}, {"target_s": 0}, {"target_s": True}, {"seconds_per_token": float("nan")}, {"refuse": "yes"}):
+    for bad in ([], {"limit": 1}, {"target_s": 0}, {"target_s": True}, {"seconds_per_token": float("nan")}, {"refuse": "yes"},
+                {"learn_tokens": 1}):
         with pytest.raises(ValueError, match="late_warning"):
             late.parse_late_warning(bad)
     data = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
@@ -59,7 +60,7 @@ def test_settings(tmp_path):
         load_config(path)
 
 
-def burst_of_three(tmp_path, refuse):
+def burst_of_three(tmp_path, refuse, learn=False):
     """Each prompt is 10 tokens at 0.02 s: the third of three expects 0.6 s, over the target of 0.5 s."""
     reached = []
 
@@ -77,7 +78,7 @@ def burst_of_three(tmp_path, refuse):
         upstream.router.add_post("/v1/completions", complete)
         async with serve(upstream) as url:
             config = replace(load_config(CONFIG), upstream_url=url, log_path=tmp_path / "log.jsonl",
-                             late_warning=late.LateWarning(0.5, 0.02, refuse))
+                             late_warning=late.LateWarning(0.5, 0.02, refuse, learn))
             async with serve(create_app(config)) as gateway, aiohttp.ClientSession() as client:
                 async def send(name):
                     async with client.post(gateway + "/v1/completions", headers={"X-Group": "chat"},
@@ -106,6 +107,12 @@ def test_gateway_writes_the_expected_wait_and_changes_nothing_else(tmp_path):
     result = burst_log.report([tmp_path / "log.jsonl"], 0.5)
     assert (result["requests"], result["flagged"], result["hit"]) == (4, 1, 0)  # this server was faster than 0.02 s per token
     assert 'gateway_expected_late_total{group="other"} 1.0' in metrics or 'gateway_expected_late_total{group="chat"} 1.0' in metrics
+
+
+def test_gateway_learns_the_size_of_prompts_from_vllm(tmp_path):
+    """The server says 7 tokens where the Gateway estimates 10. Only a request that has ended can teach that."""
+    _, _, rows, _ = burst_of_three(tmp_path, refuse=False, learn=True)
+    assert [rows[name]["expected_wait_s"] for name in "abcd"] == pytest.approx([0.2, 0.4, 0.6, 0.14])
 
 
 def test_gateway_refuses_only_the_request_that_would_be_late(tmp_path):

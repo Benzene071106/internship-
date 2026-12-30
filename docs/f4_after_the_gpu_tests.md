@@ -11,6 +11,8 @@ F4 has two rules for two kinds of trouble. One can pass while the other fails.
 | [v3](f4_v3.md) | a KV cache that is filling | about half a minute | [J3](f4_j3_plan.md) |
 | [v4](f4_v4.md) | a request that will wait too long behind others | up to about 3 s | [J6](f4_v4.md#3-the-blind-test-set-before-j6-has-run) |
 
+A repaired version of both, [v5](f4_v5.md), is judged on the same runs after them, with its own pass marks.
+
 ## Score, once each
 
 ```bash
@@ -72,7 +74,7 @@ Turn it on only after J6 and the "refusing" part of [the test for the DGX](evide
 ## Limits
 
 - No GPU has run this setting. J6 tests the rule on logged first-token times, with exact prompt sizes. [The late-warning test](evidence/late_probe_prereg.md) runs the setting itself.
-- The Gateway estimates prompt sizes at four characters per token. English has about 4.6, so the rule counts too much and warns too often. Hindi is undercounted, so late requests are missed.
+- The Gateway estimates prompt sizes at four characters per token. English has about 4.6, so the rule counts too much and warns too often. Hindi is undercounted, so late requests are missed. `learn_tokens: true` corrects this from finished requests; it is [not judged yet](f4_v5.md).
 - A prompt that vLLM has in its prefix cache costs almost nothing but is counted in full. With long shared prompts the rule warns too often.
 - One count per Gateway process, starting at zero after a restart. Several replicas are taken as sharing the work equally, also when one is down.
 - It cannot be combined with `fair_queue`, which changes the order. The Gateway refuses to start with both.
