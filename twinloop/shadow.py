@@ -6,13 +6,13 @@ a busier day is no error of the model. What is left over is a server that behave
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Mapping
 
 from enginesim import Engine, quantile
 from twinloop.f2_v4 import OUTPUT, PROMPT, load_config
 from twinloop.policy_sim import Policy, dispatch
+from twinloop.telemetry import Hole, hole_in, read_log
 
 MIN_REQUESTS = 100  # fewer have no stable p95
 WINDOW_S = 300.0
@@ -31,15 +31,17 @@ class Served:
 
 
 def read_served(paths: Iterable[Path]) -> list[Served]:
+    return answered(read_log(paths)[0])
+
+
+def answered(log: Iterable[Mapping]) -> list[Served]:
     """Requests that the server answered, in order of arrival."""
     rows, replicas = [], set()
-    for path in paths:
-        for line in Path(path).read_text(encoding="utf-8").splitlines():
-            r = json.loads(line)
-            if (r.get("status") == "ok" and str(r.get("probe", "0")) == "0" and r.get("prompt_tokens") and r.get("output_tokens")
-                    and r.get("ttft_s") and r.get("e2e_s")):
-                rows.append(Served(r["group"], r["ts_start"], r["prompt_tokens"], r["output_tokens"], r["ttft_s"], r["ts_start"] + r["e2e_s"]))
-                replicas.add(r.get("replica"))
+    for r in log:
+        if (r.get("status") == "ok" and str(r.get("probe", "0")) == "0" and r.get("prompt_tokens") and r.get("output_tokens")
+                and r.get("ttft_s") and r.get("e2e_s")):
+            rows.append(Served(r["group"], r["ts_start"], r["prompt_tokens"], r["output_tokens"], r["ttft_s"], r["ts_start"] + r["e2e_s"]))
+            replicas.add(r.get("replica"))
     if len(replicas) > 1:
         raise ValueError("the log has requests from more than one replica: give one replica's requests at a time")
     return sorted(rows, key=lambda r: (r.arrival, r.team))
@@ -71,10 +73,11 @@ def peak_loads(rows: Iterable[Served], kv_tokens: int, window) -> dict[int, floa
 
 
 def shadow(rows: Iterable[Served], engine: Engine, margins: dict | None = None, *, policy: Policy = Policy(),
-           window_s: float = WINDOW_S, min_requests: int = MIN_REQUESTS) -> list[dict]:
+           window_s: float = WINDOW_S, min_requests: int = MIN_REQUESTS, holes: Iterable[Hole] = ()) -> list[dict]:
     """One pair per team and window with enough requests: the predicted and the observed TTFT p95.
 
-    `policy`: only its fair queue matters, because a rejected request never reached the server."""
+    `policy`: only its fair queue matters, because a rejected request never reached the server.
+    `holes`: times for which the log has lost rows. A window that touches one is not scored."""
     low, high = (margins or load_config()["margins"]["light"])["ttft"]
     queue_only = Policy(policy.name, {}, policy.fair_queue)
     parts = segments(rows)
@@ -95,7 +98,9 @@ def shadow(rows: Iterable[Served], engine: Engine, margins: dict | None = None, 
     for number, inside in sorted(windows.items()):
         strange = sum(not (PROMPT[0] <= r.prompt <= PROMPT[1] and OUTPUT[0] <= r.output <= OUTPUT[1]) for r, _ in inside)
         load, reason = peaks[number], None
-        if strange > MAX_OUTSIDE * len(inside):
+        if hole := hole_in(holes, begin + number * window_s, begin + (number + 1) * window_s):
+            reason = f"the log is not complete here: {hole}"
+        elif strange > MAX_OUTSIDE * len(inside):
             reason = f"{strange} of {len(inside)} requests have lengths that were never measured"
         elif load > FULL:
             reason = "the server was nearly full, where a model that is a few percent off can be wrong many times over"

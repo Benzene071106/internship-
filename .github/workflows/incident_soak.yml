@@ -1,0 +1,40 @@
+# About 5 hours with a fake model (docs/evidence/incident_soak_prereg.md). It starts only when the list of runs changes.
+name: Soak with a fake model
+
+on:
+  push:
+    branches: ['claude/project-thread-pdoxc8']
+    paths: ['docs/evidence/incident_soak_runs.md']
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    name: Soak with a fake model
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install
+        run: |
+          python -m pip install -e ".[dev,online,stress]" aiohttp prometheus_client
+          bash monitoring/install_prometheus.sh
+      - name: Run
+        run: |
+          export PATH="$HOME/opt/bin:$PATH"
+          python -m stress.incident_soak --out out/soak
+      - name: Show the raw results
+        if: always()
+        run: |
+          cat out/soak/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          for file in out/soak/report.json out/soak/stack*/notifications.jsonl; do echo "BEGIN $file"; cat "$file"; echo "END $file"; done
+          tail -n 20 out/soak/stack*/notifier.log out/soak/stack*/gateway.log out/soak/stack*/alertmanager.log
+          for file in out/soak/stack*/firing.jsonl; do echo "BEGIN $file"; tail -n 60 "$file"; echo "END $file"; done

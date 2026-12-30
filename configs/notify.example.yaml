@@ -3,6 +3,10 @@
 reminder_minutes: 60        # repeat for an incident still open after this long
 max_per_minute: 10          # extra messages are counted and mentioned in the next one
 # keep_days: 365           # delete incidents this long after they were resolved (default: never)
+# retry_seconds: 60        # try a message again that a channel did not take
+# link_causes: true       # hold back a page while an open one explains it. docs/incident_lifecycle.md
+# oncall: configs/oncall.yaml       # turns and escalation, see oncall.example.yaml
+# remedies: configs/remedies.yaml   # repairs that wait for an approval; needs keys_file. docs/remediation.md
 # alertmanager_url: http://127.0.0.1:9093   # record silences in the audit log (OPS_AUDIT_LOG)
 dashboard_url: http://127.0.0.1:3000   # Grafana demo (monitoring/demo)
 channels:
@@ -11,6 +15,16 @@ channels:
   # - type: webhook         # Slack / Discord / Microsoft Teams incoming webhook
   #   style: slack          # slack | discord | generic
   #   url_env: OPS_NOTIFY_WEBHOOK_URL
+  # - type: webhook         # the phone of one person in the on-call schedule
+  #   style: ntfy
+  #   url_env: OPS_PHONE_A_URL
+  #   person: person-a
+  # - type: jira            # one issue per incident
+  #   site: https://example.atlassian.net
+  #   project: OPS
+  #   user_env: OPS_JIRA_USER       # leave out for Jira Data Center
+  #   token_env: OPS_JIRA_TOKEN
+  #   done_transition: Done         # leave out and a person closes the issue
   # - type: email           # any SMTP server, e.g. smtp.gmail.com with an app password
   #   host: smtp.gmail.com
   #   port: 587

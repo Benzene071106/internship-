@@ -1,12 +1,13 @@
-# Quotas and in-flight caps live in this process, so two Gateways would each allow the full budget.
-# Keep one replica until that state is shared. Recreate stops the old pod before the new one starts.
+# Two Gateways, on two nodes if there are two. They count team limits together in PostgreSQL. The number of replicas must
+# match shared_limits.gateways in gateway.config.yaml. An update replaces one pod at a time.
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: gateway
 spec:
-  replicas: 1
-  strategy: {type: Recreate}
+  replicas: 2
+  serviceName: gateway-pods
+  podManagementPolicy: Parallel
   selector: {matchLabels: {app: gateway}}
   template:
     metadata:
@@ -14,7 +15,9 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      terminationGracePeriodSeconds: 90
+      terminationGracePeriodSeconds: 660  # More than drain_s, so that running answers can finish.
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {app: gateway}}}
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: gateway
@@ -22,10 +25,13 @@ spec:
           command: [python, -m, gateway, --config, /etc/gateway/gateway.yaml, --host, 0.0.0.0]
           env:
             - {name: OPS_AUDIT_LOG, value: /var/lib/gateway/audit.jsonl}
+            - {name: OPS_DATABASE_URL_FILE, value: /run/database/gateway-url}
           ports: [{name: http, containerPort: 8001}]
           readinessProbe:
             httpGet: {path: /health, port: http}
             timeoutSeconds: 6
+            periodSeconds: 5
+            failureThreshold: 2
           # Not /health: a restart of the Gateway cannot repair vLLM.
           livenessProbe:
             tcpSocket: {port: http}
@@ -36,6 +42,7 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/gateway, readOnly: true}
             - {name: keys, mountPath: /run/gateway-keys, readOnly: true}
+            - {name: database, mountPath: /run/database, readOnly: true}
             - {name: state, mountPath: /var/lib/gateway}
             - {name: tmp, mountPath: /tmp}
       volumes:
@@ -43,19 +50,23 @@ spec:
           configMap: {name: gateway-config}
         - name: keys
           secret: {secretName: gateway-keys}
-        # The request log restores the day's token budgets after a restart.
-        - name: state
-          persistentVolumeClaim: {claimName: gateway-state}
+        - name: database
+          secret: {secretName: database, items: [{key: gateway-url, path: gateway-url}]}
         - name: tmp
           emptyDir: {sizeLimit: 256Mi}
+  volumeClaimTemplates:
+    - metadata: {name: state}  # Each Gateway has its own request log. Reports read all of them.
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 5Gi}}
 ---
-apiVersion: v1
-kind: PersistentVolumeClaim
+apiVersion: policy/v1
+kind: PodDisruptionBudget
 metadata:
-  name: gateway-state
+  name: gateway
 spec:
-  accessModes: [ReadWriteOnce]
-  resources: {requests: {storage: 5Gi}}
+  maxUnavailable: 1
+  selector: {matchLabels: {app: gateway}}
 ---
 apiVersion: v1
 kind: Service
@@ -64,3 +75,13 @@ metadata:
 spec:
   selector: {app: gateway}
   ports: [{name: http, port: 8001, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-pods  # Gives each pod a name of its own, also while it is not ready.
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: gateway}
+  ports: [{name: http, port: 8001}]

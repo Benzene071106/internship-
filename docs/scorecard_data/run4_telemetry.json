@@ -1,0 +1,259 @@
+{
+ "result": {
+  "faults": 1,
+  "detected": 1,
+  "recall": 1.0,
+  "true_pages": 1,
+  "false_pages": 0,
+  "precision": 1.0,
+  "pages_per_incident": 1.0,
+  "seconds_to_page": [
+   178.7
+  ],
+  "passed": {
+   "recall": true,
+   "precision": true,
+   "pages_per_incident": true
+  },
+  "verdict": "PASS",
+  "valid": true,
+  "scale": 1.0
+ },
+ "events": [
+  {
+   "name": "a-metric-is-renamed",
+   "tier": "ticket",
+   "start": 1798211342.1418464,
+   "seconds": 480,
+   "end": 1798211822.142641,
+   "lane": 9,
+   "opened": [
+    {
+     "at": 1798211661.9672208,
+     "alert": "TelemetrySignalMissing",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 319.8
+  },
+  {
+   "name": "gpu-exporter-freezes",
+   "tier": "ticket",
+   "start": 1798212182.143616,
+   "seconds": 300,
+   "end": 1798212482.1445239,
+   "lane": 9,
+   "opened": [
+    {
+     "at": 1798212381.9656107,
+     "alert": "TelemetryFrozen",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 199.8
+  },
+  {
+   "name": "hang-while-a-metric-is-gone",
+   "tier": "page",
+   "start": 1798212842.1447527,
+   "seconds": 480,
+   "end": 1798213322.1457953,
+   "lane": 9,
+   "opened": [
+    {
+     "at": 1798213020.835605,
+     "alert": "GatewayStalled",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1798213161.9664106,
+     "alert": "TelemetrySignalMissing",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 1,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 178.7
+  },
+  {
+   "name": "another-vllm-is-read",
+   "tier": "ticket",
+   "start": 1798211341.993932,
+   "seconds": 780,
+   "end": 1798212121.9953094,
+   "lane": 10,
+   "opened": [
+    {
+     "at": 1798211953.5812607,
+     "alert": "TelemetryContradicts",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 611.6
+  },
+  {
+   "name": "cache-in-percent",
+   "tier": "ticket",
+   "start": 1798212481.9959013,
+   "seconds": 300,
+   "end": 1798212781.9968693,
+   "lane": 10,
+   "opened": [
+    {
+     "at": 1798212613.579857,
+     "alert": "TelemetryImpossible",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 131.6
+  },
+  {
+   "name": "source-drops-out-again-and-again",
+   "tier": "ticket",
+   "start": 1798213141.9977932,
+   "seconds": 480,
+   "end": 1798213621.9984853,
+   "lane": 10,
+   "opened": [
+    {
+     "at": 1798213408.5821788,
+     "alert": "TelemetryGaps",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "pages": 0,
+   "tickets": 1,
+   "detected": true,
+   "seconds_to_notify": 266.6
+  }
+ ],
+ "outside_events": [],
+ "lanes": [
+  {
+   "seed": 9,
+   "events": [
+    {
+     "name": "a-metric-is-renamed",
+     "tier": "ticket",
+     "start": 1798211342.1418464,
+     "seconds": 480,
+     "end": 1798211822.142641
+    },
+    {
+     "name": "gpu-exporter-freezes",
+     "tier": "ticket",
+     "start": 1798212182.143616,
+     "seconds": 300,
+     "end": 1798212482.1445239
+    },
+    {
+     "name": "hang-while-a-metric-is-gone",
+     "tier": "page",
+     "start": 1798212842.1447527,
+     "seconds": 480,
+     "end": 1798213322.1457953
+    }
+   ],
+   "opened": [
+    {
+     "at": 1798211661.9672208,
+     "alert": "TelemetrySignalMissing",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798212381.9656107,
+     "alert": "TelemetryFrozen",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798213020.835605,
+     "alert": "GatewayStalled",
+     "group": "ChatGPT-API log",
+     "severity": "page"
+    },
+    {
+     "at": 1798213161.9664106,
+     "alert": "TelemetrySignalMissing",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "warm_up": {
+    "requests": 576,
+    "ok": 576
+   }
+  },
+  {
+   "seed": 10,
+   "events": [
+    {
+     "name": "another-vllm-is-read",
+     "tier": "ticket",
+     "start": 1798211341.993932,
+     "seconds": 780,
+     "end": 1798212121.9953094
+    },
+    {
+     "name": "cache-in-percent",
+     "tier": "ticket",
+     "start": 1798212481.9959013,
+     "seconds": 300,
+     "end": 1798212781.9968693
+    },
+    {
+     "name": "source-drops-out-again-and-again",
+     "tier": "ticket",
+     "start": 1798213141.9977932,
+     "seconds": 480,
+     "end": 1798213621.9984853
+    }
+   ],
+   "opened": [
+    {
+     "at": 1798211953.5812607,
+     "alert": "TelemetryContradicts",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798212613.579857,
+     "alert": "TelemetryImpossible",
+     "group": "-",
+     "severity": "ticket"
+    },
+    {
+     "at": 1798213408.5821788,
+     "alert": "TelemetryGaps",
+     "group": "-",
+     "severity": "ticket"
+    }
+   ],
+   "warm_up": {
+    "requests": 568,
+    "ok": 568
+   }
+  }
+ ]
+}

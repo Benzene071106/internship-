@@ -1,0 +1,170 @@
+# Two Prometheus servers that do the same work, and two Alertmanagers that tell each other what they have sent. Any one of
+# each may die: both servers send every alert to both Alertmanagers, and one message goes out.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: prometheus
+spec:
+  replicas: 2
+  serviceName: prometheus-pods
+  podManagementPolicy: Parallel
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata:
+      labels: {app: prometheus}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {app: prometheus}}}
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: rules  # From the repository, so that there is one copy of every alert.
+          image: ops-preflight
+          command:
+            - sh
+            - -ec
+            - |
+              cp monitoring/rules/availability.yml monitoring/rules/predictive.yml /rules/
+              python monitoring/render_rules.py --compression 1 > /rules/slo_burn.yml
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: rules, mountPath: /rules}
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+          args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=7d]
+          ports: [{name: http, containerPort: 9090}]
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 2Gi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus, readOnly: true}
+            - {name: rules, mountPath: /rules, readOnly: true}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap: {name: prometheus-config}
+        - name: rules
+          emptyDir: {sizeLimit: 16Mi}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 20Gi}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: prometheus
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app: prometheus}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+spec:
+  sessionAffinity: ClientIP  # The two scrape at different moments, so a graph should stay with one.
+  selector: {app: prometheus}
+  ports: [{name: http, port: 9090, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-pods  # Gives each pod a name of its own, also while it is not ready.
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: prometheus}
+  ports: [{name: http, port: 9090}]
+---
+# The Watchdog alert always fires. Without a receiver outside the cluster nobody notices when all of this is gone.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: alertmanager
+spec:
+  replicas: 2
+  serviceName: alertmanager-pods
+  podManagementPolicy: Parallel
+  selector: {matchLabels: {app: alertmanager}}
+  template:
+    metadata:
+      labels: {app: alertmanager}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {app: alertmanager}}}
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+            - --cluster.listen-address=0.0.0.0:9094
+            - --cluster.peer=alertmanager-0.alertmanager-pods:9094
+            - --cluster.peer=alertmanager-1.alertmanager-pods:9094
+          ports: [{name: http, containerPort: 9093}, {name: cluster-tcp, containerPort: 9094}, {name: cluster-udp, containerPort: 9094, protocol: UDP}]
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: config, mountPath: /etc/alertmanager, readOnly: true}
+            - {name: key, mountPath: /run/notifier-key, readOnly: true}
+            - {name: data, mountPath: /alertmanager}
+      volumes:
+        - name: config
+          configMap: {name: alertmanager-config}
+        - name: key
+          secret: {secretName: alertmanager-key}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: alertmanager
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app: alertmanager}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+spec:
+  selector: {app: alertmanager}
+  ports: [{name: http, port: 9093, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager-pods  # Gives each pod a name of its own, also while it is not ready.
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: alertmanager}
+  ports: [{name: http, port: 9093}, {name: cluster-tcp, port: 9094}, {name: cluster-udp, port: 9094, protocol: UDP}]

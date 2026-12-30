@@ -6,6 +6,9 @@
 !console
 !enginesim
 !gateway
+!incidents
+!monitoring/render_rules.py
+!monitoring/rules
 !scripts
 !stress
 !twin

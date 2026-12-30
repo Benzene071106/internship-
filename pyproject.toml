@@ -24,6 +24,8 @@ gpu = ["nvidia-ml-py>=12"]
 bench = ["pandas>=2.1", "vllm[bench]==0.11.1"]
 dev = ["pytest>=8", "fastapi>=0.110", "uvicorn>=0.29", "PyJWT[crypto]>=2.8"]
 stress = ["hypothesis>=6"]
+# Several Gateways that share their limits in PostgreSQL. Not needed for one.
+ha = ["asyncpg>=0.30"]
 online = ["river>=0.21"]
 tracing = [
   "opentelemetry-sdk>=1.30",
@@ -47,6 +49,9 @@ ops = [
 
 [project.scripts]
 twinpipe = "twinpipe.cli:main"
+
+[tool.setuptools.package-data]
+gateway = ["*.sql"]
 
 [tool.setuptools.packages.find]
 include = ["audit*", "twinpipe*", "gateway*", "replay*", "b200*", "incidents*"]

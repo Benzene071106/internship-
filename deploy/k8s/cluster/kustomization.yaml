@@ -1,0 +1,19 @@
+# One of several clusters: one Gateway and its vLLM. All of them share the team limits in one PostgreSQL outside the clusters.
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/k8s/cluster | kubectl apply -f -
+# Guide: docs/several_clusters.md. This copy has the mock vLLM and the images of the test.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ops-preflight
+resources: [../base/namespace.yaml, ../base/gateway.yaml, ../base/network.yaml, ../kind/mock-vllm.yaml, network.yaml]
+configMapGenerator:
+  - name: gateway-config
+    files: [../kind/gateway.yaml]  # shared_limits.gateways counts the Gateways of all clusters together.
+images:
+  - {name: ops-preflight, newTag: dev}
+replicas:
+  - {name: gateway, count: 1}
+patches:
+  - target: {kind: Service, name: ^gateway$}
+    patch: |
+      - {op: add, path: /spec/type, value: NodePort}
+      - {op: add, path: /spec/ports/0/nodePort, value: 30001}

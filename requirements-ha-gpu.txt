@@ -1,0 +1,11 @@
+# Only for scripts/ha_gpu.sh, in a folder of its own. pixeltable-pgserver brings the PostgreSQL 16 programs.
+asyncpg==0.32.0 \
+    --hash=sha256:5faf73279afe1b2137ce503491500b664621762485233ebacb6fb91f7f092baa \
+    --hash=sha256:968c570c5913b7ce0995953d7239bd2367142d1af4359f87699f7a6ca75c4382 \
+    --hash=sha256:54851411bee2aa51a30d0911524201fbb05f82cc0f7c248b140203db637c723d \
+    --hash=sha256:4cec40b66a36b14921c155db78631cd96ed00e225fdf38dd5532e9aef350a498
+pixeltable-pgserver==0.7.2 \
+    --hash=sha256:8366228fad66815392c78f8d10284d6783e9c203ca4f509aaf6328bb74df00e3 \
+    --hash=sha256:8ab934ed1acecf7f1552a180474aa79576426e096429e9346179d868eff5219e \
+    --hash=sha256:3a7c7f325f15505931c79628c0e273ce76b6125254262b06c653812885d170aa \
+    --hash=sha256:f0515ed10731b538fc5962d4b9e1c5c373c4baaabcc542046a16ac34ebdd8404

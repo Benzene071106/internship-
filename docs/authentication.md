@@ -26,7 +26,7 @@ Use an `Authorization: Bearer` header for API clients. Viewers can use GET, whil
 
 For browser access, open `/login` on the Console origin and enter your key. Browser sign-in requires HTTPS (or a browser that treats localhost as secure) because the session cookie is Secure and `__Host-` prefixed. `POST /login` returns a CSRF token for cookie-authenticated mutations via `X-CSRF-Token`. The dashboard only reads data. The page also offers single sign-on when [OIDC](oidc.md#browser-sign-in-for-the-console) is configured. Sign out (`POST /logout`) ends the session on the server. A session also expires after one hour. At most 1024 sessions are open; beyond that, the key with the most sessions loses its oldest one.
 
-Every Console response carries a Content-Security-Policy that runs only the Console's own scripts, and may not be shown in a frame. What-if verdicts are kept in the SQLite file named by `CONSOLE_AUDIT`, otherwise in a private temporary folder until the Console restarts.
+Every Console response carries a Content-Security-Policy that runs only the Console's own scripts, and may not be shown in a frame. What-if verdicts are kept in the SQLite file named by `CONSOLE_AUDIT`, otherwise in a private temporary folder until the Console restarts. [Several Consoles](high_availability.md#two-consoles) keep them, and the sessions, in PostgreSQL.
 
 Replace the key file atomically to rotate or revoke keys. The Console checks it every five seconds. It retains the last good keys on reload errors and invalidates sessions for removed or changed keys after a successful reload. The public `GET /healthz` exposes `console_auth_rejections_total` and `console_auth_reload_failures_total` in Prometheus text format. The Prometheus credential stays server-side.
 

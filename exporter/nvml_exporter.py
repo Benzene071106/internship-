@@ -71,6 +71,7 @@ class Snapshot:
                 print(f"nvml_exporter: GPU not readable ({type(error).__name__})", file=sys.stderr, flush=True)
             self.readable = False
             self.metrics = (GaugeMetricFamily("nvml_gpu_readable", "1 while NVML can read the GPU", value=0),
+                            GaugeMetricFamily("nvml_last_read_timestamp_seconds", "When the GPU was last read", value=time.time()),
                             *self.xid_metrics())
 
     def refresh(self):
@@ -106,6 +107,8 @@ class Snapshot:
                 continue
             ecc.add_metric([label], count)
         metrics.append(ecc)
+        # A call into a hung driver never returns, and collect() goes on serving the last numbers. This one shows it.
+        metrics.append(GaugeMetricFamily("nvml_last_read_timestamp_seconds", "When the GPU was last read", value=time.time()))
         self.metrics = tuple(metrics)
 
 

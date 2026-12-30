@@ -1,0 +1,40 @@
+# What the notifier may propose and incidents/runner.py may run. Copy to configs/remedies.yaml, put in your own commands,
+# and give the same file to both. See docs/remediation.md.
+#
+# changes: false   only looks. Runs by itself when one of its alerts opens, and its output goes into the timeline.
+# changes: true    waits for an approval. Without params it is proposed by itself when one of its alerts opens.
+# A command is a list, not a line: there is no shell. {incident}, {group} and {approver} are filled in.
+
+is-it-answering:
+  what: Ask the Gateway and vLLM on this host whether they answer
+  changes: false
+  alerts: [GatewayDown, GatewayStalled, VLLMStalled, GatewayServerErrors, SyntheticProbeFailing]
+  timeout_seconds: 15
+  run:
+    - [curl, -sSi, -m, "5", "http://127.0.0.1:8001/health"]
+    - [curl, -sSi, -m, "5", "http://127.0.0.1:8000/health"]
+
+restart-gateway:
+  what: Restart the Gateway. Running requests are lost, and token budgets come back from the request log
+  changes: true
+  alerts: [GatewayDown]
+  timeout_seconds: 60
+  run: [[systemctl, --user, restart, ops-gateway]]
+  check: [curl, -fsS, -m, "5", "http://127.0.0.1:8001/health"]
+  check_seconds: 60
+
+limit-tenant:   # `python -m twinloop advise ... --incident <id>` proposes it, with what the twin expects
+  what: Put the approved limit on one tenant into gateway.yaml and restart the Gateway
+  changes: true
+  alerts: [GatewayTTFTSlow, GatewayTTFTBurn, GatewayStalled, VLLMStalled, KVCacheWillSaturateIn10m, RequestQueueBuilding]
+  params: {change: "[0-9]{1,9}"}
+  timeout_seconds: 60
+  run:
+    - [python, -m, twinloop, change, approve, "{change}", --by, "{approver}", --reason, "approved on incident {incident}"]
+    - [python, -m, twinloop, change, apply, "{change}", --gateway, /etc/ops/gateway.yaml, --by, "{approver}"]
+    - [systemctl, --user, restart, ops-gateway]
+  check: [curl, -fsS, -m, "5", "http://127.0.0.1:8001/health"]
+  check_seconds: 60
+  undo:
+    - [python, -m, twinloop, change, rollback, "{change}", --gateway, /etc/ops/gateway.yaml, --by, "{approver}", --reason, "did not come back"]
+    - [systemctl, --user, restart, ops-gateway]

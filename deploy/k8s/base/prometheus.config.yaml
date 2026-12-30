@@ -1,0 +1,17 @@
+# Every pod by its own name, so that one that is gone shows up as down.
+global: {scrape_interval: 5s, scrape_timeout: 4s, evaluation_interval: 5s}
+rule_files: [/rules/*.yml, /etc/prometheus/*.rules.yml]  # Ours, and your own from the ConfigMap prometheus-config.
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["alertmanager-0.alertmanager-pods:9093", "alertmanager-1.alertmanager-pods:9093"]}]
+scrape_configs:
+  - job_name: gateway
+    static_configs: [{targets: ["gateway-0.gateway-pods:8001", "gateway-1.gateway-pods:8001"]}]
+  - job_name: vllm
+    static_configs: [{targets: ["vllm-0.vllm:8000", "vllm-1.vllm:8000"]}]
+  - job_name: notifier
+    static_configs: [{targets: ["notifier-0.notifier-pods:8010", "notifier-1.notifier-pods:8010"]}]
+  - job_name: prometheus
+    static_configs: [{targets: ["prometheus-0.prometheus-pods:9090", "prometheus-1.prometheus-pods:9090"]}]
+  - job_name: alertmanager
+    static_configs: [{targets: ["alertmanager-0.alertmanager-pods:9093", "alertmanager-1.alertmanager-pods:9093"]}]

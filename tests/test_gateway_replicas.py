@@ -11,6 +11,7 @@ from prometheus_client.parser import text_string_to_metric_families
 import pytest
 import yaml
 
+import gateway.app
 import gateway.replicas
 from gateway.app import create_app, load_config
 from gateway.replicas import replica_urls
@@ -22,11 +23,13 @@ class Replica:
     def __init__(self):
         self.count, self.active, self.peak = 0, 0, 0
         self.gate, self.mode, self.health = None, "ok", 200
+        self.connections = set()
 
     def app(self):
         async def complete(request):
             await request.read()
             self.count += 1
+            self.connections.add(request.transport.get_extra_info("peername"))
             self.active += 1
             self.peak = max(self.peak, self.active)
             try:
@@ -154,6 +157,15 @@ def test_a_request_that_reached_a_replica_is_never_repeated(tmp_path, mode, stat
             assert (first.count, second.count) == (1, 0)
             outcome = "failed" if mode == "drop" else "http_error"
             assert (await metrics())["gateway_replica_requests_total", *sorted((outcome, name))] == 1
+    asyncio.run(run())
+
+
+def test_no_idle_connection_to_vllm_is_reused(tmp_path):
+    # vLLM's web server closes a connection after 5 s without a request, also while it hangs. One that is reused at that
+    # moment gives a 502 or loses the request (DGX, 28 December). So every request gets a connection of its own.
+    async def run():
+        async with running(tmp_path, 1) as (post, _, (replica,), *_):
+            assert [await post(), await post(), await post()] == [200, 200, 200] and len(replica.connections) == 3
     asyncio.run(run())
 
 

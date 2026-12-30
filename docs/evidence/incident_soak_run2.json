@@ -1,0 +1,1397 @@
+{
+ "verdict": "PASS",
+ "simulated": true,
+ "hours": 5.08,
+ "commit": "f3ea616e10e9a52cf4959feea968a1ebc9b477a7",
+ "incidents": 63,
+ "requests": {
+  "200": 101653,
+  "None": 5672,
+  "500": 530,
+  "502": 3031,
+  "400": 4500,
+  "429": 16200
+ },
+ "seconds_to_page": [
+  12.9,
+  24.5,
+  26.2,
+  28.3,
+  28.3,
+  28.3,
+  84.4,
+  84.4,
+  99.4,
+  99.4,
+  99.4,
+  99.4,
+  101.9,
+  102.6,
+  103.6,
+  104.3,
+  105.2,
+  106.0,
+  116.9,
+  118.6,
+  135.2,
+  174.4,
+  183.2,
+  183.2,
+  183.3,
+  183.3,
+  189.4,
+  189.4,
+  213.3,
+  213.3,
+  310.8,
+  310.8,
+  310.8,
+  468.5,
+  468.5,
+  468.5
+ ],
+ "checks": [
+  {
+   "check": "faults that did not page",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "faults that opened no ticket",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "false pages",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "pages per detected fault",
+   "value": 1.0,
+   "limit": 1.5,
+   "passed": true
+  },
+  {
+   "check": "pages still open at the end",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "incidents without exactly one Jira ticket",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "Jira tickets that do not match the end of their incident",
+   "value": 0,
+   "limit": 0,
+   "passed": true
+  },
+  {
+   "check": "memory of the notifier 1, MiB per hour",
+   "value": 0.05,
+   "limit": 2.0,
+   "passed": true
+  },
+  {
+   "check": "memory of the gateway 1, MiB per hour",
+   "value": 0.02,
+   "limit": 2.0,
+   "passed": true
+  },
+  {
+   "check": "memory of the notifier 2, MiB per hour",
+   "value": 0.04,
+   "limit": 2.0,
+   "passed": true
+  },
+  {
+   "check": "memory of the notifier 3, MiB per hour",
+   "value": 0.03,
+   "limit": 2.0,
+   "passed": true
+  }
+ ],
+ "memory_mib": {
+  "gateway 1": [
+   52.6,
+   53.3,
+   53.3,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.6,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8,
+   55.8
+  ],
+  "notifier 1": [
+   53.7,
+   53.8,
+   53.8,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7,
+   54.7
+  ],
+  "gateway 2": [
+   52.7,
+   53.0,
+   53.2,
+   53.3,
+   53.0,
+   53.2,
+   53.3,
+   53.4,
+   53.4,
+   53.7,
+   53.7,
+   53.7,
+   53.7,
+   53.7,
+   53.2,
+   53.4,
+   52.7,
+   53.2,
+   53.3,
+   53.4,
+   53.4,
+   53.8,
+   53.8,
+   53.8,
+   53.8,
+   53.8,
+   53.1,
+   53.2,
+   53.3,
+   53.1,
+   53.2,
+   53.3,
+   53.4,
+   53.7,
+   53.7,
+   53.7,
+   53.7,
+   53.7,
+   53.7,
+   53.7,
+   53.7
+  ],
+  "notifier 2": [
+   53.5,
+   54.3,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6,
+   54.6
+  ],
+  "gateway 3": [
+   52.5,
+   53.1,
+   53.1,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.2,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3,
+   53.3
+  ],
+  "notifier 3": [
+   53.5,
+   54.3,
+   54.3,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.4,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.5,
+   54.6,
+   54.6,
+   54.6,
+   54.6
+  ]
+ },
+ "outside_events": [],
+ "events": [
+  {
+   "lane": 1,
+   "name": "quiet",
+   "tier": "none",
+   "start": 1798478640.1472175,
+   "end": 1798478940.1480498,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "hang",
+   "tier": "page",
+   "start": 1798479300.1482735,
+   "end": 1798479600.1489463,
+   "detected": true,
+   "seconds_to_notify": 174.4,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "VLLMStalled page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "traffic-triples",
+   "tier": "none",
+   "start": 1798479960.1495078,
+   "end": 1798480260.1502786,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "errors-30-percent",
+   "tier": "page",
+   "start": 1798480620.1509435,
+   "end": 1798480920.1526816,
+   "detected": true,
+   "seconds_to_notify": 99.4,
+   "pages": 1,
+   "tickets": 1,
+   "opened": [
+    "GatewayErrorsOverBudget ticket",
+    "GatewayServerErrors page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "clients-give-up",
+   "tier": "none",
+   "start": 1798481280.153128,
+   "end": 1798481580.153743,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "all-replicas-down",
+   "tier": "page",
+   "start": 1798481940.1547477,
+   "end": 1798482240.1561987,
+   "detected": true,
+   "seconds_to_notify": 99.4,
+   "pages": 1,
+   "tickets": 1,
+   "opened": [
+    "GatewayReplicaDown ticket",
+    "GatewayServerErrors page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "one-minute-burst",
+   "tier": "none",
+   "start": 1798482600.1563618,
+   "end": 1798482900.1570969,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "slow-first-token",
+   "tier": "page",
+   "start": 1798483260.1581883,
+   "end": 1798483860.1591396,
+   "detected": true,
+   "seconds_to_notify": 310.8,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GatewayTTFTBurn info",
+    "GatewayTTFTSlow page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "quiet",
+   "tier": "none",
+   "start": 1798484220.1597824,
+   "end": 1798484520.1614614,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "hang",
+   "tier": "page",
+   "start": 1798484880.1622975,
+   "end": 1798485180.1624455,
+   "detected": true,
+   "seconds_to_notify": 189.4,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "VLLMStalled page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "traffic-triples",
+   "tier": "none",
+   "start": 1798485540.1630812,
+   "end": 1798485840.1646762,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "errors-30-percent",
+   "tier": "page",
+   "start": 1798486200.16521,
+   "end": 1798486500.1663496,
+   "detected": true,
+   "seconds_to_notify": 99.4,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GatewayServerErrors page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "clients-give-up",
+   "tier": "none",
+   "start": 1798486860.167065,
+   "end": 1798487160.168264,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "all-replicas-down",
+   "tier": "page",
+   "start": 1798487520.16885,
+   "end": 1798487820.1702378,
+   "detected": true,
+   "seconds_to_notify": 84.4,
+   "pages": 1,
+   "tickets": 1,
+   "opened": [
+    "GatewayReplicaDown ticket",
+    "GatewayServerErrors page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "one-minute-burst",
+   "tier": "none",
+   "start": 1798488180.1703978,
+   "end": 1798488480.1709616,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "slow-first-token",
+   "tier": "page",
+   "start": 1798488840.1715457,
+   "end": 1798489440.1724658,
+   "detected": true,
+   "seconds_to_notify": 310.8,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GatewayTTFTSlow page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "quiet",
+   "tier": "none",
+   "start": 1798489800.1731572,
+   "end": 1798490100.1735215,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "hang",
+   "tier": "page",
+   "start": 1798490460.1738026,
+   "end": 1798490760.1744468,
+   "detected": true,
+   "seconds_to_notify": 189.4,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "VLLMStalled page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "traffic-triples",
+   "tier": "none",
+   "start": 1798491120.1750543,
+   "end": 1798491420.1756635,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "errors-30-percent",
+   "tier": "page",
+   "start": 1798491780.1763504,
+   "end": 1798492080.176594,
+   "detected": true,
+   "seconds_to_notify": 99.4,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GatewayServerErrors page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "clients-give-up",
+   "tier": "none",
+   "start": 1798492440.1776888,
+   "end": 1798492740.1778984,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "all-replicas-down",
+   "tier": "page",
+   "start": 1798493100.1789167,
+   "end": 1798493400.1797414,
+   "detected": true,
+   "seconds_to_notify": 84.4,
+   "pages": 1,
+   "tickets": 1,
+   "opened": [
+    "GatewayReplicaDown ticket",
+    "GatewayServerErrors page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "one-minute-burst",
+   "tier": "none",
+   "start": 1798493760.1806054,
+   "end": 1798494060.1827233,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 1,
+   "name": "slow-first-token",
+   "tier": "page",
+   "start": 1798494420.1830943,
+   "end": 1798495020.1839075,
+   "detected": true,
+   "seconds_to_notify": 310.8,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GatewayTTFTSlow page"
+   ]
+  },
+  {
+   "lane": 1,
+   "name": "quiet",
+   "tier": "none",
+   "start": 1798495380.1841118,
+   "end": 1798495980.1846132,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "gateway-crash",
+   "tier": "page",
+   "start": 1798478639.9992614,
+   "end": 1798478940.3058047,
+   "detected": true,
+   "seconds_to_notify": 106.0,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GatewayDown page"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "invalid-requests",
+   "tier": "none",
+   "start": 1798479300.30607,
+   "end": 1798479600.7315545,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "gateway-crash-loop",
+   "tier": "page",
+   "start": 1798479960.7319918,
+   "end": 1798480260.73251,
+   "detected": true,
+   "seconds_to_notify": 135.2,
+   "pages": 1,
+   "tickets": 1,
+   "opened": [
+    "GatewayDown page",
+    "TelemetryGaps ticket"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "rolling-restart",
+   "tier": "none",
+   "start": 1798480620.7327828,
+   "end": 1798480920.7337816,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "GatewayReplicaDown ticket"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "vllm-crash-loop",
+   "tier": "page",
+   "start": 1798481280.7344735,
+   "end": 1798481580.7349243,
+   "detected": true,
+   "seconds_to_notify": 105.2,
+   "pages": 1,
+   "tickets": 3,
+   "opened": [
+    "GatewayErrorsOverBudget ticket",
+    "GatewayReplicaDown ticket",
+    "GatewayServerErrors page",
+    "TelemetryGaps ticket"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "tenant-over-cap",
+   "tier": "none",
+   "start": 1798481940.7357192,
+   "end": 1798482241.6466634,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "gpu-critical-xid",
+   "tier": "page",
+   "start": 1798482601.6470175,
+   "end": 1798482901.6476152,
+   "detected": true,
+   "seconds_to_notify": 12.9,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GPUHardwareError page"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "no-traffic",
+   "tier": "none",
+   "start": 1798483261.6481957,
+   "end": 1798483561.6487942,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "gateway-crash",
+   "tier": "page",
+   "start": 1798483921.649815,
+   "end": 1798484221.9563873,
+   "detected": true,
+   "seconds_to_notify": 104.3,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GatewayDown page"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "invalid-requests",
+   "tier": "none",
+   "start": 1798484581.9583304,
+   "end": 1798484882.4133642,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "gateway-crash-loop",
+   "tier": "page",
+   "start": 1798485242.4142458,
+   "end": 1798485542.4153955,
+   "detected": true,
+   "seconds_to_notify": 118.6,
+   "pages": 1,
+   "tickets": 1,
+   "opened": [
+    "GatewayDown page",
+    "TelemetryGaps ticket"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "rolling-restart",
+   "tier": "none",
+   "start": 1798485902.416966,
+   "end": 1798486202.417707,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "GatewayReplicaDown ticket"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "vllm-crash-loop",
+   "tier": "page",
+   "start": 1798486562.4186585,
+   "end": 1798486862.4196737,
+   "detected": true,
+   "seconds_to_notify": 103.6,
+   "pages": 1,
+   "tickets": 2,
+   "opened": [
+    "GatewayReplicaDown ticket",
+    "GatewayServerErrors page",
+    "TelemetryGaps ticket"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "tenant-over-cap",
+   "tier": "none",
+   "start": 1798487222.4216313,
+   "end": 1798487523.32204,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "gpu-critical-xid",
+   "tier": "page",
+   "start": 1798487883.322391,
+   "end": 1798488183.3228612,
+   "detected": true,
+   "seconds_to_notify": 26.2,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GPUHardwareError page"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "no-traffic",
+   "tier": "none",
+   "start": 1798488543.3239458,
+   "end": 1798488843.3242502,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "gateway-crash",
+   "tier": "page",
+   "start": 1798489203.325116,
+   "end": 1798489503.6313229,
+   "detected": true,
+   "seconds_to_notify": 102.6,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GatewayDown page"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "invalid-requests",
+   "tier": "none",
+   "start": 1798489863.6319246,
+   "end": 1798490164.1107986,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "gateway-crash-loop",
+   "tier": "page",
+   "start": 1798490524.111096,
+   "end": 1798490824.1131737,
+   "detected": true,
+   "seconds_to_notify": 116.9,
+   "pages": 1,
+   "tickets": 1,
+   "opened": [
+    "GatewayDown page",
+    "TelemetryGaps ticket"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "rolling-restart",
+   "tier": "none",
+   "start": 1798491184.1136928,
+   "end": 1798491484.114316,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "GatewayReplicaDown ticket"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "vllm-crash-loop",
+   "tier": "page",
+   "start": 1798491844.1148233,
+   "end": 1798492144.1161373,
+   "detected": true,
+   "seconds_to_notify": 101.9,
+   "pages": 1,
+   "tickets": 2,
+   "opened": [
+    "GatewayReplicaDown ticket",
+    "GatewayServerErrors page",
+    "TelemetryGaps ticket"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "tenant-over-cap",
+   "tier": "none",
+   "start": 1798492504.1167817,
+   "end": 1798492805.0455186,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "gpu-critical-xid",
+   "tier": "page",
+   "start": 1798493165.0465262,
+   "end": 1798493465.0472612,
+   "detected": true,
+   "seconds_to_notify": 24.5,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GPUHardwareError page"
+   ]
+  },
+  {
+   "lane": 2,
+   "name": "no-traffic",
+   "tier": "none",
+   "start": 1798493825.0473936,
+   "end": 1798494125.0481331,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 2,
+   "name": "quiet",
+   "tier": "none",
+   "start": 1798494485.0486498,
+   "end": 1798495085.0494447,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 3,
+   "name": "uncorrectable-memory-error",
+   "tier": "page",
+   "start": 1798478640.2833211,
+   "end": 1798478940.28399,
+   "detected": true,
+   "seconds_to_notify": 28.3,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GPUHardwareError page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "process-cleanup-xid",
+   "tier": "none",
+   "start": 1798479300.2847524,
+   "end": 1798479600.2849545,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 3,
+   "name": "one-replica-hangs",
+   "tier": "page",
+   "start": 1798479960.2852736,
+   "end": 1798480260.2861156,
+   "detected": true,
+   "seconds_to_notify": 183.3,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "VLLMStalled page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "one-replica-restarts-for-90-s",
+   "tier": "none",
+   "start": 1798480620.286808,
+   "end": 1798480920.287649,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "GatewayReplicaDown ticket"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "kv-cache-climbs",
+   "tier": "page",
+   "start": 1798481280.2887425,
+   "end": 1798482000.289442,
+   "detected": true,
+   "seconds_to_notify": 468.5,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "KVCacheWillSaturateIn10m page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "gpu-exporter-freezes",
+   "tier": "ticket",
+   "start": 1798482360.2901237,
+   "end": 1798482660.2909174,
+   "detected": true,
+   "seconds_to_notify": 197.7,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "TelemetryFrozen ticket"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "hang-without-traffic",
+   "tier": "page",
+   "start": 1798483020.2923872,
+   "end": 1798483320.2927077,
+   "detected": true,
+   "seconds_to_notify": 213.3,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "SyntheticProbeFailing page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "cache-in-percent",
+   "tier": "ticket",
+   "start": 1798483680.2929628,
+   "end": 1798483980.2938063,
+   "detected": true,
+   "seconds_to_notify": 137.7,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "TelemetryImpossible ticket"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "uncorrectable-memory-error",
+   "tier": "page",
+   "start": 1798484340.2942424,
+   "end": 1798484640.2962985,
+   "detected": true,
+   "seconds_to_notify": 28.3,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GPUHardwareError page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "process-cleanup-xid",
+   "tier": "none",
+   "start": 1798485000.2965665,
+   "end": 1798485300.2972624,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 3,
+   "name": "one-replica-hangs",
+   "tier": "page",
+   "start": 1798485660.2988226,
+   "end": 1798485960.2998693,
+   "detected": true,
+   "seconds_to_notify": 183.3,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "VLLMStalled page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "one-replica-restarts-for-90-s",
+   "tier": "none",
+   "start": 1798486320.3012228,
+   "end": 1798486620.3021965,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "GatewayReplicaDown ticket"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "kv-cache-climbs",
+   "tier": "page",
+   "start": 1798486980.3023717,
+   "end": 1798487700.3037517,
+   "detected": true,
+   "seconds_to_notify": 468.5,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "KVCacheWillSaturateIn10m page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "gpu-exporter-freezes",
+   "tier": "ticket",
+   "start": 1798488060.3046935,
+   "end": 1798488360.3052921,
+   "detected": true,
+   "seconds_to_notify": 197.6,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "TelemetryFrozen ticket"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "hang-without-traffic",
+   "tier": "page",
+   "start": 1798488720.3063598,
+   "end": 1798489020.307202,
+   "detected": true,
+   "seconds_to_notify": 213.3,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "SyntheticProbeFailing page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "cache-in-percent",
+   "tier": "ticket",
+   "start": 1798489380.3079486,
+   "end": 1798489680.3089478,
+   "detected": true,
+   "seconds_to_notify": 137.6,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "TelemetryImpossible ticket"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "uncorrectable-memory-error",
+   "tier": "page",
+   "start": 1798490040.309691,
+   "end": 1798490340.3102183,
+   "detected": true,
+   "seconds_to_notify": 28.3,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "GPUHardwareError page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "process-cleanup-xid",
+   "tier": "none",
+   "start": 1798490700.310748,
+   "end": 1798491000.311246,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  },
+  {
+   "lane": 3,
+   "name": "one-replica-hangs",
+   "tier": "page",
+   "start": 1798491360.312991,
+   "end": 1798491660.3139863,
+   "detected": true,
+   "seconds_to_notify": 183.2,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "VLLMStalled page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "one-replica-restarts-for-90-s",
+   "tier": "none",
+   "start": 1798492020.3148766,
+   "end": 1798492320.3154714,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "GatewayReplicaDown ticket"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "kv-cache-climbs",
+   "tier": "page",
+   "start": 1798492680.3163524,
+   "end": 1798493400.3165839,
+   "detected": true,
+   "seconds_to_notify": 468.5,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "KVCacheWillSaturateIn10m page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "gpu-exporter-freezes",
+   "tier": "ticket",
+   "start": 1798493760.31769,
+   "end": 1798494060.318397,
+   "detected": true,
+   "seconds_to_notify": 197.6,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "TelemetryFrozen ticket"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "hang-without-traffic",
+   "tier": "page",
+   "start": 1798494420.3193643,
+   "end": 1798494720.319838,
+   "detected": true,
+   "seconds_to_notify": 183.2,
+   "pages": 1,
+   "tickets": 0,
+   "opened": [
+    "SyntheticProbeFailing page"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "cache-in-percent",
+   "tier": "ticket",
+   "start": 1798495080.320066,
+   "end": 1798495380.3206968,
+   "detected": true,
+   "seconds_to_notify": 137.6,
+   "pages": 0,
+   "tickets": 1,
+   "opened": [
+    "TelemetryImpossible ticket"
+   ]
+  },
+  {
+   "lane": 3,
+   "name": "quiet",
+   "tier": "none",
+   "start": 1798495740.3216453,
+   "end": 1798496340.3222096,
+   "detected": null,
+   "seconds_to_notify": null,
+   "pages": 0,
+   "tickets": 0,
+   "opened": []
+  }
+ ]
+}

@@ -1,0 +1,75 @@
+{
+ "passed": true,
+ "problems": [],
+ "simulated": true,
+ "part": "clients",
+ "cpus": 4,
+ "crowds": [
+  {
+   "clients": 500,
+   "requests": 500,
+   "outcomes": {
+    "ok": 500
+   },
+   "failed": 0.0,
+   "first_token_p50_s": 0.004,
+   "first_token_p95_s": 0.005,
+   "client_late_s": 0.0,
+   "at_once": 500,
+   "kib_per_client": 27,
+   "idle_after_s": 0.0
+  },
+  {
+   "clients": 1000,
+   "requests": 1000,
+   "outcomes": {
+    "ok": 1000
+   },
+   "failed": 0.0,
+   "first_token_p50_s": 0.005,
+   "first_token_p95_s": 0.015,
+   "client_late_s": 0.0,
+   "at_once": 1000,
+   "kib_per_client": 30,
+   "idle_after_s": 0.0
+  },
+  {
+   "clients": 2000,
+   "requests": 2000,
+   "outcomes": {
+    "ok": 2000
+   },
+   "failed": 0.0,
+   "first_token_p50_s": 0.03,
+   "first_token_p95_s": 0.237,
+   "client_late_s": 0.0,
+   "at_once": 2000,
+   "kib_per_client": 32,
+   "idle_after_s": 0.0
+  },
+  {
+   "clients": 4000,
+   "requests": 4000,
+   "outcomes": {
+    "ok": 4000
+   },
+   "failed": 0.0,
+   "first_token_p50_s": 0.053,
+   "first_token_p95_s": 0.544,
+   "client_late_s": 0.0,
+   "at_once": 4000,
+   "kib_per_client": 33,
+   "idle_after_s": 0.0
+  }
+ ],
+ "open_files": {
+  "before": [
+   39,
+   39
+  ],
+  "after": [
+   45,
+   45
+  ]
+ }
+}

@@ -3,6 +3,7 @@ aiohttp
 prometheus-client
 PyYAML
 PyJWT[crypto]
+asyncpg==0.32.0
 opentelemetry-sdk==1.46.1
 opentelemetry-exporter-otlp-proto-http==1.46.1
 # The Ops Console runs the F1/F2 twin, which needs the numeric stack.

@@ -1,0 +1,227 @@
+{
+ "passed": true,
+ "problems": [],
+ "simulated": true,
+ "part": "soak",
+ "cpus": 4,
+ "minutes": 50.0,
+ "requests": 80517,
+ "outcomes": {
+  "hung_up": 3029,
+  "429": 31534,
+  "ok": 45771,
+  "cut_off": 181,
+  "failed": 1,
+  "not_connected": 1
+ },
+ "trouble": [
+  {
+   "what": "gateway",
+   "at_s": 75,
+   "healthy_again_after_s": 1.3
+  },
+  {
+   "what": "model",
+   "at_s": 156,
+   "healthy_again_after_s": 0.4
+  },
+  {
+   "what": "database",
+   "at_s": 237,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "silent",
+   "at_s": 317,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "gateway",
+   "at_s": 392,
+   "healthy_again_after_s": 0.6
+  },
+  {
+   "what": "model",
+   "at_s": 473,
+   "healthy_again_after_s": 0.4
+  },
+  {
+   "what": "database",
+   "at_s": 553,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "silent",
+   "at_s": 634,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "gateway",
+   "at_s": 709,
+   "healthy_again_after_s": 0.6
+  },
+  {
+   "what": "model",
+   "at_s": 789,
+   "healthy_again_after_s": 0.4
+  },
+  {
+   "what": "database",
+   "at_s": 870,
+   "healthy_again_after_s": 1.0
+  },
+  {
+   "what": "silent",
+   "at_s": 951,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "gateway",
+   "at_s": 1026,
+   "healthy_again_after_s": 0.7
+  },
+  {
+   "what": "model",
+   "at_s": 1107,
+   "healthy_again_after_s": 0.4
+  },
+  {
+   "what": "database",
+   "at_s": 1187,
+   "healthy_again_after_s": 0.9
+  },
+  {
+   "what": "silent",
+   "at_s": 1268,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "gateway",
+   "at_s": 1343,
+   "healthy_again_after_s": 0.9
+  },
+  {
+   "what": "model",
+   "at_s": 1424,
+   "healthy_again_after_s": 0.5
+  },
+  {
+   "what": "database",
+   "at_s": 1505,
+   "healthy_again_after_s": 1.0
+  },
+  {
+   "what": "silent",
+   "at_s": 1586,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "gateway",
+   "at_s": 1661,
+   "healthy_again_after_s": 0.7
+  },
+  {
+   "what": "model",
+   "at_s": 1742,
+   "healthy_again_after_s": 0.4
+  },
+  {
+   "what": "database",
+   "at_s": 1822,
+   "healthy_again_after_s": 0.9
+  },
+  {
+   "what": "silent",
+   "at_s": 1903,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "gateway",
+   "at_s": 1978,
+   "healthy_again_after_s": 0.8
+  },
+  {
+   "what": "model",
+   "at_s": 2059,
+   "healthy_again_after_s": 0.4
+  },
+  {
+   "what": "database",
+   "at_s": 2140,
+   "healthy_again_after_s": 1.0
+  },
+  {
+   "what": "silent",
+   "at_s": 2221,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "gateway",
+   "at_s": 2296,
+   "healthy_again_after_s": 0.7
+  },
+  {
+   "what": "model",
+   "at_s": 2377,
+   "healthy_again_after_s": 0.4
+  },
+  {
+   "what": "database",
+   "at_s": 2457,
+   "healthy_again_after_s": 0.9
+  },
+  {
+   "what": "silent",
+   "at_s": 2538,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "gateway",
+   "at_s": 2613,
+   "healthy_again_after_s": 0.8
+  },
+  {
+   "what": "model",
+   "at_s": 2694,
+   "healthy_again_after_s": 0.4
+  },
+  {
+   "what": "database",
+   "at_s": 2775,
+   "healthy_again_after_s": 1.0
+  },
+  {
+   "what": "silent",
+   "at_s": 2856,
+   "healthy_again_after_s": 0.1
+  },
+  {
+   "what": "gateway",
+   "at_s": 2931,
+   "healthy_again_after_s": 0.6
+  },
+  {
+   "what": "model",
+   "at_s": 3011,
+   "healthy_again_after_s": 0.4
+  }
+ ],
+ "rows_lost_with_a_killed_gateway": 97,
+ "rows_wrong": {},
+ "holes_that_the_twin_sees": {
+  "the Gateway was restarted": 10
+ },
+ "tokens_today": {
+  "in_the_logs": 351780,
+  "in_the_database": 351780
+ },
+ "surviving_gateway": {
+  "rss_mib_first": 59.2,
+  "rss_mib_last": 63.3,
+  "rss_mib_grown_between_halves": 2.1,
+  "fds": [
+   45,
+   48
+  ]
+ }
+}

@@ -2,7 +2,7 @@
 
 In Grafana Cloud, `NVMLExporterDown` is this alert for the GPU exporter.
 
-**Meaning:** Prometheus has not been able to read one source of metrics for 5 minutes. Users may not notice, but every alert built on that source is blind: without the NVML exporter there are no GPU alerts, without vLLM there are no KV-cache or queue alerts.
+**Meaning:** Prometheus has not been able to read one source of metrics for 5 minutes. Users may not notice, but every alert built on that source is blind: without the NVML exporter there are no GPU alerts, without vLLM there are no KV-cache or queue alerts. For the job `gateway` it means that one of several Gateways is down and the others still serve.
 
 1. Read `job` and `instance` in the alert, and ask that address for its metrics from the Prometheus host: `curl -s -m 5 http://<instance>/metrics | head`.
 2. No answer: check that the process runs, and restart it if it is yours. On the DGX, stop and start only processes that you own.

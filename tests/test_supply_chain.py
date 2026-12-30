@@ -39,7 +39,9 @@ def test_every_workflow_reads_the_repository_only():
         assert workflow["permissions"] == {"contents": "read"}, path.name
         for name, job in workflow["jobs"].items():
             assert "permissions" not in job, name
-            assert job.get("timeout-minutes", 999) <= 120, f"{path.name}: {name} can run for six hours"
+            # One deliberate exception: the soak with a fake model lasts 5 hours, and only a change of its list of runs starts it.
+            longest = 350 if path.name == "incident_soak.yml" else 120
+            assert job.get("timeout-minutes", 999) <= longest, f"{path.name}: {name} can run for six hours"
 
 
 def test_third_party_images_are_pinned_by_digest():
@@ -108,8 +110,15 @@ def test_cluster_image_takes_only_named_source_folders():
     # Everything else, such as an untracked key file in the checkout, stays out of the image.
     assert rules[0] == "*" and rules[-1] == "**/__pycache__"
     named = {rule[1:] for rule in rules[1:-1]}
-    assert named == {"audit", "b200", "configs", "console", "enginesim", "gateway", "scripts", "stress", "twin", "twinloop", "twinpipe"}
-    assert all((ROOT / name).is_dir() for name in named)
+    assert named == {"audit", "b200", "configs", "console", "enginesim", "gateway", "incidents", "monitoring/render_rules.py",
+                     "monitoring/rules", "scripts", "stress", "twin", "twinloop", "twinpipe"}
+    assert all((ROOT / name).exists() for name in named)
+
+
+def test_kubernetes_uses_the_scanned_images():
+    images = set(re.findall(r"image: (\S+)", "".join(path.read_text(encoding="utf-8") for path in (ROOT / "deploy/k8s").rglob("*.yaml"))))
+    assert {image for image in images if not image.startswith("ops-")} == {
+        image for image in scan.third_party_images() if image.startswith(("prom/prometheus:", "prom/alertmanager:"))}
 
 
 def test_every_third_party_image_is_scanned():

@@ -1,0 +1,7 @@
+# Add your channels in your overlay, and open the network to them. See docs/kubernetes.md.
+shared_state: true  # Two notifiers, of which one is active. Incidents are in PostgreSQL.
+keys_file: /run/notifier-keys/keys
+postmortems: /var/lib/notifier/postmortems
+keep_days: 365
+channels:
+  - {type: file, path: /var/lib/notifier/notifications.jsonl}

@@ -4,7 +4,7 @@ from hashlib import sha256
 from hmac import compare_digest, digest
 import json
 from secrets import token_bytes, token_urlsafe
-from time import monotonic
+from time import time
 from urllib.parse import quote, urlencode, urlsplit
 
 import aiohttp
@@ -47,6 +47,7 @@ class Sso:
         self.secret = read_secret("OPS_CONSOLE_OIDC_CLIENT_SECRET")  # None for a public client; PKCE is always used.
         self.key = token_bytes(32)
         self.used = {}
+        self.used_elsewhere = None  # With several Consoles: asks the shared store, and tells it.
 
     def secrets(self, state):
         """The nonce and PKCE verifier of a state. Anyone may start a sign-in, so nothing is stored for it: a table could be
@@ -56,7 +57,7 @@ class Sso:
 
     def start(self):
         """Return (state, URL to send the browser to)."""
-        state = f"{int(monotonic()) + PENDING_SECONDS}.{token_urlsafe(32)}"
+        state = f"{int(time()) + PENDING_SECONDS}.{token_urlsafe(32)}"
         nonce, verifier = self.secrets(state)
         challenge = base64.urlsafe_b64encode(sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         query = urlencode({"response_type": "code", "client_id": self.client_id, "redirect_uri": self.redirect_uri,
@@ -71,7 +72,7 @@ class Sso:
             raise OidcError("invalid")
         if not compare_digest(cookie_state, state):
             raise OidcError("invalid")
-        now, end = monotonic(), state.partition(".")[0]
+        now, end = time(), state.partition(".")[0]
         if not (end.isdecimal() and len(end) < 16 and now < int(end) <= now + PENDING_SECONDS) or state in self.used:
             raise OidcError("invalid")
         nonce, verifier = self.secrets(state)
@@ -79,6 +80,8 @@ class Sso:
         if not isinstance(claims.get("nonce"), str) or not compare_digest(claims["nonce"].encode(), nonce.encode()):
             raise OidcError("invalid")
         if isinstance(claims["aud"], list) and len(claims["aud"]) > 1 and claims.get("azp") != self.client_id:
+            raise OidcError("invalid")
+        if self.used_elsewhere and not await self.used_elsewhere(state, int(end) - now):
             raise OidcError("invalid")
         # Only a completed sign-in is remembered. The provider also accepts each code once.
         self.used = {old: expires for old, expires in self.used.items() if expires > now}

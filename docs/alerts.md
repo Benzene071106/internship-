@@ -6,7 +6,7 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 
 | Alert | Tier | Fires when | |
 |---|---|---|---|
-| `GatewayDown` | page | The Gateway did not answer most scrapes of the last 2 minutes, or its target is gone | [Runbook](runbooks/GatewayDown.md) |
+| `GatewayDown` | page | The Gateway did not answer most scrapes of the last 2 minutes, or its target is gone. With several Gateways: none of them | [Runbook](runbooks/GatewayDown.md) |
 | `GatewayServerErrors` | page | More than 5% of a tenant's requests fail with a 5xx | [Runbook](runbooks/GatewayServerErrors.md) |
 | `GatewayErrorsOverBudget` | ticket | A tenant's failures use up the 99.5% availability target too fast, over 6 hours or 3 days | [Runbook](runbooks/GatewayErrorsOverBudget.md) |
 | `GatewayStalled` | page | A tenant's requests are running and vLLM has sent nothing for 2 minutes | [Runbook](runbooks/GatewayStalled.md) |
@@ -25,6 +25,7 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 | `HostMemoryWillExhaustIn1h` | ticket | Under 20% free and on course for zero within an hour | [Runbook](runbooks/HostMemoryWillExhaustIn1h.md) |
 | `HostDiskWillFillIn4h` | ticket | Under 25% free and on course for full within 4 hours | [Runbook](runbooks/HostDiskWillFillIn4h.md) |
 | `GatewayReplicaDown` | ticket | One replica refuses connections; the Gateway routes around it | [Runbook](runbooks/GatewayReplicaDown.md) |
+| `GatewayLimitsNotShared` | ticket | A Gateway cannot reach the shared database; it enforces its share of each limit | [Runbook](runbooks/GatewayLimitsNotShared.md) |
 
 ## The GPU
 
@@ -40,12 +41,35 @@ Every production alert, in one place. A **page** wakes a person. A **ticket** wa
 |---|---|---|---|
 | `Watchdog` | info | Always. An outside service raises the alarm when it stops. | [Runbook](runbooks/Watchdog.md) |
 | `NotifierRejectingAlerts` | page | The notifier refused a request, so an alert may have reached nobody | [Runbook](runbooks/NotifierRejectingAlerts.md) |
+| `NotifierPageUndelivered` | page | A phone channel has not taken a message for 3 minutes | [Runbook](runbooks/NotifierUndelivered.md) |
+| `NotifierMessageUndelivered` | ticket | Chat, mail or Jira has not taken a message for 10 minutes | [Runbook](runbooks/NotifierUndelivered.md) |
 | `IncidentStoreFailing` | ticket | The notifier cannot write incidents or postmortems to disk | [Runbook](runbooks/IncidentStoreFailing.md) |
 | `ScrapeTargetDown` | ticket | A source of metrics has been silent for 5 minutes | [Runbook](runbooks/ScrapeTargetDown.md) |
+| `TelemetrySignalMissing` | ticket | A source answers, but a metric that alerts need is gone, for example after an upgrade | [Runbook](runbooks/TelemetryWrong.md) |
+| `TelemetryFrozen` | ticket | A source answers with old numbers | [Runbook](runbooks/TelemetryWrong.md) |
+| `TelemetryContradicts` | ticket | The Gateway receives answers that no vLLM claims to make | [Runbook](runbooks/TelemetryWrong.md) |
+| `TelemetryImpossible` | ticket | A value that cannot be, such as a cache that is 4700% full | [Runbook](runbooks/TelemetryWrong.md) |
+| `TelemetryGaps` | ticket | A source dropped out three times in 15 minutes | [Runbook](runbooks/TelemetryWrong.md) |
+| `ClockWrong` | ticket | A host's clock is more than 5 s away from the clock of Prometheus | [Runbook](runbooks/TelemetryWrong.md) |
+| `MonitoringFailing` | ticket | Prometheus or Alertmanager fails at a rule or at passing on an alert | [Runbook](runbooks/TelemetryWrong.md) |
 | `GatewayRequestLogFailing` | ticket | The Gateway cannot write its request log; requests are still served | [Runbook](runbooks/GatewayRequestLogFailing.md) |
 | `GatewayAuditDropping` | ticket | Audit records were lost | [Runbook](runbooks/GatewayAuditDropping.md) |
 | `GatewayAuditRotating` | ticket | The audit log rotated more than three times in a day | [Runbook](runbooks/GatewayAuditRotating.md) |
 | `GatewayAuthReloadFailed` | ticket | A changed key file could not be loaded; the old keys still apply | [Runbook](runbooks/GatewayAuthReloadFailed.md) |
+
+### Wrong data or a wrong server?
+
+A metric that is gone, frozen or impossible makes a rule silent, or makes it fire for nothing. The `Telemetry` alerts look at the data itself. They open tickets, because the server may be fine. A test compares them with the other rules: a rule that starts to use another vLLM or host metric fails CI until that metric is watched too.
+
+The twin reads the Gateway's request log. Each row has a number, `seq`, that also counts the rows that could not be written. So a full disk is told apart from a quiet or a slow server ([shadow mode](twin_lifecycle.md#watch-the-model)).
+
+What does the Gateway use that nobody watches? This draws every part that Prometheus sees and what depends on it, and lists the gaps:
+
+```bash
+python -m monitoring.service_map --url http://127.0.0.1:9090 > map.md
+```
+
+Metrics are kept for 7 days. `OPS_METRICS_KEEP=30d bash monitoring/stack.sh start` changes that.
 
 ## Grafana Cloud, for the DGX
 
